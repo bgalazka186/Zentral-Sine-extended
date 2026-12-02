@@ -2734,6 +2734,28 @@ const __zentralEmbeddedLoader = (function () {
       "tree.note.batchZenShow": "Show selected in Zen NOTES",
       "tree.note.batchZenHiddenFlash": "{count} note(s) hidden from Zen NOTES",
       "tree.note.batchZenShownFlash": "{count} note(s) shown in Zen NOTES",
+      "tree.note.showInFolder": "Show in folder",
+      "tree.note.shownInFolder": "The note's file is selected in its folder.",
+      "tree.note.fileMissing": "This note has no file on disk yet.",
+      "tree.note.openInObsidian": "Open in Obsidian",
+      "tree.note.obsidianNoVault": "The notes folder is not inside an Obsidian vault (no .obsidian folder above it).",
+      "tree.note.obsidianChecking": "Looking for an Obsidian vault\u2026",
+      "tree.note.obsidianFailed": "Obsidian could not be opened.",
+      "tree.note.systemTrash": "Delete to the system Trash",
+      "tree.note.systemTrashNoBin": "This drive has no Recycle Bin, so the note cannot be moved there.",
+      "tree.note.systemTrashTitle": "Delete to the system Trash?",
+      "tree.note.systemTrashAction": "Delete to Trash",
+      "tree.note.systemTrashAsk": "\u201c{title}\u201d and its pictures will be moved to the system Trash. It will not be in the Notes Trash; restore it from the system Trash if you need it back.",
+      "tree.note.systemTrashAskTrashed": "\u201c{title}\u201d is in the Notes Trash. Its file and pictures will be moved to the system Trash and it will leave the Notes Trash.",
+      "tree.note.systemTrashDone": "Moved to the system Trash.",
+      "tree.note.systemTrashFailed": "The note was not deleted: {reason}.",
+      "tree.note.systemTrashReason.inUse": "its file is open in another program",
+      "tree.note.systemTrashReason.noBin": "this drive has no Recycle Bin",
+      "tree.note.systemTrashReason.accessDenied": "access was denied",
+      "tree.note.systemTrashReason.cancelled": "the operation was cancelled",
+      "tree.note.systemTrashReason.missing": "its file is no longer on disk",
+      "tree.note.systemTrashReason.unsupported": "the system Trash is not available here",
+      "tree.note.systemTrashReason.failed": "the system reported an error ({code})",
       "tree.folder.newCalendarOnlyNote": "New calendar-only note here",
       "tree.folder.newBirthdayNote": "New birthday note…",
       "sidebar.note.hideFromZen": "Hide from Zen NOTES",
@@ -3786,6 +3808,28 @@ const __zentralEmbeddedLoader = (function () {
       "tree.note.batchZenShow": "Poka\u017c zaznaczone w Zen NOTES",
       "tree.note.batchZenHiddenFlash": "Ukryto {count} notatek w Zen NOTES",
       "tree.note.batchZenShownFlash": "Pokazano {count} notatek w Zen NOTES",
+      "tree.note.showInFolder": "Poka\u017c w folderze",
+      "tree.note.shownInFolder": "Plik notatki jest zaznaczony w swoim folderze.",
+      "tree.note.fileMissing": "Ta notatka nie ma jeszcze pliku na dysku.",
+      "tree.note.openInObsidian": "Otw\u00f3rz w Obsidian",
+      "tree.note.obsidianNoVault": "Folder notatek nie znajduje si\u0119 w skarbcu Obsidian (brak folderu .obsidian powy\u017cej).",
+      "tree.note.obsidianChecking": "Szukam skarbca Obsidian\u2026",
+      "tree.note.obsidianFailed": "Nie uda\u0142o si\u0119 otworzy\u0107 Obsidian.",
+      "tree.note.systemTrash": "Usu\u0144 do Kosza systemowego",
+      "tree.note.systemTrashNoBin": "Ten dysk nie ma Kosza, wi\u0119c notatki nie mo\u017cna tam przenie\u015b\u0107.",
+      "tree.note.systemTrashTitle": "Usun\u0105\u0107 do Kosza systemowego?",
+      "tree.note.systemTrashAction": "Usu\u0144 do Kosza",
+      "tree.note.systemTrashAsk": "\u201e{title}\u201d wraz z obrazkami zostanie przeniesiona do Kosza systemowego. Nie b\u0119dzie jej w Koszu Notatek; w razie potrzeby przywr\u00f3\u0107 j\u0105 z Kosza systemowego.",
+      "tree.note.systemTrashAskTrashed": "\u201e{title}\u201d jest w Koszu Notatek. Jej plik i obrazki zostan\u0105 przeniesione do Kosza systemowego, a notatka opu\u015bci Kosz Notatek.",
+      "tree.note.systemTrashDone": "Przeniesiono do Kosza systemowego.",
+      "tree.note.systemTrashFailed": "Notatka nie zosta\u0142a usuni\u0119ta: {reason}.",
+      "tree.note.systemTrashReason.inUse": "jej plik jest otwarty w innym programie",
+      "tree.note.systemTrashReason.noBin": "ten dysk nie ma Kosza",
+      "tree.note.systemTrashReason.accessDenied": "odm\u00f3wiono dost\u0119pu",
+      "tree.note.systemTrashReason.cancelled": "operacja zosta\u0142a anulowana",
+      "tree.note.systemTrashReason.missing": "jej pliku nie ma ju\u017c na dysku",
+      "tree.note.systemTrashReason.unsupported": "Kosz systemowy nie jest tu dost\u0119pny",
+      "tree.note.systemTrashReason.failed": "system zg\u0142osi\u0142 b\u0142\u0105d ({code})",
       "tree.folder.newCalendarOnlyNote": "Nowa notatka tylko w Kalendarzu",
       "tree.folder.newBirthdayNote": "Nowa notatka urodzinowa\u2026",
       "sidebar.note.hideFromZen": "Ukryj w Zen NOTES",
@@ -16328,6 +16372,73 @@ __zentralShim.register = function (def) {
     }
 
     // ======================================================================
+    // Pure core: a note's file in other apps (folder, Obsidian, the system Trash)
+    // ======================================================================
+    // The folder that holds `path` ("" for a bare name, the root itself for a root). Kept here so the answer does not
+    // depend on which PathUtils helpers a Zen build happens to expose.
+    function parentPath(path) {
+      const raw = String(path ?? "");
+      const s = raw.replace(/[\\/]+$/, "");
+      if (!s) return raw ? raw.slice(0, 1) : ""; // "/" is its own parent, so a walk up ends there
+      if (/^[A-Za-z]:$/.test(s)) return s; // "C:\" -> "C:", the drive root
+      const cut = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
+      if (cut < 0) return "";
+      if (cut === 0) return s.slice(0, 1);
+      if (cut === 2 && /^[A-Za-z]:$/.test(s.slice(0, 2))) return s.slice(0, 2);
+      return s.slice(0, cut);
+    }
+    // obsidian://open?vault=<vault folder name>&file=<path inside the vault, no .md>. "/" inside the vault whatever
+    // the separator on disk; both parts percent-encoded, so spaces, #, ? and % in a title cannot break the URI.
+    // Obsidian's "open" action takes an absolute path and finds the vault itself ("the most specific vault that
+    // contains the path"), which is more reliable than a vault name: a vault can be renamed in Obsidian, and two
+    // vaults can have the same folder name. The vault root is still required here, so the action stays a note that
+    // really is inside a vault; the path keeps the form the OS uses (backslashes on Windows).
+    function obsidianOpenUri(vaultRoot, file) {
+      const root = String(vaultRoot ?? "").replace(/[\\/]+$/, "");
+      const target = String(file ?? "");
+      if (!root || /^[A-Za-z]:$/.test(root) || !target.startsWith(root)) return "";
+      const rest = target.slice(root.length);
+      if (!/^[\\/]/.test(rest) || rest.split(/[\\/]/).some((seg) => seg === "." || seg === "..")) return "";
+      return "obsidian://open?path=" + encodeURIComponent(target);
+    }
+    // The Recycle Bin of the drive a path lives on ("C:\\"), or "" when it is not a plain drive path. A UNC or a
+    // relative path has no Recycle Bin of its own, and the action must not run there (see runSystemTrash).
+    function windowsDriveOf(path) {
+      const m = /^([A-Za-z]:)[\\/]/.exec(String(path ?? ""));
+      return m ? m[1] + "\\" : "";
+    }
+    // SHFileOperationW wants Windows paths: one NUL between the entries, two after the last one.
+    const windowsTrashFrom = (paths) => (paths || []).map((p) => String(p).replace(/\//g, "\\")).join("\0") + "\0\0";
+    // FO_DELETE with FOF_ALLOWUNDO (the Recycle Bin) | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI (no shell dialogs:
+    // Notes asks first, and a failure is reported by Notes).
+    const WINDOWS_TRASH = Object.freeze({ wFunc: 0x3, fFlags: 0x40 | 0x10 | 0x4 | 0x400 });
+    const WINDOWS_TRASH_ERRORS = Object.freeze({
+      2: "notFound", 3: "pathNotFound", 5: "accessDenied", 32: "inUse", 87: "invalidParameter", 123: "invalidName",
+      223: "tooLarge", 1223: "cancelled",
+    });
+    const windowsTrashOutcome = (code, aborted) => {
+      const n = Number(code);
+      if (!Number.isFinite(n)) return { ok: false, reason: "failed", code: null };
+      if (n !== 0) return { ok: false, reason: WINDOWS_TRASH_ERRORS[n] || "failed", code: n };
+      return Number(aborted) ? { ok: false, reason: "cancelled", code: 0 } : { ok: true, code: 0 };
+    };
+    // "Delete to the system Trash", without any OS call in it: `shell` is { available(paths) -> boolean,
+    // trash(paths) -> { code, aborted } }. The Recycle Bin check comes first because FOF_ALLOWUNDO deletes for good
+    // on a drive that has none; nothing is ever deleted when the check fails.
+    async function runSystemTrash(paths, shell) {
+      if (!shell || typeof shell.available !== "function" || typeof shell.trash !== "function") return { ok: false, reason: "unsupported" };
+      const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === "string" && p);
+      if (!list.length) return { ok: false, reason: "missing" };
+      let available = false;
+      try { available = Boolean(await shell.available(list)); } catch (_) { available = false; }
+      if (!available) return { ok: false, reason: "noBin" };
+      let res = null;
+      try { res = await shell.trash(list); } catch (error) { return { ok: false, reason: "failed", error: String(error?.message || error) }; }
+      const outcome = windowsTrashOutcome(res?.code, res?.aborted);
+      return outcome.ok ? { ok: true, paths: list } : { ok: false, ...outcome };
+    }
+
+    // ======================================================================
     // Pure core: links between notes
     // ======================================================================
     // Canonical form = an ordinary Markdown link to the other note's FILE: [label](<id>.md). The id is
@@ -23435,11 +23546,10 @@ __zentralShim.register = function (def) {
         if (typeof withHistoryLock === "function") return withHistoryLock("unload-recovery:" + dir, run);
         return run();
       }
-      function removeNoteFiles(id) {
+      // The in-memory half of a delete: the note, its unsaved state, its calendar items and its share record are gone.
+      // Returns the note as it was; the files on disk are the caller's business.
+      function forgetNote(id) {
         const note = notes.get(id) || null;
-        const targetDir = note?._spaceDir || dir;
-        const file = io.join(targetDir, id + ".md");
-        const noteHistDir = io.join(targetDir, HISTORY_DIR, id);
         notes.delete(id);
         dirty.delete(id);
         diskSnapshots.delete(id);
@@ -23451,10 +23561,21 @@ __zentralShim.register = function (def) {
             return { ...cur, notes: { ...cur.notes, [id]: { ...prev, spaces: [], deleted: true, updated: Math.max(now(), prev.updated + 1), rev: (prev.rev || 1) + 1 } } };
           }).catch(warn);
         }
+        return note;
+      }
+      // True when another note (a copy, pasted text) still shows pictures from this note's asset folder.
+      function picturesSharedWithOthers(id) {
+        const prefix = ASSET_DIR + "/" + id + "/";
+        return [...notes.values()].some((n) => n.id !== id && [...assetRefs(n.body, n.id)].some((r) => r.startsWith(prefix)));
+      }
+      function removeNoteFiles(id) {
+        const note = forgetNote(id);
+        const targetDir = note?._spaceDir || dir;
+        const file = io.join(targetDir, id + ".md");
+        const noteHistDir = io.join(targetDir, HISTORY_DIR, id);
         return queue(async () => {
           // Pictures go with their note, unless another note (a copy, pasted text) still shows them.
-          const prefix = ASSET_DIR + "/" + id + "/";
-          const shared = [...notes.values()].some((n) => [...assetRefs(n.body, n.id)].some((r) => r.startsWith(prefix)));
+          const shared = picturesSharedWithOthers(id);
           await backupNote(id, note, file, !shared).catch(warn);
           for (const p of [file, file + ".bak", file + ".tmp"])
             await io.remove(p).catch(() => {});
@@ -23463,6 +23584,46 @@ __zentralShim.register = function (def) {
           lastSnap.delete(id);
           lastSnapText.delete(id);
           notify({ id, origin: windowId, kind: "deleted", dir: targetDir });
+        });
+      }
+      // "Delete to the system Trash": the note's own files (the .md with its .bak/.tmp, its pictures when no other
+      // note shows them, its version history) are handed to `trashFn(paths)` -> { ok, reason, code }, and the note
+      // leaves Notes only when that succeeded. The note is taken out of the save set first, so nothing writes it back
+      // while it is being removed; a refusal puts it back exactly as it was.
+      function trashNoteToSystem(id, trashFn) {
+        if (typeof trashFn !== "function") return Promise.resolve({ ok: false, reason: "unsupported" });
+        return queue(async () => {
+          if (closed || !dir) return { ok: false, reason: "unsupported" };
+          const note = notes.get(id);
+          if (!note) return { ok: false, reason: "missing" };
+          const targetDir = note._spaceDir || dir;
+          const file = fileOf(id);
+          const paths = [];
+          for (const p of [file, file + ".bak", file + ".tmp"]) if (await io.exists(p).catch(() => false)) paths.push(p);
+          // Pictures go with their note, unless another note (a copy, pasted text) still shows them. Only ids the
+          // picture links allow can own a picture folder, so a foreign file name never reaches outside the folder.
+          if (isAssetNoteId(id)) {
+            const pictures = io.join(targetDir, ASSET_DIR, id);
+            if (!picturesSharedWithOthers(id) && (await io.exists(pictures).catch(() => false))) paths.push(pictures);
+          }
+          // A note id has no path separator in it, so its history folder is always the one inside the notes folder.
+          const history = histDir(id);
+          if (await io.exists(history).catch(() => false)) paths.push(history);
+          if (!paths.length) return { ok: false, reason: "missing" };
+          const wasDirty = dirty.has(id);
+          dirty.delete(id);
+          let res = null;
+          try { res = await trashFn(paths); } catch (error) { res = { ok: false, reason: "failed", error: String(error?.message || error) }; }
+          if (!res || !res.ok) {
+            if (wasDirty && notes.has(id)) { dirty.add(id); autosaver.touch(); }
+            return { ok: false, reason: res?.reason || "failed", code: res?.code };
+          }
+          forgetNote(id);
+          lastSnap.delete(id);
+          lastSnapText.delete(id);
+          notify({ id, origin: windowId, kind: "deleted", dir: targetDir });
+          emit("remove", id);
+          return { ok: true, paths };
         });
       }
 
@@ -25471,6 +25632,10 @@ __zentralShim.register = function (def) {
             if (n.trashed) await removeNoteFiles(n.id);
           emit("reset");
         },
+        // The absolute path of a note's .md file ("" for a note this store does not hold).
+        notePath: (id) => (notes.has(id) ? fileOf(id) : ""),
+        // "Delete to the system Trash" (see trashNoteToSystem): `trashFn(paths)` is the host's OS call.
+        trashToSystem: (id, trashFn) => trashNoteToSystem(id, trashFn),
         // ---- deleted-note backup (48 h) ----
         async listBackups() {
           if (!dir || !io.children) return [];
@@ -30591,6 +30756,7 @@ __zentralShim.register = function (def) {
         FOLDER_ZEN_SIDEBAR_VALUES, cleanFolderZenSidebar, resolveFolderZenSidebar, folderZenSidebarMenuAction,
         BIRTHDAY_CATEGORY, BIRTHDAY_FOLDER_ID, resolveNoteZenSidebar, parseBirthdayDate, cleanBirthdayTime, formatBirthdayLine, buildBirthdayNoteBody, appendBirthdayEntry,
         createStore, safeHref, FILE_RE, createSheet, parseShortcut, matchesShortcut, menuPosition, calendarMenuPosition, normalizeContextMenuItems,
+        parentPath, obsidianOpenUri, windowsDriveOf, windowsTrashFrom, WINDOWS_TRASH, WINDOWS_TRASH_ERRORS, windowsTrashOutcome, runSystemTrash,
         highlightCode, codeLangKey, texNodes, mapPosition, syncScrollPlan, syncScrollAnchorPlan, mergeAnchors, insertCodeBlock, buildLink, insertLink,
         pastedLink, richPaste, repairPastedTable, PASTE_HTML_PART, fragmentLabel, insertImage, makeTable, insertTable, SHORTCUT_ACTIONS, formatCombo,
         normalizeCombo, comboFromEvent, parseShortcutMap, effectiveShortcuts, findShortcutConflict,
@@ -39810,6 +39976,61 @@ __zentralShim.register = function (def) {
       function askMoveNote(n) {
         askFolderPick("Move note to folder", folderTargets(), (fid) => { store.setFolder(n.id, fid); applyState(); scheduleList(); }, cleanFolder(n.folder));
       }
+      // ---- the note's own file in other apps: its folder, Obsidian, the system Trash --------------------
+      const quiet = (promise) => { try { if (promise && typeof promise.catch === "function") promise.catch(warn); } catch (error) { warn(error); } };
+      function showNoteInFolder(id) {
+        const path = typeof store.notePath === "function" ? store.notePath(id) : "";
+        if (!path) { flash(t("tree.note.fileMissing")); return; }
+        quiet(Promise.resolve(env.revealFile?.(path)).then((ok) => { flash(ok ? t("tree.note.shownInFolder") : t("tree.note.fileMissing")); }));
+      }
+      function openNoteInObsidian(id) {
+        quiet(Promise.resolve(env.openInObsidian?.(id)).then((res) => {
+          if (res?.ok) return;
+          flash(res?.reason === "noVault" ? t("tree.note.obsidianNoVault") : t("tree.note.obsidianFailed"));
+        }));
+      }
+      // The row is drawn from what the last lookup found; every menu opening asks again, so the next one is current.
+      function obsidianRow(n) {
+        quiet(env.refreshObsidianVault?.());
+        const state = env.obsidianState?.() || { known: false, vault: "" };
+        const enabled = Boolean(state.known && state.vault);
+        return [{ icon: "outside", label: t("tree.note.openInObsidian"), enabled, reason: enabled ? "" : state.known ? t("tree.note.obsidianNoVault") : t("tree.note.obsidianChecking"), action: () => openNoteInObsidian(n.id) }];
+      }
+      // Hidden where there is no system Trash at all; disabled, with the reason, on a drive without a Recycle Bin.
+      function systemTrashRow(n) {
+        const state = env.systemTrashState?.(n.id) || { supported: false, available: false };
+        if (!state.supported) return [];
+        const enabled = Boolean(state.available);
+        return [{ icon: "trash", label: t("tree.note.systemTrash"), danger: true, enabled, reason: enabled ? "" : t("tree.note.systemTrashNoBin"), action: () => askNoteSystemTrash(n.id, scheduleList) }];
+      }
+      const SYSTEM_TRASH_REASONS = new Set(["inUse", "noBin", "accessDenied", "cancelled", "missing", "unsupported"]);
+      const systemTrashReason = (res) => {
+        const reason = String(res?.reason || "");
+        return SYSTEM_TRASH_REASONS.has(reason) ? t("tree.note.systemTrashReason." + reason) : t("tree.note.systemTrashReason.failed", { code: res?.code ?? "?" });
+      };
+      function askNoteSystemTrash(id, after) {
+        const n = store.get(id);
+        if (!n) return;
+        const cancel = chip("Cancel");
+        const confirm = chip(t("tree.note.systemTrashAction"), true);
+        const message = t(n.trashed ? "tree.note.systemTrashAskTrashed" : "tree.note.systemTrashAsk", { title: titleOf(n.body) || "Untitled note" });
+        openCard(t("tree.note.systemTrashTitle"), h("p", {}, message), h("div", { class: "zn-dialog-actions" }, cancel, confirm));
+        cancel.addEventListener("click", closeDialog);
+        confirm.addEventListener("click", () => {
+          closeDialog();
+          runDestructiveAction(() => Promise.resolve(env.trashNoteInSystem?.(id)).then((res) => {
+            if (res?.ok) {
+              if (id === currentId) currentId = "";
+              flash(t("tree.note.systemTrashDone"));
+              scheduleList();
+              after?.();
+            } else {
+              flash(t("tree.note.systemTrashFailed", { reason: systemTrashReason(res) }));
+            }
+          }));
+        });
+        cancel.focus?.({ preventScroll: true });
+      }
       function noteMenuItems(n) {
         const spaceLocal = typeof store.spaceMode === "function" && store.spaceMode() === "space";
         const shareInfo = spaceLocal ? store.noteShareInfo(n.id) : null;
@@ -39818,7 +40039,11 @@ __zentralShim.register = function (def) {
             { icon: "restore", label: "Restore", action: () => { store.restore(n.id); scheduleList(); } },
             { icon: "calendar-plus", label: "Add to Calendar…", enabled: false, reason: "Restore the note before adding it to Calendar" },
             { sep: true },
+            { icon: "folder", label: t("tree.note.showInFolder"), action: () => showNoteInFolder(n.id) },
+            ...obsidianRow(n),
+            { sep: true },
             { icon: "trash", label: "Delete forever", danger: true, action: () => askNoteDeleteForever(n.id, scheduleList) },
+            ...systemTrashRow(n),
           ];
         const shareRows = [];
         if (spaceLocal && shareInfo) {
@@ -39850,7 +40075,10 @@ __zentralShim.register = function (def) {
           { label: "Colour", group: [...NOTE_COLORS.map((c) => ({ label: c, action: () => { store.setColor(n.id, c); scheduleList(); } })), ...quickColors().map((c) => ({ label: c, action: () => { store.setColor(n.id, c); scheduleList(); } })), { label: "Custom color\u2026", action: () => queueMicrotask(() => askCustomColor("Custom note color", cleanHex(n.color), (v) => { store.setColor(n.id, v); scheduleList(); })) }] },
           ...(FLAVORS_PART ? [{ label: "Markdown mode", group: [["", "Follow the setting"], ...FLAVORS_PART.MODES.map((m) => [m, FLAVORS_PART.MODE_LABELS[m]])].map(([m, label]) => ({ label: (n.flavor || "") === m ? "\u2713 " + label : label, action: () => { store.setFlavor(n.id, m); scheduleList(); } })) }] : []),
           { icon: "link", label: "Copy link", action: () => { env.copyText?.("[[" + (titleOf(n.body) || "Untitled note") + "]]"); flash("Link copied"); } },
-          ...(!shareInfo?.sharedFromOtherSpace ? [{ sep: true }, { icon: "trash", label: "Move to trash", danger: true, action: () => askNoteTrash(n.id, () => { if (n.id === currentId) currentId = ""; scheduleList(); }) }] : []),
+          { sep: true },
+          { icon: "folder", label: t("tree.note.showInFolder"), action: () => showNoteInFolder(n.id) },
+          ...obsidianRow(n),
+          ...(!shareInfo?.sharedFromOtherSpace ? [{ sep: true }, { icon: "trash", label: "Move to trash", danger: true, action: () => askNoteTrash(n.id, () => { if (n.id === currentId) currentId = ""; scheduleList(); }) }, ...systemTrashRow(n)] : []),
         ];
       }
       // T3.8: put the picked note in the reference pane, keeping the edited note where it is.
@@ -47082,6 +47310,150 @@ __zentralShim.register = function (def) {
           warn(error);
         }
       }
+      // "Show in folder": the file manager opens with the file selected (nsIFile.reveal). A file manager that cannot
+      // select a file gets the folder that holds it instead. False when the file is not on disk.
+      async function revealFile(path) {
+        if (!path || !(await realIO.exists(path).catch(() => false))) return false;
+        try {
+          const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+          f.initWithPath(path);
+          f.reveal();
+          return true;
+        } catch (error) {
+          try {
+            const folder = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+            folder.initWithPath(parentPath(path));
+            folder.launch();
+            return true;
+          } catch (_) {
+            warn(error);
+            return false;
+          }
+        }
+      }
+      // ---- Obsidian -------------------------------------------------------------------------------------
+      // A vault is any folder with a ".obsidian" folder in it; the notes folder may sit anywhere below it.
+      async function findObsidianVault(startDir) {
+        let cur = String(startDir || "");
+        for (let depth = 0; depth < 32 && cur; depth++) {
+          const marker = PathUtils.join(cur, ".obsidian");
+          try {
+            if (await realIO.exists(marker) && (await realIO.stat(marker)).type === "directory") return cur;
+          } catch (_) {}
+          const up = parentPath(cur);
+          if (!up || up === cur) break;
+          cur = up;
+        }
+        return "";
+      }
+      let obsidianVault = "", obsidianVaultKnown = false;
+      async function refreshObsidianVault() {
+        const dir = store.dir || "";
+        if (!dir) return;
+        const found = await findObsidianVault(dir);
+        if (disposed) return;
+        obsidianVault = found;
+        obsidianVaultKnown = true;
+      }
+      const obsidianState = () => ({ known: obsidianVaultKnown, vault: obsidianVault });
+      async function openInObsidian(id) {
+        const path = typeof store.notePath === "function" ? store.notePath(id) : "";
+        if (!path) return { ok: false, reason: "missing" };
+        const vault = await findObsidianVault(parentPath(path));
+        if (!vault) return { ok: false, reason: "noVault" };
+        const uri = obsidianOpenUri(vault, path);
+        if (!uri) return { ok: false, reason: "noVault" };
+        try {
+          const eps = Cc["@mozilla.org/uriloader/external-protocol-service;1"].getService(Ci.nsIExternalProtocolService);
+          eps.loadURI(Services.io.newURI(uri), Services.scriptSecurityManager.getSystemPrincipal());
+          return { ok: true, uri };
+        } catch (error) {
+          warn(error);
+          return { ok: false, reason: "failed" };
+        }
+      }
+      // ---- the system Trash (the Windows Recycle Bin) --------------------------------------------------
+      // Gecko has no API for the OS Trash: nsIFile offers reveal() and launch(), IOUtils only remove(). Windows
+      // makes the call Explorer itself makes, shell32!SHFileOperationW with FO_DELETE | FOF_ALLOWUNDO, through
+      // js-ctypes. A drive whose Recycle Bin does not answer SHQueryRecycleBinW is never touched, because
+      // FOF_ALLOWUNDO deletes for good where there is none. Other systems have no helper yet: the action stays
+      // disabled there and nothing is deleted.
+      let winShell = null;
+      function windowsShell() {
+        if (winShell) return winShell;
+        if (!/^Win/i.test(navigator.platform || "")) return null;
+        try {
+          // js-ctypes is a module in current builds (the bare `ctypes` global is gone); older ones still have the global.
+          let CT = null;
+          try { if (typeof ctypes === "object") CT = ctypes; } catch (_) {}
+          if (!CT) CT = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs")?.ctypes || null;
+          if (!CT) return null;
+          const SHFILEOPSTRUCTW = CT.StructType("SHFILEOPSTRUCTW", [
+            { hWnd: CT.voidptr_t },
+            { wFunc: CT.uint32_t },
+            { pFrom: CT.wchar_t.ptr },
+            { pTo: CT.wchar_t.ptr },
+            { fFlags: CT.uint16_t },
+            { fAnyOperationsAborted: CT.int32_t },
+            { hNameMappings: CT.voidptr_t },
+            { lpszProgressTitle: CT.wchar_t.ptr },
+          ]);
+          const SHQUERYRBINFO = CT.StructType("SHQUERYRBINFO", [
+            { cbSize: CT.uint32_t },
+            { i64Size: CT.uint64_t },
+            { i64NumItems: CT.uint64_t },
+          ]);
+          const lib = CT.open("shell32.dll");
+          const SHFileOperationW = lib.declare("SHFileOperationW", CT.winapi_abi, CT.int, SHFILEOPSTRUCTW.ptr);
+          const SHQueryRecycleBinW = lib.declare("SHQueryRecycleBinW", CT.winapi_abi, CT.int32_t, CT.wchar_t.ptr, SHQUERYRBINFO.ptr);
+          const wstr = (s, extra = 0) => {
+            const a = CT.wchar_t.array(s.length + extra)();
+            for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+            for (let i = s.length; i < s.length + extra; i++) a[i] = 0;
+            return a;
+          };
+          winShell = {
+            // Every drive the paths sit on must have a Recycle Bin: with FOF_ALLOWUNDO a drive without one would
+            // delete for good. A network share is refused as well, for the same reason.
+            available(paths) {
+              const roots = [...new Set(paths.map((path) => windowsDriveOf(path)))];
+              if (!roots.length || roots.some((root) => !root)) return false;
+              const info = new SHQUERYRBINFO();
+              info.cbSize = SHQUERYRBINFO.size;
+              return roots.every((root) => SHQueryRecycleBinW(wstr(root, 1), info.address()) === 0);
+            },
+            trash(paths) {
+              const op = new SHFILEOPSTRUCTW();
+              op.hWnd = null;
+              op.wFunc = WINDOWS_TRASH.wFunc;
+              op.pFrom = wstr(windowsTrashFrom(paths));
+              op.pTo = null;
+              op.fFlags = WINDOWS_TRASH.fFlags;
+              op.fAnyOperationsAborted = 0;
+              op.hNameMappings = null;
+              op.lpszProgressTitle = null;
+              const code = SHFileOperationW(op.address());
+              return { code, aborted: Number(op.fAnyOperationsAborted) };
+            },
+          };
+        } catch (error) {
+          warn(error);
+          winShell = null;
+        }
+        return winShell;
+      }
+      const systemTrash = (paths) => runSystemTrash(paths, windowsShell());
+      // What the menu needs to know before offering the action: is there an OS Trash on this system at all, and does
+      // the drive of this note have a Recycle Bin? Both are synchronous, so the row is never a promise.
+      function systemTrashState(id) {
+        const shell = windowsShell();
+        if (!shell) return { supported: false, available: false };
+        const path = typeof store.notePath === "function" ? store.notePath(id) : "";
+        let available = false;
+        try { available = !!path && Boolean(shell.available([path])); } catch (_) { available = false; }
+        return { supported: true, available };
+      }
+      const trashNoteInSystem = (id) => (typeof store.trashToSystem === "function" ? store.trashToSystem(id, systemTrash) : Promise.resolve({ ok: false, reason: "unsupported" }));
       // Pictures: bytes are read through the store (validated asset paths only) and shown from a local blob URL.
       // One URL per picture file is kept for the window's lifetime and revoked on teardown.
       const assetUrls = new Map();
@@ -47113,7 +47485,7 @@ __zentralShim.register = function (def) {
         try { unsubscribeTickPause?.(); } catch (_) {}
         tick.destroy();
       });
-      const env = { openLink, copyText, exportNote, exportAll, exportZip, exportBackupZip, exportObsidianVault, pickObsidianVault, importObsidianVault, pickBackupZip, restoreBackupZip, importFolder, printNote, exportCalendarWeek, printCalendarWeek, exportReminderHistory, pickIcs, saveIcs, revealFolder, readOpts, getPref, setPref, loadAsset, now: () => Date.now(),
+      const env = { openLink, copyText, exportNote, exportAll, exportZip, exportBackupZip, exportObsidianVault, pickObsidianVault, importObsidianVault, pickBackupZip, restoreBackupZip, importFolder, printNote, exportCalendarWeek, printCalendarWeek, exportReminderHistory, pickIcs, saveIcs, revealFolder, revealFile, openInObsidian, refreshObsidianVault, obsidianState, systemTrashState, trashNoteInSystem, readOpts, getPref, setPref, loadAsset, now: () => Date.now(),
         // Visibility rules live in meta.json, which raises no store event: the sheet asks for the Zen Agenda refresh.
         refreshAgenda: () => { if (!disposed && agendaEnabled()) { agendaController.invalidate?.(); agendaController.schedule(); } },
         // SB6.5: Agenda Doctor diagnostics & safe one-click repair (wired to live host DOM + reminder history).
