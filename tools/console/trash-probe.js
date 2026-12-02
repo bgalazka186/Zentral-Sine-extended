@@ -5,6 +5,8 @@
  * same call Notes will use (shell32!SHFileOperationW via js-ctypes, FO_DELETE + FOF_ALLOWUNDO) and checks that the
  * file is gone and that the Recycle Bin count went up. The probe file stays in the Recycle Bin (empty it whenever).
  *
+ * js-ctypes is not a global any more: it is the `ctypes` export of resource://gre/modules/ctypes.sys.mjs.
+ *
  * The report is copied to the clipboard on its own and printed below; paste it back in the chat.
  * Nothing else is touched: no note, no setting, no profile file.
  */
@@ -15,42 +17,50 @@
   out.os = guard("appinfo.OS", () => Services.appinfo.OS);
   out.version = guard("appinfo.version", () => Services.appinfo.version);
   out.tempDir = guard("PathUtils.tempDir", () => PathUtils.tempDir);
-  out.ctypes = typeof ctypes;
   out.ioUtils = guard("IOUtils", () => ({ remove: typeof IOUtils.remove, moveToTrash: typeof IOUtils.moveToTrash }));
   out.nsIFile = guard("nsIFile", () => {
     const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
     return { reveal: typeof f.reveal, launch: typeof f.launch, moveToTrash: typeof f.moveToTrash };
   });
+  // The bare global (older browsers) first, then the module every current build ships.
+  const globalCtypes = guard("typeof ctypes", () => typeof ctypes);
+  const moduleCtypes = guard("ctypes.sys.mjs", () => typeof ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs")?.ctypes);
+  out.ctypes = { global: globalCtypes ?? "error", module: moduleCtypes ?? "error" };
+  const C = guard("load ctypes", () => {
+    if (globalCtypes === "object") return ctypes;
+    const mod = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
+    return mod && typeof mod.ctypes === "object" ? mod.ctypes : null;
+  });
 
   // ---- the two shell calls Notes needs -------------------------------------------------------------------
   // SHFILEOPSTRUCTW (shellapi.h): HWND, UINT, LPCWSTR, LPCWSTR, FILEOP_FLAGS(WORD), BOOL, LPVOID, LPCWSTR.
   const FO_DELETE = 0x3, FOF_ALLOWUNDO = 0x40, FOF_NOCONFIRMATION = 0x10, FOF_SILENT = 0x4, FOF_NOERRORUI = 0x400;
-  const build = (C) => {
-    const SHFILEOPSTRUCTW = C.StructType("SHFILEOPSTRUCTW", [
-      { hWnd: C.voidptr_t },
-      { wFunc: C.uint32_t },
-      { pFrom: C.wchar_t.ptr },
-      { pTo: C.wchar_t.ptr },
-      { fFlags: C.uint16_t },
-      { fAnyOperationsAborted: C.int32_t },
-      { hNameMappings: C.voidptr_t },
-      { lpszProgressTitle: C.wchar_t.ptr },
+  const build = (K) => {
+    const SHFILEOPSTRUCTW = K.StructType("SHFILEOPSTRUCTW", [
+      { hWnd: K.voidptr_t },
+      { wFunc: K.uint32_t },
+      { pFrom: K.wchar_t.ptr },
+      { pTo: K.wchar_t.ptr },
+      { fFlags: K.uint16_t },
+      { fAnyOperationsAborted: K.int32_t },
+      { hNameMappings: K.voidptr_t },
+      { lpszProgressTitle: K.wchar_t.ptr },
     ]);
-    const SHQUERYRBINFO = C.StructType("SHQUERYRBINFO", [
-      { cbSize: C.uint32_t },
-      { i64Size: C.uint64_t },
-      { i64NumItems: C.uint64_t },
+    const SHQUERYRBINFO = K.StructType("SHQUERYRBINFO", [
+      { cbSize: K.uint32_t },
+      { i64Size: K.uint64_t },
+      { i64NumItems: K.uint64_t },
     ]);
-    const shell32 = C.open("shell32.dll");
+    const shell32 = K.open("shell32.dll");
     return {
       SHFILEOPSTRUCTW, SHQUERYRBINFO, shell32,
-      SHFileOperationW: shell32.declare("SHFileOperationW", C.winapi_abi, C.int, SHFILEOPSTRUCTW.ptr),
-      SHQueryRecycleBinW: shell32.declare("SHQueryRecycleBinW", C.winapi_abi, C.int32_t, C.wchar_t.ptr, SHQUERYRBINFO.ptr),
+      SHFileOperationW: shell32.declare("SHFileOperationW", K.winapi_abi, K.int, SHFILEOPSTRUCTW.ptr),
+      SHQueryRecycleBinW: shell32.declare("SHQueryRecycleBinW", K.winapi_abi, K.int32_t, K.wchar_t.ptr, SHQUERYRBINFO.ptr),
     };
   };
   // A NUL-terminated wide string; pFrom needs a second NUL, so callers pass +2.
-  const wstr = (C, s, extra = 1) => {
-    const a = C.wchar_t.array(s.length + extra)();
+  const wstr = (K, s, extra = 1) => {
+    const a = K.wchar_t.array(s.length + extra)();
     for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
     for (let i = s.length; i < s.length + extra; i++) a[i] = 0;
     return a;
@@ -60,11 +70,11 @@
   const recycleBin = (lib, root) => {
     const info = new lib.SHQUERYRBINFO();
     info.cbSize = lib.SHQUERYRBINFO.size;
-    const hr = lib.SHQueryRecycleBinW(wstr(ctypes, root), info.address());
+    const hr = lib.SHQueryRecycleBinW(wstr(C, root), info.address());
     return { hr, items: Number(String(info.i64NumItems)), bytes: Number(String(info.i64Size)) };
   };
   const trash = (lib, paths) => {
-    const from = wstr(ctypes, paths.map(winPath).join("\0"), 2);
+    const from = wstr(C, paths.map(winPath).join("\0"), 2);
     const op = new lib.SHFILEOPSTRUCTW();
     op.hWnd = null; op.wFunc = FO_DELETE; op.pFrom = from; op.pTo = null;
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
@@ -73,8 +83,8 @@
     return { code, aborted: Number(op.fAnyOperationsAborted) };
   };
 
-  if (typeof ctypes === "object" && out.os === "WINNT") {
-    const lib = guard("ctypes/shell32", () => build(ctypes));
+  if (C && out.os === "WINNT") {
+    const lib = guard("ctypes/shell32", () => build(C));
     if (lib) {
       out.structSize = { SHFILEOPSTRUCTW: lib.SHFILEOPSTRUCTW.size, SHQUERYRBINFO: lib.SHQUERYRBINFO.size };
       const root = driveOf(out.tempDir || "");
@@ -88,7 +98,7 @@
       if (probe) {
         await IOUtils.writeUTF8(probe, "Zentral Notes trash probe " + new Date().toISOString() + "\n");
         const existed = await IOUtils.exists(probe);
-        const bin = out.recycleBinBefore && out.recycleBinBefore.hr === 0 ? out.recycleBinBefore.items : null;
+        const bin = out.recycleBinBefore.items;
         const res = guard("SHFileOperationW", () => trash(lib, [probe]));
         const existsAfter = await IOUtils.exists(probe);
         const after = guard("SHQueryRecycleBinW after", () => recycleBin(lib, root));
@@ -96,13 +106,13 @@
           file: probe, existedBefore: existed, result: res, existsAfter,
           recycleBinItemsBefore: bin, recycleBinItemsAfter: after ? after.items : null,
           verdict: !res ? "call failed" : res.code !== 0 ? "SHFileOperationW returned " + res.code
-            : existsAfter ? "the file is still there" : after && bin !== null && after.items > bin ? "moved to the Recycle Bin" : "file gone, Recycle Bin count unchanged",
+            : existsAfter ? "the file is still there" : after && after.items > bin ? "moved to the Recycle Bin" : "file gone, Recycle Bin count unchanged",
         };
       }
       try { lib.shell32.close(); } catch (_) {}
     }
   } else {
-    out.skipped = "ctypes or Windows missing: nothing was tested end to end";
+    out.skipped = "no ctypes or not Windows: nothing was tested end to end";
   }
 
   const text = "ZENTRAL TRASH PROBE\n" + JSON.stringify(out, null, 2);

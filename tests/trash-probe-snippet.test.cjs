@@ -26,7 +26,7 @@ function sizeof(fields) {
 }
 const decode = (a) => { let s = ""; for (let i = 0; i < a.length && a[i]; i++) s += String.fromCharCode(a[i]); return s; };
 
-function world({ os = "WINNT", recycleHr = 0, trashCode = 0 } = {}) {
+function world({ os = "WINNT", recycleHr = 0, trashCode = 0, ctypesSource = "module" } = {}) {
   const files = new Map(), bin = [], calls = [], clipboard = [], logs = [];
   const C = {
     voidptr_t: { t: "voidptr_t" }, uint32_t: { t: "uint32_t" }, uint16_t: { t: "uint16_t" }, int32_t: { t: "int32_t" },
@@ -59,8 +59,16 @@ function world({ os = "WINNT", recycleHr = 0, trashCode = 0 } = {}) {
       close: () => {},
     }),
   };
+  // ctypesSource: "module" = resource://gre/modules/ctypes.sys.mjs (every current build), "global" = the bare global
+  // of older builds, "none" = neither (the probe must then test nothing at all).
   const sandbox = {
-    ctypes: C,
+    ChromeUtils: {
+      importESModule: (uri) => {
+        if (uri !== "resource://gre/modules/ctypes.sys.mjs") throw new Error("no such module: " + uri);
+        if (ctypesSource !== "module") throw new Error("ctypes module missing");
+        return { ctypes: C };
+      },
+    },
     Services: { appinfo: { OS: os, version: "1.25b" } },
     IOUtils: { writeUTF8: async (p, text) => { files.set(p, text); }, exists: async (p) => files.has(p) },
     PathUtils: { tempDir: "C:\\Users\\owner\\AppData\\Local\\Temp", join: (...parts) => parts.join("\\") },
@@ -71,6 +79,7 @@ function world({ os = "WINNT", recycleHr = 0, trashCode = 0 } = {}) {
     Ci: { nsIClipboardHelper: "clipboard", nsIFile: "file" },
     console: { log: (...a) => logs.push(a.join(" ")) },
   };
+  if (ctypesSource === "global") sandbox.ctypes = C;
   return { sandbox, files, bin, calls, clipboard, logs };
 }
 
@@ -86,7 +95,7 @@ async function run(opts) {
   await test("Windows with a Recycle Bin: the probe file really goes to the Recycle Bin and the report is copied", async () => {
     const { report, message, clipboard, calls, bin, files } = await run({});
     assert.equal(report.os, "WINNT");
-    assert.equal(report.ctypes, "object");
+    assert.deepEqual(report.ctypes, { global: "undefined", module: "object" }, "current builds expose ctypes as a module, not a global");
     assert.deepEqual(report.nsIFile, { reveal: "function", launch: "function", moveToTrash: "undefined" }, "nsIFile has no moveToTrash");
     assert.equal(report.ioUtils.moveToTrash, "undefined");
     assert.deepEqual(report.structSize, { SHFILEOPSTRUCTW: 56, SHQUERYRBINFO: 24 }, "the declared structs have the documented x64 layout");
@@ -125,11 +134,26 @@ async function run(opts) {
   });
 
   await test("the shell refuses (a sharing violation): the file stays and the code is reported", async () => {
-    const { report, files } = await run({ trashCode: 0x75 });
-    assert.equal(report.endToEnd.result.code, 0x75);
+    const { report, files } = await run({ trashCode: 32 });
+    assert.equal(report.endToEnd.result.code, 32, "ERROR_SHARING_VIOLATION");
     assert.equal(report.endToEnd.existsAfter, true);
-    assert.equal(report.endToEnd.verdict, "SHFileOperationW returned 117");
+    assert.equal(report.endToEnd.verdict, "SHFileOperationW returned 32");
     assert.equal(files.size, 1);
+  });
+
+  await test("an older build with the bare ctypes global is used as it is", async () => {
+    const { report, bin } = await run({ ctypesSource: "global" });
+    assert.deepEqual(report.ctypes, { global: "object", module: "error" }, "the module is not there, so its import failed");
+    assert.equal(report.endToEnd.verdict, "moved to the Recycle Bin");
+    assert.equal(bin.length, 1);
+  });
+
+  await test("no ctypes at all (module and global): the probe says so and touches nothing", async () => {
+    const { report, files, calls } = await run({ ctypesSource: "none" });
+    assert.deepEqual(report.ctypes, { global: "undefined", module: "error" });
+    assert.match(report.skipped, /no ctypes or not Windows/);
+    assert.equal(files.size, 0);
+    assert.equal(calls.length, 0);
   });
 
   await test("not Windows: the probe reports what it found and tests nothing", async () => {
