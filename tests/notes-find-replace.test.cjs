@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-21 — find and replace in notes. Pure core (plan/one/all/summary) and the real sheet through a fake DOM:
  * replacing one, replacing all, matching options, no matches, a stale range, the 500-match cap, read-only and
  * Trash notes, other notes staying untouched, one undo step, and the keyboard/aria wiring. Does NOT prove layout,
  * real scrolling, native textarea undo, or clipboard access. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 document.createRange = () => ({ setStart(n, s) { this.n = n; this.s = s; }, setEnd() {}, getBoundingClientRect() { return { top: this.s * 10, height: 10 }; } });

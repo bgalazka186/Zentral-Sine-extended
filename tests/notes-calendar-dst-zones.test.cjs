@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // OW-23 DST & summer-time <-> standard-time transition tests.
 // Named with "zones" so `node tests/run-all.cjs --tz` runs every case under UTC, Europe/Warsaw,
 // America/Los_Angeles, and Pacific/Auckland.
@@ -247,7 +248,7 @@ const openCalendarRow = (root, trigger, label, match = (text, want) => text === 
   });
 
   // ---------------------------------------------------------------- UI integration in the real sheet
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

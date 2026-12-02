@@ -10,10 +10,31 @@
     "size": "16px"
   },
   {
-    "property": "zen.workspace.bgalazka.mmb_unload_normal_tabs",
-    "label": "Middle-click unloads normal tabs",
+    "property": "zen.workspace.zentral.language",
+    "label": "Language (all Zentral parts)",
+    "description": "The language of Notes, the sidebar widgets and the other parts that have translations. A part can have its own choice in its own settings; \"Same as the browser\" uses the browser's language when a translation exists, otherwise English.",
+    "type": "dropdown",
+    "defaultValue": "auto",
+    "options": [
+      {
+        "label": "Same as the browser",
+        "value": "auto"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
+      }
+    ]
+  },
+  {
+    "property": "zen.workspace.bgalazka.corner_tiles",
+    "label": "Panels on Essential Tabs",
     "type": "checkbox",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "property": "zen.workspace.apps.sidebar.enabled",
@@ -22,14 +43,8 @@
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.zentral.video_preview.enabled",
-    "label": "Sidebar Video Preview",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.tabgroups.enabled",
-    "label": "Enable Enhanced Tab Groups & Color Picker",
+    "property": "zen.workspace.zentral.startup.enabled",
+    "label": "Enable Load at Startup in essential and pinned tab right-click menus",
     "type": "checkbox",
     "defaultValue": true
   },
@@ -40,16 +55,22 @@
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.bgalazka.corner_tiles",
-    "label": "Panels on Essential Tabs",
+    "property": "zen.workspace.tabgroups.enabled",
+    "label": "Enable Enhanced Tab Groups & Color Picker",
     "type": "checkbox",
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.zentral.startup.enabled",
-    "label": "Enable Load at Startup in essential and pinned tab right-click menus",
+    "property": "zen.workspace.zentral.video_preview.enabled",
+    "label": "Sidebar Video Preview",
     "type": "checkbox",
     "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.bgalazka.mmb_unload_normal_tabs",
+    "label": "Middle-click unloads normal tabs",
+    "type": "checkbox",
+    "defaultValue": false
   },
   {
     "type": "text",
@@ -1132,6 +1153,27 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.folder_colors.language",
+    "label": "Folder colors language",
+    "description": "Words in the folder color menu and editor. Follows the Zentral language (Settings > Start here) until you choose otherwise.",
+    "type": "dropdown",
+    "defaultValue": "inherit",
+    "options": [
+      {
+        "label": "Same as the Zentral language",
+        "value": "inherit"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
+      }
+    ]
+  },
+  {
     "property": "zen.workspace.zentral.folder_colors.menu",
     "label": "Add folder colors to right-click menus",
     "type": "checkbox",
@@ -1714,12 +1756,12 @@
   {
     "property": "zen.workspace.zentral.widgets.language",
     "label": "Language of the widgets",
-    "description": "Follow the Notes language until you choose otherwise; a choice made here is kept.",
+    "description": "Follows the Zentral language (Settings > Essentials) until you choose otherwise; a choice made here is kept.",
     "type": "dropdown",
     "defaultValue": "auto",
     "options": [
       {
-        "label": "Follow the Notes language",
+        "label": "Same as the Zentral language",
         "value": "auto"
       },
       {
@@ -2526,6 +2568,27 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.boost.language",
+    "label": "Boost language",
+    "description": "Words on the Memory Boost card. Follows the Zentral language (Settings > Start here) until you choose otherwise.",
+    "type": "dropdown",
+    "defaultValue": "inherit",
+    "options": [
+      {
+        "label": "Same as the Zentral language",
+        "value": "inherit"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
+      }
+    ]
+  },
+  {
     "type": "text",
     "label": "**Memory Boost · Limiter**",
     "size": "16px"
@@ -3194,8 +3257,12 @@
     "property": "zen.workspace.zentral.notes.language",
     "label": "Notes language",
     "type": "dropdown",
-    "defaultValue": "en",
+    "defaultValue": "inherit",
     "options": [
+      {
+        "label": "Same as the Zentral language",
+        "value": "inherit"
+      },
       {
         "label": "English",
         "value": "en"
@@ -4823,6 +4890,23 @@
     "type": "text",
     "label": "**Modules & CSS Files · File loading**",
     "size": "16px"
+  },
+  {
+    "property": "zen.workspace.zentral.windows",
+    "label": "Windows that run Zentral",
+    "description": "Popups (login, OAuth, calendar invitations and other windows opened by web pages) never load Zentral. \"First window only\" also skips every other normal browser window, so they use no memory or timers. Takes effect for windows opened after the change; if the first window is closed, the others stay without Zentral until a new window is opened.",
+    "type": "dropdown",
+    "defaultValue": "all",
+    "options": [
+      {
+        "label": "Every normal browser window",
+        "value": "all"
+      },
+      {
+        "label": "First window only",
+        "value": "main"
+      }
+    ]
   },
   {
     "property": "zen.workspace.zentral.modules.video.enabled",

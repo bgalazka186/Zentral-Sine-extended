@@ -523,7 +523,7 @@ test("the Folder Color selector mirrors all eight global folder behavior switche
   ]);
   assert.equal(values[0].fallback, false);
   assert.ok(values.slice(1).every((x) => x.fallback === true));
-  assert.match(source, /behaviorBox\.appendChild\(createElement\("summary", \{ text: \"Folder appearance behavior\" \}\)\)/);
+  assert.match(source, /behaviorBox\.appendChild\(createElement\("summary", \{ text: tr\(\"Folder appearance behavior\"\) \}\)\)/);
   assert.match(source, /syncRootFlags\(\);\s*schedulePaint\(\);\s*announceDefaultsChanged\(\);/);
 });
 

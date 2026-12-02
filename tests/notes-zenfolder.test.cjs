@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Part A groundwork: pure projection + tab-safety policy. NOT wired to Zen; proves the decisions only.
  * Real Zen folder creation, Sync exclusion and drag/drop cancelling are NOT covered (see docs/NOTES-ZEN-FOLDER-BLOCKER.md). */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
 win.window = win;

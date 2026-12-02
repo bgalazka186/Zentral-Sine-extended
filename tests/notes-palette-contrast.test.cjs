@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T3.6a: accessible color-palette contrast across themes, presets, previews, folders, and calendar views (T2.3g). */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const notesSource = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const notesSource = readNotesSource();
 const notesCss = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 const foldersSource = fs.readFileSync(path.resolve(__dirname, "../additional/folders/ZentralColorfulFolders.uc.js"), "utf8");
 

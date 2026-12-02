@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T3.5: the callout toolbar button. Two things were LEFT from the audit:
  *   1. a primary click must insert the LAST-USED callout (remembered per window, never stored), and
  *   2. the picker must offer the extended kinds the old spec named — `[!faq]-` (a foldable question), `[!bingo]`,
@@ -11,7 +12,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
-const SRC = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const flavors = require(path.join(root, "additional/notes/flavors/ZentralNotesFlavors.js"));
 
 const seam = {};

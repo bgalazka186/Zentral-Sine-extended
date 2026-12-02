@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* AU-B5: Week start day setting (Monday / Sunday, default Monday) + optional week numbers column
  * across Month, narrow Month picker, Week, shared mini date picker, and week export. */
 const assert = require("node:assert/strict");
@@ -87,7 +88,7 @@ function loadSeam() {
       stat: async (p) => ({ size: (disk.get(p) || "").length }),
     },
   };
-  const src = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   vm.runInNewContext(src, ctx, { filename: "ZentralNotes.uc.js" });
   return { seam: win.__zentralNotesTestSeam, dom, win, disk };
 }

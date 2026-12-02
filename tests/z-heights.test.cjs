@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Keeps z-heights_map.md honest and guards the stacking order that has already caused bugs:
  * panels vs RSS card vs Big Preview vs notes vs settings. */
 const assert = require("node:assert/strict"),
@@ -43,7 +44,7 @@ test("RSS, Notes, and Agenda hover cards share the top-layer popover engine that
   assert.match(engine, /c\.hidePopover\?\.\(\);[\s\S]{0,120}c\.showPopover\(\);/, "hide+show moves it above earlier popovers");
   assert.match(engine, /dropCard\(node\)/, "leaves the top layer when hidden");
   const rssJs = fs.readFileSync(path.join(root, "additional/rss/ZentralRssDisplay.uc.js"), "utf8");
-  const notesJs = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+  const notesJs = readNotesSource();
   assert.match(rssJs, /createSidebarHoverCard/, "RSS uses the shared hover card engine");
   assert.match(notesJs, /createSidebarHoverCard/, "Notes & Agenda use the shared hover card engine");
   for (const cssFile of ["additional/rss/ZentralRssDisplay.css", "additional/notes/ZentralNotes.css"]) {

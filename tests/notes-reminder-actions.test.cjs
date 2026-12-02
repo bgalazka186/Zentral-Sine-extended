@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Reminder alert actions, Agenda checkbox <-> lifecycle sync and cross-window alert claim (roadmap B3.3.32-4).
  * Node + fake IO/clock only: proves the wiring, NOT how Zen's notification box or IOUtils behave. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const calPath = path.resolve(__dirname, "../additional/notes/calendar/ZentralNotesCalendar.js");
 const cal = require(calPath);

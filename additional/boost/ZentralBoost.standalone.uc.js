@@ -52,6 +52,52 @@ const __zentralShim = (function () {
     } catch (_) {}
     return fallback;
   }
+  // ---- which windows run this mod --------------------------------------------------------------------------------
+  // The same block, word for word, as in loader/Zentral.uc.js (tests/window-gate.test.cjs fails when they differ): a
+  // popup (login, OAuth, calendar invitation, a window a panel page opened) never starts a standalone mod either.
+  function zentralWindowSkipReason(win, mode, windowsInCreationOrder) {
+    const technical = (candidate) => {
+      try {
+        const root = candidate.document?.documentElement;
+        if (!root) return "";
+        if (candidate.toolbar && candidate.toolbar.visible === false) return "a popup window (no toolbar)";
+        if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
+        const type = root.getAttribute("windowtype");
+        if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+      } catch (_) {}
+      return "";
+    };
+    const mine = technical(win);
+    if (mine) return mine;
+    if (mode === "main") {
+      try {
+        for (const other of windowsInCreationOrder || []) {
+          if (other === win) return "";
+          if (!technical(other)) return "not the first browser window (Settings > Modules: first window only)";
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+  let windowSkipReason = null;
+  function windowSkipped() {
+    if (windowSkipReason !== null) return windowSkipReason;
+    windowSkipReason = "";
+    try {
+      let mode = "all";
+      try {
+        mode = Services.prefs.getStringPref("zen.workspace.zentral.windows", "all");
+      } catch (_) {}
+      windowSkipReason = zentralWindowSkipReason(window, mode, [...Services.wm.getEnumerator("navigator:browser")]);
+    } catch (_) {}
+    if (windowSkipReason) {
+      window.ZentralSkippedWindow = windowSkipReason;
+      try {
+        console.info("[Zentral standalone] Not started in this window: " + windowSkipReason);
+      } catch (_) {}
+    }
+    return windowSkipReason;
+  }
   let stopped = false;
   function createNumericPrefSync(options) {
     const {
@@ -1063,6 +1109,8 @@ function nativeSidebarSide() {
         throw new Error("Standalone registration needs id and init");
       // 1. The full pack owns every feature it contains.
       if (window.ZentralRuntime) return;
+      // 1b. Popups and other technical windows never start a mod.
+      if (windowSkipped()) return;
       // Live re-run (Sine reloads scripts): replace the previous instance.
       try {
         features[def.id]?.dispose?.();
@@ -1436,8 +1484,12 @@ const __zentralEmbeddedLoader = (function () {
     const boostApi = () => options.api || window.ZentralBoost || null;
     const enabled = () => !disposed && isEnabled() === true;
     const language = () => {
-      const raw = window.navigator?.language || window.navigator?.userLanguage || "en";
       const api = boostApi();
+      // Boost's own choice, else the central Zentral language, else the browser's (resolved by Boost itself).
+      if (typeof api?.currentLanguage === "function") {
+        try { return api.widgetLanguage?.(api.currentLanguage()) || api.currentLanguage(); } catch (_) {}
+      }
+      const raw = window.navigator?.language || window.navigator?.userLanguage || "en";
       return typeof api?.widgetLanguage === "function"
         ? api.widgetLanguage(raw)
         : String(raw).toLowerCase().startsWith("pl") ? "pl" : "en";
@@ -2967,6 +3019,7 @@ __zentralShim.register = function (def) {
   const PREF = Object.freeze({
     ENABLED: "zen.workspace.zentral.boost.enabled",
     WIDGET_ENABLED: "zen.workspace.zentral.boost.widget_enabled",
+    LANGUAGE: "zen.workspace.zentral.boost.language",
     // W5: import a saved Widgets-owned toggle once; the old preference is read-only and is never cleared.
     LEGACY_WIDGET_ENABLED: "zen.workspace.zentral.widgets.boost.enabled",
     STARTUP_TRIM: "zen.workspace.zentral.boost.startup_trim",
@@ -3229,6 +3282,47 @@ __zentralShim.register = function (def) {
       "feedback.restoreAction": "Przywr\u00f3\u0107",
     }),
   });
+  // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
+  // (The same block, word for word, is in ZentralNotes.uc.js and ZentralWidgets.uc.js: each standalone mod carries its
+  // own copy, and tests/language-resolution.test.cjs fails when the copies differ.)
+  const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
+  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+    const usable = (code) => {
+      if (!code) return "";
+      if (!available) return code;
+      if (available.includes(code)) return code;
+      const base = code.split("-")[0];
+      return available.includes(base) ? base : "";
+    };
+    const own = norm(override);
+    if (own && own !== "inherit" && own !== "auto") {
+      const hit = usable(own);
+      if (hit) return hit;
+    }
+    const shared = norm(central);
+    if (shared && shared !== "auto") {
+      const hit = usable(shared);
+      if (hit) return hit;
+    }
+    return usable(norm(browser)) || "en";
+  }
+  // The language the card speaks right now: Boost's own choice, else the central one, else the browser's.
+  function boostCurrentLanguage() {
+    const read = (key, fallback) => {
+      try { return Services.prefs.getStringPref(key, fallback); } catch (_) { return fallback; }
+    };
+    let browser = "";
+    try { browser = Services.locale.appLocaleAsBCP47 || ""; } catch (_) {}
+    // The card used to follow the page locale only; that stays the last resort when the browser reports none.
+    if (!browser) browser = window.navigator?.language || "";
+    return zentralResolveLanguage({
+      override: read(PREF.LANGUAGE, "inherit"),
+      central: read(ZENTRAL_LANGUAGE_PREF, "auto"),
+      browser,
+      available: ["en", "pl"],
+    });
+  }
   function boostWidgetLanguage(raw) {
     const code = String(raw || "en").toLowerCase();
     return code === "pl" || code.startsWith("pl-") ? "pl" : "en";
@@ -6126,6 +6220,7 @@ __zentralShim.register = function (def) {
         // strings; both UIs call these pure helpers for the shared Game Mode preview and snapshot wording.
         BOOST_WIDGET_STRINGS,
         widgetLanguage: boostWidgetLanguage,
+        currentLanguage: boostCurrentLanguage,
         widgetText: boostWidgetText,
         widgetMenu: boostWidgetMenuItems,
         widgetPreviewText: boostWidgetPreviewText,

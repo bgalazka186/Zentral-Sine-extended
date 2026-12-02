@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-58: an item that came from an `.ics` file is a calendar item in its own right.
  * It has no note body to edit, so "delete it in its source note" is a lie about a note that does not exist. The rule
  * is one predicate (`itemOwnsNoteText` / `itemIsFreeStanding`), used by the menu model, the delete handler and the
@@ -11,7 +12,7 @@ const vm = require("node:vm");
 const calPath = path.resolve(__dirname, "../additional/notes/calendar/ZentralNotesCalendar.js");
 const cal = require(calPath);
 const dom = require("./helpers/fake-dom.cjs")();
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const en = require("../additional/notes/i18n/en.js");
 const pl = require("../additional/notes/i18n/pl.js");
 cal.registerLanguage("en", en);

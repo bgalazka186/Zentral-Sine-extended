@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-103: "switching zentral web panel forces user out of all notes/calendar view."
  *
  * Switching the panel tears the sheet down and builds it again. `finishOpen` finished every open by opening a note,
@@ -20,7 +21,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet() {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const win = {

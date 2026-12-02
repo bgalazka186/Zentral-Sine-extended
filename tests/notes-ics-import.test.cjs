@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-53: bringing a Google Calendar (or any other calendar's) `.ics` file into the calendar.
  *
  * Google's own export is the fixture that matters, so the sample below is shaped like one: CRLF lines folded at 75
@@ -248,7 +249,7 @@ test("the source file itself has no other job: no writes, no network, no clock o
     assert.ok(item.x.icsUid, "and keeps the identity a second import needs");
   }
   test("the card is wired into the calendar's own tools, and writes only on Import", () => {
-  const src = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   // Reachable from Calendar → Tools, with its own row.
   assert.match(src, /id: "calendar-import-ics"[^\n]*askCalendarIcsImport/);
   // It reads the file through the env (like every other picker), and asks the pure layer for the plan.

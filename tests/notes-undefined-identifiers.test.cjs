@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* F0.9: no name in the Notes sources is used without a declaration.
  *
  * Notes is one large file made of nested closures (store, sheet, window host). A function that lives in one closure is
@@ -91,7 +92,7 @@ assert.equal(problems.length, 0, `${problems.length} use(s) of a name that no en
 // and reports nothing. A restored Agenda tab kept a bare title and the wrong icon that way.
 {
   const calendar = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-  const main = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+  const main = readNotesSource();
   const aliases = ["CALENDAR_PART", ...[...main.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*CALENDAR_PART\s*[;,]/g)].map((match) => match[1])];
   assert.ok(aliases.includes("C"), "the sheet's alias of the calendar part is recognised");
   const missing = [];

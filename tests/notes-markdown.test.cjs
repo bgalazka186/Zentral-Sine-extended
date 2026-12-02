@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Markdown fixtures for additional/notes/ZentralNotes.uc.js: parser (tables, images, quotes, rules,
  * strike, task lists), incremental-preview diff, HTML / text export and file naming.
  * Pure functions only; it does NOT prove how anything renders inside Zen. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;
@@ -740,7 +741,7 @@ test("T1.9 docked outline model tracks caret and scrolled section with bounded o
   assert.equal(c.scrolledHeading([40, 90, 140], 114), 1);
   assert.equal(c.scrolledHeading([40, 90, 140], 200), 2);
   assert.equal(c.scrolledHeading([40, 90, 140], 66, 0), 0);
-  const source = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const styles = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
   assert.ok(source.includes('class: "zn-outline-panel"'));
   assert.ok(source.includes('class: "zn-outline-items"'));

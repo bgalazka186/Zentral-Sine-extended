@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -7,7 +8,7 @@ const { execFileSync } = require("node:child_process");
 const ROOT = path.join(__dirname, "..");
 const doc = fs.readFileSync(path.join(ROOT, "docs/zen-1243b-compat-audit.md"), "utf8");
 const todo = fs.readFileSync(path.join(ROOT, "TODO_notes_roadmap.md"), "utf8");
-const notes = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const notes = readNotesSource();
 const widgets = fs.readFileSync(path.join(ROOT, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
 
 let passed = 0;

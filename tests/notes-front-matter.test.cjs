@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T1.5: foreign YAML front matter. Pure core only (parse, keep byte for byte, hide in the read view, tags / aliases
  * as pills); nothing here proves the pill row looks right inside Zen. */
 const assert = require("node:assert/strict"),
@@ -8,7 +9,7 @@ const assert = require("node:assert/strict"),
 const root = path.resolve(__dirname, "..");
 const flavors = require(path.join(root, "additional/notes/flavors/ZentralNotesFlavors.js"));
 const shortcuts = require(path.join(root, "additional/notes/flavors/ZentralNotesShortcuts.js"));
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.css"), "utf8");
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: { "notes-flavors": flavors, "notes-shortcuts": shortcuts }, ZentralRuntime: { register() {} } };

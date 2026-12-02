@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* V4-QS fake-DOM regression: Quick Settings must fit normal fonts and spill/clamp at large fonts. */
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 assert.match(source, /choiceDropdown\(o, value, \(v\) => \{[\s\S]*?writeValue\(o, v\);\s*\n\s*\}\),/, "native select changes persist without synchronously replacing the focused select");
 assert.match(source, /active\?\.localName === "select" && root\.contains\(active\)/, "standalone top-layer transitions are suppressed while an internal select owns focus");
 

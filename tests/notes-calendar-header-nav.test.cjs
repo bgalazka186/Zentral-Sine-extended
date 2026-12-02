@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-73 and OW-74 — the owner's two calendar-space reports of 2026-11-18.
 
    OW-73: "Recent and splitview/foldertree/hidecalendar have enough space to fit in 1 line but they do take 2."
@@ -17,7 +18,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const rootDir = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(rootDir, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.join(rootDir, "additional/notes/ZentralNotes.css"), "utf8");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const en = require("../additional/notes/i18n/en.js");

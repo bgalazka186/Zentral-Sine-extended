@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.13a: a holiday calendar that arrives as a FILE is not a local holiday.
  *
  * The owner's question was what happens when a Google holiday calendar meets the ICS work from `T2.13`. The answer,
@@ -157,7 +158,7 @@ await test("the CSS paints the imported mark quietly, and does not reuse the wor
 });
 
 await test("the calendar draws the mark from the day's own items, and nowhere else", () => {
-  const src = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   assert.match(src, /function applyImportedHolidayAttrs\(el, items\)/);
   assert.match(src, /applyWorkFreeAttrs\(cell, wf\);\s*\n\s*\/\/ T2\.13a[\s\S]{0,200}applyImportedHolidayAttrs\(cell, dayItems\)/);
   // The item button carries it too, so Week/Day/Agenda agree with Month.
@@ -167,7 +168,7 @@ await test("the calendar draws the mark from the day's own items, and nowhere el
 /* ---------- 5. the two places a person is told ---------- */
 
 await test("the import card says a holiday calendar is ordinary events, and the settings say holidays are local", () => {
-  const src = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   assert.match(src, /plan\.holidayFeed[\s\S]{0,160}t\("cal\.ics\.holidayFeed"/);
   assert.match(src, /zn-cal-holidays-imported-note[\s\S]{0,120}t\("cal\.holidays\.importedNote"\)/);
   // Both strings exist in both languages, so neither can ship as a raw key on screen.

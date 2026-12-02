@@ -1,11 +1,12 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Owner audit regression set for bugs BUG-01 through BUG-11 from v3.3.46. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const cal = require(path.join(__dirname, "..", "additional/notes/calendar/ZentralNotesCalendar.js"));
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

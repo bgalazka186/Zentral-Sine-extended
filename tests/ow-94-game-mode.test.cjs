@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-94 (plan B7): the pause switch, and Game Mode's decisions.
  *
  * Two things are proven here, and they are the two the plan spends its words on:
@@ -140,7 +141,7 @@ test("the video preview stops scanning without touching playback", () => {
 });
 
 test("Notes catches up on resume instead of losing the deadline", () => {
-  const source = read("additional/notes/ZentralNotes.uc.js");
+  const source = readNotesSource();
   assert.match(source, /if \(paused\(\)\) \{ native = null; return; \}/, "a paused service arms nothing");
   assert.match(source, /onPausedChange\(isPaused\) \{ if \(isPaused\) arm\(\); else check\("wake"\); \}/,
     "resume checks immediately, which fires what came due and re-arms");

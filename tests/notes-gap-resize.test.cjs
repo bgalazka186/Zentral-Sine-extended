@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Structural guard for pointer ownership when Notes is placed between Triple View panels.
  * A live Zen drag test is still required for native hit-testing and pointer capture. */
 const assert = require("node:assert/strict");
@@ -6,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
-const notes = read("additional/notes/ZentralNotes.uc.js");
+const notes = readNotesSource();
 const css = read("extension/panels/browsers/ZentralBrowserIntegrations.css");
 const sourceCss = read("additional/notes/ZentralNotes.css");
 assert.match(notes, /if \(between\) rootEl\.setAttribute\("bgalazka-notes-gap", "true"\);\s*else rootEl\.removeAttribute\("bgalazka-notes-gap"\);/,

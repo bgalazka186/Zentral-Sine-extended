@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-22 — "next match not on screen". The pure rule (what counts as visible, what the next one outside is, wrapping,
  * nothing-off-screen) and the real sheet through a fake DOM: several visible matches, off-screen matches in both
  * directions, wrap, the "all on screen" answer, the read view and split view, resizing, and accessible controls.
  * Does NOT prove real layout: the fake DOM's clientHeight/scrollTop are set by the test. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 document.createRange = () => ({ setStart(n, s) { this.n = n; this.s = s; }, setEnd() {}, getBoundingClientRect() { return { top: this.s * 10, height: 10 }; } });

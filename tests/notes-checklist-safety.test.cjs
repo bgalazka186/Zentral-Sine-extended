@@ -1,11 +1,12 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Regression fixtures: links / code / comment markers inside checklist items must never throw, and date keys must not use toISOString. */
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
 const root = path.resolve(__dirname, "../additional/notes");
-const source = fs.readFileSync(path.join(root, "ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Unit tests for the pure core and the file store of additional/notes/ZentralNotes.uc.js.
  * They use an in-memory file system and a manual clock. They prove the saving logic
  * (debounce + maximum wait, atomic write options, retry, backup fallback, trash, sync
@@ -8,7 +9,7 @@ const assert = require("node:assert/strict"),
   path = require("node:path"),
   vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

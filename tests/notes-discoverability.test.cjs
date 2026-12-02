@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T2.11b1: the Notes discoverability audit. The document must agree with the code it describes, and the in-app help
 // note must be reachable, stable and re-creatable.
 
@@ -8,7 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const DOC = fs.readFileSync(path.join(ROOT, "docs/NOTES_DISCOVERABILITY.md"), "utf8");
 
 let passed = 0;

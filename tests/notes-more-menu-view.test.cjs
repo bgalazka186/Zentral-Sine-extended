@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-104: "in all notes/calendar view 3 dots on most top bar is still linked to last open note, it can be confusing."
  *
  * The three-dot menu is the note's menu: delete, duplicate, move to folder. In the editor the header names the note, so
@@ -20,7 +21,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet() {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const win = {

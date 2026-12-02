@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const fs = require("node:fs");
@@ -22,7 +23,7 @@ const fs = require("node:fs");
   assert.equal(await b.refresh(), 0); assert.equal(remote.length, 1);
   off(); a.append({ ...entry, action: "reopened", at: 1235 }); assert.equal(events.length, 1);
   assert.deepEqual(cal.agendaPendingItems([{id: 1}, {id: 2}, {id: 3}], item => item.id === 1 ? "done" : item.id === 2 ? "dismissed" : "pending").map(x => x.id), [3]);
-  const ui = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const ui = readNotesSource();
   assert.match(ui, /agendaPendingItems\(CALENDAR_PART\.expandRange\(page\.items, from, to\), reminderLifecycleState\)/);
   assert.match(ui, /offCalendarHistory\s*=\s*store\.items\?\.history\?\.on/);
   assert.match(ui, /agendaHistoryUnsub\s*=\s*store\.items\?\.history\?\.on/);

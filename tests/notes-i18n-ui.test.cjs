@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* AU-B4b: Comprehensive EN + PL UI internationalization tests across all 7 roadmap areas,
  * strict dictionary parity, static key scanning, plural rules, per-key fallback, and live language switching. */
 const assert = require("node:assert/strict");
@@ -10,7 +11,7 @@ const ROOT = path.resolve(__dirname, "..");
 const enTable = require("../additional/notes/i18n/en.js");
 const plTable = require("../additional/notes/i18n/pl.js");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const notesSource = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const notesSource = readNotesSource();
 const calSource = fs.readFileSync(path.join(ROOT, "additional/notes/calendar/ZentralNotesCalendar.js"), "utf8");
 const standaloneManifest = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/notes/standalone.json"), "utf8"));
 

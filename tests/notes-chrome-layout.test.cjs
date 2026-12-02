@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-101: the note's top bar sank to the bottom of its own space and was half hidden by the tool strip.
  *
  * The sheet is a column flexbox (`.zentral-notes-sheet { display: flex; flex-direction: column }`). Every chrome row in
@@ -23,7 +24,7 @@ function test(name, fn) {
 }
 
 const CSS = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.css"), "utf8");
-const JS = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const JS = readNotesSource();
 
 /** The declaration block for a selector list containing `token`, as a string. */
 const rules = (token) => {

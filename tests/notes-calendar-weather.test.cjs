@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-96: the calendar's weather line and the two new week-view shapes.
  *
  * Four things are pinned here, and each one is a rule rather than an implementation detail:
@@ -19,7 +20,7 @@ function test(name, fn) {
   console.log("ok -", name);
 }
 
-const NOTES_SRC = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const NOTES_SRC = readNotesSource();
 const NOTES_CSS = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.css"), "utf8");
 const WIDGETS_SRC = fs.readFileSync(path.join(__dirname, "..", "additional", "widgets", "ZentralWidgets.uc.js"), "utf8");
 

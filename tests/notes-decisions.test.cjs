@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Pins the owner's Notes decisions so a later change has to be deliberate:
  *  - no encryption at rest (losing a key would lose the notes); notes stay plain, readable data
  *  - default sheet size is "peek"
@@ -8,7 +9,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path");
 const root = path.resolve(__dirname, "..");
-const js = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const js = readNotesSource();
 const prefs = fs.readFileSync(path.join(root, "additional/notes/preferences.json"), "utf8");
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
@@ -39,7 +40,7 @@ test("C2.1: docked card remembers its own geometry; heading levels differ; toolb
   assert.match(js, /ensureWidgetPlacedInWindow/, "widget is placed in open windows without customize mode");
 });
 test("a card folded away at its edge (autohide) still gives way to a Zentral panel", () => {
-  const js = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const js = readNotesSource();
   assert.match(js, /held: \(\) => isOpen,/, "the sheet reports open OR folded");
   assert.match(js, /!floating\?\.held\(\) \|\| !routeFor\(""\)\.host/, "adoptCard also adopts a folded card");
   assert.match(js, /host !== floating && floating\?\.held\(\)\) floating\.close\(\)/, "closeOthers also closes a folded card");

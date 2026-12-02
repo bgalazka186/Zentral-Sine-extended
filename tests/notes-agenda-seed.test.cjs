@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* B3.3.50-1: Agenda seed tabs and empty day folders. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -77,7 +78,7 @@ test("Zen Agenda controller removes a day folder that becomes empty", () => {
 });
 
 test("ZentralNotes UI removes Agenda seed tabs instead of hiding them", () => {
-  const ui = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const ui = readNotesSource();
   // The agenda seed helpers must settle (remove) the seed, mirroring zenSettleSeed.
   assert.match(ui, /function agendaSettleSeed\s*\(/, "agendaSettleSeed helper must exist");
   assert.match(ui, /agendaSettleSeed\s*\(\s*seed\s*,\s*root\s*,\s*"root"\s*\)/, "agendaEnsureRoot must settle its seed:root tab");
@@ -94,7 +95,7 @@ test("ZentralNotes UI removes Agenda seed tabs instead of hiding them", () => {
 // Exercise the actual UI functions with a small Zen folder host: some builds
 // keep empty folders, others synchronously delete one when its final tab closes.
 test("root and day seeds are removed, or safely recreated and preserved on auto-delete", () => {
-  const ui = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const ui = readNotesSource();
   const code = ui.slice(ui.indexOf("      // Some Zen versions delete a folder"), ui.indexOf("      function agendaRetireFolder")) +
     ui.slice(ui.indexOf("      function agendaMakeDay"), ui.indexOf("      function agendaTabFor")) +
     ui.slice(ui.indexOf("      const agendaApi ="), ui.indexOf("        add(entry)")).replace(/,\s*$/, "\n};");

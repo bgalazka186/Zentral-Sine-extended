@@ -2,6 +2,18 @@
   "owner": "colorful-folders",
   "schema": [
     {
+      "property": "zen.workspace.zentral.folder_colors.language",
+      "label": "Folder colors language",
+      "description": "Words in the folder color menu and editor. Follows the Zentral language (Settings > Start here) until you choose otherwise.",
+      "type": "dropdown",
+      "defaultValue": "inherit",
+      "options": [
+        { "label": "Same as the Zentral language", "value": "inherit" },
+        { "label": "English", "value": "en" },
+        { "label": "Polski (Polish)", "value": "pl" }
+      ]
+    },
+    {
       "property": "zen.workspace.zentral.folder_colors.enabled",
       "label": "Enable Colorful Folders",
       "type": "checkbox",
@@ -219,6 +231,11 @@
     }
   ],
   "settings": {
+    "zen.workspace.zentral.folder_colors.language": {
+      "category": "folder-colors",
+      "section": "Behavior",
+      "owner": "colorful-folders"
+    },
     "zen.workspace.zentral.folder_colors.enabled": {
       "category": "folder-colors",
       "section": "Behavior",

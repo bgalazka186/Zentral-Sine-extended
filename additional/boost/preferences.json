@@ -1,5 +1,26 @@
 [
   {
+    "property": "zen.workspace.zentral.boost.language",
+    "label": "Boost language",
+    "description": "Words on the Memory Boost card. Follows the Zentral language (Settings > Start here) until you choose otherwise.",
+    "type": "dropdown",
+    "defaultValue": "inherit",
+    "options": [
+      {
+        "label": "Same as the Zentral language",
+        "value": "inherit"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
+      }
+    ]
+  },
+  {
     "property": "zen.workspace.zentral.boost.enabled",
     "label": "Memory Boost",
     "type": "checkbox",
@@ -162,6 +183,27 @@
       {
         "label": "Never restore automatically",
         "value": "never"
+      }
+    ]
+  },
+  {
+    "property": "zen.workspace.zentral.language",
+    "label": "Language (all Zentral parts)",
+    "description": "The language of Notes, the sidebar widgets and the other parts that have translations. A part can have its own choice in its own settings; \"Same as the browser\" uses the browser's language when a translation exists, otherwise English.",
+    "type": "dropdown",
+    "defaultValue": "auto",
+    "options": [
+      {
+        "label": "Same as the browser",
+        "value": "auto"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
       }
     ]
   },

@@ -52,6 +52,52 @@ const __zentralShim = (function () {
     } catch (_) {}
     return fallback;
   }
+  // ---- which windows run this mod --------------------------------------------------------------------------------
+  // The same block, word for word, as in loader/Zentral.uc.js (tests/window-gate.test.cjs fails when they differ): a
+  // popup (login, OAuth, calendar invitation, a window a panel page opened) never starts a standalone mod either.
+  function zentralWindowSkipReason(win, mode, windowsInCreationOrder) {
+    const technical = (candidate) => {
+      try {
+        const root = candidate.document?.documentElement;
+        if (!root) return "";
+        if (candidate.toolbar && candidate.toolbar.visible === false) return "a popup window (no toolbar)";
+        if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
+        const type = root.getAttribute("windowtype");
+        if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+      } catch (_) {}
+      return "";
+    };
+    const mine = technical(win);
+    if (mine) return mine;
+    if (mode === "main") {
+      try {
+        for (const other of windowsInCreationOrder || []) {
+          if (other === win) return "";
+          if (!technical(other)) return "not the first browser window (Settings > Modules: first window only)";
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+  let windowSkipReason = null;
+  function windowSkipped() {
+    if (windowSkipReason !== null) return windowSkipReason;
+    windowSkipReason = "";
+    try {
+      let mode = "all";
+      try {
+        mode = Services.prefs.getStringPref("zen.workspace.zentral.windows", "all");
+      } catch (_) {}
+      windowSkipReason = zentralWindowSkipReason(window, mode, [...Services.wm.getEnumerator("navigator:browser")]);
+    } catch (_) {}
+    if (windowSkipReason) {
+      window.ZentralSkippedWindow = windowSkipReason;
+      try {
+        console.info("[Zentral standalone] Not started in this window: " + windowSkipReason);
+      } catch (_) {}
+    }
+    return windowSkipReason;
+  }
   let stopped = false;
   function createNumericPrefSync(options) {
     const {
@@ -1063,6 +1109,8 @@ function nativeSidebarSide() {
         throw new Error("Standalone registration needs id and init");
       // 1. The full pack owns every feature it contains.
       if (window.ZentralRuntime) return;
+      // 1b. Popups and other technical windows never start a mod.
+      if (windowSkipped()) return;
       // Live re-run (Sine reloads scripts): replace the previous instance.
       try {
         features[def.id]?.dispose?.();
@@ -14267,9 +14315,49 @@ __zentralShim.register = function (def) {
       PARK_PSEUDO: "zen.workspace.zentral.notes.park_pseudo_tabs",
     });
     // AU-B4b: active interface language and translation helpers backed by CALENDAR_PART or directly by window.__zentralNotesLangTables.
+    // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
+    // (The same block, word for word, is in ZentralWidgets.uc.js: each standalone mod carries its own copy, and
+    // tests/language-resolution.test.cjs fails when the two differ.)
+    const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
+    function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+      const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+      const usable = (code) => {
+        if (!code) return "";
+        if (!available) return code;
+        if (available.includes(code)) return code;
+        const base = code.split("-")[0];
+        return available.includes(base) ? base : "";
+      };
+      const own = norm(override);
+      if (own && own !== "inherit" && own !== "auto") {
+        const hit = usable(own);
+        if (hit) return hit;
+      }
+      const shared = norm(central);
+      if (shared && shared !== "auto") {
+        const hit = usable(shared);
+        if (hit) return hit;
+      }
+      return usable(norm(browser)) || "en";
+    }
+    // What Notes really uses right now (not yet cleaned against the installed language tables).
+    // t() asks for it on every string, so the answer is kept until one of the two language prefs changes. It is only
+    // kept once the pref observer is installed (notesLangWatching), so a host without observers always re-reads.
+    // (var, not let: a function declaration above may run before these lines do.)
+    var notesLangRawCache = null, notesLangWatching = false;
+    function notesLanguageRaw() {
+      if (notesLangWatching && notesLangRawCache !== null) return notesLangRawCache;
+      let override = "inherit", central = "auto", browser = "";
+      try { override = Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "inherit"); } catch (_) {}
+      try { central = Services.prefs.getStringPref(ZENTRAL_LANGUAGE_PREF, "auto"); } catch (_) {}
+      try { browser = Services.locale.appLocaleAsBCP47 || ""; } catch (_) {}
+      const resolved = zentralResolveLanguage({ override, central, browser });
+      if (notesLangWatching) notesLangRawCache = resolved;
+      return resolved;
+    }
     function notesLang() {
       try {
-        const raw = Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "en");
+        const raw = notesLanguageRaw();
         if (CALENDAR_PART?.cleanNotesLanguage) return CALENDAR_PART.cleanNotesLanguage(raw);
         const code = String(raw || "en").trim().toLowerCase();
         return window.__zentralNotesLangTables?.[code] ? code : "en";
@@ -19563,6 +19651,9 @@ __zentralShim.register = function (def) {
     // OW-79: what the language menu offers, read from what actually registered. English first, then by code; a file
     // that is not finished yet says so in its own row instead of pretending, and a new `i18n/xx.js` needs no edit here.
     function notesLanguageChoices() {
+      return [["inherit", "Same as the Zentral language"], ...notesLanguageList()];
+    }
+    function notesLanguageList() {
       let list = [];
       try { list = CALENDAR_PART?.notesLanguages?.() || []; } catch (_) { list = []; }
       if (!list.length) return [["en", "English"], ["pl", "Polski (Polish)"]]; // registry unavailable: the shipped pair
@@ -19659,7 +19750,7 @@ __zentralShim.register = function (def) {
       },
       {
         id: "links", label: "Links & history", items: [
-          { id: "notesLanguage", label: "Notes language (interface and date parsing)", pref: PREF.NOTES_LANGUAGE, kind: "choice", def: "en", choices: notesLanguageChoices() },
+          { id: "notesLanguage", label: "Notes language (interface and date parsing)", pref: PREF.NOTES_LANGUAGE, kind: "choice", def: "inherit", choices: notesLanguageChoices() },
           { id: "notesLanguageAcceptAll", label: "Accept dates written in any built-in language", pref: PREF.NOTES_LANGUAGE_ACCEPT_ALL, kind: "bool", def: true },
           { id: "newChooser", label: "The + button asks: blank note, today, tomorrow or a date", pref: PREF.NEW_CHOOSER, kind: "bool", def: false },
           { id: "pinStrip", label: "Pinned notes strip and Recent menu under the title", pref: PREF.PIN_STRIP, kind: "bool", def: false },
@@ -21834,7 +21925,7 @@ __zentralShim.register = function (def) {
       getHistory = () => ({ on: true, ...HISTORY_DEFAULTS }),
       getHistoryRetentionDays = () => CALENDAR_PART?.REMINDER_HISTORY_RETENTION_DEFAULT || 30,
       getDateFormat = () => "",
-      getParseOptions = () => { try { return { lang: Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "en"), acceptAll: Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true) }; } catch (_) { return { lang: "en", acceptAll: true }; } },
+      getParseOptions = () => { try { return { lang: notesLanguageRaw(), acceptAll: Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true) }; } catch (_) { return { lang: "en", acceptAll: true }; } },
     }) {
       const notes = new Map();
       // Exact bytes last read or written for each note. This detects stale writes even when a window is dirty.
@@ -33203,7 +33294,7 @@ __zentralShim.register = function (def) {
         renderEmbed,
         displayDateKey: (key) => displayDateKey(key),
         dateNow: () => nowMs(),
-        dateParseOpts: () => { try { return { lang: Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "en"), acceptAll: Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true) }; } catch (_) { return { lang: "en", acceptAll: true }; } },
+        dateParseOpts: () => { try { return { lang: notesLanguageRaw(), acceptAll: Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true) }; } catch (_) { return { lang: "en", acceptAll: true }; } },
         dateLineText: (line) => {
           const body = note()?.body || "";
           return normalizeNewlines(body).split("\n")[line] || "";
@@ -41164,7 +41255,7 @@ __zentralShim.register = function (def) {
         let good = ""; // the time / date read last: what a refused text is replaced by, and the month a day alone is in
         let refused = false;
         const parse = (text) => {
-          if (!isTime) return { value: C.parseDateEntry(text, { now: nowMs(), base: good || opts.base?.() || "", format: dateDisplayFormat(), lang: (() => { try { return Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "en"); } catch (_) { return "en"; } })(), acceptAll: (() => { try { return Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true); } catch (_) { return true; } })() }), end: "" };
+          if (!isTime) return { value: C.parseDateEntry(text, { now: nowMs(), base: good || opts.base?.() || "", format: dateDisplayFormat(), lang: (() => { try { return notesLanguageRaw(); } catch (_) { return "en"; } })(), acceptAll: (() => { try { return Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true); } catch (_) { return true; } })() }), end: "" };
           const two = opts.range?.() ? C.parseTimeRange(text) : null;
           if (two && two.endMin >= 0) return { value: C.clockOfMinutes(two.startMin), end: C.clockOfMinutes(two.endMin) };
           return { value: C.clockOfMinutes(C.parseClock(text)), end: "" };
@@ -48974,7 +49065,7 @@ __zentralShim.register = function (def) {
         getDays: agendaDays,
         getMaxItems: () => Math.max(1, Math.min(200, prefInt(PREF.AGENDA_MAX_ITEMS, 40))),
         getHiddenKeys: agendaClosedSet,
-        getLanguage: () => { try { return CALENDAR_PART.cleanNotesLanguage(Services.prefs.getStringPref(PREF.NOTES_LANGUAGE, "en")); } catch (_) { return "en"; } },
+        getLanguage: () => { try { return CALENDAR_PART.cleanNotesLanguage(notesLanguageRaw()); } catch (_) { return "en"; } },
         getOverdue: () => ({ enabled: prefBool(PREF.AGENDA_OVERDUE, true), days: Math.max(1, Math.min(31, prefInt(PREF.AGENDA_OVERDUE_DAYS, 7))), cap: Math.max(1, Math.min(100, prefInt(PREF.AGENDA_OVERDUE_CAP, 10))) }),
         getEnabled: agendaEnabled,
         getReady: () => storeReady,
@@ -51531,6 +51622,7 @@ __zentralShim.register = function (def) {
       });
       const prefObserver = {
         observe(_s, _t, name) {
+          if (name === PREF.NOTES_LANGUAGE || name === ZENTRAL_LANGUAGE_PREF) notesLangRawCache = null;
           if (disposed) return;
           if (!lifecycle?.watchNative && (name === PREF.ZEN_MODE || name === PREF.AGENDA_ENABLED || name === PREF.SPACE_MODE)) bindWorkspaceManager();
           // READ_PREFS (blank lines, line breaks, Setext) are read on every render of the read view;
@@ -51551,7 +51643,7 @@ __zentralShim.register = function (def) {
             else zenSoon();
             agendaSoon();
           }
-          else if (name === PREF.NOTES_LANGUAGE) {
+          else if (name === PREF.NOTES_LANGUAGE || name === ZENTRAL_LANGUAGE_PREF) {
             for (const b of [...bindings.values(), floating]) {
               const sh = typeof b?.sheet === "function" ? b.sheet() : b?.sheet;
               sh?.applyState?.();
@@ -51616,11 +51708,24 @@ __zentralShim.register = function (def) {
         },
       };
       Services.prefs.addObserver("zen.workspace.zentral.notes.", prefObserver);
+      Services.prefs.addObserver(ZENTRAL_LANGUAGE_PREF, prefObserver);
+      notesLangWatching = true;
       onCleanup(() => {
+        notesLangWatching = false;
+        notesLangRawCache = null;
         try {
           Services.prefs.removeObserver("zen.workspace.zentral.notes.", prefObserver);
+          Services.prefs.removeObserver(ZENTRAL_LANGUAGE_PREF, prefObserver);
         } catch (_) {}
       });
+      // One-time hand-over: a person who chose a Notes language before the central one existed keeps it everywhere
+      // (the widgets used to follow it), so it seeds the central language while that is still unset.
+      try {
+        const prefs = Services.prefs;
+        const mine = prefs.prefHasUserValue(PREF.NOTES_LANGUAGE) ? prefs.getStringPref(PREF.NOTES_LANGUAGE, "inherit") : "inherit";
+        if (!prefs.prefHasUserValue(ZENTRAL_LANGUAGE_PREF) && mine && mine !== "inherit" && mine !== "auto")
+          prefs.setStringPref(ZENTRAL_LANGUAGE_PREF, mine);
+      } catch (_) {}
 
       // ---- "Customize toolbar" button ------------------------------------------------------------------
       // One shared widget definition per application. Its callbacks live in the window that created it, so

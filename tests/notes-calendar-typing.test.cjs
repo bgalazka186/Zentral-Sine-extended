@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-24: times and dates typed fast into a field ("16", "830", "8,30", "9am"; "14", "14,11", "1411", "tomorrow").
  * The tables of what is read and what is refused come first, then the fields of the real sheet (fake DOM): what the
  * line under a field says while it is typed in, what leaving the field writes, and what a refused text does to Save.
@@ -183,7 +184,7 @@ const openCalendarRow = (root, trigger, label, match = (text, want) => text === 
   });
 
   // ---------------------------------------------------------------- 3. the fields of the real sheet
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

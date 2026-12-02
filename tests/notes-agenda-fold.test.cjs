@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* SB6.9, the LEFT half: the Agenda folder folds itself away when there is nothing to look at.
  * Two independent reasons, either of which is enough:
  *   quiet hours   — outside the person's own hours (an overnight range crosses midnight)
@@ -11,7 +12,7 @@ const fs = require("node:fs");
 
 const root = path.resolve(__dirname, "..");
 const cal = require(path.join(root, "additional/notes/calendar/ZentralNotesCalendar.js"));
-const SRC = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const SETTINGS = JSON.parse(fs.readFileSync(path.join(root, "additional/notes/settings.json"), "utf8"));
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "extension/settings/layout.json"), "utf8"));
 

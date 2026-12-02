@@ -278,8 +278,12 @@
     const boostApi = () => options.api || window.ZentralBoost || null;
     const enabled = () => !disposed && isEnabled() === true;
     const language = () => {
-      const raw = window.navigator?.language || window.navigator?.userLanguage || "en";
       const api = boostApi();
+      // Boost's own choice, else the central Zentral language, else the browser's (resolved by Boost itself).
+      if (typeof api?.currentLanguage === "function") {
+        try { return api.widgetLanguage?.(api.currentLanguage()) || api.currentLanguage(); } catch (_) {}
+      }
+      const raw = window.navigator?.language || window.navigator?.userLanguage || "en";
       return typeof api?.widgetLanguage === "function"
         ? api.widgetLanguage(raw)
         : String(raw).toLowerCase().startsWith("pl") ? "pl" : "en";

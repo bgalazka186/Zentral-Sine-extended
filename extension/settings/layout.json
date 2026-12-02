@@ -11,7 +11,7 @@
       "group": "Getting started",
       "owner": "core",
       "icon": "home",
-      "description": "Turn the main features on or off, back up your setup, then adjust appearance or layout.",
+      "description": "Choose your language, turn the main features on or off, back up your setup, then adjust appearance or layout. If something looks wrong, open Logs & Diagnostics and press Copy diagnostics before reporting it.",
       "sections": [
         {
           "label": "Essential features",
@@ -21,14 +21,14 @@
     },
     {
       "id": "release-lab",
-      "label": "New settings · 3.0+",
+      "label": "What's new · 3.3 and later",
       "group": "Advanced",
       "owner": "core",
       "icon": "sliders",
-      "description": "Copies of new settings since 2.3.2. These edit the same preferences as their normal sections.",
+      "description": "Copies of the settings added since 3.3 (language, sidebar widgets, Memory Boost, colorful folders, the Notes Agenda). They edit the same preferences as their normal sections.",
       "sections": [
         {
-          "label": "New and revised settings"
+          "label": "New settings"
         }
       ],
       "virtual": true
@@ -639,13 +639,14 @@
       "label": "**Start here · Essential features**",
       "size": "16px"
     },
-    "zen.workspace.bgalazka.mmb_unload_normal_tabs",
-    "zen.workspace.apps.sidebar.enabled",
-    "zen.workspace.zentral.video_preview.enabled",
-    "zen.workspace.tabgroups.enabled",
-    "zen.workspace.bgalazka.web_toolbar_enabled",
+    "zen.workspace.zentral.language",
     "zen.workspace.bgalazka.corner_tiles",
+    "zen.workspace.apps.sidebar.enabled",
     "zen.workspace.zentral.startup.enabled",
+    "zen.workspace.bgalazka.web_toolbar_enabled",
+    "zen.workspace.tabgroups.enabled",
+    "zen.workspace.zentral.video_preview.enabled",
+    "zen.workspace.bgalazka.mmb_unload_normal_tabs",
     {
       "type": "text",
       "label": "**Appearance**",
@@ -848,6 +849,7 @@
       "size": "16px"
     },
     "zen.workspace.zentral.folder_colors.enabled",
+    "zen.workspace.zentral.folder_colors.language",
     "zen.workspace.zentral.folder_colors.menu",
     "zen.workspace.zentral.folder_colors.mode",
     "zen.workspace.zentral.folder_colors.ignore_label",
@@ -1157,6 +1159,7 @@
     "zen.workspace.zentral.boost.unload_pinned",
     "zen.workspace.zentral.boost.shortcut",
     "zen.workspace.zentral.boost.widget_enabled",
+    "zen.workspace.zentral.boost.language",
     {
       "type": "text",
       "label": "**Memory Boost · Limiter**",
@@ -1572,6 +1575,7 @@
       "label": "**Modules & CSS Files · File loading**",
       "size": "16px"
     },
+    "zen.workspace.zentral.windows",
     "zen.workspace.zentral.modules.video.enabled",
     "zen.workspace.zentral.modules.css.VideoPreview.enabled",
     "zen.workspace.zentral.modules.logger.enabled",

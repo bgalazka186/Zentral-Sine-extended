@@ -965,23 +965,32 @@
     // page, so every state is unit-testable without a browser. `reloads` is how often the Triple View recovery has
     // already loaded the page again (0 outside a recovery); 3 is its limit.
     const HEALTH_RELOAD_LIMIT = 3;
+    // A reason is an English template with {name} placeholders. `reason` is the filled English text; `reasonKey` and
+    // `reasonParams` let the tooltip translate the template (the Polish table lives in extension/settings/i18n/pl.json,
+    // looked up by the runtime's settingsText, so it follows the central Zentral language).
+    const healthResult = (state, key, params = null) => ({
+      state,
+      reason: key.replace(/\{(\w+)\}/g, (match, name) => (params && name in params ? String(params[name]) : match)),
+      reasonKey: key,
+      reasonParams: params,
+    });
     function panelHealth(info) {
-      if (!info || info.connected === false) return { state: "none", reason: "" };
+      if (!info || info.connected === false) return { state: "none", reason: "", reasonKey: "", reasonParams: null };
       const blank = info.blank === true;
       const reloads = Number(info.reloads) || 0;
       if (blank && !info.loading && reloads >= HEALTH_RELOAD_LIMIT)
-        return { state: "failed", reason: "This panel is still empty after " + reloads + " automatic reloads. Click to reload it again." };
+        return healthResult("failed", "This panel is still empty after {n} automatic reloads. Click to reload it again.", { n: reloads });
       if (blank && reloads > 0)
-        return { state: "recovering", reason: "This panel was empty; reloading it (" + reloads + "/" + HEALTH_RELOAD_LIMIT + ")." };
-      if (info.loading) return { state: "loading", reason: "Loading…" };
+        return healthResult("recovering", "This panel was empty; reloading it ({n}/{max}).", { n: reloads, max: HEALTH_RELOAD_LIMIT });
+      if (info.loading) return healthResult("loading", "Loading…");
       if (info.pending === true)
-        return { state: "asleep", reason: "This panel is asleep to save memory. Click to wake it." };
-      if (blank) return { state: "blank", reason: "This panel shows no page. Click to reload it." };
+        return healthResult("asleep", "This panel is asleep to save memory. Click to wake it.");
+      if (blank) return healthResult("blank", "This panel shows no page. Click to reload it.");
       if (info.hasWindowGlobal === false)
-        return { state: "asleep", reason: "This panel's page is not running. Click to reload it." };
+        return healthResult("asleep", "This panel's page is not running. Click to reload it.");
       if (info.active === false && info.visible === true)
-        return { state: "recovering", reason: "This panel's page is paused; waking it." };
-      return { state: "ok", reason: "" };
+        return healthResult("recovering", "This panel's page is paused; waking it.");
+      return { state: "ok", reason: "", reasonKey: "", reasonParams: null };
     }
     function panelHealthInfo(b) {
       if (!b) return null;
@@ -1022,11 +1031,16 @@
     function syncHealthDot(toolbar, b) {
       const dot = toolbar.querySelector(".zen-toolbar-health-dot");
       if (!dot) return;
-      const { state, reason } = panelHealth(panelHealthInfo(b));
+      const { state, reason, reasonKey, reasonParams } = panelHealth(panelHealthInfo(b));
       const show = state !== "ok" && state !== "none";
       if (dot.hidden === show) dot.hidden = !show;
       if (dot.dataset.state !== state) dot.dataset.state = state;
-      const title = show ? reason + " (Right-click: copy diagnostics)" : "";
+      // Translated by the runtime when a table exists for the current language; the English text otherwise.
+      const translate = window.ZentralRuntime?.settingsText;
+      const say = (key, params, english) => (typeof translate === "function" ? translate(key, params) : english);
+      const title = show
+        ? say(reasonKey, reasonParams, reason) + say(" (Right-click: copy diagnostics)", null, " (Right-click: copy diagnostics)")
+        : "";
       if (dot.title !== title) dot.title = title;
     }
     ctx.panelHealth = panelHealth;

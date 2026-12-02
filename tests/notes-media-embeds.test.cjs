@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Pure parsing and MIME validation for T1.15 media embeds. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

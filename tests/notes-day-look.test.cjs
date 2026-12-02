@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-55: what free days, weekends and holidays look like.
  * The owner picks a tint colour and how visible it is; the defaults must be byte-for-byte the three literals the
  * stylesheet shipped with, so a sheet that never opened the setting is unchanged. Only the resting tint is the
@@ -8,7 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const CSS = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.css"), "utf8");
 const SETTINGS = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/notes/settings.json"), "utf8"));
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(ROOT, "extension/settings/layout.json"), "utf8"));

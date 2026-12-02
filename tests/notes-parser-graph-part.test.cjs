@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T4.3b: parser / wiki-graph / import-export decisions live in their own Notes part.
  *
  * The monolith keeps every old core-seam name; when the part is loaded each name delegates to the module,
@@ -12,7 +13,7 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const PART_PATH = "additional/notes/parser/ZentralNotesParserGraph.js";
-const MAIN = read("additional/notes/ZentralNotes.uc.js");
+const MAIN = readNotesSource();
 const MANIFEST = JSON.parse(read("additional/notes/standalone.json"));
 const CURRENT_VERSION = JSON.parse(read("theme.json")).version;
 const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");

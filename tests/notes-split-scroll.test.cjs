@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-47: linked scrolling in split view must not drift on long notes.
  * The old link copied `scrollTop` (or interpolated anchors) and every copy lost a fraction of a pixel; after a few
  * moves the panes disagreed and never came back. The plan is pure: a fraction of the scrollable range plus a carried
@@ -9,7 +10,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
-const SRC = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: {}, ZentralRuntime: { register() {} } };
 win.window = win;

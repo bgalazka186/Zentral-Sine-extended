@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Mirroring note-less items into Date Note Agenda lines, moving them with their day, and the startup backfill (roadmap B3.3.32-7).
  * Node + fake IO/clock only. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const calPath = path.resolve(__dirname, "../additional/notes/calendar/ZentralNotesCalendar.js");
 const cal = require(calPath);

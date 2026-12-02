@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,10 +7,7 @@ const vm = require("node:vm");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const makeDom = require("./helpers/fake-dom.cjs");
 
-const notesSource = fs.readFileSync(
-  path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"),
-  "utf8"
-);
+const notesSource = readNotesSource();
 
 function loadEnv(dom, extraWin = {}, services = {}) {
   dom.El.prototype.ownerDocument = dom.document;

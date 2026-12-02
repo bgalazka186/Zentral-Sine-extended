@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-102: "creating more than one event at once does not work."
  *
  * The dialog area holds exactly one card — `openCard` calls `closeDialog()` before it builds anything — so a second
@@ -26,7 +27,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet() {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const win = {

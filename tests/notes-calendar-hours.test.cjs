@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-04: Week and Day show a chosen part of the day (for example 08:00-20:00) instead of all 24 hours, and widen by
  * whole hours for as long as a day in view has an event or a reminder outside it.
  *
@@ -317,7 +318,7 @@ const openCalendarRow = (root, trigger, label, match = (text, want) => text === 
   // =====================================================================================================================
   // Wednesday 18 November 2026, 10:30 on the computer's clock; the week in view is Monday 16 to Sunday 22. No display
   // zone is set (the usual case), so the grid is the computer's local day.
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const win = { __zentralNotesParts: { "notes-calendar": C }, document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {}, requestAnimationFrame: (fn) => raf.push(fn), cancelAnimationFrame() {}, setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} };

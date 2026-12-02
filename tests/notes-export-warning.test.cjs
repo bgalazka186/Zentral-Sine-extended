@@ -1,7 +1,8 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
 const window = { __zentralNotesTestSeam: {}, __zentralNotesParts: { "notes-flavors": require("../additional/notes/flavors/ZentralNotesFlavors.js") }, ZentralRuntime: { register() {} } }; window.window = window;
-vm.runInNewContext(fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"), { window, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
+vm.runInNewContext(readNotesSource(), { window, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
 const scan = window.__zentralNotesTestSeam.core.markdownExportWarnings;
 assert.equal(typeof scan, "function");
 const source = "# Plan\n[TOC]\n> [!NOTE]- Detail\n> Text\n![[other note]]\n%%calendar%%\n- 2026-11-14 09:00 Reminder %%zn-item-id:abcd1%%\n";
@@ -83,7 +84,7 @@ const reread = window.__zentralNotesTestSeam.core.noteFromFile('preserved-id', f
 assert.equal(reread.remind, withMeta.remind); assert.equal(reread.reminded, withMeta.reminded); assert.equal(reread.foreign, withMeta.foreign); assert.equal(reread.body, withMeta.body);
 const nested = { ...withMeta, body: '---\ntitle: Kept\ncustom: Value\n---\n# Content\n' };
 assert.ok(fileText(nested, [nested], new Map(), [], 'portable').endsWith(nested.body), 'existing body front matter stays byte-for-byte intact after the stored header');
-const moduleSource = fs.readFileSync(require.resolve('../additional/notes/ZentralNotes.uc.js'), 'utf8');
+const moduleSource = readNotesSource();
 assert.match(moduleSource, /const markdownBody = \(note, all, names, mode, options\) => markdownExportFile\(/, 'all Markdown writers route through metadata-preserving output');
 assert.match(moduleSource, /format === "md" \? markdownBody\(n, allNotesForExport\(\), new Map\(\), markdownMode, markdownReadOpts\) : exportBody/, 'HTML and text retain their existing body-only formatting');
 const inlineTicks = '`do not touch `` ![[hidden target]] ` then ![[Other note]]';

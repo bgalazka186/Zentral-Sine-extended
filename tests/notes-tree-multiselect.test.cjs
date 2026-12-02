@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T3.2: Multi-select notes & folders in tree view (Shift+Click range, Ctrl/Cmd+Click toggle,
 // batch move, batch category/tag/label assignment, batch export, batch move to Trash).
 
@@ -12,7 +13,7 @@ const createFakeDom = require("./helpers/fake-dom.cjs");
 const ROOT = path.resolve(__dirname, "..");
 const FLAVORS_MOD = require(path.join(ROOT, "additional", "notes", "flavors", "ZentralNotesFlavors.js"));
 const CAL_MOD = require(path.join(ROOT, "additional", "notes", "calendar", "ZentralNotesCalendar.js"));
-const NOTES_SRC = fs.readFileSync(path.join(ROOT, "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const NOTES_SRC = readNotesSource();
 
 function loadNotes() {
   const dom = createFakeDom();

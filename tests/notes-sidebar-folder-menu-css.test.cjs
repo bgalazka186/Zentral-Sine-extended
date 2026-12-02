@@ -1,7 +1,8 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict"), fs = require("node:fs");
 const css = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.css"), "utf8");
-const source = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const rule = /:root\[zentral-notes-folder-ctx="true"\]\s+#zenFolderActions\s*>\s*:is\(([\s\S]*?)\)\s*\{\s*display:\s*none\s*!important;?\s*\}/.exec(css);
 assert.ok(rule, "native folder actions are hidden only while a Notes folder popup is open");
 for (const id of ["context_zenFolderRename", "context_zenFolderUnpack", "context_zenFolderUnloadAll", "context_zenFolderNewSubfolder", "context_zenFolderDelete", "context_zenFolderToSpace", "context_zenFolderChangeIcon", "context_zenShareFolder", "context_zenChangeFolderSpace"]) assert.ok(rule[1].includes("#" + id), `hide incompatible native action ${id}`);

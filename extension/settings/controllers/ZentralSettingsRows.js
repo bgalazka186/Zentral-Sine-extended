@@ -28,6 +28,8 @@
   window.ZentralModuleLoader.define(
     "settings-rows",
     function ({ ctx, validPanelBackingSteps }) {
+      // Display text only: the Settings translation (extension/settings/i18n/<code>.json), English when there is none.
+      const st = (text) => window.ZentralRuntime?.settingsText?.(text) ?? text;
       function createKeybindRow(labelText, sublabelText, prefKey, defaultVal) {
         const row = document.createElement("div");
         row.className = "zs-row zs-keybind-row";
@@ -37,10 +39,10 @@
         labelContainer.className = "zs-label-container";
         const label = document.createElement("span");
         label.className = "zs-label";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
         const sublabel = document.createElement("span");
         sublabel.className = "zs-sublabel";
-        sublabel.textContent = sublabelText;
+        sublabel.textContent = st(sublabelText);
         labelContainer.append(label, sublabel);
 
         const input = document.createElement("input");
@@ -107,13 +109,13 @@
         labelContainer.className = "zs-label-container";
         const label = document.createElement("span");
         label.className = "zs-label";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
         labelContainer.appendChild(label);
 
         if (sublabelText) {
           const sublabel = document.createElement("span");
           sublabel.className = "zs-sublabel";
-          sublabel.textContent = sublabelText;
+          sublabel.textContent = st(sublabelText);
           labelContainer.appendChild(sublabel);
         }
         leftBox.appendChild(labelContainer);
@@ -191,13 +193,13 @@
         labelContainer.className = "zs-label-container";
         const label = document.createElement("span");
         label.className = "zs-label";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
         labelContainer.appendChild(label);
 
         if (sublabelText) {
           const sublabel = document.createElement("span");
           sublabel.className = "zs-sublabel";
-          sublabel.textContent = sublabelText;
+          sublabel.textContent = st(sublabelText);
           labelContainer.appendChild(sublabel);
         }
         leftBox.appendChild(labelContainer);
@@ -221,7 +223,7 @@
         options.forEach((opt) => {
           const optionEl = document.createElement("option");
           optionEl.value = opt.value;
-          optionEl.textContent = opt.label;
+          optionEl.textContent = st(opt.label);
           if (String(opt.value) === String(currentVal))
             optionEl.selected = true;
           select.appendChild(optionEl);
@@ -283,14 +285,14 @@
         const label = document.createElement("span");
         label.className = "zs-label";
         label.style.textAlign = "left";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
         labelContainer.appendChild(label);
 
         if (sublabelText) {
           const sublabel = document.createElement("span");
           sublabel.className = "zs-sublabel";
           sublabel.style.textAlign = "left";
-          sublabel.textContent = sublabelText;
+          sublabel.textContent = st(sublabelText);
           labelContainer.appendChild(sublabel);
         }
 
@@ -350,7 +352,7 @@
         error.id = "zs-error-" + prefKey.replace(/[^a-z0-9_-]/gi, "-");
         error.setAttribute("role", "status");
         error.hidden = true;
-        input.setAttribute("aria-label", labelText);
+        input.setAttribute("aria-label", st(labelText));
         input.setAttribute("aria-describedby", error.id);
         input.addEventListener("change", commitTextValue);
         input.addEventListener("keydown", (event) => {
@@ -411,12 +413,12 @@
         const label = document.createElement("span");
         label.className = "zs-label";
         label.style.textAlign = "left";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
 
         const sublabel = document.createElement("span");
         sublabel.className = "zs-sublabel";
         sublabel.style.textAlign = "left";
-        sublabel.textContent = sublabelText;
+        sublabel.textContent = st(sublabelText);
 
         labelContainer.appendChild(label);
         labelContainer.appendChild(sublabel);
@@ -514,13 +516,13 @@
         labelContainer.className = "zs-label-container";
         const label = document.createElement("span");
         label.className = "zs-label";
-        label.textContent = labelText;
+        label.textContent = st(labelText);
         labelContainer.appendChild(label);
 
         if (sublabelText) {
           const sublabel = document.createElement("span");
           sublabel.className = "zs-sublabel";
-          sublabel.textContent = sublabelText;
+          sublabel.textContent = st(sublabelText);
           labelContainer.appendChild(sublabel);
         }
         leftBox.appendChild(labelContainer);

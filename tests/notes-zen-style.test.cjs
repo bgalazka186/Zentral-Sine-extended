@@ -1,9 +1,10 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Folder identity (T3.2 / Cycle H #6b), folder colour + emoji (T3.4 / S6 W2), note favicons (T3.5 / S6 W1) and the sidebar safety rules.
  * Fake DOM with a generic copy of the Zen sidebar structure (tests/helpers/fake-dom.cjs zenSidebar()). Proves the logic and the DOM
  * wiring; NOT how a real Zen build renders the result. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 const dom = require("./helpers/fake-dom.cjs")();
 const { Ev, El, document, raf } = dom;

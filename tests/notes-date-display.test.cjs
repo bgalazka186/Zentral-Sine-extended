@@ -1,11 +1,12 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.14 integration: the display preference changes labels only; old formatted date notes and Journal headings remain findable. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const schema = JSON.parse(fs.readFileSync(path.join(root, "additional/notes/settings.json"), "utf8"));
 const prefLayout = JSON.parse(fs.readFileSync(path.join(root, "extension/settings/layout.json"), "utf8"));
 const standalone = JSON.parse(fs.readFileSync(path.join(root, "additional/notes/standalone.json"), "utf8"));

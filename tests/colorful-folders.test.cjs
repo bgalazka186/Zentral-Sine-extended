@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Pure data, hashing and packaging contracts for Colorful Folders. Gecko DOM
  * attachment is covered only by the runtime's simulated-window standalone suite. */
 const assert = require("node:assert/strict");
@@ -262,7 +263,7 @@ test("Colorful Folders and Notes carry the identical style core, and Notes root 
     assert.ok(i >= 0 && j > i);
     return text.slice(i, j).split("\n").map((l) => l.trim()).join("\n");
   };
-  const notes = read("additional/notes/ZentralNotes.uc.js");
+  const notes = readNotesSource();
   assert.equal(block(notes), block(source), "same text in both files");
   const standalone = read("additional/folders/ZentralColorfulFolders.standalone.uc.js");
   assert.equal(block(standalone), block(source), "the Sine bundle carries the same core");

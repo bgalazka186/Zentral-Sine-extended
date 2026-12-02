@@ -1,9 +1,10 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Capture (selection/page -> note snippet), appearance overrides and their wiring (roadmap step D1).
  * Pure functions run in a VM; the Zen-only parts (context menu, selection reading) are guarded statically. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
-const src = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const src = readNotesSource();
 const css = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.css"), "utf8");
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };

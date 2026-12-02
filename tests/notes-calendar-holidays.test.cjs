@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T2.10: Work-free-day tint + selectable offline holiday calendars (PL/DE/GB/US/EG),
 // region-aware weekends (Sat/Sun & Fri/Sat), personal days off, tooltips across all views,
 // Tools dialog, day context menu toggle, persistence, and EN/PL localization.
@@ -11,7 +12,7 @@ const vm = require("node:vm");
 const createFakeDom = require("./helpers/fake-dom.cjs");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const CSS_SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.css"), "utf8");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const en = require("../additional/notes/i18n/en.js");

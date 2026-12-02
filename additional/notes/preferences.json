@@ -990,11 +990,36 @@
     "defaultValue": false
   },
   {
+    "property": "zen.workspace.zentral.language",
+    "label": "Language (all Zentral parts)",
+    "description": "The language of Notes, the sidebar widgets and the other parts that have translations. A part can have its own choice in its own settings; \"Same as the browser\" uses the browser's language when a translation exists, otherwise English.",
+    "type": "dropdown",
+    "defaultValue": "auto",
+    "options": [
+      {
+        "label": "Same as the browser",
+        "value": "auto"
+      },
+      {
+        "label": "English",
+        "value": "en"
+      },
+      {
+        "label": "Polski (Polish)",
+        "value": "pl"
+      }
+    ]
+  },
+  {
     "property": "zen.workspace.zentral.notes.language",
     "label": "Notes language",
     "type": "dropdown",
-    "defaultValue": "en",
+    "defaultValue": "inherit",
     "options": [
+      {
+        "label": "Same as the Zentral language",
+        "value": "inherit"
+      },
       {
         "label": "English",
         "value": "en"

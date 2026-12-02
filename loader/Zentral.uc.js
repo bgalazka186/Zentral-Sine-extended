@@ -31,6 +31,52 @@
     globalThis.Services ||
     ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs")
       .Services;
+  // ---- which windows run Zentral --------------------------------------------------------------------------------------
+  // Sine runs this script in every browser.xhtml window, but a browser.xhtml window is not always a browser: web pages
+  // open popups in the same document type (login and OAuth windows, calendar invitations, payment pages, the popups a
+  // panel page asks for), with no toolbar. Loading the whole mod there only costs memory and timers. A popup, or a
+  // window that is not a navigator:browser window, never loads Zentral. The optional "first window only" mode
+  // (zen.workspace.zentral.windows = "main") also skips every normal window but the first one that was opened.
+  // The answer is "" (load) or a one-line reason. It fails open: anything unexpected means "load".
+  function zentralWindowSkipReason(win, mode, windowsInCreationOrder) {
+    const technical = (candidate) => {
+      try {
+        const root = candidate.document?.documentElement;
+        if (!root) return "";
+        if (candidate.toolbar && candidate.toolbar.visible === false) return "a popup window (no toolbar)";
+        if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
+        const type = root.getAttribute("windowtype");
+        if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+      } catch (_) {}
+      return "";
+    };
+    const mine = technical(win);
+    if (mine) return mine;
+    if (mode === "main") {
+      try {
+        for (const other of windowsInCreationOrder || []) {
+          if (other === win) return "";
+          if (!technical(other)) return "not the first browser window (Settings > Modules: first window only)";
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+  {
+    let reason = "";
+    try {
+      let mode = "all";
+      try {
+        mode = Services.prefs.getStringPref("zen.workspace.zentral.windows", "all");
+      } catch (_) {}
+      reason = zentralWindowSkipReason(window, mode, [...Services.wm.getEnumerator("navigator:browser")]);
+    } catch (_) {}
+    if (reason) {
+      window.ZentralSkippedWindow = reason;
+      console.info("[Zentral] Not loaded in this window: " + reason);
+      return;
+    }
+  }
   const rootURI = Services.io.newURI(
     "../",
     null,
@@ -42,6 +88,7 @@
     sourceById = new Map(),
     components = new Map();
   let loadingSource = null,
+    childMs = 0,
     destroyed = false,
     netUtil = null;
   const safePath = (path) =>
@@ -78,6 +125,11 @@
       const previousSource = loadingSource;
       loadingSource = path;
       const priorDefinitions = new Set(definitions.keys());
+      // Time spent evaluating this file's own top-level code: `ms` includes the files it loads in turn, `selfMs` does
+      // not. "Copy diagnostics" lists the slowest, which is how the cost of a big file (Notes) is measured.
+      const startedAt = performance.now();
+      const outerChildMs = childMs;
+      childMs = 0;
       try {
         Services.scriptloader.loadSubScript(rootURI + path, window, "UTF-8");
         row.state = "loaded";
@@ -95,6 +147,10 @@
         if (!optional) throw error;
         return false;
       } finally {
+        const total = performance.now() - startedAt;
+        row.ms = Math.round(total * 10) / 10;
+        row.selfMs = Math.round(Math.max(0, total - childMs) * 10) / 10;
+        childMs = outerChildMs + total;
         loadingSource = previousSource;
       }
     },

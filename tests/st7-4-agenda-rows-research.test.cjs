@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* ST7.4: the prototype report is the deliverable. This suite pins its existence, visibility to Git,
  * explicit verification limits and the source contracts the static investigation rests on.
  * RED on the pre-ST7.4 tree.
@@ -13,7 +14,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const reportPath = "docs/st7-4-agenda-rows-research.md";
 const report = read(reportPath);
 const ignore = read(".gitignore");
-const main = read("additional/notes/ZentralNotes.uc.js");
+const main = readNotesSource();
 const runtime = read("loader/ZentralRuntime.js");
 
 let passed = 0;

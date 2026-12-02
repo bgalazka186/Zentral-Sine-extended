@@ -7,6 +7,18 @@
   "owner": "boost",
   "schema": [
     {
+      "property": "zen.workspace.zentral.boost.language",
+      "label": "Boost language",
+      "description": "Words on the Memory Boost card. Follows the Zentral language (Settings > Start here) until you choose otherwise.",
+      "type": "dropdown",
+      "defaultValue": "inherit",
+      "options": [
+        { "label": "Same as the Zentral language", "value": "inherit" },
+        { "label": "English", "value": "en" },
+        { "label": "Polski (Polish)", "value": "pl" }
+      ]
+    },
+    {
       "property": "zen.workspace.zentral.boost.enabled",
       "label": "Memory Boost",
       "type": "checkbox",
@@ -167,6 +179,11 @@
     }
   ],
   "settings": {
+    "zen.workspace.zentral.boost.language": {
+      "category": "boost",
+      "section": "Memory",
+      "owner": "boost"
+    },
     "zen.workspace.zentral.boost.enabled": {
       "category": "boost",
       "section": "Memory",

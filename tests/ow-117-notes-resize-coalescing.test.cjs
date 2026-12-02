@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Owner bug 3 (2026-11-18): resizing a Zentral panel, squeezing it with the top bar, or running
  * Triple View with Notes open felt janky. The measurable repository claim is narrower than a live
  * frame-rate measurement: repeated resize notifications with unchanged geometry must not rewrite
@@ -29,7 +30,7 @@ function block(source, marker) {
 }
 
 test("Notes layout is fingerprinted, rAF-coalesced and writes only changed style/dataset values", () => {
-  const src = read("additional/notes/ZentralNotes.uc.js");
+  const src = readNotesSource();
   assert.match(src, /let lastLayoutKey = ""/, "an unchanged-geometry fingerprint exists");
   assert.match(src, /let layoutForced = false/, "state changes can explicitly force one layout");
   assert.match(src, /const layoutStateKey = /, "the layout fingerprint is a real helper");
@@ -42,7 +43,7 @@ test("Notes layout is fingerprinted, rAF-coalesced and writes only changed style
 });
 
 test("the floating-card settle watcher no longer runs a per-frame 450 ms loop", () => {
-  const src = read("additional/notes/ZentralNotes.uc.js");
+  const src = readNotesSource();
   // There are two adapters with watch(cb): the panel bar and the floating card. Start after
   // the floating card's comment so the right implementation is checked.
   const floatingStart = src.indexOf("// The card follows the browser chrome");
@@ -61,7 +62,7 @@ test("panel push sync is guarded and Triple View keeps its frame-coalesced follo
   assert.match(push, /setAttrIfChanged\(/, "button attributes are written only when changed");
   assert.doesNotMatch(push, /document\.documentElement\.setAttribute\(\s*"bgalazka-push-page"/, "no unconditional root push write");
 
-  const notesSource = read("additional/notes/ZentralNotes.uc.js");
+  const notesSource = readNotesSource();
   assert.match(notesSource, /if \(SLOT\.owner === api && px === SLOT\.px/, "an unchanged Triple View slot returns before CSS writes/events");
 
   const secondary = read("extension/panels/secondary-views/ZentralSecondaryViews.uc.js");

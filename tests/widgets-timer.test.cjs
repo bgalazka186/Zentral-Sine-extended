@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T3.9d tests: the timer state machine, the Clock click and the Quick note. OW-60 merged the Timer card into the
  * Clock card, so the wiring assertions below point at the Clock's own bounds.
  * Everything that decides anything is pure here: the parser, the stopwatch state machine, the countdown (which must
@@ -12,7 +13,7 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const SRC = fs.readFileSync(path.join(root, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
-const NOTES = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const NOTES = readNotesSource();
 const seam = {};
 const win = { __zentralWidgetsTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

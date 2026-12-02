@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-133: the native-popup hold, tested on its own.
  *
  * The hold is the whole defence against a platform popup that outlives the surface it was opened from: while it is
@@ -20,7 +21,7 @@ const makeFakeDom = require("./helpers/fake-dom.cjs");
 const { El } = makeFakeDom();
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 
 let passed = 0;
 function test(name, fn) {

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-108: End-to-end weather data flow from ZentralWidgets scheduler/cache into ZentralNotes Calendar.
  * Tests real ZentralWidgets.uc.js + real ZentralNotesCalendar.js + real ZentralNotes.uc.js sheet together:
  *   1. Open-Meteo `timeformat=unixtime` daily timestamps resolve to local/forecast YYYY-MM-DD keys.
@@ -34,7 +35,7 @@ const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const { createFakeSidebarHarness } = require("./helpers/fake-widgets-harness.cjs");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const notesSrc = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const notesSrc = readNotesSource();
 
 const flushRaf = async () => {
   for (let i = 0; i < 6; i++) {

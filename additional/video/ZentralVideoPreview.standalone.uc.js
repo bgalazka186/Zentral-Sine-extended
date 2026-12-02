@@ -52,6 +52,52 @@ const __zentralShim = (function () {
     } catch (_) {}
     return fallback;
   }
+  // ---- which windows run this mod --------------------------------------------------------------------------------
+  // The same block, word for word, as in loader/Zentral.uc.js (tests/window-gate.test.cjs fails when they differ): a
+  // popup (login, OAuth, calendar invitation, a window a panel page opened) never starts a standalone mod either.
+  function zentralWindowSkipReason(win, mode, windowsInCreationOrder) {
+    const technical = (candidate) => {
+      try {
+        const root = candidate.document?.documentElement;
+        if (!root) return "";
+        if (candidate.toolbar && candidate.toolbar.visible === false) return "a popup window (no toolbar)";
+        if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
+        const type = root.getAttribute("windowtype");
+        if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+      } catch (_) {}
+      return "";
+    };
+    const mine = technical(win);
+    if (mine) return mine;
+    if (mode === "main") {
+      try {
+        for (const other of windowsInCreationOrder || []) {
+          if (other === win) return "";
+          if (!technical(other)) return "not the first browser window (Settings > Modules: first window only)";
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+  let windowSkipReason = null;
+  function windowSkipped() {
+    if (windowSkipReason !== null) return windowSkipReason;
+    windowSkipReason = "";
+    try {
+      let mode = "all";
+      try {
+        mode = Services.prefs.getStringPref("zen.workspace.zentral.windows", "all");
+      } catch (_) {}
+      windowSkipReason = zentralWindowSkipReason(window, mode, [...Services.wm.getEnumerator("navigator:browser")]);
+    } catch (_) {}
+    if (windowSkipReason) {
+      window.ZentralSkippedWindow = windowSkipReason;
+      try {
+        console.info("[Zentral standalone] Not started in this window: " + windowSkipReason);
+      } catch (_) {}
+    }
+    return windowSkipReason;
+  }
   let stopped = false;
   function createNumericPrefSync(options) {
     const {
@@ -1063,6 +1109,8 @@ function nativeSidebarSide() {
         throw new Error("Standalone registration needs id and init");
       // 1. The full pack owns every feature it contains.
       if (window.ZentralRuntime) return;
+      // 1b. Popups and other technical windows never start a mod.
+      if (windowSkipped()) return;
       // Live re-run (Sine reloads scripts): replace the previous instance.
       try {
         features[def.id]?.dispose?.();

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-23: time zones as something a person can choose. Fixed offsets ("UTC+3") beside IANA zones, the list the picker
  * offers, its search, and the conversion of a wall time to an instant without the minute-by-minute search.
  * Pure part first, then the picker in the real sheet (fake DOM). Runs in the time-zone matrix (file name). */
@@ -404,7 +405,7 @@ const openCalendarRow = (root, trigger, label, match = (text, want) => text === 
   });
 
   // ---------------------------------------------------------------- 4. the picker in the real sheet
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

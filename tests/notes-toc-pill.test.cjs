@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T1.8: the floating table-of-contents button. Pure helpers plus the real sheet code on a fake DOM (shown / hidden by the
  * toc_pill pref and the heading count, opens the outline menu, jumps to a heading). Logic only: NOT layout, NOT real Gecko. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 const dom = require("./helpers/fake-dom.cjs")();
 const { Ev, El, document, raf } = dom;

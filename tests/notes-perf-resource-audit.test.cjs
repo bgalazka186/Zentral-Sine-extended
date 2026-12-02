@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T4.2: Performance audit & active timer/listener/observer registry verification,
 // including rapid date-note switching baseline check and zero leaks on panel close/destroy.
 
@@ -12,7 +13,7 @@ const createFakeDom = require("./helpers/fake-dom.cjs");
 const ROOT = path.resolve(__dirname, "..");
 const FLAVORS_MOD = require(path.join(ROOT, "additional", "notes", "flavors", "ZentralNotesFlavors.js"));
 const CAL_MOD = require(path.join(ROOT, "additional", "notes", "calendar", "ZentralNotesCalendar.js"));
-const NOTES_SRC = fs.readFileSync(path.join(ROOT, "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const NOTES_SRC = readNotesSource();
 const CAL_SRC = fs.readFileSync(path.join(ROOT, "additional", "notes", "calendar", "ZentralNotesCalendar.js"), "utf8");
 
 function loadInstrumentedNotes() {

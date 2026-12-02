@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -55,7 +56,7 @@ const win = {
 win.window = win;
 
 vm.runInNewContext(
-  fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"),
+  readNotesSource(),
   {
     window: win,
     document,

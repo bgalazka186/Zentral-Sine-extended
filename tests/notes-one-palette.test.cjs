@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-78: ONE palette. The stylesheet and the JS resolver must answer with the same colour.
  *
  * The defect this pins: after OW-76 the sheet had two ways to reach a surface. The JS resolver read Zen's own tokens
@@ -22,7 +23,7 @@ const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 
 const ROOT = path.join(__dirname, "..");
 const CSS = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.css"), "utf8");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 
 let passed = 0, failed = 0;
 async function test(name, fn) {

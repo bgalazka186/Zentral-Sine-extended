@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.13: the calendar written out as an `.ics`, and the round trip that makes it worth anything.
  *
  * The promise is narrow and testable: `import → export → import` is the same calendar. So the fixture here is the
@@ -200,7 +201,7 @@ test("an item that never synced serialises exactly as before — no sync keys, n
 // ---------- the card and the seam ----------
 
 test("the export is reachable from Calendar → Tools and saves through the env", () => {
-  const src = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   assert.match(src, /id: "calendar-export-ics"[^\n]*askCalendarIcsExport/);
   assert.match(src, /function askCalendarIcsExport\(\)[\s\S]{0,2500}env\.saveIcs/);
   assert.ok(src.includes("pickIcs, saveIcs"), "the saver is in the env beside the picker");

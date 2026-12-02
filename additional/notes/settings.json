@@ -1123,8 +1123,12 @@
       "property": "zen.workspace.zentral.notes.language",
       "label": "Notes language",
       "type": "dropdown",
-      "defaultValue": "en",
+      "defaultValue": "inherit",
       "options": [
+        {
+          "label": "Same as the Zentral language",
+          "value": "inherit"
+        },
         {
           "label": "English",
           "value": "en"
@@ -1985,7 +1989,7 @@
     }
   },
   "defaults": {
-    "zen.workspace.zentral.notes.language": "en",
+    "zen.workspace.zentral.notes.language": "inherit",
     "zen.workspace.zentral.notes.language_accept_all": true
   }
 }

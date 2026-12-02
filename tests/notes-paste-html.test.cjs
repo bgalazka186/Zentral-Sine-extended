@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T1.4: pasted HTML from web pages and AI chats becomes clean Markdown. Pure converter + the editor's richPaste gate.
  * Nothing here proves what the clipboard really holds in Zen; it proves the conversion rules and the safety filter. */
 const assert = require("node:assert/strict"),
@@ -9,7 +10,7 @@ const root = path.resolve(__dirname, "..");
 const paste = require(path.join(root, "additional/notes/paste/ZentralNotesPasteHtml.js"));
 const flavors = require(path.join(root, "additional/notes/flavors/ZentralNotesFlavors.js"));
 const shortcuts = require(path.join(root, "additional/notes/flavors/ZentralNotesShortcuts.js"));
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: { "notes-flavors": flavors, "notes-shortcuts": shortcuts, "notes-paste-html": paste }, ZentralRuntime: { register() {} } };
 win.window = win;

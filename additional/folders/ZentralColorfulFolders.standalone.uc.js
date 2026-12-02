@@ -51,6 +51,52 @@ const __zentralShim = (function () {
     } catch (_) {}
     return fallback;
   }
+  // ---- which windows run this mod --------------------------------------------------------------------------------
+  // The same block, word for word, as in loader/Zentral.uc.js (tests/window-gate.test.cjs fails when they differ): a
+  // popup (login, OAuth, calendar invitation, a window a panel page opened) never starts a standalone mod either.
+  function zentralWindowSkipReason(win, mode, windowsInCreationOrder) {
+    const technical = (candidate) => {
+      try {
+        const root = candidate.document?.documentElement;
+        if (!root) return "";
+        if (candidate.toolbar && candidate.toolbar.visible === false) return "a popup window (no toolbar)";
+        if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
+        const type = root.getAttribute("windowtype");
+        if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+      } catch (_) {}
+      return "";
+    };
+    const mine = technical(win);
+    if (mine) return mine;
+    if (mode === "main") {
+      try {
+        for (const other of windowsInCreationOrder || []) {
+          if (other === win) return "";
+          if (!technical(other)) return "not the first browser window (Settings > Modules: first window only)";
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+  let windowSkipReason = null;
+  function windowSkipped() {
+    if (windowSkipReason !== null) return windowSkipReason;
+    windowSkipReason = "";
+    try {
+      let mode = "all";
+      try {
+        mode = Services.prefs.getStringPref("zen.workspace.zentral.windows", "all");
+      } catch (_) {}
+      windowSkipReason = zentralWindowSkipReason(window, mode, [...Services.wm.getEnumerator("navigator:browser")]);
+    } catch (_) {}
+    if (windowSkipReason) {
+      window.ZentralSkippedWindow = windowSkipReason;
+      try {
+        console.info("[Zentral standalone] Not started in this window: " + windowSkipReason);
+      } catch (_) {}
+    }
+    return windowSkipReason;
+  }
   let stopped = false;
   function createNumericPrefSync(options) {
     const {
@@ -1062,6 +1108,8 @@ function nativeSidebarSide() {
         throw new Error("Standalone registration needs id and init");
       // 1. The full pack owns every feature it contains.
       if (window.ZentralRuntime) return;
+      // 1b. Popups and other technical windows never start a mod.
+      if (windowSkipped()) return;
       // Live re-run (Sine reloads scripts): replace the previous instance.
       try {
         features[def.id]?.dispose?.();
@@ -1420,6 +1468,154 @@ function nativeSidebarSide() {
     LINE_CLICK: PREFIX + "line_click",
     LINE_HOVER: PREFIX + "line_hover",
   });
+  // ---- language: this module's own choice, else the central Zentral language, else the browser's -----------------
+  // The English text is the key; a language table (only Polish so far) maps it to the translation, and anything
+  // without a translation stays English. Placeholders are written {name}. (The resolver is the same block, word for
+  // word, as in ZentralNotes.uc.js; tests/language-resolution.test.cjs fails when the copies differ.)
+  const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
+  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+    const usable = (code) => {
+      if (!code) return "";
+      if (!available) return code;
+      if (available.includes(code)) return code;
+      const base = code.split("-")[0];
+      return available.includes(base) ? base : "";
+    };
+    const own = norm(override);
+    if (own && own !== "inherit" && own !== "auto") {
+      const hit = usable(own);
+      if (hit) return hit;
+    }
+    const shared = norm(central);
+    if (shared && shared !== "auto") {
+      const hit = usable(shared);
+      if (hit) return hit;
+    }
+    return usable(norm(browser)) || "en";
+  }
+  const FOLDERS_STRINGS = Object.freeze({
+    pl: Object.freeze({
+      "Folder label": "Etykieta folderu",
+        "Icon: back": "Ikona: tył",
+        "Icon: front": "Ikona: przód",
+        "Icon: outline and glyph": "Ikona: obrys i symbol",
+        "Folder and tab selection accent": "Akcent folderu i zaznaczonej karty",
+        "Soft background tint": "Delikatny odcień tła",
+        "Hover background": "Tło po najechaniu",
+        "Ignore my folder label color (let the Zen theme decide the name color)": "Ignoruj mój kolor etykiety folderu (kolor nazwy ustala motyw Zen)",
+        "Color the folder icons (back, front, outline)": "Koloruj ikony folderów (tył, przód, obrys)",
+        "Folder/tab accent colors and native accent-line visibility": "Kolory akcentu folderu i kart oraz widoczność natywnej linii akcentu",
+        "Soft background tint behind the folder name row": "Delikatny odcień tła za wierszem z nazwą folderu",
+        "Soft background tint behind the tabs inside a folder": "Delikatny odcień tła za kartami wewnątrz folderu",
+        "Hover background on the folder name row": "Tło wiersza z nazwą folderu po najechaniu",
+        "Click the folder accent line to collapse or expand its folder": "Kliknij linię akcentu folderu, aby zwinąć lub rozwinąć folder",
+        "Highlight the folder accent line on hover": "Podświetlaj linię akcentu folderu po najechaniu",
+        "All folders (default look)": "Wszystkie foldery (wygląd domyślny)",
+        "Level 1 · top-level folders": "Poziom 1 · foldery najwyższego poziomu",
+        "Level 2 · subfolders": "Poziom 2 · podfoldery",
+        "Level 3 · second subfolders": "Poziom 3 · podfoldery drugiego stopnia",
+        "Level 4 · third subfolders": "Poziom 4 · podfoldery trzeciego stopnia",
+        "Level 5 · fourth subfolders and deeper": "Poziom 5 · podfoldery czwartego stopnia i głębsze",
+        "No subfolders to change.": "Brak podfolderów do zmiany.",
+        "Applied to {done} folder": "Zastosowano do {done} folderu",
+        "Applied to {done} folders": "Zastosowano do folderów: {done}",
+        ", {failed} could not be saved.": ", nie udało się zapisać: {failed}.",
+        "Notes storage is not ready yet. Open Notes once, then Apply.": "Magazyn Notatek nie jest jeszcze gotowy. Otwórz raz Notatki, a potem kliknij Zastosuj.",
+        "Folder colors": "Kolory folderów",
+        "Close color editor": "Zamknij edytor kolorów",
+        "Pick a primary color (the folder) and a secondary color (its outline). The folder accent line uses that same primary color; Detailed lets you set its exact color with the Accent layer. Nothing is saved until you press Apply.": "Wybierz kolor główny (folder) i dodatkowy (jego obrys). Linia akcentu folderu używa tego samego koloru głównego; tryb Szczegółowy pozwala ustawić jej dokładny kolor w warstwie Akcent. Nic nie jest zapisywane, dopóki nie klikniesz Zastosuj.",
+        "Primary (folder)": "Główny (folder)",
+        "Primary color": "Kolor główny",
+        "Secondary (outline)": "Dodatkowy (obrys)",
+        "Secondary outline color": "Kolor obrysu",
+        "Folder transparency": "Przezroczystość folderu",
+        "Folder opacity (0% = transparent)": "Krycie folderu (0% = przezroczysty)",
+        "My quick colors": "Moje szybkie kolory",
+        "My quick themes": "Moje szybkie motywy",
+        "Saved theme · ": "Zapisany motyw · ",
+        "Collections and quick themes": "Kolekcje i szybkie motywy",
+        "Folder appearance behavior": "Zachowanie wyglądu folderów",
+        "These are global switches. Changes apply to all folders, including this one and Notes folders.": "To są przełączniki globalne. Zmiany dotyczą wszystkich folderów, także tego i folderów Notatek.",
+        "Theme name": "Nazwa motywu",
+        "Save as quick theme": "Zapisz jako szybki motyw",
+        "Outline and folder colors are very close; the outline will be hard to see.": "Kolory obrysu i folderu są bardzo zbliżone; obrys będzie słabo widoczny.",
+        "Use {color} as primary": "Użyj {color} jako głównego",
+        "Save primary as quick color": "Zapisz kolor główny jako szybki",
+        "Whole tree": "Całe drzewo",
+        "Applying…": "Stosowanie…",
+        "Could not apply: ": "Nie udało się zastosować: ",
+        "These colors → folder and all subfolders": "Te kolory → folder i wszystkie podfoldery",
+        "These colors → subfolders only": "Te kolory → tylko podfoldery",
+        "Collection to spread over this tree": "Kolekcja do rozłożenia na to drzewo",
+        "Spread collection over this tree": "Rozłóż kolekcję na to drzewo",
+        "A collection gives this folder its first look, its subfolders the second, theirs the third, and so on.": "Kolekcja daje temu folderowi pierwszy wygląd, jego podfolderom drugi, ich podfolderom trzeci i tak dalej.",
+        "Apply and close": "Zastosuj i zamknij",
+        "Could not save: ": "Nie udało się zapisać: ",
+        "Notes is not ready yet. Open Notes once, then retry.": "Notatki nie są jeszcze gotowe. Otwórz raz Notatki i spróbuj ponownie.",
+        "Could not save this folder style.": "Nie udało się zapisać stylu tego folderu.",
+        "More colors…": "Więcej kolorów…",
+        "Whole tree (this folder + subfolders)": "Całe drzewo (ten folder + podfoldery)",
+        "Copy this folder's colors to all subfolders": "Skopiuj kolory tego folderu do wszystkich podfolderów",
+        "Apply a palette to folder and subfolders": "Zastosuj paletę do folderu i podfolderów",
+        "Spread a collection over this tree": "Rozłóż kolekcję na to drzewo",
+        "Reset to default": "Przywróć domyślne",
+        "Defaults apply to folders without their own colors, in Zen and in Notes. Pick a level, then a look. A collection spreads its looks over the levels (top-level folder, subfolder, second subfolder...).": "Ustawienia domyślne dotyczą folderów bez własnych kolorów, w Zen i w Notatkach. Wybierz poziom, a potem wygląd. Kolekcja rozkłada swoje wyglądy na poziomy (folder najwyższego poziomu, podfolder, podfolder drugiego stopnia…).",
+        "Apply a look to": "Zastosuj wygląd do",
+        "All levels": "Wszystkie poziomy",
+        "Level 1": "Poziom 1",
+        "Level 2": "Poziom 2",
+        "Level 3": "Poziom 3",
+        "Level 4": "Poziom 4",
+        "Level 5": "Poziom 5",
+        "Default color for the selected level": "Domyślny kolor wybranego poziomu",
+        "Primary color for the selected level": "Kolor główny wybranego poziomu",
+        "Customize all seven layers and transparency…": "Dostosuj wszystkie siedem warstw i przezroczystość…",
+        "Reset this level": "Przywróć ten poziom",
+        "Reset all defaults": "Przywróć wszystkie domyślne",
+        "Ignore my folder label color": "Ignoruj mój kolor etykiety folderu",
+        "Ignore my folder label color (let the Zen theme decide; turn on if a theme makes names unreadable)": "Ignoruj mój kolor etykiety folderu (niech zdecyduje motyw Zen; włącz, jeśli motyw sprawia, że nazwy są nieczytelne)",
+        "Spread over levels 1-5": "Rozłóż na poziomy 1–5",
+        "Apply the {group} collection: level 1 gets the first look, level 2 the second...": "Zastosuj kolekcję {group}: poziom 1 dostaje pierwszy wygląd, poziom 2 drugi…",
+        "Your folders": "Twoje foldery",
+        "Colors…": "Kolory…",
+        "Edit this Notes folder; Notes storage will be synchronized automatically": "Edytuj ten folder Notatek; magazyn Notatek zsynchronizuje się automatycznie",
+        "Edit this folder's colors": "Edytuj kolory tego folderu",
+        "Reset": "Przywróć",
+        "No native folders are currently visible in this window.": "W tym oknie nie ma teraz widocznych natywnych folderów.",
+        "Refresh list": "Odśwież listę",
+        "Classic yellow folders": "Klasyczne żółte foldery",
+        "Dark glass": "Ciemne szkło",
+        "Sticky notes": "Karteczki",
+        "Neon outline": "Neonowy obrys",
+        "Dark folders": "Ciemne foldery",
+        "High contrast": "Wysoki kontrast",
+        "Colorful": "Kolorowe",
+        " as hex": " jako hex",
+        " opacity": " – krycie",
+    }),
+  });
+  function foldersLanguage() {
+    const read = (key, fallback) => {
+      try { return Services.prefs.getStringPref(key, fallback); } catch (_) { return fallback; }
+    };
+    let browser = "";
+    try { browser = Services.locale.appLocaleAsBCP47 || ""; } catch (_) {}
+    return zentralResolveLanguage({
+      override: read(PREFIX + "language", "inherit"),
+      central: read(ZENTRAL_LANGUAGE_PREF, "auto"),
+      browser,
+      available: ["en", ...Object.keys(FOLDERS_STRINGS)],
+    });
+  }
+  // tr(text, { name: value }): the English text translated into the current language (unchanged when there is none).
+  function tr(text, params = null) {
+    const table = FOLDERS_STRINGS[foldersLanguage()];
+    let out = table && Object.prototype.hasOwnProperty.call(table, text) ? table[text] : text;
+    if (params && typeof params === "object")
+      out = out.replace(/\{(\w+)\}/g, (match, name) => (Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match));
+    return out;
+  }
   // Zen's own custom properties that belong to one switchable part of the styling (see styleToggles()).
   const TOGGLE_PROPERTIES = Object.freeze({
     icon: ["--zen-folder-behind-bgcolor", "--zen-folder-front-bgcolor", "--zen-folder-stroke"],
@@ -2441,7 +2637,7 @@ function nativeSidebarSide() {
     // level 0 = every level that has no default of its own; 1..5 = that nesting level only.
     function defaultTarget(level = 0) {
       return {
-        title: LEVEL_NAMES[level] || LEVEL_NAMES[0],
+        title: tr(LEVEL_NAMES[level] || LEVEL_NAMES[0]),
         depth: Math.max(1, level),
         level,
         read: () => (level ? layerRecords()[level] || { b: "", d: {}, o: {} } : defaultRecord()),
@@ -2589,8 +2785,8 @@ function nativeSidebarSide() {
       return { done, failed, total: folders.length };
     }
     const treeResultText = (result) =>
-      !result.total ? "No subfolders to change."
-        : `Applied to ${result.done} folder${result.done === 1 ? "" : "s"}` + (result.failed ? `, ${result.failed} could not be saved.` : ".");
+      !result.total ? tr("No subfolders to change.")
+        : tr(result.done === 1 ? "Applied to {done} folder" : "Applied to {done} folders", { done: result.done }) + (result.failed ? tr(", {failed} could not be saved.", { failed: result.failed }) : ".");
     // A collection gives the clicked folder its first look, its subfolders the second, their subfolders the third (cycling).
     function collectionPicker(group) {
       const items = (group && Array.isArray(group.items) ? group.items : []).map(FOLDER_STYLE.norm).filter(FOLDER_STYLE.hasColor);
@@ -2604,7 +2800,7 @@ function nativeSidebarSide() {
         openEditor(target, anchor);
         if (!ready && editor) {
           const status = editor.querySelector?.(".zcf-status");
-          if (status) status.textContent = "Notes storage is not ready yet. Open Notes once, then Apply.";
+          if (status) status.textContent = tr("Notes storage is not ready yet. Open Notes once, then Apply.");
         }
       }).catch((error) => {
         console.warn("[Zentral Colorful Folders] Notes folder preparation failed:", error);
@@ -2650,7 +2846,7 @@ function nativeSidebarSide() {
     // following the primary color, and the picked layers fine tune it.
     function openEditor(target, anchor) {
       closeEditor();
-      const element = createElement("div", { class: "zcf-panel", role: "dialog", "aria-label": "Folder colors" });
+      const element = createElement("div", { class: "zcf-panel", role: "dialog", "aria-label": tr("Folder colors") });
       editor = element;
       const depthOfTarget = Number.isInteger(target.depth) ? target.depth : 1;
       let record = target.read() || { b: "", d: {}, o: {} };
@@ -2658,11 +2854,11 @@ function nativeSidebarSide() {
       let editMode = mode();
       const header = createElement("div", { class: "zcf-header" });
       const heading = createElement("h3", { text: `Colors · ${target.title}` });
-      const close = createElement("button", { type: "button", class: "zcf-close", text: "×", "aria-label": "Close color editor" });
+      const close = createElement("button", { type: "button", class: "zcf-close", text: "×", "aria-label": tr("Close color editor") });
       header.append(heading, close);
       close.addEventListener("click", closeEditor);
       element.appendChild(header);
-      const intro = createElement("div", { class: "zcf-muted", text: "Pick a primary color (the folder) and a secondary color (its outline). The folder accent line uses that same primary color; Detailed lets you set its exact color with the Accent layer. Nothing is saved until you press Apply." });
+      const intro = createElement("div", { class: "zcf-muted", text: tr("Pick a primary color (the folder) and a secondary color (its outline). The folder accent line uses that same primary color; Detailed lets you set its exact color with the Accent layer. Nothing is saved until you press Apply.") });
       element.appendChild(intro);
 
       // ---- mode switch
@@ -2682,13 +2878,13 @@ function nativeSidebarSide() {
         row.append(createElement("span", { text: label }), color, hex, auto);
         return { row, color, hex, auto };
       };
-      const primary = colorRow("Primary (folder)", "Primary color");
-      const secondary = colorRow("Secondary (outline)", "Secondary outline color");
+      const primary = colorRow(tr("Primary (folder)"), tr("Primary color"));
+      const secondary = colorRow(tr("Secondary (outline)"), tr("Secondary outline color"));
       const contrastNote = createElement("div", { class: "zcf-muted zcf-contrast", role: "status" });
       const quickRow = createElement("div", { class: "zcf-swatches" });
       // One transparency slider for the two big layers of the folder icon (Simple); Detailed has one per layer.
       const bodyRow = createElement("div", { class: "zcf-row" });
-      const bodyAlpha = createElement("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": "Folder transparency" });
+      const bodyAlpha = createElement("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": tr("Folder transparency") });
       const bodyAlphaValue = createElement("output", { text: "Auto" });
       bodyAlpha.addEventListener("input", () => {
         const value = Number(bodyAlpha.value);
@@ -2696,8 +2892,8 @@ function nativeSidebarSide() {
         else { record.o.back = value; record.o.front = value; }
         bodyAlphaValue.textContent = value >= 100 ? "Auto" : value + "%";
       });
-      bodyRow.append(createElement("span", { text: "Folder opacity (0% = transparent)" }), bodyAlpha, bodyAlphaValue);
-      simpleBox.append(primary.row, secondary.row, contrastNote, bodyRow, createElement("h4", { text: "My quick colors" }), quickRow);
+      bodyRow.append(createElement("span", { text: tr("Folder opacity (0% = transparent)") }), bodyAlpha, bodyAlphaValue);
+      simpleBox.append(primary.row, secondary.row, contrastNote, bodyRow, createElement("h4", { text: tr("My quick colors") }), quickRow);
       element.appendChild(simpleBox);
 
       // ---- detailed section: all seven layers
@@ -2707,10 +2903,10 @@ function nativeSidebarSide() {
       for (const part of PARTS) {
         const row = createElement("div", { class: "zcf-row" });
         row.style.flexWrap = "wrap";
-        const color = createElement("input", { type: "color", "aria-label": PART_LABELS[part] });
-        const hex = createElement("input", { type: "text", maxlength: "7", spellcheck: "false", placeholder: "auto", "aria-label": PART_LABELS[part] + " as hex" });
+        const color = createElement("input", { type: "color", "aria-label": tr(PART_LABELS[part]) });
+        const hex = createElement("input", { type: "text", maxlength: "7", spellcheck: "false", placeholder: "auto", "aria-label": tr(PART_LABELS[part]) + tr(" as hex") });
         const opacityBox = createElement("span", { class: "zcf-opacity" });
-        const opacity = createElement("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": PART_LABELS[part] + " opacity" });
+        const opacity = createElement("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": tr(PART_LABELS[part]) + tr(" opacity") });
         const opacityValue = createElement("output", { text: "Auto" });
         opacityBox.append(createElement("span", { text: "Opacity" }), opacity, opacityValue);
         const auto = createElement("button", { type: "button", text: "Auto" });
@@ -2729,7 +2925,7 @@ function nativeSidebarSide() {
           delete record.o[part];
           syncInputs();
         });
-        row.append(createElement("span", { text: PART_LABELS[part] }), color, hex, opacityBox, auto);
+        row.append(createElement("span", { text: tr(PART_LABELS[part]) }), color, hex, opacityBox, auto);
         detailBox.appendChild(row);
         partInputs.set(part, { color, hex, opacity, opacityValue });
       }
@@ -2753,31 +2949,32 @@ function nativeSidebarSide() {
         host.appendChild(button);
       };
       for (const group of BUILTIN_THEMES) {
-        palette.appendChild(createElement("h4", { text: group.group }));
+        palette.appendChild(createElement("h4", { text: tr(group.group) }));
         const swatches = createElement("div", { class: "zcf-swatches" });
-        for (const look of group.items) addPreset(swatches, look, group.group + " · " + look.n);
+        for (const look of group.items) addPreset(swatches, look, tr(group.group) + " · " + look.n);
         palette.appendChild(swatches);
       }
       if (state.themes.length) {
-        palette.appendChild(createElement("h4", { text: "My quick themes" }));
+        palette.appendChild(createElement("h4", { text: tr("My quick themes") }));
         const swatches = createElement("div", { class: "zcf-swatches" });
-        for (const theme of state.themes) addPreset(swatches, theme, "Saved theme · " + theme.n);
+        for (const theme of state.themes) addPreset(swatches, theme, tr("Saved theme · ") + theme.n);
         palette.appendChild(swatches);
       }
       const paletteBox = createElement("details", { class: "zcf-detail" });
-      paletteBox.append(createElement("summary", { text: "Collections and quick themes" }), palette);
+      paletteBox.append(createElement("summary", { text: tr("Collections and quick themes") }), palette);
       paletteBox.open = true;
       element.appendChild(paletteBox);
 
       // ---- global folder behavior (the same switches as Zentral Settings)
       const behaviorBox = createElement("details", { class: "zcf-detail zcf-behavior" });
       behaviorBox.open = true;
-      behaviorBox.appendChild(createElement("summary", { text: "Folder appearance behavior" }));
+      behaviorBox.appendChild(createElement("summary", { text: tr("Folder appearance behavior") }));
       behaviorBox.appendChild(createElement("div", {
         class: "zcf-muted",
-        text: "These are global switches. Changes apply to all folders, including this one and Notes folders.",
+        text: tr("These are global switches. Changes apply to all folders, including this one and Notes folders."),
       }));
-      for (const [property, label, fallback] of EDITOR_BEHAVIOR) {
+      for (const [property, labelEn, fallback] of EDITOR_BEHAVIOR) {
+        const label = tr(labelEn);
         const row = createElement("label", { class: "zcf-check" });
         const checkbox = createElement("input", { type: "checkbox", "aria-label": label });
         checkbox.checked = getBool(property, fallback);
@@ -2797,8 +2994,8 @@ function nativeSidebarSide() {
 
       // ---- saved themes
       const themeRow = createElement("div", { class: "zcf-row" });
-      const themeName = createElement("input", { type: "text", maxlength: "36", placeholder: "Theme name", "aria-label": "Theme name" });
-      const saveThemeButton = createElement("button", { type: "button", text: "Save as quick theme" });
+      const themeName = createElement("input", { type: "text", maxlength: "36", placeholder: tr("Theme name"), "aria-label": tr("Theme name") });
+      const saveThemeButton = createElement("button", { type: "button", text: tr("Save as quick theme") });
       saveThemeButton.addEventListener("click", () => {
         const name = themeName.value.trim();
         if (!saveTheme({ n: name, b: record.b, d: record.d, o: record.o })) {
@@ -2841,7 +3038,7 @@ function nativeSidebarSide() {
         bodyAlpha.value = String(record.o.back === undefined ? 100 : record.o.back);
         bodyAlphaValue.textContent = record.o.back === undefined ? "Auto" : record.o.back + "%";
         bodyRow.hidden = editMode !== "simple";
-        contrastNote.textContent = ratio < 1.6 ? "Outline and folder colors are very close; the outline will be hard to see." : "";
+        contrastNote.textContent = ratio < 1.6 ? tr("Outline and folder colors are very close; the outline will be hard to see.") : "";
         for (const [part, input] of partInputs) {
           if (part === skipPart) continue;
           input.hex.value = record.d[part] || "";
@@ -2875,13 +3072,13 @@ function nativeSidebarSide() {
       });
       secondary.auto.addEventListener("click", () => { delete record.d.stroke; syncInputs(); });
       for (const color of quickColors()) {
-        const button = createElement("button", { type: "button", class: "zcf-swatch", text: color, title: "Use " + color + " as primary" });
+        const button = createElement("button", { type: "button", class: "zcf-swatch", text: color, title: tr("Use {color} as primary", { color }) });
         button.style.background = color;
         button.style.color = textOn(color);
         button.addEventListener("click", () => setPrimary(color));
         quickRow.appendChild(button);
       }
-      const keepQuick = createElement("button", { type: "button", text: "Save primary as quick color" });
+      const keepQuick = createElement("button", { type: "button", text: tr("Save primary as quick color") });
       keepQuick.addEventListener("click", () => { saveQuickColor(record.b); status.textContent = record.b ? "Saved " + record.b + " as a quick color." : ""; });
       quickRow.appendChild(keepQuick);
 
@@ -2889,15 +3086,15 @@ function nativeSidebarSide() {
       const treeFolder = target.folder && subfolderList(target.folder).length ? target.folder : null;
       if (treeFolder) {
         const box = createElement("div", { class: "zcf-tree-box" });
-        box.appendChild(createElement("h4", { text: "Whole tree" }));
+        box.appendChild(createElement("h4", { text: tr("Whole tree") }));
         const run = (promise) => {
-          status.textContent = "Applying…";
+          status.textContent = tr("Applying…");
           Promise.resolve(promise).then((result) => { if (editor === element) status.textContent = treeResultText(result); })
-            .catch((error) => { if (editor === element) status.textContent = "Could not apply: " + (error?.message || error); });
+            .catch((error) => { if (editor === element) status.textContent = tr("Could not apply: ") + (error?.message || error); });
         };
         const rowOne = createElement("div", { class: "zcf-row" });
-        const withAll = createElement("button", { type: "button", text: "These colors → folder and all subfolders" });
-        const subsOnly = createElement("button", { type: "button", text: "These colors → subfolders only" });
+        const withAll = createElement("button", { type: "button", text: tr("These colors → folder and all subfolders") });
+        const subsOnly = createElement("button", { type: "button", text: tr("These colors → subfolders only") });
         const copy = (includeRoot) => () => {
           if (mode() !== editMode) setString(P.MODE, editMode);
           const look = current();
@@ -2907,31 +3104,31 @@ function nativeSidebarSide() {
         subsOnly.addEventListener("click", copy(false));
         rowOne.append(withAll, subsOnly);
         const rowTwo = createElement("div", { class: "zcf-row" });
-        const pickCollection = createElement("select", { "aria-label": "Collection to spread over this tree" });
-        BUILTIN_THEMES.forEach((group, index) => pickCollection.appendChild(createElement("option", { value: String(index), text: group.group })));
-        const spread = createElement("button", { type: "button", text: "Spread collection over this tree" });
+        const pickCollection = createElement("select", { "aria-label": tr("Collection to spread over this tree") });
+        BUILTIN_THEMES.forEach((group, index) => pickCollection.appendChild(createElement("option", { value: String(index), text: tr(group.group) })));
+        const spread = createElement("button", { type: "button", text: tr("Spread collection over this tree") });
         spread.addEventListener("click", () => {
           const pick = collectionPicker(BUILTIN_THEMES[Number(pickCollection.value)]);
           if (pick) run(applyToTree(treeFolder, pick));
         });
         rowTwo.append(pickCollection, spread);
-        box.append(rowOne, rowTwo, createElement("div", { class: "zcf-muted", text: "A collection gives this folder its first look, its subfolders the second, theirs the third, and so on." }));
+        box.append(rowOne, rowTwo, createElement("div", { class: "zcf-muted", text: tr("A collection gives this folder its first look, its subfolders the second, theirs the third, and so on.") }));
         element.appendChild(box);
       }
 
       // ---- actions: Reset, Cancel, Apply, Apply and close
       const actions = createElement("div", { class: "zcf-btns" });
-      const reset = createElement("button", { type: "button", text: "Reset" });
+      const reset = createElement("button", { type: "button", text: tr("Reset") });
       const cancel = createElement("button", { type: "button", text: "Close" });
       const apply = createElement("button", { type: "button", text: "Apply" });
-      const applyClose = createElement("button", { type: "button", text: "Apply and close" });
+      const applyClose = createElement("button", { type: "button", text: tr("Apply and close") });
       const persist = (value, closeAfter) => {
         // The shared mode is written only when the person applies, never while they browse the tabs.
         if (value && mode() !== editMode) setString(P.MODE, editMode);
         let result;
         try { result = target.write(value); }
         catch (error) {
-          if (editor === element) status.textContent = "Could not save: " + (error?.message || error);
+          if (editor === element) status.textContent = tr("Could not save: ") + (error?.message || error);
           return;
         }
         Promise.resolve(result).then((ok) => {
@@ -2939,13 +3136,13 @@ function nativeSidebarSide() {
           // Never let an older async save dismiss or overwrite the newer UI.
           if (editor !== element) return;
           if (ok === false) {
-            status.textContent = target.available === false ? "Notes is not ready yet. Open Notes once, then retry." : "Could not save this folder style.";
+            status.textContent = target.available === false ? tr("Notes is not ready yet. Open Notes once, then retry.") : tr("Could not save this folder style.");
             return;
           }
           if (closeAfter) closeEditor();
           else status.textContent = value ? "Applied." : "Reset.";
         }).catch((error) => {
-          if (editor === element) status.textContent = "Could not save: " + (error?.message || error);
+          if (editor === element) status.textContent = tr("Could not save: ") + (error?.message || error);
         });
       };
       const current = () => ({ b: record.b, d: editMode === "simple" ? (record.d.stroke ? { stroke: record.d.stroke } : {}) : record.d, o: record.o });
@@ -3075,7 +3272,7 @@ function nativeSidebarSide() {
         return node;
       };
       popup.appendChild(xul("menuseparator"));
-      const menu = xul("menu", { label: "Folder colors" });
+      const menu = xul("menu", { label: tr("Folder colors") });
       const submenu = xul("menupopup");
       menu.appendChild(submenu);
       const apply = (theme) => {
@@ -3099,11 +3296,11 @@ function nativeSidebarSide() {
         group.appendChild(pop);
         return group;
       };
-      for (const group of BUILTIN_THEMES) submenu.appendChild(addGroup(group.group, group.items));
+      for (const group of BUILTIN_THEMES) submenu.appendChild(addGroup(tr(group.group), group.items));
       if (state.themes.length)
-        submenu.appendChild(addGroup("My quick themes", state.themes));
+        submenu.appendChild(addGroup(tr("My quick themes"), state.themes));
       submenu.appendChild(xul("menuseparator"));
-      const more = xul("menuitem", { label: "More colors…" });
+      const more = xul("menuitem", { label: tr("More colors…") });
       more.addEventListener("command", () => {
         const open = () => openTargetEditor(folderTarget(folder), folder);
         let opened = false;
@@ -3142,12 +3339,12 @@ function nativeSidebarSide() {
       });
       submenu.appendChild(more);
       if (subfolderList(folder).length) {
-        const wholeTree = xul("menu", { label: "Whole tree (this folder + subfolders)" });
+        const wholeTree = xul("menu", { label: tr("Whole tree (this folder + subfolders)") });
         const treePop = xul("menupopup");
         wholeTree.appendChild(treePop);
         const run = (promise) => Promise.resolve(promise).catch((error) =>
           console.warn("[Zentral Colorful Folders] tree apply failed:", error));
-        const own = xul("menuitem", { label: "Copy this folder's colors to all subfolders" });
+        const own = xul("menuitem", { label: tr("Copy this folder's colors to all subfolders") });
         // This action is always useful: copy the effective look when one exists;
         // otherwise clear stale child overrides so they return to their native/default appearance.
         own.addEventListener("command", () => {
@@ -3164,10 +3361,10 @@ function nativeSidebarSide() {
         });
         treePop.appendChild(own);
         treePop.appendChild(xul("menuseparator"));
-        const paletteMenu = xul("menu", { label: "Apply a palette to folder and subfolders" });
+        const paletteMenu = xul("menu", { label: tr("Apply a palette to folder and subfolders") });
         const palettePop = xul("menupopup");
-        for (const group of BUILTIN_THEMES.concat(state.themes.length ? [{ group: "My quick themes", items: state.themes }] : [])) {
-          const groupMenu = xul("menu", { label: group.group });
+        for (const group of BUILTIN_THEMES.concat(state.themes.length ? [{ group: tr("My quick themes"), items: state.themes }] : [])) {
+          const groupMenu = xul("menu", { label: tr(group.group) });
           const groupPop = xul("menupopup");
           for (const theme of group.items) {
             const item = xul("menuitem", { label: theme.n, class: "menuitem-iconic", image: makeSwatchIcon(theme) });
@@ -3179,12 +3376,12 @@ function nativeSidebarSide() {
         }
         paletteMenu.appendChild(palettePop);
         treePop.appendChild(paletteMenu);
-        const collectionMenu = xul("menu", { label: "Spread a collection over this tree" });
+        const collectionMenu = xul("menu", { label: tr("Spread a collection over this tree") });
         const collectionPop = xul("menupopup");
         for (const group of BUILTIN_THEMES) {
           const pick = collectionPicker(group);
           if (!pick) continue;
-          const item = xul("menuitem", { label: group.group });
+          const item = xul("menuitem", { label: tr(group.group) });
           item.addEventListener("command", () => run(applyToTree(folder, pick)));
           collectionPop.appendChild(item);
         }
@@ -3192,7 +3389,7 @@ function nativeSidebarSide() {
         treePop.appendChild(collectionMenu);
         submenu.appendChild(wholeTree);
       }
-      const reset = xul("menuitem", { label: "Reset to default" });
+      const reset = xul("menuitem", { label: tr("Reset to default") });
       reset.addEventListener("command", () => {
         Promise.resolve(folderTarget(folder).write(null)).catch((error) =>
           console.warn("[Zentral Colorful Folders] folder reset failed:", error),
@@ -3330,19 +3527,19 @@ function nativeSidebarSide() {
         const showcase = createElement("div", { id: "zentral-colorful-folders-showcase" });
         showcase.appendChild(createElement("p", {
           class: "zcf-muted",
-          text: "Defaults apply to folders without their own colors, in Zen and in Notes. Pick a level, then a look. A collection spreads its looks over the levels (top-level folder, subfolder, second subfolder...).",
+          text: tr("Defaults apply to folders without their own colors, in Zen and in Notes. Pick a level, then a look. A collection spreads its looks over the levels (top-level folder, subfolder, second subfolder...)."),
         }));
         let scope = 0;
-        const scopeRow = createElement("div", { class: "zcf-tabs", role: "group", "aria-label": "Apply a look to" });
+        const scopeRow = createElement("div", { class: "zcf-tabs", role: "group", "aria-label": tr("Apply a look to") });
         const scopeButtons = [];
-        const scopeNames = ["All levels", "Level 1", "Level 2", "Level 3", "Level 4", "Level 5"];
-        const defaultPicker = createElement("input", { type: "color", class: "zcf-default-color", "aria-label": "Default color for the selected level" });
+        const scopeNames = [tr("All levels"), tr("Level 1"), tr("Level 2"), tr("Level 3"), tr("Level 4"), tr("Level 5")];
+        const defaultPicker = createElement("input", { type: "color", class: "zcf-default-color", "aria-label": tr("Default color for the selected level") });
         const syncScope = () => {
           scopeButtons.forEach((button, index) => button.setAttribute("aria-pressed", String(index === scope)));
           defaultPicker.value = defaultTarget(scope).read().b || "#667788";
         };
         scopeNames.forEach((name, index) => {
-          const button = createElement("button", { type: "button", text: name, title: LEVEL_NAMES[index] });
+          const button = createElement("button", { type: "button", text: name, title: tr(LEVEL_NAMES[index]) });
           button.addEventListener("click", () => { scope = index; syncScope(); });
           scopeButtons.push(button);
           scopeRow.appendChild(button);
@@ -3356,14 +3553,14 @@ function nativeSidebarSide() {
           target.write({ b: defaultPicker.value, d: current.d?.stroke ? { stroke: current.d.stroke } : {}, o: current.o });
           setString(P.MODE, "simple");
         });
-        defaultPickerRow.append(createElement("span", { text: "Primary color for the selected level" }), defaultPicker);
+        defaultPickerRow.append(createElement("span", { text: tr("Primary color for the selected level") }), defaultPicker);
         showcase.appendChild(defaultPickerRow);
         const defaultActions = createElement("div", { class: "zcf-btns" });
-        const editDefaults = createElement("button", { type: "button", text: "Customize all seven layers and transparency…" });
+        const editDefaults = createElement("button", { type: "button", text: tr("Customize all seven layers and transparency…") });
         editDefaults.addEventListener("click", () => openEditor(defaultTarget(scope), modal));
-        const resetDefaults = createElement("button", { type: "button", text: "Reset this level" });
+        const resetDefaults = createElement("button", { type: "button", text: tr("Reset this level") });
         resetDefaults.addEventListener("click", () => { defaultTarget(scope).write(null); syncScope(); });
-        const resetAll = createElement("button", { type: "button", text: "Reset all defaults" });
+        const resetAll = createElement("button", { type: "button", text: tr("Reset all defaults") });
         resetAll.addEventListener("click", () => {
           for (let level = 0; level <= FOLDER_STYLE.MAX_DEPTH; level++) defaultTarget(level).write(null);
           syncScope();
@@ -3371,14 +3568,14 @@ function nativeSidebarSide() {
         defaultActions.append(editDefaults, resetDefaults, resetAll);
         showcase.appendChild(defaultActions);
         const ignoreRow = createElement("label", { class: "zcf-check" });
-        const ignoreBox = createElement("input", { type: "checkbox", "aria-label": "Ignore my folder label color" });
+        const ignoreBox = createElement("input", { type: "checkbox", "aria-label": tr("Ignore my folder label color") });
         ignoreBox.checked = getBool(P.IGNORE_LABEL, false);
         ignoreBox.addEventListener("change", () => { setBool(P.IGNORE_LABEL, ignoreBox.checked); schedulePaint(); });
-        ignoreRow.append(ignoreBox, createElement("span", { text: "Ignore my folder label color (let the Zen theme decide; turn on if a theme makes names unreadable)" }));
+        ignoreRow.append(ignoreBox, createElement("span", { text: tr("Ignore my folder label color (let the Zen theme decide; turn on if a theme makes names unreadable)") }));
         showcase.appendChild(ignoreRow);
         for (const group of BUILTIN_THEMES) {
-          const heading = createElement("h4", { text: group.group });
-          const spread = createElement("button", { type: "button", text: "Spread over levels 1-5", title: `Apply the ${group.group} collection: level 1 gets the first look, level 2 the second...` });
+          const heading = createElement("h4", { text: tr(group.group) });
+          const spread = createElement("button", { type: "button", text: tr("Spread over levels 1-5"), title: tr("Apply the {group} collection: level 1 gets the first look, level 2 the second...", { group: tr(group.group) }) });
           spread.addEventListener("click", () => { if (applyCollectionToLevels(group)) { scope = 0; syncScope(); } });
           showcase.append(heading, createElement("div", { class: "zcf-btns" }, spread));
           const grid = createElement("div", { class: "zcf-showcase" });
@@ -3408,16 +3605,16 @@ function nativeSidebarSide() {
         defaultsSection.appendChild(showcase);
       }
 
-      const section = runtime.ensureSettingsSection?.(modal, "folder-colors", "Your folders");
+      const section = runtime.ensureSettingsSection?.(modal, "folder-colors", tr("Your folders"));
       if (!section || section.querySelector("#zentral-colorful-folders-list")) return;
       const list = createElement("div", { id: "zentral-colorful-folders-list" });
       const makeRow = (name, target, folder, record, notesOwned = false) => {
         const preview = createElement("span", { class: "zcf-preview", "aria-hidden": "true" });
         preview.style.background = previewBackground(record || {});
-        const edit = createElement("button", { type: "button", text: "Colors…" });
-        const reset = createElement("button", { type: "button", text: "Reset" });
+        const edit = createElement("button", { type: "button", text: tr("Colors…") });
+        const reset = createElement("button", { type: "button", text: tr("Reset") });
         edit.disabled = target.available === false;
-        edit.title = notesOwned ? "Edit this Notes folder; Notes storage will be synchronized automatically" : "Edit this folder's colors";
+        edit.title = notesOwned ? tr("Edit this Notes folder; Notes storage will be synchronized automatically") : tr("Edit this folder's colors");
         reset.disabled = !hasColor(record || {});
         edit.addEventListener("click", () => openTargetEditor(target, folder || modal));
         reset.addEventListener("click", () => {
@@ -3445,14 +3642,14 @@ function nativeSidebarSide() {
         if (generation !== fillGeneration || list.isConnected === false || !lifecycle.active) return;
         list.replaceChildren();
         const defaults = defaultRecord();
-        const defaultRow = makeRow("All folders (default look)", defaultTarget(), null, defaults);
+        const defaultRow = makeRow(tr("All folders (default look)"), defaultTarget(), null, defaults);
         list.appendChild(defaultRow);
         const levels = layerRecords();
         for (let level = 1; level <= FOLDER_STYLE.MAX_DEPTH; level++)
-          if (levels[level]) list.appendChild(makeRow(LEVEL_NAMES[level], defaultTarget(level), null, levels[level]));
+          if (levels[level]) list.appendChild(makeRow(tr(LEVEL_NAMES[level]), defaultTarget(level), null, levels[level]));
         const folders = liveFolders();
         if (!folders.length)
-          list.appendChild(createElement("p", { class: "zcf-muted", text: "No native folders are currently visible in this window." }));
+          list.appendChild(createElement("p", { class: "zcf-muted", text: tr("No native folders are currently visible in this window.") }));
         for (const folder of folders) {
           const notesOwned = isNotesOwned(folder);
           const title = String(folder.getAttribute("label") || folder.label || (folder.id === "bgalazka-zentral-notes" ? "NOTES" : "Folder"));
@@ -3460,7 +3657,7 @@ function nativeSidebarSide() {
           const record = target.read() || {};
           list.appendChild(makeRow(title, target, folder, record, notesOwned));
         }
-        const refresh = createElement("button", { type: "button", text: "Refresh list" });
+        const refresh = createElement("button", { type: "button", text: tr("Refresh list") });
         refresh.addEventListener("click", fill);
         list.appendChild(createElement("div", { class: "zcf-btns" }, refresh));
       };

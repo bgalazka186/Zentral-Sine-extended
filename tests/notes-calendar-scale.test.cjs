@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-03: the size of the calendar. Week and Day fit the hours they show into the timeline ("Fit to the pane", the
  * default: no scrollbar), Month fits its six weeks into the pane, and a slider under the Size button sets a fixed
  * height instead. It replaces the three steps Comfortable / Compact / Extra compact (the two lists keep them).
@@ -281,7 +282,7 @@ const AUTO = { month: "auto", week: "auto", day: "auto", upcoming: "auto", agend
   // 2. The sheet
   // =====================================================================================================================
   // Wednesday 18 November 2026, 10:30 on the computer's clock; the week in view is Monday 16 to Sunday 22.
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   // What a layout engine would report for the elements the sheet measures. `timeline`: the height of the timeline of

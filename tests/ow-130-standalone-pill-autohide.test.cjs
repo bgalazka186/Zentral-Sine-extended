@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* 3.4.1: the standalone Notes card pill now uses the exact same hold-action
  * pattern as the pin / keep buttons. A short click is a tap, a completed hold
  * is a separate action, and the click that ends a hold is swallowed. */
@@ -9,7 +10,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const NOTES = read("additional/notes/ZentralNotes.uc.js");
+const NOTES = readNotesSource();
 const NOTES_CSS = read("additional/notes/ZentralNotes.css");
 const HOVER = read("extension/panels/interaction/ZentralPanelHover.js");
 const APPEARANCE_CSS = read("extension/appearance/ZentralAppearance.css");

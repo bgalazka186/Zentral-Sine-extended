@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
 const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const dom = require("./helpers/fake-dom.cjs")(), { El, Ev, document, raf } = dom;
@@ -9,7 +10,7 @@ El.prototype.matches = function(sel) { return sel === ":popover-open" ? !!this._
 const listeners = new Map();
 const win = { __zentralNotesParts: { "notes-calendar": C }, __zentralNotesTestSeam: {}, ZentralRuntime: { register() {} }, document, innerWidth: 1000, innerHeight: 700, requestAnimationFrame: fn => { raf.push(fn); return raf.length; }, cancelAnimationFrame() {}, setTimeout, clearTimeout, addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); }, removeEventListener(type, fn) { listeners.get(type)?.delete(fn); } }; win.window = win;
 const fire = (type, target) => { for (const fn of [...(listeners.get(type) || [])]) fn({ type, target }); };
-vm.runInNewContext(fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"), { window: win, document, Event: Ev, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout, queueMicrotask, navigator: { platform: "Linux" } });
+vm.runInNewContext(readNotesSource(), { window: win, document, Event: Ev, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout, queueMicrotask, navigator: { platform: "Linux" } });
 const files = new Map(), io = { join: (...p) => p.join("/"), filename: p => p.split("/").pop(), exists: async p => files.has(p), readUTF8: async p => { if (!files.has(p)) throw Error("missing"); return files.get(p); }, writeUTF8: async (p, text) => files.set(p, text), remove: async p => files.delete(p), children: async p => [...files.keys()].filter(k => k.startsWith(p + "/") && !k.slice(p.length + 1).includes("/")), stat: async () => ({ lastModified: 0 }), restrict: async () => {} };
 const store = win.__zentralNotesTestSeam.core.createStore({ io, notify() {}, windowId: "dialog-layer", getDir: async () => "/n", getMaxSaveMs: () => 1000, setTimer: setTimeout, clearTimer: clearTimeout });
 const flush = async () => { for (let i = 0; i < 4; i++) { raf.splice(0).forEach(fn => fn()); await new Promise(r => setImmediate(r)); } };

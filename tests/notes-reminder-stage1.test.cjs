@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-08a — Alert stage 1 (pre): live countdown chip to due time, stronger default sound
  * ("normal" instead of "quiet"), non-modal corner status card, quiet-hours & one-alert-per-stage preserved. */
 
@@ -8,7 +9,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const notesSource = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const notesSource = readNotesSource();
 const notesCss = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 
 let passed = 0;

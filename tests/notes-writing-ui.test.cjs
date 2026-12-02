@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Part C: every implemented writing action must be reachable from visible UI (a toolbar button or a labelled menu
  * entry), carry a label/tooltip, and run the SAME action as its shortcut. The WRITING_UI table below is the
  * inventory: adding an action to SHORTCUT_ACTIONS without an entry here fails the first test. Fake DOM: proves
  * wiring, labels, keyboard handling and hide/customise behaviour; NOT real layout, wrapping or Gecko focus. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 const dom = require("./helpers/fake-dom.cjs")();
 const { Ev, El, document, raf } = dom;

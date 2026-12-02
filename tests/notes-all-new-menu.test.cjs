@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // OW-07: '+' button in All notes creates notes, folders, reminders, events (and date notes when Agenda is off),
 // defaults reminder/event composer to the selected calendar day, and remembers the last choice for one-click create.
 const assert = require("node:assert/strict");
@@ -20,7 +21,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet({ agendaEnabled = false, cursor = "2026-11-24" } = {}) {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

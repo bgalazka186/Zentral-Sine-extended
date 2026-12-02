@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-11 / OW-131 — Composer 'Inherit' settings show their live resolved value and source layer
  * across Agenda window (enabled/lead/tail), item colour (now with an editable override),
  * category stage defaults, and reminder sound / quiet-hours bypass settings. */
@@ -9,7 +10,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const notesSource = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const notesSource = readNotesSource();
 
 let passed = 0;
 async function test(name, fn) {

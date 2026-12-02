@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-62: an imported `.ics` reminder whose note is missing must still be deletable.
  * The owner, twice: "i still can not delete reminder that was created by ics import". OW-58 made a free-standing
  * item deletable in principle, but the two doors the delete goes through both asked `items.get(id)`, and `get`
@@ -13,7 +14,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 
 const win = { __zentralNotesParts: { "notes-calendar": cal }, __zentralNotesTestSeam: {}, ZentralRuntime: { register() {} }, addEventListener() {}, removeEventListener() {} };

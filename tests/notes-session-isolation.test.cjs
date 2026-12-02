@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -9,7 +10,7 @@ const dom = require("./helpers/fake-dom.cjs")();
 const win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {} };
 win.window = win;
 vm.runInNewContext(
-  fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"),
+  readNotesSource(),
   { window: win, document: dom.document, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, WeakSet, setTimeout, clearTimeout }
 );
 const c = win.__zentralNotesTestSeam.core;

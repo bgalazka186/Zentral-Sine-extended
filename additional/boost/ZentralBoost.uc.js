@@ -38,6 +38,7 @@
   const PREF = Object.freeze({
     ENABLED: "zen.workspace.zentral.boost.enabled",
     WIDGET_ENABLED: "zen.workspace.zentral.boost.widget_enabled",
+    LANGUAGE: "zen.workspace.zentral.boost.language",
     // W5: import a saved Widgets-owned toggle once; the old preference is read-only and is never cleared.
     LEGACY_WIDGET_ENABLED: "zen.workspace.zentral.widgets.boost.enabled",
     STARTUP_TRIM: "zen.workspace.zentral.boost.startup_trim",
@@ -300,6 +301,47 @@
       "feedback.restoreAction": "Przywr\u00f3\u0107",
     }),
   });
+  // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
+  // (The same block, word for word, is in ZentralNotes.uc.js and ZentralWidgets.uc.js: each standalone mod carries its
+  // own copy, and tests/language-resolution.test.cjs fails when the copies differ.)
+  const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
+  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+    const usable = (code) => {
+      if (!code) return "";
+      if (!available) return code;
+      if (available.includes(code)) return code;
+      const base = code.split("-")[0];
+      return available.includes(base) ? base : "";
+    };
+    const own = norm(override);
+    if (own && own !== "inherit" && own !== "auto") {
+      const hit = usable(own);
+      if (hit) return hit;
+    }
+    const shared = norm(central);
+    if (shared && shared !== "auto") {
+      const hit = usable(shared);
+      if (hit) return hit;
+    }
+    return usable(norm(browser)) || "en";
+  }
+  // The language the card speaks right now: Boost's own choice, else the central one, else the browser's.
+  function boostCurrentLanguage() {
+    const read = (key, fallback) => {
+      try { return Services.prefs.getStringPref(key, fallback); } catch (_) { return fallback; }
+    };
+    let browser = "";
+    try { browser = Services.locale.appLocaleAsBCP47 || ""; } catch (_) {}
+    // The card used to follow the page locale only; that stays the last resort when the browser reports none.
+    if (!browser) browser = window.navigator?.language || "";
+    return zentralResolveLanguage({
+      override: read(PREF.LANGUAGE, "inherit"),
+      central: read(ZENTRAL_LANGUAGE_PREF, "auto"),
+      browser,
+      available: ["en", "pl"],
+    });
+  }
   function boostWidgetLanguage(raw) {
     const code = String(raw || "en").toLowerCase();
     return code === "pl" || code.startsWith("pl-") ? "pl" : "en";
@@ -3197,6 +3239,7 @@
         // strings; both UIs call these pure helpers for the shared Game Mode preview and snapshot wording.
         BOOST_WIDGET_STRINGS,
         widgetLanguage: boostWidgetLanguage,
+        currentLanguage: boostCurrentLanguage,
         widgetText: boostWidgetText,
         widgetMenu: boostWidgetMenuItems,
         widgetPreviewText: boostWidgetPreviewText,

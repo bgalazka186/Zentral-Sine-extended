@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // OW-29: Retyping a date or time in a calendar line moves the stored item,
 // while unrelated text edits preserve calendar moves, with LWW conflict resolution,
 // recurring support, DST wall-clock correctness, marker preservation, and two-window sync.
@@ -11,7 +12,7 @@ const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const cal = require(path.join(ROOT, "additional", "notes", "calendar", "ZentralNotesCalendar.js"));
-const NOTES_SRC = fs.readFileSync(path.join(ROOT, "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const NOTES_SRC = readNotesSource();
 
 function loadNotesCore() {
   const win = {

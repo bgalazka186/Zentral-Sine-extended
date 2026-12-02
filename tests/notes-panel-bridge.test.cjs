@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* S6 W5: the one-event contract between Notes (additional/notes) and the extended panel's autohide
  * (extension/panels/interaction/ZentralPanelHover.js). Static: both sides must use the same event name,
  * the panel side must bring a hidden panel back only when it is open and not closing, hold it, and clean the
@@ -8,7 +9,7 @@ const assert = require("node:assert/strict"),
   path = require("node:path");
 const read = (rel) => fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8");
 const hover = read("extension/panels/interaction/ZentralPanelHover.js");
-const notes = read("additional/notes/ZentralNotes.uc.js");
+const notes = readNotesSource();
 const EVENT = "zentral-notes-request-reveal";
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };

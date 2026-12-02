@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Cycle F (cheap and fast) regression tests for Zentral Notes.
  * Pure helpers added in Cycle F of TODO_notes_roadmap.md (counter, ...). Fake DOM only: nothing here proves live Zen behaviour.
  * UI assertions use the shared fake DOM; actual Zen/Gecko layout and filesystem permissions still need live testing. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const win = {

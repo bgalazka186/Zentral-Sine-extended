@@ -1,10 +1,11 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Source guards from the P3 cheap scan (timers, gestures). Fake-DOM/regex only: real Zen is still needed
  * for pointer capture and hit-testing. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const notes = fs.readFileSync(path.resolve(__dirname, "..", "additional/notes/ZentralNotes.uc.js"), "utf8");
+const notes = readNotesSource();
 
 // The "Empty trash" confirm window is tracked and cleared with the sheet (no timer touching a removed node).
 assert.match(notes, /let emptyTimer = 0;/, "emptyTimer is declared");

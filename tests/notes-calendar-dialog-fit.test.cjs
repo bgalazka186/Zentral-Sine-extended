@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-48: the calendar dialog must not resize in a loop.
  * A fit changes the card's size, the ResizeObserver sees the change and asks for another fit; at some sheet sizes the
  * two fits disagree by a pixel or two, so the card jittered between two boxes. The rule is pure: a new measurement
@@ -10,7 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
-const SRC = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: {}, ZentralRuntime: { register() {} } };
 win.window = win;

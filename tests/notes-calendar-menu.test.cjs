@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.18: pure per-item menu capabilities and calendar-row right-click/keyboard actions. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
@@ -72,7 +73,7 @@ const find = (rows, id) => rows.flatMap((row) => row.group ? [row, ...row.group]
 })();
 
 // Integration test: the actual Notes sheet controller, menu engine and calendar store.
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const listeners = new Map();

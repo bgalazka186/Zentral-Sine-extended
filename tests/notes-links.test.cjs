@@ -1,9 +1,10 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Part B: links between notes. Pure parsing/resolution/export helpers plus the real sheet code on a fake DOM
  * (link dialog, read pane, missing/trashed targets, backlinks menu). Proves logic only: NOT layout, NOT real
  * Gecko, and it cannot prove "no network" for real Zen; it proves the link path never calls openLink/fetch. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { Ev, El, document, raf } = dom;
 const fetches = [];

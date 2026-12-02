@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Drives the real sheet code of additional/notes/ZentralNotes.uc.js through a small fake DOM.
  * Proves the sheet logic (typing, formatting, list continuation, read mode checkboxes, search,
  * pin/trash, two sheets in sync, saving on close). It does NOT prove layout, CSS or real Gecko. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;

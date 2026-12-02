@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T3.1: Settings and Quick settings at a larger text size (and in a narrow sheet).
 
    Node has no layout engine, so this file does not measure pixels. The pixels were measured in a headless Chromium
@@ -22,7 +23,7 @@ const assert = require("node:assert/strict"),
   vm = require("node:vm");
 const { parseCss, cascade, matching } = require("./helpers/css-cascade.cjs");
 
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const sheetCss = parseCss(fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8"));
 
 const dom = require("./helpers/fake-dom.cjs")();
@@ -390,7 +391,7 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     assert.match(css, /\.zn-grid \{[^}]*minmax\(0, 26px\)/);
     // And the host re-measures the open card when the text size changes.
     // The observer is in the module and inside its vm copy of the source, so the checked text is the real file.
-    const host = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+    const host = readNotesSource();
     assert.match(host, /VIEW_PREFS\.has\(name\)\) \{[\s\S]{0,400}refitDialog/);
     assert.match(source, /refitDialog\(\) \{/);
   });

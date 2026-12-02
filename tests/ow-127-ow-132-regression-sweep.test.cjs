@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Cross-feature regression sweep after the batched OW-124 / OW-127..OW-132 work.
  * These tests are deliberately small and independent: pure helpers, the fake
  * widget Clock, a real extracted pill-gesture runtime, settings surfaces and
@@ -11,7 +12,7 @@ const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const SRC = {
   widgets: read("additional/widgets/ZentralWidgets.uc.js"),
-  notes: read("additional/notes/ZentralNotes.uc.js"),
+  notes: readNotesSource(),
   hover: read("extension/panels/interaction/ZentralPanelHover.js"),
 };
 const { createFakeSidebarHarness } = require("./helpers/fake-widgets-harness.cjs");

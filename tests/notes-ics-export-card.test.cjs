@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.13: the export card, driven for real instead of read as source.
  *
  * The `.ics` writer is pinned by `notes-ics-export.test.cjs`; this file drives the card the person actually touches:
@@ -21,7 +22,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet() {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

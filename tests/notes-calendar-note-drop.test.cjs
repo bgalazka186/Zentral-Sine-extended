@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-02: drag a note from the All notes tree onto the calendar to open the reminder composer. */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
@@ -71,7 +72,7 @@ const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 }
 
 // ---- 2. Real sheet fake-drag integration: tree payload, highlight, Escape, composer prefill, store invariants ----------
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const listeners = new Map();

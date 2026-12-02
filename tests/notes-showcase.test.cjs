@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T4.1 regression test: Owner's comprehensive 12-section Markdown & Extended Syntax Feature Showcase.
  * Verifies the bundled showcase note in DEMO_NOTES parses, links, transcludes, auto-updates its ToC,
  * highlights code, handles LaTeX, footnotes, <details>, and Mermaid notices cleanly across modes. */
@@ -10,7 +11,7 @@ const assert = require("node:assert/strict"),
 const root = path.resolve(__dirname, "..");
 const flavors = require(path.join(root, "additional/notes/flavors/ZentralNotesFlavors.js"));
 const shortcuts = require(path.join(root, "additional/notes/flavors/ZentralNotesShortcuts.js"));
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = {
   __zentralNotesTestSeam: seam,

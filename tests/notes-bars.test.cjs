@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Runs the real start() of additional/notes/ZentralNotes.uc.js against a fake panel suite DOM:
  * button placement on the primary bar and Triple View bar, sheet placement inside the slider,
  * preferences, shortcut, and full cleanup. Does NOT prove real layout or Gecko behavior. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Regression suite for cold-start #zen-app-panel-root detachment via native
  * gBrowser.discardBrowser / _endRemoveTab / getPanel 3-hop parentNode collision,
  * moveBefore cross-root fallback, ZenFolder empty-placeholder crash, and
@@ -763,7 +764,7 @@ function createAddonHostHarness() {
   });
 
   await test("ZentralNotes pseudoEventInside ignores non-Node targets (e.g. window) in composedPath", async () => {
-    const src = read("additional/notes/ZentralNotes.uc.js");
+    const src = readNotesSource();
     const match = src.match(/function pseudoEventPath[\s\S]*?function pseudoEventInside[\s\S]*?\n      \}/);
     assert.ok(match, "found pseudoEventPath + pseudoEventInside in ZentralNotes.uc.js");
     const runner = vm.runInNewContext(`(function(){ ${match[0]}; return pseudoEventInside; })()`, {});

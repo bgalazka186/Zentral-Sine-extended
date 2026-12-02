@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-133: nothing takes the Notes sheet away while a platform popup still owns it.
  *
  * The bug: with a native picker (or dropdown) open, the panel's autohide folded the sheet, or a close dropped the
@@ -16,7 +17,7 @@ const path = require("node:path");
 const { functionBlock, functionBlocks, markedBlock } = require("./helpers/source-blocks.cjs");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 
 let passed = 0;
 function test(name, fn) {

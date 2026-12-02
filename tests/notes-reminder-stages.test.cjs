@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 
@@ -101,7 +102,7 @@ test("day plan claim is synchronous, local-day scoped and recoverable on display
 });
 
 test("day plan host claims before appending and rolls back sync and async display failures", () => {
-  const code = require("node:fs").readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const code = readNotesSource();
   const host = code.slice(code.indexOf("function showDayPlan()"), code.indexOf("const alertStack =", code.indexOf("function showDayPlan()")));
   assert.match(host, /claimDayPlan\(snapshot, Services\.prefs\)[\s\S]*?if \(!claim\) return;[\s\S]*?box\.appendNotification/);
   assert.match(host, /Promise\.resolve\(shown\)\.catch\(\(error\) => \{ claim\.rollback\(\)/);

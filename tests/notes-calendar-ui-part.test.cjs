@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T4.3a: calendar UI decisions live in their own module, outside ZentralNotes.uc.js.
  *
  * The sheet keeps the same test seam names; the module answers pure/measurable questions from arguments.
@@ -12,7 +13,7 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const UI_PATH = "additional/notes/calendar/ZentralNotesCalendarUI.js";
-const MAIN = read("additional/notes/ZentralNotes.uc.js");
+const MAIN = readNotesSource();
 const MANIFEST = JSON.parse(read("additional/notes/standalone.json"));
 const CURRENT_VERSION = JSON.parse(read("theme.json")).version;
 const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");

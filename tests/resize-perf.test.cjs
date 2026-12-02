@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Guards for resize/drag performance fixes. These read source structure because the code runs
  * only inside Zen: they fail if a per-event layout read or an unthrottled resize handler comes
  * back. They do not measure speed; measure in Zen with the Performance panel while dragging. */
@@ -48,11 +49,11 @@ test("hover reveal edge geometry on window resize is coalesced to one run per fr
   assert.ok(!/addEventListener\("resize", updateRevealEdgeGeometry\)/.test(src));
 });
 test("new resize observers in the notes module are frame-throttled", () => {
-  const src = read("additional/notes/ZentralNotes.uc.js");
+  const src = readNotesSource();
   assert.match(src, /const scheduleLayout = \(force = false\) => \{\s*if \(force === true\) layoutForced = true;\s*if \(!rafLayout\)/);
 });
 test("notes drag / resize: geometry is read once at the start, pointer events only remember a position, one frame paints", () => {
-  const src = read("additional/notes/ZentralNotes.uc.js");
+  const src = readNotesSource();
   const move = slice(src, "function moveEvent(e) {", "function endGesture()");
   assert.ok(!/getBoundingClientRect|getArea|getComputedStyle|offsetWidth|offsetHeight|clientWidth/.test(move), "no layout read per pointer event");
   assert.match(move, /requestAnimationFrame\(paintGesture\)/);
@@ -65,7 +66,7 @@ test("notes drag / resize: geometry is read once at the start, pointer events on
   assert.match(slice(src, "function endGesture() {", 'listen(head, "pointerdown"'), /cancelAnimationFrame/, "a pending frame is cancelled and flushed on release");
 });
 test("notes: timers exist only while armed (hold press, drag frame); no polling was added", () => {
-  const src = read("additional/notes/ZentralNotes.uc.js");
+  const src = readNotesSource();
   assert.ok(!/setInterval/.test(src), "no setInterval anywhere in Notes");
   const hold = slice(src, "function createHoldAction(", "// Most recently opened note first");
   assert.match(hold, /press\(\) \{[\s\S]*?setTimer\(/, "the hold timer starts on press");

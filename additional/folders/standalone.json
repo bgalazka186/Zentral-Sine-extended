@@ -41,6 +41,8 @@
       "size": "16px"
     },
     "zen.workspace.zentral.folder_colors.enabled",
+    "zen.workspace.zentral.language",
+    "zen.workspace.zentral.folder_colors.language",
     "zen.workspace.zentral.folder_colors.menu",
     "zen.workspace.zentral.folder_colors.mode",
     "zen.workspace.zentral.folder_colors.ignore_label",
@@ -79,6 +81,12 @@
     "zen.workspace.zentral.notes.zen_root_color"
   ],
   "borrowedSettings": [
+    {
+      "from": "loader/settings.json",
+      "properties": [
+        "zen.workspace.zentral.language"
+      ]
+    },
     {
       "from": "additional/notes/settings.json",
       "properties": [

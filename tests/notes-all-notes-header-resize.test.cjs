@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-97: two things the owner asked for and could not get.
  *
  * 1. The calendar's header must say what its buttons do with GLYPHS, not words — "Przejdź do dziś" and "Miesiąc" are
@@ -21,7 +22,7 @@ function test(name, fn) {
   console.log("ok -", name);
 }
 
-const JS = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.uc.js"), "utf8");
+const JS = readNotesSource();
 const CSS = fs.readFileSync(path.join(__dirname, "..", "additional", "notes", "ZentralNotes.css"), "utf8");
 
 const block = (startToken, endToken, len = 2000) => {

@@ -1,11 +1,12 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // Budget the real sheet's Day redraw with a focused calendar item.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const { performance } = require("node:perf_hooks");
 const { scaleBudget } = require("./helpers/perf-budget.cjs");
 const { El, Ev, document, raf } = require("./helpers/fake-dom.cjs")();
 const C = require("../additional/notes/calendar/ZentralNotesCalendar.js");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const win = { __zentralNotesParts: { "notes-calendar": C }, document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {}, requestAnimationFrame: (fn) => raf.push(fn), cancelAnimationFrame() {}, setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} }; win.window = win;
 vm.runInNewContext(source, { window: win, document, Event: Ev, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout, queueMicrotask, navigator: { platform: "Linux" } });
 const c = win.__zentralNotesTestSeam.core, files = new Map();

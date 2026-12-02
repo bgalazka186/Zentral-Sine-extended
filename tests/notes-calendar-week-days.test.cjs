@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-25: Regulator for how many days Week view shows (1-14 or Auto), range start (weekStart / today / selected),
  * Prev/Next by shown count (or 1 day with Shift), Day view 1-day isolation, Auto width refit, free-slot range & week export. */
 const assert = require("node:assert/strict");
@@ -71,7 +72,7 @@ function loadSeam() {
     PathUtils: { profileDir: "/p", join: (...p) => p.join("/"), filename: (p) => p.split("/").pop() },
     IOUtils: {},
   };
-  const src = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const src = readNotesSource();
   vm.runInNewContext(src, ctx, { filename: "ZentralNotes.uc.js" });
   return { seam: win.__zentralNotesTestSeam, dom, win, winListeners };
 }

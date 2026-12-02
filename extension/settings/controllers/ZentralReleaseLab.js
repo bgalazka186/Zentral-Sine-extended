@@ -5,7 +5,10 @@
   "use strict";
   window.ZentralModuleLoader.define(
     "release-lab",
-    ({ schema, metadata, createRow, ensureCategory, available, runtime }) => {
+    ({ schema, metadata, createRow, ensureCategory, available, runtime, originLabel }) => {
+      const st = (text) => runtime?.settingsText?.(text) ?? text;
+      const originText = (meta) =>
+        typeof originLabel === "function" ? originLabel(meta) : meta.category + " · " + meta.section;
       const keys = new Set(
         JSON.parse(
           window.ZentralModuleLoader.readText(
@@ -56,12 +59,10 @@
             const origin = metadata(item);
             row.title =
               (input.disabled
-                ? "Unavailable until its module is enabled and restarted. "
+                ? st("Unavailable until its module is enabled and restarted. ")
                 : "") +
-              "Original section: " +
-              origin.category +
-              " / " +
-              origin.section;
+              st("Original section: ") +
+              originText(origin);
             const groupId =
               "zs-release-group-" +
               (origin.category + "-" + origin.section).replace(
@@ -73,7 +74,7 @@
               group = document.createElement("section");
               group.id = groupId;
               const heading = document.createElement("h4");
-              heading.textContent = origin.category + " · " + origin.section;
+              heading.textContent = originText(origin);
               group.append(heading);
               target.append(group);
             }

@@ -31,6 +31,8 @@
       WELL_KNOWN_SERVICES,
       runtime,
     }) {
+      // Display text only: the Settings translation (extension/settings/i18n/<code>.json), English when there is none.
+      const st = (text, params) => runtime?.settingsText?.(text, params) ?? text;
       class ZentralSettings {
         /**
          * Constructs ZentralSettings instance.
@@ -315,14 +317,14 @@
             label.textContent = folderName;
             btn.title = cleanPath;
             if (clearBtn) clearBtn.style.display = "flex";
-            if (desc) desc.textContent = `Saving to: ${cleanPath}`;
+            if (desc) desc.textContent = st("Saving to: {path}", { path: cleanPath });
           } else {
-            label.textContent = "Default Folder";
+            label.textContent = st("Default Folder");
             btn.title =
-              "Logs will be saved in profile chrome/logs directory. Click to change folder.";
+              st("Logs will be saved in profile chrome/logs directory. Click to change folder.");
             if (clearBtn) clearBtn.style.display = "none";
             if (desc)
-              desc.textContent = "Directory where diagnostic logs are saved";
+              desc.textContent = st("Directory where diagnostic logs are saved");
           }
         }
 
@@ -340,8 +342,8 @@
             get("zs-ag-enabled").checked = appsEnabled;
             if (get("zs-ag-status")) {
               get("zs-ag-status").textContent = appsEnabled
-                ? "Enabled"
-                : "Disabled";
+                ? st("Enabled")
+                : st("Disabled");
               get("zs-ag-status").setAttribute(
                 "data-enabled",
                 appsEnabled ? "true" : "false",
@@ -436,8 +438,8 @@
             get("zs-tg-enabled").checked = tgEnabled;
             if (get("zs-tg-status")) {
               get("zs-tg-status").textContent = tgEnabled
-                ? "Enabled"
-                : "Disabled";
+                ? st("Enabled")
+                : st("Disabled");
               get("zs-tg-status").setAttribute(
                 "data-enabled",
                 tgEnabled ? "true" : "false",
@@ -942,7 +944,7 @@
             }
             isRecording = true;
             btn.setAttribute("data-recording", "true");
-            label.textContent = "Press keys...";
+            label.textContent = st("Press keys...");
             window.addEventListener("keydown", onKeyDown, true);
           });
 
@@ -1554,7 +1556,7 @@
             agToggle.addEventListener("change", () => {
               const isEnabled = agToggle.checked;
               if (agStatus) {
-                agStatus.textContent = isEnabled ? "Enabled" : "Disabled";
+                agStatus.textContent = isEnabled ? st("Enabled") : st("Disabled");
                 agStatus.setAttribute(
                   "data-enabled",
                   isEnabled ? "true" : "false",
@@ -1575,7 +1577,7 @@
             tgToggle.addEventListener("change", () => {
               const isEnabled = tgToggle.checked;
               if (tgStatus) {
-                tgStatus.textContent = isEnabled ? "Enabled" : "Disabled";
+                tgStatus.textContent = isEnabled ? st("Enabled") : st("Disabled");
                 tgStatus.setAttribute(
                   "data-enabled",
                   isEnabled ? "true" : "false",
@@ -1999,7 +2001,7 @@
                   );
 
               if (!isEnabled) {
-                captureBtn.textContent = "⚠️ Logging Disabled";
+                captureBtn.textContent = st("⚠️ Logging Disabled");
                 captureBtn.dataset.uiStatus = "danger";
                 captureBtn.style.background = "var(--zl-danger,#ef4444)";
                 captureBtn.style.color = "#ffffff";
@@ -2022,7 +2024,7 @@
 
                 setTimeout(() => {
                   if (this.modal && captureBtn) {
-                    captureBtn.textContent = "Export";
+                    captureBtn.textContent = st("Export");
                     delete captureBtn.dataset.uiStatus;
                     captureBtn.style.background = "var(--zen-primary-color)";
                     captureBtn.style.pointerEvents = "auto";
@@ -2041,7 +2043,7 @@
 
               const originalText = "Export";
               const originalBg = "var(--zen-primary-color)";
-              captureBtn.textContent = "✓ Exported!";
+              captureBtn.textContent = st("✓ Exported!");
               captureBtn.dataset.uiStatus = "success";
               captureBtn.style.background = "var(--zl-success,#10b981)";
               captureBtn.style.color = "#ffffff";
@@ -2069,11 +2071,11 @@
               } catch (error) {
                 console.warn("[Zentral] Copy diagnostics failed", error);
               }
-              copyDiagnosticsBtn.textContent = ok ? "✓ Copied!" : "⚠️ Failed";
+              copyDiagnosticsBtn.textContent = ok ? st("✓ Copied!") : st("⚠️ Failed");
               copyDiagnosticsBtn.dataset.uiStatus = ok ? "success" : "danger";
               setTimeout(() => {
                 if (this.modal && copyDiagnosticsBtn) {
-                  copyDiagnosticsBtn.textContent = "Copy";
+                  copyDiagnosticsBtn.textContent = st("Copy");
                   delete copyDiagnosticsBtn.dataset.uiStatus;
                 }
               }, 2200);
@@ -2157,13 +2159,13 @@
               submitReportBtn.style.opacity = "0.7";
               submitReportBtn.style.pointerEvents = "none";
               const origBtnHTML = submitReportBtn.innerHTML;
-              submitReportBtn.innerHTML = `<span>Submitting...</span>`;
+              submitReportBtn.innerHTML = `<span>${st("Submitting...")}</span>`;
 
               if (statusEl) {
                 statusEl.style.display = "inline";
                 statusEl.style.color =
                   "var(--zl-settings-muted,rgba(255, 255, 255, 0.6))";
-                statusEl.textContent = "Preparing report...";
+                statusEl.textContent = st("Preparing report...");
               }
 
               // 1. Gather diagnostic logs & system metadata. Only the Logger's
@@ -2223,7 +2225,7 @@
 
               if (endpoint) {
                 if (statusEl) {
-                  statusEl.textContent = "Sending to the original author's issue service...";
+                  statusEl.textContent = st("Sending to the original author's issue service...");
                 }
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 12000);
@@ -2263,7 +2265,7 @@
                         link.rel = "noopener noreferrer";
                         link.style.cssText =
                           "color: var(--zl-success,#10b981); text-decoration: underline";
-                        link.textContent = `✓ Issue #${String(result.issueNumber).slice(0, 30)} created!`;
+                        link.textContent = st("✓ Issue #{n} created!", { n: String(result.issueNumber).slice(0, 30) });
                         statusEl.appendChild(link);
                       } else {
                         statusEl.textContent =
@@ -2367,7 +2369,7 @@
               const get = (id) => this.modal.querySelector("#" + id);
               get("zs-ag-enabled").checked = true;
               if (agStatus) {
-                agStatus.textContent = "Enabled";
+                agStatus.textContent = st("Enabled");
                 agStatus.setAttribute("data-enabled", "true");
               }
               if (agContent) agContent.removeAttribute("data-disabled");
@@ -2415,7 +2417,7 @@
               const get = (id) => this.modal.querySelector("#" + id);
               get("zs-tg-enabled").checked = true;
               if (tgStatus) {
-                tgStatus.textContent = "Enabled";
+                tgStatus.textContent = st("Enabled");
                 tgStatus.setAttribute("data-enabled", "true");
               }
               if (tgContent) tgContent.removeAttribute("data-disabled");

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Triple View: the lower panel that stays empty after a cold start-up, or after an autohidden panel comes back.
  *
  * The fault (owner report): the lower Zentral panel showed no web content on the first launch ("Open at Startup"),
@@ -143,7 +144,7 @@ const spec = (browser) => browser?.currentURI?.spec;
     assert.match(panels, /Math\.min\(12, Math\.trunc\(Number\(minAttempts\) \|\| 0\)\)/, "capped at 12 tries");
     assert.match(panels, /options\.attempts\s*\?/, "a limit of 0 still turns retries off");
     assert.match(read("extension/panels/interaction/ZentralPanelAudio.js"), /\{ minAttempts: 8 \}/, "panel activity asks for 8 tries");
-    const notes = read("additional/notes/ZentralNotes.uc.js");
+    const notes = readNotesSource();
     assert.match(notes, /document\.addEventListener\("zentral-triple-settled", cb\)/, "Notes measures its band again when the pages settle");
     assert.match(notes, /document\.removeEventListener\("zentral-triple-settled", cb\)/, "and lets go of it");
   });

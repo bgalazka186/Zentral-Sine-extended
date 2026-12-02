@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-59: unlinking a reminder or an event from its note, and listing what a note (or one date) has linked.
  * The note text is the only truth, so an unlink is a text edit: the words stay and only the date (or a generated
  * Agenda line) goes. These tests drive the real store, so "the item is gone" means the reconciler said so. */
@@ -10,7 +11,7 @@ const vm = require("node:vm");
 const calPath = path.resolve(__dirname, "../additional/notes/calendar/ZentralNotesCalendar.js");
 const cal = require(calPath);
 const dom = require("./helpers/fake-dom.cjs")();
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const en = require("../additional/notes/i18n/en.js");
 cal.registerLanguage("en", en);
 

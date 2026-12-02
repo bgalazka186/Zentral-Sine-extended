@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -12,7 +13,7 @@ for (const kind of ["change", "remove", "category", "reset", "recovery"]) {
 for (const kind of ["", "unknown", null, undefined, {}, { type: "other" }])
   assert.equal(cal.agendaItemEventAffectsProjection(kind), false);
 
-const source = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const start = source.indexOf("      const agendaItemUnsub =");
 const end = source.indexOf("      const agendaNoteUnsub =", start);
 assert.ok(start >= 0 && end > start);

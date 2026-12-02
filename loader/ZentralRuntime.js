@@ -1085,6 +1085,76 @@
   // its first use, which is the runtime literal immediately below.
   const performanceSwitch = createPerformanceSwitch();
 
+  // ---- Settings window language ---------------------------------------------------------------------------------------
+  // Display text only: the English label stays the key everywhere (section names are matched by it, search matches it,
+  // layout.json lists it). `settingsText(english)` returns the translation from extension/settings/i18n/<code>.json
+  // (a flat object, English text -> translation) and the English text itself when there is none, so a missing
+  // translation can never blank a label. The window follows the central Zentral language.
+  const SETTINGS_I18N = Object.freeze({ pl: "extension/settings/i18n/pl.json" });
+  const SETTINGS_LANGUAGE_PREF = "zen.workspace.zentral.language";
+  // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
+  // (The same block, word for word, is in ZentralNotes.uc.js and the other mods: tests/language-resolution.test.cjs.)
+  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+    const usable = (code) => {
+      if (!code) return "";
+      if (!available) return code;
+      if (available.includes(code)) return code;
+      const base = code.split("-")[0];
+      return available.includes(base) ? base : "";
+    };
+    const own = norm(override);
+    if (own && own !== "inherit" && own !== "auto") {
+      const hit = usable(own);
+      if (hit) return hit;
+    }
+    const shared = norm(central);
+    if (shared && shared !== "auto") {
+      const hit = usable(shared);
+      if (hit) return hit;
+    }
+    return usable(norm(browser)) || "en";
+  }
+  const settingsTables = new Map();
+  let settingsLanguageCache = { at: 0, code: "en" };
+  function settingsLanguage() {
+    // A settings window builds hundreds of rows in well under a second; the answer is re-read after that.
+    const now = Date.now();
+    if (now - settingsLanguageCache.at < 1000) return settingsLanguageCache.code;
+    let central = "auto", browser = "";
+    try { central = Services.prefs.getStringPref(SETTINGS_LANGUAGE_PREF, "auto"); } catch (_) {}
+    try { browser = Services.locale.appLocaleAsBCP47 || ""; } catch (_) {}
+    const code = zentralResolveLanguage({ override: "inherit", central, browser, available: ["en", ...Object.keys(SETTINGS_I18N)] });
+    settingsLanguageCache = { at: now, code };
+    return code;
+  }
+  function settingsTable(code) {
+    if (!Object.prototype.hasOwnProperty.call(SETTINGS_I18N, code)) return null;
+    if (settingsTables.has(code)) return settingsTables.get(code);
+    let table = null;
+    try {
+      const parsed = JSON.parse(moduleLoader.readText(SETTINGS_I18N[code], "settings"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) table = parsed;
+    } catch (error) {
+      console.warn("[Zentral] Settings translation unavailable:", code, error);
+      runtime?.noteDiagnostic?.("Settings language", "translation table unavailable: " + code, String(error?.message || error));
+    }
+    settingsTables.set(code, table);
+    return table;
+  }
+  // settingsText("English text", { name: value }) -> the text in the settings language (placeholders {name}).
+  function settingsText(text, params = null) {
+    let out = String(text ?? "");
+    const code = settingsLanguage();
+    if (code !== "en" && out) {
+      const table = settingsTable(code);
+      if (table && Object.prototype.hasOwnProperty.call(table, out) && typeof table[out] === "string") out = table[out];
+    }
+    if (params && typeof params === "object")
+      out = out.replace(/\{(\w+)\}/g, (match, name) => (Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match));
+    return out;
+  }
+
   // ---- support report ("Copy diagnostics" in Settings > Logs & Diagnostics) ---------------------------------------
   // Always on and tiny (a ring of 100 short notes), unlike the console logger, which is off unless switched on:
   // a fault that already happened can still be reported. Features add a note when they recover from something or
@@ -1316,6 +1386,7 @@
       );
       return dispose;
     },
+    settingsText,
     noteDiagnostic,
     registerDiagnosticReporter,
     // The text a person pastes when something looks wrong: versions, start-up stage, what each file did, the
@@ -1336,6 +1407,21 @@
       add("== Files ==");
       for (const r of records.values())
         add(r.id, ": ", r.state || "?", enabled(r.id) ? "" : " (switched off)", r.error ? " · " + diagnosticData(String(r.error?.message || r.error)) : "");
+      add("");
+      add("== Slowest files to load (ms: whole / own code) ==");
+      try {
+        const timed = moduleLoader
+          .sources()
+          .filter((row) => row.phase === "load" && Number.isFinite(row.ms))
+          .sort((a, b) => b.selfMs - a.selfMs)
+          .slice(0, 12);
+        if (!timed.length) add("(none)");
+        for (const row of timed) add(row.file, ": ", row.ms, " / ", row.selfMs, row.state === "loaded" ? "" : " (" + row.state + ")");
+        const total = moduleLoader.sources().reduce((sum, row) => sum + (row.phase === "load" && Number.isFinite(row.selfMs) ? row.selfMs : 0), 0);
+        add("All files, own code: ", Math.round(total), " ms");
+      } catch (_) {
+        add("(timings unavailable)");
+      }
       add("");
       add("== Recent notes (newest last, at most ", DIAGNOSTIC_NOTE_LIMIT, ") ==");
       if (!diagnosticNotes.length) add("(none)");
@@ -1651,7 +1737,23 @@
       }
     };
     runtime.sidebarSafeBounds = sidebarSafeBounds;
+    runtime.registerDiagnosticReporter?.("Sidebar layout", () => ({
+      ...sidebarLayoutStats,
+      compactMode: document.documentElement.getAttribute("zen-compact-mode") === "true",
+      gapMs: SIDEBAR_LAYOUT_GAP_MS,
+    }));
     runtime.constrainPanelToSidebar = constrainPanelToSidebar;
+    // How long a sidebar layout pass has to wait. Zen reveals the compact sidebar on hover by rewriting the sidebar's
+    // inline style on every animation frame; each rewrite queued a full pass (several getComputedStyle and
+    // getBoundingClientRect reads, which force a reflow in the middle of Zen's animation, plus a write of
+    // --zentral-safe-left on the root, which restyles the whole window). Toggling the sidebar for good (Ctrl+S) does
+    // not animate that way, so it never lagged. In compact mode the passes are now at least SIDEBAR_LAYOUT_GAP_MS
+    // apart; the trailing pass still runs, so the final layout is exact. Outside compact mode nothing waits.
+    const SIDEBAR_LAYOUT_GAP_MS = 60;
+    function sidebarLayoutDelay({ compact = false, now = 0, lastRun = 0, gap = SIDEBAR_LAYOUT_GAP_MS } = {}) {
+      return compact ? Math.max(0, lastRun + gap - now) : 0;
+    }
+    const sidebarLayoutStats = { passes: 0, throttled: 0, slowestMs: 0, lastMs: 0 };
     function installSidebarLayoutTracking() {
       let frame = null,
         disposed = false;
@@ -1659,9 +1761,24 @@
         watched = new Set();
       const geometry =
         /^(transform|translate|width|height|min-width|max-width|left|right|inset.*|margin.*|padding.*|flex-basis|opacity)$/;
+      let lastRun = 0,
+        waitTimer = null;
       const queue = () => {
-        if (!disposed && frame == null)
-          frame = window.requestAnimationFrame(update);
+        if (disposed || frame != null || waitTimer != null) return;
+        const wait = sidebarLayoutDelay({
+          compact: document.documentElement.getAttribute("zen-compact-mode") === "true",
+          now: Date.now(),
+          lastRun,
+        });
+        if (wait > 0) {
+          sidebarLayoutStats.throttled++;
+          waitTimer = window.setTimeout(() => {
+            waitTimer = null;
+            if (!disposed && frame == null) frame = window.requestAnimationFrame(update);
+          }, wait);
+          return;
+        }
+        frame = window.requestAnimationFrame(update);
       };
       runtime.requestSidebarLayout = queue;
       const rebind = () => {
@@ -1703,6 +1820,18 @@
       const update = () => {
         frame = null;
         if (disposed) return;
+        const startedAt = Date.now();
+        lastRun = startedAt;
+        sidebarLayoutStats.passes++;
+        try {
+          runLayoutPass();
+        } finally {
+          const took = Date.now() - startedAt;
+          sidebarLayoutStats.lastMs = took;
+          if (took > sidebarLayoutStats.slowestMs) sidebarLayoutStats.slowestMs = took;
+        }
+      };
+      const runLayoutPass = () => {
         const bounds = sidebarSafeBounds(),
           ui = document.documentElement;
         const side = nativeSidebarSide();
@@ -1845,6 +1974,7 @@
         delete runtime.requestSidebarLayout;
         disposed = true;
         if (frame != null) window.cancelAnimationFrame(frame);
+        if (waitTimer != null) window.clearTimeout(waitTimer);
         resize.disconnect();
         anchors.disconnect();
         rootObserver.disconnect();
@@ -1919,6 +2049,11 @@
           createRow: createSchemaSetting,
           ensureCategory: ensureSettingsCategory,
           available: settingsItemAvailable,
+          // "Memory Boost · Memory" instead of the raw "boost · Memory" the group headings used to show.
+          originLabel: (meta) => {
+            const definition = SETTINGS_ORGANIZATION.categories.find((category) => category.id === meta?.category);
+            return settingsText(definition?.label || meta?.category || "") + " · " + settingsText(meta?.section || "");
+          },
           runtime,
         },
         { optional: true },
@@ -2071,7 +2206,7 @@
       const heading = document.createElement(detailed ? "summary" : "h4");
       heading.append(
         settingsIcon(section?.icon || definition?.icon),
-        document.createTextNode(label),
+        document.createTextNode(settingsText(label)),
       );
       segment.appendChild(heading);
       if (detailed && label === "Text & contrast") segment.open = true;
@@ -2096,14 +2231,14 @@
       panel.dataset.settingsOwner = definition.owner;
       const heading = document.createElement("h3");
       heading.className = "zs-section-title";
-      heading.textContent = definition.label;
+      heading.textContent = settingsText(definition.label);
       const content = document.createElement("div");
       content.className = "zs-section-content zs-organized-content";
       panel.append(heading);
       if (definition.description) {
         const description = document.createElement("p");
         description.className = "zs-category-description";
-        description.textContent = definition.description;
+        description.textContent = settingsText(definition.description);
         panel.append(description);
       }
       panel.append(content);
@@ -2115,7 +2250,7 @@
       button.dataset.settingsCategory = id;
       button.append(
         settingsIcon(definition.icon),
-        document.createTextNode(definition.label),
+        document.createTextNode(settingsText(definition.label)),
       );
       button.addEventListener("click", () => selectSettingsCategory(modal, id));
       modal.querySelector(".zs-tab-bar").appendChild(button);
@@ -2125,12 +2260,13 @@
         all.className = "zs-category-all-settings";
         all.textContent =
           id === "theme"
-            ? "Customize in Detailed appearance…"
+            ? settingsText("Customize in Detailed appearance…")
             : id === "theme-details"
-              ? "Return to Simple controls"
-              : "All " + definition.label.toLowerCase() + " settings";
-        all.title =
-          "Open every setting in this category, including advanced values";
+              ? settingsText("Return to Simple controls")
+              : settingsText("All {name} settings", { name: settingsText(definition.label).toLowerCase() });
+        all.title = settingsText(
+          "Open every setting in this category, including advanced values",
+        );
         all.addEventListener("click", () => {
           if (id === "theme") {
             modal
@@ -2261,12 +2397,15 @@
     left.className = "zs-label-container";
     const label = document.createElement("span");
     label.className = "zs-label";
-    label.textContent = item.label.replace(/\s*\([^)]*\)\s*$/, "") || item.label;
+    // Translate the whole English label first (the table is keyed by it, units in brackets included), then drop the
+    // trailing "(px, 8-40)"-style note, which the value readout shows instead.
+    const fullLabel = settingsText(item.label);
+    label.textContent = fullLabel.replace(/\s*\([^)]*\)\s*$/, "") || fullLabel;
     left.appendChild(label);
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "zs-reset-btn";
-    reset.textContent = "Default";
+    reset.textContent = settingsText("Default");
     reset.style.cssText = "padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:inherit;cursor:pointer;flex:none";
     const input = document.createElement("input");
     const box = document.createElement("div");
@@ -2296,7 +2435,7 @@
       const isOff = isSlider ? !(Number(value) > off) : !/^#[0-9a-f]{6}$/i.test(String(value));
       if (isSlider) {
         if (!isOff) input.value = String(value);
-        readout.textContent = isOff ? "Default" : formatSchemaValue(value, unit);
+        readout.textContent = isOff ? settingsText("Default") : formatSchemaValue(value, unit);
       } else if (!isOff) input.value = String(value).toLowerCase();
       row.dataset.schemaOff = isOff ? "true" : "false";
       reset.disabled = isOff;
@@ -2345,19 +2484,19 @@
       return createSchemaControlRow(item, row);
     const label = document.createElement("label");
     label.className = "zs-label";
-    label.textContent = item.label;
+    label.textContent = settingsText(item.label);
     const input = document.createElement(
       item.type === "dropdown" ? "select" : "input",
     );
     input.id = "zs-schema-" + key.replace(/[^a-z0-9_-]/gi, "-");
     label.htmlFor = input.id;
-    input.setAttribute("aria-label", item.label);
+    input.setAttribute("aria-label", settingsText(item.label));
     if (item.type === "dropdown") {
       input.className = "zs-select-input";
       for (const option of item.options || []) {
         const el = document.createElement("option");
         el.value = String(option.value);
-        el.textContent = option.label;
+        el.textContent = settingsText(option.label);
         input.appendChild(el);
       }
     } else {
@@ -2378,7 +2517,7 @@
       input.setCustomValidity(
         valid
           ? ""
-          : "Enter a valid value; the previous setting is still saved.",
+          : settingsText("Enter a valid value; the previous setting is still saved."),
       );
       if (!valid) {
         input.reportValidity?.();
@@ -2444,6 +2583,8 @@
     // of "Hide Unattached App Controls" (hides the empty standalone apps box).
     const destinations = {
       "zen.workspace.zentral.notes.enabled": ["essentials", "Essential features"],
+      "zen.workspace.zentral.widgets.enabled": ["essentials", "Essential features"],
+      "zen.workspace.zentral.boost.enabled": ["essentials", "Essential features"],
       "zen.workspace.bgalazka.hide_unattached_app_controls": [
         "essentials",
         "Essential features",
@@ -2534,7 +2675,44 @@
       return;
     for (const node of nodes) parent.appendChild(node);
   }
+  // The hand-written settings markup (Apps, Groups, Diagnostics, Backup...) is plain HTML with English text. After
+  // every organize pass its text nodes and title/placeholder/aria-label attributes are translated by exact match
+  // (surrounding spaces kept), once per node. Text that is not in the table is left alone; English does nothing.
+  const settingsTranslated = new WeakSet();
+  function translateSettingsDom(root) {
+    try {
+      const code = settingsLanguage();
+      if (!root || code === "en") return;
+      const table = settingsTable(code);
+      if (!table) return;
+      const has = (text) => Object.prototype.hasOwnProperty.call(table, text) && typeof table[text] === "string";
+      const walker = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (settingsTranslated.has(node)) continue;
+        const tag = node.parentElement?.localName;
+        if (tag === "script" || tag === "style" || tag === "textarea") continue;
+        const raw = node.nodeValue || "";
+        const text = raw.replace(/\s+/g, " ").trim();
+        if (text && has(text)) {
+          const lead = raw.match(/^\s*/)[0], tail = raw.match(/\s*$/)[0];
+          node.nodeValue = lead + table[text] + tail;
+        }
+        settingsTranslated.add(node);
+      }
+      for (const element of root.querySelectorAll("[title], [placeholder], [aria-label]"))
+        for (const name of ["title", "placeholder", "aria-label"]) {
+          const value = element.getAttribute(name);
+          if (value && has(value.replace(/\s+/g, " ").trim())) element.setAttribute(name, table[value.replace(/\s+/g, " ").trim()]);
+        }
+    } catch (error) {
+      console.warn("[Zentral] Settings translation pass failed", error);
+    }
+  }
   function organizeNativeSettings(modal) {
+    organizeNativeSettingsCore(modal);
+    translateSettingsDom(modal);
+  }
+  function organizeNativeSettingsCore(modal) {
     if (assemblingSettings) return;
     if (!modal?.querySelector(".zs-body")) return;
     const layout = settingsLayouts.get(modal);
@@ -2609,8 +2787,8 @@
         route.type = "button";
         route.textContent =
           category.id === "modules"
-            ? "Manage modules and CSS files"
-            : "Manage local add-ons";
+            ? settingsText("Manage modules and CSS files")
+            : settingsText("Manage local add-ons");
         route.addEventListener("click", () => openManager(category.id));
         target.content.appendChild(route);
       }
@@ -2853,7 +3031,7 @@
         group = definition.group;
         const heading = document.createElement("span");
         heading.className = "zs-category-heading";
-        heading.textContent = group;
+        heading.textContent = settingsText(group);
         bar.appendChild(heading);
       }
       bar.appendChild(button);
@@ -2885,8 +3063,8 @@
       const search = document.createElement("input");
       search.id = "zs-settings-search";
       search.type = "search";
-      search.placeholder = "Find a setting";
-      search.setAttribute("aria-label", "Search all available settings");
+      search.placeholder = settingsText("Find a setting");
+      search.setAttribute("aria-label", settingsText("Search all available settings"));
       const results = document.createElement("div");
       results.id = "zs-settings-search-results";
       results.hidden = true;
@@ -2902,11 +3080,19 @@
             (
               item.label +
               " " +
+              settingsText(item.label) +
+              " " +
               item.property +
               " " +
               SETTINGS_ORGANIZATION.categories.find(
                 (category) => category.id === settingsMetadata(item).category,
-              )?.label
+              )?.label +
+              " " +
+              settingsText(
+                SETTINGS_ORGANIZATION.categories.find(
+                  (category) => category.id === settingsMetadata(item).category,
+                )?.label || "",
+              )
             )
               .toLowerCase()
               .includes(query),
@@ -2918,7 +3104,7 @@
             );
           const result = document.createElement("button");
           result.type = "button";
-          result.textContent = item.label + " · " + definition.label;
+          result.textContent = settingsText(item.label) + " · " + settingsText(definition.label);
           result.addEventListener("click", () => {
             const row = [...modal.querySelectorAll("[data-setting-key]")].find(
               (row) => row.dataset.settingKey === item.property,
@@ -2950,7 +3136,7 @@
           results.appendChild(result);
         }
         if (!matches.length)
-          results.textContent = "No matching settings in loaded modules.";
+          results.textContent = settingsText("No matching settings in loaded modules.");
       });
       bar.prepend(search, results);
     }

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -15,7 +16,7 @@ function loadCore(dom, extraWin = {}) {
   };
   win.window = win;
   vm.runInNewContext(
-    fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"),
+    readNotesSource(),
     {
       window: win,
       document: dom.document,
@@ -87,7 +88,7 @@ async function test(name, fn) {
     assert.equal(dueNight.play, false);
 
     // playReminderSound('due') defaults to Stage 2 'loud' volume (0.35) and 3 urgent pulses even without explicit policy.
-    const source = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+    const source = readNotesSource();
     const fnBegin = source.indexOf("      let soundCtx = null;\n      function playReminderSound");
     const fnEnd = source.indexOf("      onCleanup(() => { try { soundCtx?.close?.(); }", fnBegin);
     assert.ok(fnBegin >= 0 && fnEnd > fnBegin);
@@ -292,7 +293,7 @@ async function test(name, fn) {
     stack.destroy();
 
     // Verify showReminders forwards >15 reminders into alertStack so +N more reflects large due batches.
-    const source = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+    const source = readNotesSource();
     const begin = source.indexOf("      function showReminders(list) {");
     const end = source.indexOf("      const reminders = createReminderScheduler", begin);
     const shown = [];

@@ -1,8 +1,9 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
 const flavors = require("../additional/notes/flavors/ZentralNotesFlavors.js");
 const window = { __zentralNotesTestSeam: {}, __zentralNotesParts: { "notes-flavors": flavors }, ZentralRuntime: { register() {} } }; window.window = window;
-vm.runInNewContext(fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"), { window, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
+vm.runInNewContext(readNotesSource(), { window, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
 const c = window.__zentralNotesTestSeam.core;
 const body = '-# small print\n';
 assert.deepEqual(Array.from(c.markdownExportWarnings(body, { flavor: 'mixed' })), ['small print']);
@@ -183,7 +184,7 @@ assert.deepEqual(scan('> [!warning] text', { flavor: 'mixed', ignore: '[' }), []
 assert.equal(convert('> [!warning]- text', { flavor: 'mixed', ignore: '-' }), '> [!warning]- text', 'an ignored fold marker is not silently removed');
 assert.deepEqual(scan('::: warning Title\nBody\n:::', { flavor: 'mixed', ignore: 'O04' }), []);
 const noPart = { __zentralNotesTestSeam: {}, ZentralRuntime: { register() {} } }; noPart.window = noPart;
-vm.runInNewContext(fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"), { window: noPart, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
+vm.runInNewContext(readNotesSource(), { window: noPart, globalThis: { Services: {} }, ChromeUtils: {}, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, console });
 assert.deepEqual(Array.from(noPart.__zentralNotesTestSeam.core.markdownExportWarnings(containerByFlavor)), [], 'missing flavor module does not make unsupported containers active');
 assert.equal(noPart.__zentralNotesTestSeam.core.portableMarkdownExportBody({ id: 'n1', body: containerByFlavor }, [], new Map(), []), containerByFlavor);
 for (const flavor of ['mixed', 'mixed+github', 'mixed+reddit', 'github', 'reddit', 'obsidian']) {

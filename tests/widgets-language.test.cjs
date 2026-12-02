@@ -29,7 +29,7 @@ vm.runInNewContext(SRC, {
 });
 const c = seam.core;
 const LANG_PREF = "zen.workspace.zentral.widgets.language";
-const NOTES_LANG_PREF = "zen.workspace.zentral.notes.language";
+const NOTES_LANG_PREF = "zen.workspace.zentral.language"; // the central Zentral language (was: the Notes pref)
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log("ok -", name); }
@@ -47,7 +47,7 @@ test("the pref exists and reaches the dialog, the layout and the standalone pack
   assert.ok((STANDALONE.preferenceOrder || []).includes(LANG_PREF), "and the standalone package ships it");
 });
 
-test("`auto` follows the Notes language, and an explicit choice does not", () => {
+test("`auto` follows the central Zentral language, and an explicit choice does not", () => {
   assert.equal(c.resolveWidgetLanguage("auto", "en"), "en");
   assert.equal(c.resolveWidgetLanguage("auto", "pl"), "pl");
   assert.equal(c.resolveWidgetLanguage("auto", "pl-PL"), "pl", "a region still counts as that language");
@@ -107,8 +107,8 @@ test("the widgets read the language when they draw, not when they start", () => 
   // Notes show up without a restart. Asserted on the source, because they close over the live prefs.
   const body = SRC.slice(SRC.indexOf("const widgetLang = () =>"), SRC.indexOf("const registry = new Map()"));
   assert.match(body, /getString\(WIDGET_PREFS\.LANGUAGE/, "the widget language pref is read for every draw");
-  assert.match(body, /getString\(NOTES_LANGUAGE_PREF, "en"\)/, "and the Notes pref with it, which is what `auto` means");
-  assert.match(SRC, /const NOTES_LANGUAGE_PREF = "zen\.workspace\.zentral\.notes\.language"/, "the pref it follows is Notes' own");
+  assert.match(body, /getString\(ZENTRAL_LANGUAGE_PREF, "auto"\)/, "and the central language with it, which is what `auto` means");
+  assert.match(SRC, /const ZENTRAL_LANGUAGE_PREF = "zen\.workspace\.zentral\.language"/, "the pref it follows is the central one");
   // The strings that used to be literals are drawn through it.
   for (const [literal, key] of [["Set", "timer.set"], ["Save", "timer.save"], ["Note", "timer.note"]]) {
     assert.ok(!new RegExp('(setBtn|clockNoteBtn|clockNoteChip)\\.textContent = "' + literal + '"').test(SRC), literal + " is not a literal any more");

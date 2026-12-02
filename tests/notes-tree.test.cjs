@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* D2 folder/tree regression tests for Zentral Notes.
  * Covers the pure folder model, store persistence, the rendered All Notes tree and drag/drop.
  * UI assertions use the shared fake DOM; actual Zen/Gecko layout and filesystem permissions still need live testing. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const win = {

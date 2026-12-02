@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Cycle F (cheap and fast) regression tests for Zentral Notes.
  * Pure helpers added in Cycle F of TODO_notes_roadmap.md (counter, ...). Fake DOM only: nothing here proves live Zen behaviour.
  * UI assertions use the shared fake DOM; actual Zen/Gecko layout and filesystem permissions still need live testing. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 const win = {
@@ -108,7 +109,7 @@ test("unlinkBroken keeps the words, only outside code", () => {
 });
 
 test("Zen safeguards: every Zen-side handler is scoped to our own tabs; teardown exists", () => {
-  const js = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const js = readNotesSource();
   assert.match(js, /const isOurTab = /);
   assert.match(js, /if \(!tab \|\| !\(tab\.hasAttribute\?\.\(NOTES_ATTR\) \|\| zenLooksOurs\(tab\)\)\) return;/, "mouse handler recognizes moved and restored pseudo-tabs");
   assert.match(js, /if \(!isOurTab\(tab\) && \(tab\?\.hasAttribute\?\.\(NOTES_ATTR\) \|\| zenLooksOurs\(tab\)\)\)/, "TabSelect handler handles misplaced pseudo-tabs");
@@ -141,7 +142,7 @@ test("templateChoices: user templates first, built-ins until a note with the sam
 });
 
 test("hold variants: Quote and the More caret list the callout kinds on a long press, a tap is unchanged", () => {
-  const js = fs.readFileSync(path.join(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const js = readNotesSource();
   assert.match(js, /\[tQuote, fmt\.quote, calloutVariants\]/);
   assert.match(js, /\[tInsert, \(\) => showInsertMenu\(\), calloutVariants, true\]/);
   assert.match(js, /onTap: noEdit \? tap : needEdit\(tap\)/, "the More menu opens outside edit mode, as before");
@@ -161,7 +162,7 @@ test("W9 default_view: last keeps the stored mode, others force it, junk = last;
   const item = schema.find((x) => x.property === "zen.workspace.zentral.notes.default_view");
   assert.equal(item.defaultValue, "last");
   assert.deepEqual(item.options.map((o) => o.value), Array.from(c.DEFAULT_VIEWS));
-  const js = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+  const js = readNotesSource();
   assert.match(js, /id: "defaultView".*kind: "choice", def: "last"/);
   assert.equal((js.match(/startMode\(getPref\(PREF\.DEFAULT_VIEW, "last"\), store\.meta\.mode\)/g) || []).length, 3, "both sheet-open paths + a note opened from outside (tab bar, reminder)");
   const man = JSON.parse(fs.readFileSync(path.join(root, "additional/notes/standalone.json"), "utf8"));

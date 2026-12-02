@@ -94,3 +94,32 @@ release loop runs it beside the z-map check.
 
 A language with `missing: 0` is `complete: true`; nothing in the code requires that, and a partially translated
 language is a supported state, not a broken one.
+
+## 7. Everything that is not Notes (central language, 2026-11-27)
+
+One central choice, **Settings → Start here → Language**, `zen.workspace.zentral.language` (`auto | en | pl`), decides
+the language of every part that has translations; a part may override it with its own pref (`inherit` = follow the
+central one). Resolution everywhere: own choice → central → browser language → English. The resolver is the same
+function, word for word, in `ZentralNotes.uc.js`, `ZentralWidgets.uc.js`, `ZentralBoost.uc.js`,
+`ZentralColorfulFolders.uc.js` and `loader/ZentralRuntime.js` (each standalone mod must work alone);
+`tests/language-resolution.test.cjs` fails when the copies differ.
+
+| Part | Where the strings live | Own override pref | Key |
+|---|---|---|---|
+| Notes | `additional/notes/i18n/<code>.js` (section 1-6 above) | `zen.workspace.zentral.notes.language` | key |
+| Sidebar widgets | `WIDGET_STRINGS` in `ZentralWidgets.uc.js` | `...widgets.language` | key |
+| Memory Boost card | `BOOST_WIDGET_STRINGS` in `ZentralBoost.uc.js` | `...boost.language` | key |
+| Colorful folders | `FOLDERS_STRINGS` in `ZentralColorfulFolders.uc.js` | `...folder_colors.language` | English text |
+| **Settings window** | `extension/settings/i18n/<code>.json` | none (follows the central choice) | English text |
+
+**Settings window.** A flat JSON object, English text → translation. The English label stays the key everywhere
+(section ids, search, `layout.json`); only the text drawn on screen goes through `settingsText()` in
+`loader/ZentralRuntime.js`. A missing entry shows the English text, so a gap never blanks a label. To add a language:
+copy `pl.json`, translate, add `<code>: "extension/settings/i18n/<code>.json"` to `SETTINGS_I18N` in the runtime and
+the code to the central pref's options in `loader/settings.json`.
+`tests/settings-language.test.cjs` requires a translation for every category, section, navigation group, category
+description, Start here row, What's new row and every text in every settings file (brand names, numbers and units
+excepted), so a new setting cannot be added without its Polish text; it also forbids dead entries and prints the
+percentage done (98% on 2026-11-29).
+To find work: the test's progress line, or list schema texts missing from `pl.json` (labels, descriptions, options).
+Placeholders are written `{name}` and must appear identically in the translation.

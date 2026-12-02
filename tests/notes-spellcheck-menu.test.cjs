@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // OW-36: Spell-check right-click menu tests (suggestions, Add to dictionary / Ignore word,
 // multi-language picker, clipboard actions, persistence, fallback, and EN/PL i18n).
 
@@ -10,7 +11,7 @@ const vm = require("node:vm");
 const createFakeDom = require("./helpers/fake-dom.cjs");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const CSS_SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.css"), "utf8");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const en = require("../additional/notes/i18n/en.js");

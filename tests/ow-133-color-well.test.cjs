@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-133: the in-app colour well, and the surfaces that were reported broken.
  *
  * The report: a colour was picked in the composer and nothing changed. The cause was the control itself — a native
@@ -24,7 +25,7 @@ const makeFakeDom = require("./helpers/fake-dom.cjs");
 const { El, Ev, document } = makeFakeDom();
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const CSS = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.css"), "utf8");
 
 let passed = 0;

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T4.3c: Zen sidebar UI decisions live in their own Notes part, and the monolith remains the single build/loader entry.
  *
  * The core seam keeps every old name; when the part is loaded each name delegates to the module, and when it is
@@ -12,7 +13,7 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const PART_PATH = "additional/notes/zen/ZentralNotesZenSidebar.js";
-const MAIN = read("additional/notes/ZentralNotes.uc.js");
+const MAIN = readNotesSource();
 const MANIFEST = JSON.parse(read("additional/notes/standalone.json"));
 const THEME = JSON.parse(read("additional/notes/theme.json"));
 const CURRENT_VERSION = JSON.parse(read("theme.json")).version;

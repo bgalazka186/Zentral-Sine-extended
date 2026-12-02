@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-76 — the calendar and notes must wear Zentral's appearance theme.
 
    The owner: "re-see the themes of the calendar/notes and how they interact with zentral themes ... they should copy
@@ -24,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const rootDir = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(rootDir, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const settings = require("../additional/notes/settings.json");
 

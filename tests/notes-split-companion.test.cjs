@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T3.8: a second note beside the one being edited. The pure part decides which note may stand there, how the
 // stored setting is cleaned, which way the two panes face and which shares the divider may snap to; the source
 // checks keep the wiring honest (one render function, one store call per change, no blocking of the main pane).
@@ -10,7 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: {}, ZentralRuntime: { register() {} } };
 win.window = win;

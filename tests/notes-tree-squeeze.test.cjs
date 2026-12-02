@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-32: All notes pane squeeze priority — never hide interactable areas, keep titles next, collapse contents first. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -6,7 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const rootDir = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(rootDir, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.join(rootDir, "additional/notes/ZentralNotes.css"), "utf8");
 const cal = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const dom = require("./helpers/fake-dom.cjs")();

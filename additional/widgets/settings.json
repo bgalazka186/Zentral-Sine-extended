@@ -333,12 +333,12 @@
     {
       "property": "zen.workspace.zentral.widgets.language",
       "label": "Language of the widgets",
-      "description": "Follow the Notes language until you choose otherwise; a choice made here is kept.",
+      "description": "Follows the Zentral language (Settings > Essentials) until you choose otherwise; a choice made here is kept.",
       "type": "dropdown",
       "defaultValue": "auto",
       "options": [
         {
-          "label": "Follow the Notes language",
+          "label": "Same as the Zentral language",
           "value": "auto"
         },
         {

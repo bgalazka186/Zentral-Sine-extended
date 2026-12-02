@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // OW-10: compact calendar + analog/digital Clock visible together in 'Create calendar item',
 // pure angle<->time conversion and snapping, accessible role="slider" + wheel/keyboard, and reuse in event start/end & custom snooze.
 const assert = require("node:assert/strict");
@@ -20,7 +21,7 @@ async function test(name, fn) {
 }
 
 async function makeSheet({ snap = 15, locale } = {}) {
-  const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const dom = require("./helpers/fake-dom.cjs")();
   const { El, Ev, document, raf } = dom;
   const listeners = new Map();

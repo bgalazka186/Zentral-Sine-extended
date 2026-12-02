@@ -61,7 +61,7 @@
     "zen.workspace.zentral.widgets.timer.end_sound",
     "zen.workspace.zentral.widgets.timer.end_notice",
     "zen.workspace.zentral.widgets.language",
-    "zen.workspace.zentral.notes.language",
+    "zen.workspace.zentral.language",
     {
       "type": "text",
       "label": "**Layout & visibility**",
@@ -88,9 +88,9 @@
   "externalPrefsReason": "OW-60 reads the retired standalone Timer card pref once, to put that owner on the Clock's timer face. OW-109 stores the user's active weather view selection independently from weather.default_view without adding a duplicate control to Settings.",
   "borrowedSettings": [
     {
-      "from": "additional/notes/settings.json",
+      "from": "loader/settings.json",
       "properties": [
-        "zen.workspace.zentral.notes.language"
+        "zen.workspace.zentral.language"
       ]
     }
   ]

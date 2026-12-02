@@ -55,6 +55,40 @@ test("the dot is built hidden, updated on each toolbar sync, and wired to reload
   assert.match(read("extension/panels/navigation/styles/ZentralPanelToolbar.css"), /\.zen-toolbar-health-dot\[hidden\]\s*\{\s*display: none !important/);
 });
 
+// ---- the tooltip is translated (extension/settings/i18n/pl.json, through the runtime's settingsText) ----
+const plTable = JSON.parse(fs.readFileSync(path.join(root, "extension/settings/i18n/pl.json"), "utf8"));
+const fill = (text, params) => text.replace(/\{(\w+)\}/g, (m, n) => (params && n in params ? String(params[n]) : m));
+const dotBlock = src.slice(src.indexOf("    function syncHealthDot"), src.indexOf("    ctx.panelHealth = panelHealth;"));
+function dotTitle(info, settingsText) {
+  const dot = { hidden: true, dataset: {}, title: "" };
+  const box = vm.createContext({ window: settingsText === undefined ? {} : { ZentralRuntime: { settingsText } }, panelHealth: ctx.panelHealth, panelHealthInfo: () => info });
+  vm.runInContext(dotBlock + "\nglobalThis.sync = syncHealthDot;", box);
+  box.sync({ querySelector: () => dot }, {});
+  return dot;
+}
+const polish = (key, params) => fill(plTable[key] ?? key, params);
+const STATES = {
+  failed: { ...fine, blank: true, reloads: 3 }, recovering: { ...fine, blank: true, reloads: 2 }, loading: { ...fine, loading: true },
+  asleepPending: { ...fine, pending: true }, blank: { ...fine, blank: true }, asleepNoPage: { ...fine, hasWindowGlobal: false }, paused: { ...fine, active: false, visible: true },
+};
+test("every reason is a translatable key with a Polish text and the same placeholders", () => {
+  const holes = (t) => (t.match(/\{\w+\}/g) || []).sort().join(",");
+  const keys = new Set();
+  for (const info of Object.values(STATES)) { const r = ctx.panelHealth(info); assert.ok(r.reasonKey, r.state); keys.add(r.reasonKey); assert.equal(fill(r.reasonKey, r.reasonParams), r.reason, "reason is the filled key"); }
+  assert.equal(keys.size, 7, "seven different reasons");
+  for (const k of [...keys, " (Right-click: copy diagnostics)"]) { assert.ok(k in plTable, "no Polish text for: " + k); assert.equal(holes(plTable[k]), holes(k), k); }
+});
+test("the dot's tooltip follows the language: Polish with a Polish table, English without one, English if there is no runtime", () => {
+  const failed = dotTitle(STATES.failed, polish);
+  assert.equal(failed.title, "Ten panel nadal jest pusty po 3 automatycznych przeładowaniach. Kliknij, aby przeładować go ponownie. (Prawy przycisk: skopiuj diagnostykę)");
+  assert.equal(failed.dataset.state, "failed");
+  assert.equal(dotTitle(STATES.recovering, polish).title, "Ten panel był pusty; przeładowuję go (2/3). (Prawy przycisk: skopiuj diagnostykę)");
+  const english = (key, params) => fill(key, params);
+  assert.equal(dotTitle(STATES.blank, english).title, "This panel shows no page. Click to reload it. (Right-click: copy diagnostics)");
+  assert.equal(dotTitle(STATES.recovering, undefined).title, "This panel was empty; reloading it (2/3). (Right-click: copy diagnostics)", "without a runtime the English text is used");
+  assert.equal(dotTitle(fine, polish).title, "", "a healthy page has no tooltip");
+  assert.equal(dotTitle(fine, polish).hidden, true);
+});
 // ---- the lower (Triple View) bar -----------------------------------------------------------------------------
 const { createPanelWorld } = require("./helpers/fake-panel-window.cjs");
 const { openTripleWindow } = require("./helpers/fake-triple-view.cjs");

@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Cycle C, pure window logic of additional/notes/ZentralNotes.uc.js: geometry (move / resize / clamp),
  * sheet placement, keeping clear of the native sidebar, hold-to-act, recent list, the shortcut table and
  * the persisted window state in meta.json. Real layout and pointer behavior still need a live Zen. */
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, ZentralRuntime: { register() {} } };
 win.window = win;

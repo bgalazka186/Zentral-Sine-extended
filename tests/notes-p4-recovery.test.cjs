@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // Recovered subset of the P4 work visible in the Claude transcript.
 // This test covers only heading anchors, note-link fragments, footnotes and unlinked mentions.
 // It does not represent the missing P4 core (date notes, history, wiki autocomplete or Zen Sync).
@@ -6,7 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { Ev, El, document, raf } = dom;
 const win = { document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {},

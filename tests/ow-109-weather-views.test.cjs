@@ -40,7 +40,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const DEFAULT_VIEW_PREF = "zen.workspace.zentral.widgets.weather.default_view";
 const ACTIVE_VIEW_PREF = "zen.workspace.zentral.widgets.weather.view";
 const LANG_PREF = "zen.workspace.zentral.widgets.language";
-const NOTES_LANG_PREF = "zen.workspace.zentral.notes.language";
+const NOTES_LANG_PREF = "zen.workspace.zentral.language"; // the central Zentral language: what `auto` follows
 
 let passed = 0;
 function test(name, fn) {

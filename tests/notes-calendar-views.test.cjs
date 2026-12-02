@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* T2.4b: month, upcoming-days and Agenda views, filters, category colours, all-day strip and source-note navigation. */
 // This file builds its calendar around "now", and what it asserts held at some hours of the day only. Just after
 // midnight the first free slot of "When am I free?" (09:00-13:30 that day) lay over the event whose busy band is
@@ -16,7 +17,7 @@
   globalThis.Date = FixedDate;
 }
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const css = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.css"), "utf8");
 assert.match(css, /--zn-panel:\s*var\(--zn-surface\)/, "calendar panel backgrounds always resolve to an opaque sheet surface");
 assert.match(css, /\.zn-cal-time-columns\s*\{[^}]*grid-column:\s*2\s*\/\s*-1/s, "the nested day grid spans all tracks after the time gutter");

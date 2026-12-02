@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-124 RED -> GREEN. The owner's short Browser Console row is a XUL
  * <label> with BOTH `value="ThisShouldNotRepeat"` and textContent
  * "ThisShouldNotRepeat". Zen's own `text=label` inheritance owns textContent;
@@ -11,7 +12,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
-const source = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {} };
 win.window = win;

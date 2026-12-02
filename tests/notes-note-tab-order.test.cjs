@@ -1,5 +1,6 @@
 "use strict";
 
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 // T3.3: dragging a note tab in the Zen sidebar changes the notes tree — the pure model first (order per folder,
 // drop target, plan), then the live wiring (the tab drag is the one Zen's tab bar already starts).
 
@@ -9,7 +10,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
-const SRC = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const SRC = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: {}, ZentralRuntime: { register() {} } };
 win.window = win;

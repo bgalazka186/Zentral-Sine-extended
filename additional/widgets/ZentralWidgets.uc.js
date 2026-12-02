@@ -118,7 +118,7 @@
     const value = String(v ?? "").trim().toLowerCase();
     return WIDGET_LANGUAGES.includes(value) ? value : "auto";
   };
-  const NOTES_LANGUAGE_PREF = "zen.workspace.zentral.notes.language";
+  const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
   // Every string a widget draws. Kept small on purpose: the widgets are a clock, a date, a weather line and a status
   // line, and everything here is a word a person sees.
   const WIDGET_STRINGS = Object.freeze({
@@ -215,10 +215,37 @@
   });
   // What the widgets are really set to right now. `notesRaw` is the Notes language as read from its pref; the caller
   // passes it in so this stays a pure function.
-  function resolveWidgetLanguage(setting, notesRaw) {
-    const chosen = cleanWidgetLanguage(setting);
-    if (chosen !== "auto") return chosen;
-    return String(notesRaw ?? "").toLowerCase().startsWith("pl") ? "pl" : "en";
+  function resolveWidgetLanguage(setting, centralRaw = "auto", browserRaw = "") {
+    return zentralResolveLanguage({
+      override: cleanWidgetLanguage(setting),
+      central: centralRaw,
+      browser: browserRaw,
+      available: Object.keys(WIDGET_STRINGS),
+    });
+  }
+  // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
+  // (The same block, word for word, is in ZentralNotes.uc.js: each standalone mod carries its own copy, and
+  // tests/language-resolution.test.cjs fails when the two differ.)
+  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
+    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+    const usable = (code) => {
+      if (!code) return "";
+      if (!available) return code;
+      if (available.includes(code)) return code;
+      const base = code.split("-")[0];
+      return available.includes(base) ? base : "";
+    };
+    const own = norm(override);
+    if (own && own !== "inherit" && own !== "auto") {
+      const hit = usable(own);
+      if (hit) return hit;
+    }
+    const shared = norm(central);
+    if (shared && shared !== "auto") {
+      const hit = usable(shared);
+      if (hit) return hit;
+    }
+    return usable(norm(browser)) || "en";
   }
   // A string with {placeholders}. A missing key falls back to English and then to the key itself, so a half-finished
   // translation can never draw an empty button.
@@ -2986,10 +3013,14 @@
         }
       };
 
-      // OW-64: the language every widget draws with, resolved once per draw. `auto` asks Notes at that moment, so a
-      // change there shows up here without a restart.
+      // OW-64: the language every widget draws with, resolved once per draw. `auto` asks the central Zentral language at that
+      // moment, so a change there shows up here without a restart.
       const widgetLang = () =>
-        resolveWidgetLanguage(getString(WIDGET_PREFS.LANGUAGE, DEFAULTS.LANGUAGE), getString(NOTES_LANGUAGE_PREF, "en"));
+        resolveWidgetLanguage(
+          getString(WIDGET_PREFS.LANGUAGE, DEFAULTS.LANGUAGE),
+          getString(ZENTRAL_LANGUAGE_PREF, "auto"),
+          (() => { try { return Services.locale.appLocaleAsBCP47 || ""; } catch (_) { return ""; } })(),
+        );
       // One string, in that language. Read at call time, never cached: the same rule as the language itself.
       const tw = (key, params = null) => widgetText(widgetLang(), key, params);
 
@@ -3862,7 +3893,7 @@
         WIDGET_PREFS.WEATHER_DEFAULT_VIEW,
         WIDGET_PREFS.WEATHER_VIEW,
         WIDGET_PREFS.LANGUAGE,
-        NOTES_LANGUAGE_PREF,
+        ZENTRAL_LANGUAGE_PREF,
       ]) {
         watchPref(pref, () => {
           weatherView.view = readInitialWeatherView();

@@ -1,7 +1,8 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
 const dom = require("./helpers/fake-dom.cjs")(), win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {} }; win.window = win;
-vm.runInNewContext(fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8"), { window: win, document: dom.document, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout });
+vm.runInNewContext(readNotesSource(), { window: win, document: dom.document, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout });
 const c = win.__zentralNotesTestSeam.core;
 assert.equal(typeof c.filterZenSidebarState, "function");
 assert.equal(typeof c.acquireZenSidebarShield, "function");
@@ -58,7 +59,7 @@ assert.equal(c.acquireZenSidebarShield(locked), null); assert.equal(locked.saveS
 const normalWithOldPin = { entries: [{ url: "https://example.org" }], _zenPinnedInitialState: { entry: { url: "about:blank#zn-new:" } } };
 const keep = { windows: [{ tabs: [normalWithOldPin] }] };
 assert.equal(c.filterZenSidebarState(keep), keep, "normal active navigation is not dropped because of old pin data");
-const source = fs.readFileSync(require.resolve("../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 assert.match(source, /ZenSessionManager\.sys\.mjs/);
 assert.match(source, /notes-zen-sidebar-session-shield/);
 console.log("Zen sidebar shield tests passed");

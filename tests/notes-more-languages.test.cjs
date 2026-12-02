@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-79: more languages, and never a raw key on screen.
  *
  * The complaint was concrete: a real browser run drew `cal.todayBtn` as the Today button's text, because no language
@@ -100,7 +101,7 @@ await test("the registry is generated from the directory, and is current in the 
 });
 
 await test("a language file needs only to exist: nothing in the JS names 'de'", () => {
-  const sheet = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+  const sheet = readNotesSource();
   const core = fs.readFileSync(path.join(ROOT, "additional/notes/calendar/ZentralNotesCalendar.js"), "utf8");
   // The old shape was one loadOptional line per language and a hardcoded menu pair; neither may come back.
   assert.match(sheet, /loadOptional\("additional\/notes\/i18n\/registry\.js"\)/);
@@ -125,7 +126,7 @@ await test("the menu is built from what registered, and says how complete a lang
   assert.equal(polish.complete, true);
   assert.equal(polish.missing, 0);
   // The sheet's helper renders exactly that: a complete language by name, an incomplete one with its count.
-  const sheet = fs.readFileSync(path.join(ROOT, "additional/notes/ZentralNotes.uc.js"), "utf8");
+  const sheet = readNotesSource();
   assert.match(sheet, /function notesLanguageChoices\(\)[\s\S]{0,400}notesLanguages/);
   assert.match(sheet, /entry\.complete \? entry\.name : entry\.name \+ " \\u2014 " \+ entry\.missing \+ " missing"/);
 });

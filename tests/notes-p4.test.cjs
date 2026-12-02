@@ -1,9 +1,10 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* P4: roadmap leftovers (heading anchors, footnotes, mentions, hub lists, date notes, version history, [[ completion)
  * and the Zen sidebar folder experiment (controller). Node/fake seams only: the real
  * Zen folder API, Sync and drag/drop are NOT covered (see docs/NOTES-ZEN-FOLDER-BLOCKER.md). */
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
 win.window = win;

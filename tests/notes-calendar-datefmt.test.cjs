@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Date display formats, local date keys, agenda buckets, blank date-note rule, LWW (roadmap T2.14-T2.17). */
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
@@ -140,7 +141,7 @@ test("zonedDateTimeToMs rejects malformed dates, times and zones", () => {
   ]) assert.equal(cal.zonedDateTimeToMs(...args), null);
 });
 test("T2.19 exposes quick snooze choices only for supported reminder occurrences", () => {
-  const source = require("node:fs").readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const source = readNotesSource();
   const reminder = { id: "r1", summary: "Pay", start: { dateTime: "2026-11-16T09:00:00.000Z" }, x: { kind: "reminder", src: "manual" } };
   const flat = (rows) => rows.flatMap((r) => (Array.isArray(r?.group) ? [r, ...r.group] : [r]));
   const enRows = flat(cal.calendarItemMenuModel(reminder, { state: "pending", historyWritable: true, agendaWritable: true, lang: "en" }));

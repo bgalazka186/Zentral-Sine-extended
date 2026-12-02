@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Markdown flavor modes (docs/MARKDOWN_FLAVORS.md), the typing shortcuts and the parser rules that hang on them.
  * One case per feature id of the table. Pure functions only: nothing here proves how a note LOOKS inside Zen. */
 const assert = require("node:assert/strict"),
@@ -8,7 +9,7 @@ const assert = require("node:assert/strict"),
 const root = path.resolve(__dirname, "..");
 const flavors = require(path.join(root, "additional/notes/flavors/ZentralNotesFlavors.js"));
 const shortcuts = require(path.join(root, "additional/notes/flavors/ZentralNotesShortcuts.js"));
-const source = fs.readFileSync(path.join(root, "additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const seam = {};
 const win = { __zentralNotesTestSeam: seam, __zentralNotesParts: { "notes-flavors": flavors, "notes-shortcuts": shortcuts }, ZentralRuntime: { register() {} } };
 win.window = win;

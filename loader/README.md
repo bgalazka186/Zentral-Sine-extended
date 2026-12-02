@@ -134,3 +134,19 @@ The video standalone bootstrap mirrors source/construction contracts. Keep both 
 Runtime exposes `nativeSidebarElement()`, `nativeSidebarRect()`, `nativeSidebarSide()` and `sidebarSafeBounds()` so feature controllers share viewport-clipped measurements and boolean side flags. Width is measured in CSS pixels; early startup does not require tabs to have been reparented. A wide vertical toolbox is valid. Native interaction CSS protects the existing divider's hit target and content-facing edge; Zen retains its pointer and persistence handlers.
 
 `window.ZentralRuntime.nativeSidebarDiagnostics()` reports measurements and whether the divider's midpoint hits the native element. It runs on demand, without continuous hit testing. See `docs/SIDEBAR-AND-PLAYER-INPUT.md` for the live validation boundary.
+
+## Which windows run Zentral (2026-11-29)
+
+`loader/Zentral.uc.js` decides before it creates anything. Sine runs it in every `browser.xhtml` window, but web pages
+also open **popups** in that document type (login and OAuth windows, calendar invitations, payment pages, the windows a
+panel page asks for). A popup (no toolbar: `window.toolbar.visible === false`, or `chromehidden` lists `toolbar`) or a
+window whose `windowtype` is not `navigator:browser` never loads Zentral: no loader, no runtime, one console line
+`[Zentral] Not loaded in this window: ...` and `window.ZentralSkippedWindow` holding the reason. The check fails open:
+if anything cannot be read, the window loads. Standalone mods carry the same function word for word in the shim
+(`windowSkipped()` guards `register()`); `tests/window-gate.test.cjs` fails when the copies differ.
+
+Setting `zen.workspace.zentral.windows` (Settings > Modules & CSS Files): `all` (default) loads every normal window;
+`main` also skips every normal window except the first one opened (popups opened earlier do not count). It is read when a
+window opens, so it applies to windows opened after the change, and when the first window is closed the others stay
+without Zentral until a new window opens. Notes already coordinates reminders across windows through the shared files
+(`claimAlert`), so `all` is safe; `main` is for people who want the least memory and timers.

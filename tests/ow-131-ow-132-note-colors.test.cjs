@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* OW-131 / OW-132 RED -> GREEN: a composer color override inherits the
  * category colour without mutating it, and every DEMO note gets a stable,
  * distinct colour only when it is first installed. Pure/store/source checks;
@@ -10,7 +11,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const NOTES = read("additional/notes/ZentralNotes.uc.js");
+const NOTES = readNotesSource();
 const CAL = require("../additional/notes/calendar/ZentralNotesCalendar.js");
 const dom = require("./helpers/fake-dom.cjs")();
 const win = { document: dom.document, ZentralRuntime: { register() {} }, __zentralNotesTestSeam: {} };

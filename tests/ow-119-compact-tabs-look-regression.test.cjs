@@ -25,7 +25,9 @@ const NOTES_CSS = "additional/notes/ZentralNotes.css";
 const COMPACT_SNAPSHOT = {
   "additional/tabs/ZentralTabDensity.css": "5b5fb92e063fe783e150427ff03e0e0cdf5e763a60be8a571be38327d2904092",
   "additional/tabs/compact-hover/ZentralCompactHover.uc.js": "18c4950fb8ba45d318c1b9d71fad79f580059942d86ae36128a3cc192dc4c089",
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "c48c14d003ea693154b9dd0ad7e4b13aaeeb98fd945e6aa9987dea5555d83eda",
+  // Updated on purpose 2026-11-29: the standalone bundle starts with the shared shim, which gained the popup-window gate
+  // (loader/standalone/ZentralStandaloneShim.js). ZentralCompactHover.uc.js above (the module itself) is unchanged.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "73baf8cc6c02c663ef6b9cb4e19c76d122446b7b68ef2c7814c08843d29c9df3",
 };
 
 const sha256 = (rel) => {

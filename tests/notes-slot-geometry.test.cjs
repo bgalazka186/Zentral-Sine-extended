@@ -1,4 +1,5 @@
 "use strict";
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 /* Slot geometry for panel-hosted Notes, run against the REAL start() of additional/notes/ZentralNotes.uc.js in a
  * fake DOM (see tests/helpers/fake-dom.cjs), plus the pure geometry helpers and the Triple View split maths.
  * Covers: docked band below the URL bar, full-height panel suspension (no reserve, no hit area), the two independent
@@ -9,7 +10,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+const source = readNotesSource();
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;
 
@@ -217,7 +218,7 @@ function cssTests() {
   assert.match(sv, /const lead = notesGap\(\) > 0 \? 0 : 3;/, "handle does not reach above the divider while Notes owns the gap");
   assert.match(sv, /state\.dividerHandle\.style\.top = `\$\{line\.top - lead\}px`/);
   // Notes edge gestures never write the Triple share
-  const notes = fs.readFileSync(path.resolve(__dirname, "../additional/notes/ZentralNotes.uc.js"), "utf8");
+  const notes = readNotesSource();
   assert.ok(!/state\.share|--bgalazka-top-share["']\s*,/.test(notes.replace(/getPropertyValue\?\.\("--bgalazka-(top|bottom)-share"\)/g, "")), "Notes never writes the Triple share");
   assert.match(notes, /function liveGapUp\(\)[\s\S]{0,200}--zentral-notes-gap-up/, "Notes reads the live split after a top/bottom swap");
   assert.match(notes, /function keptGapUp\(px\)[\s\S]{0,240}Math\.round\(px \/ 2\)/, "a new Notes band starts evenly around the divider");
