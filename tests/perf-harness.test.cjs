@@ -61,7 +61,9 @@ const FEATURES = [
 const CANDIDATES = ["colorful-folders", "library-resize", "compact-hover", "logger", "theme-service", "tab-groups", "startup", "tab-drag", "tab-unload", "boost"];
 const SAFE = ["video", "rss", "widgets", "notes"];
 
-function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLevel = 0, longTasks = false, onResume = null, liveAfter = Infinity, liveEnd = {} } = {}) {
+function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLevel = 0, longTasks = false, onResume = null, liveAfter = Infinity, liveEnd = {}, others = [], ready = true, inheritedTimers = false, noFrames = false } = {}) {
+  // What a test may change while the window is live.
+  const hooks = { onInterval: null };
   const writes = [], logs = [], clipboard = [], warns = [], observers = [], perfObservers = [], paints = [], calls = [], events = [];
   const timers = { created: 0 };
   const listeners = new Map();
@@ -78,12 +80,32 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
   };
   const write = (kind, type) => (name, value) => {
     writes.push([kind, name, value]);
+    if (hooks.writeThrows) throw new Error("the preference service refused the write");
     user.set(name, { type, value });
   };
   const Services = {
     appinfo: { OS: os, version: "1.25b" },
+    // Other browser windows, as Services.wm hands them out: this window first, then `others`.
+    wm: others.length
+      ? {
+          getEnumerator: () =>
+            hooks.enumerator === "hasMoreElements"
+              ? (() => {
+                  const list = [win, ...others];
+                  let i = 0;
+                  return { hasMoreElements: () => i < list.length, getNext: () => list[i++] };
+                })()
+              : {
+                  *[Symbol.iterator]() {
+                    yield win;
+                    yield* others;
+                  },
+                },
+        }
+      : undefined,
     prefs: {
-      getPrefType: (name) => entry(name)?.type || 0,
+      // A preference store that stops answering: the harness must still put the saved level back.
+      getPrefType: (name) => hooks.levelReadThrows ? (() => { throw new Error("the preference service is unavailable"); })() : entry(name)?.type || 0,
       prefHasUserValue: (name) => user.has(name),
       getStringPref: (name) => read(name, 32),
       getIntPref: (name) => read(name, 64),
@@ -149,9 +171,16 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
       reporters.set(name, fn);
       return () => reporters.delete(name);
     },
+    // The count the liveAfter option is compared with: the test calls it before a row starts.
+    resetSnapshots() {
+      snapshots = 0;
+    },
     snapshot() {
       snapshots++;
+      // The same two fields as loader/ZentralRuntime.js.
       return {
+        ready,
+        startupStage: ready ? "ready" : "waiting-native-restoration",
         features: [...rows.values()].map((r) => ({
           ...r,
           available: availability.get(r.id) !== false,
@@ -174,9 +203,11 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
       const row = rows.get(id);
       if (!row || row.state !== "suspended") return false;
       availability.set(id, true);
-      const comesBack = onResume ? onResume(id) !== false : true;
-      row.state = comesBack ? "active" : "failed";
-      if (!comesBack) row.error = "postcondition failed";
+      // onResume answers true (came back), false (failed) or a state the runtime would leave it in.
+      const verdict = onResume ? onResume(id) : true;
+      const comesBack = verdict !== false;
+      row.state = typeof verdict === "string" ? verdict : comesBack ? "active" : "failed";
+      if (!comesBack && typeof verdict !== "string") row.error = "postcondition failed";
       events.push("resume:" + id);
       return true;
     },
@@ -189,7 +220,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
     },
   };
 
-  const win = {
+  let win = {
     innerWidth: 2560,
     innerHeight: 1440,
     navigator: { hardwareConcurrency: 8 },
@@ -202,14 +233,19 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
     clearTimeout: (id) => clearTimeout(id),
     setInterval: (fn, ms) => {
       timers.created++;
+      // Called when the harness starts the 100 ms timer of a row, which is after it has installed its wrappers.
+      if (hooks.onInterval) hooks.onInterval();
       return setInterval(fn, ms);
     },
     clearInterval: (id) => clearInterval(id),
+    // A window that is not being painted never calls the frame callback back.
     requestAnimationFrame: (fn) => {
       timers.created++;
-      return setTimeout(() => fn(performance.now()), 16);
+      return noFrames ? 0 : setTimeout(() => fn(performance.now()), 16);
     },
-    cancelAnimationFrame: (id) => clearTimeout(id),
+    cancelAnimationFrame: (id) => {
+      if (!noFrames) clearTimeout(id);
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
@@ -246,6 +282,12 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
       }
     },
   };
+  // A window whose timer functions are inherited from its prototype, as they are in a real window.
+  if (inheritedTimers) {
+    const derived = Object.create(win);
+    for (const name of ["ZentralRuntime"]) derived[name] = win[name];
+    win = derived;
+  }
   const originals = { setTimeout: win.setTimeout, setInterval: win.setInterval, requestAnimationFrame: win.requestAnimationFrame };
   // The harness registers through window.ZentralRuntime and works with the runtime init hands it.
   win.ZentralRuntime = runtime;
@@ -301,11 +343,24 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
     window: win,
     document: win.document,
     Services,
-    Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(text) }) } },
+    Cc: {
+      "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(text) }) },
+      // The component that puts ctypes on the scope it is called with (toolkit/components/ctypes/ctypes.sys.mjs).
+      ...(ctypesSource === "component"
+        ? {
+            "@mozilla.org/jsctypes;1": {
+              createInstance: () => (scope) => {
+                scope.ctypes = C;
+              },
+            },
+          }
+        : {}),
+    },
     Ci: { nsIClipboardHelper: "clipboard" },
     ChromeUtils: {
       importESModule: (uri) => {
-        if (uri !== "resource://gre/modules/ctypes.sys.mjs") throw new Error("no such module: " + uri);
+        // The URI the browser's own modules import js-ctypes from.
+        if (uri !== "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs") throw new Error("no such module: " + uri);
         if (ctypesSource !== "module") throw new Error("the ctypes module is missing");
         return { ctypes: C };
       },
@@ -319,7 +374,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
   if (ctypesSource === "global") sandbox.ctypes = C;
   return {
     sandbox, win, originals, Services, runtime, lifecycle, rows, availability, user, defaults,
-    writes, logs, clipboard, warns, observers, perfObservers, paints, calls, events, timers, listeners, reporters,
+    writes, logs, clipboard, warns, observers, perfObservers, paints, calls, events, timers, listeners, reporters, hooks,
     get registration() {
       return registration;
     },
@@ -328,7 +383,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, startupLev
 
 function boot(opts = {}) {
   const w = world(opts);
-  vm.runInNewContext(SOURCE, w.sandbox, { filename: "ZentralPerfHarness.uc.js" });
+  vm.runInNewContext(opts.source || SOURCE, w.sandbox, { filename: "ZentralPerfHarness.uc.js" });
   assert.equal(typeof w.registration?.init, "function", "the file did not register a feature");
   const cleanup = w.registration.init({ lifecycle: w.lifecycle, runtime: w.runtime });
   // What the runtime does with the disposer init returns.
@@ -344,7 +399,8 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     const w = boot();
     assert.equal(w.registration.id, "perf-harness");
     assert.equal(w.registration.verify(), true, "the runtime's postcondition holds");
-    assert.deepEqual(Object.keys(w.api).sort(), ["audit", "auditedList", "measure", "report", "run", "safeList", "status", "stop"]);
+    assert.deepEqual(Object.keys(w.api).sort(), ["audit", "auditedList", "busy", "measure", "report", "run", "safeList", "status", "stop"]);
+    assert.equal(w.api.busy(), false);
     assert.deepEqual(plain(w.api.safeList()), SAFE);
     assert.deepEqual(plain(w.api.auditedList()), []);
     assert.equal(w.api.report(), "");
@@ -369,7 +425,8 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
   await test("the safe list, the never list and the console API are the ones the design names", () => {
     assert.match(SOURCE, /const SAFE = \["video", "rss", "widgets", "notes"\];/);
     assert.match(SOURCE, /const NEVER = new Set\(\["apps", "base-bridge", "panels", "panel-enhancements", "hardcore", "perf-harness"\]\);/);
-    assert.match(SOURCE, /targets: "safe"/);
+    assert.match(SOURCE, /targets: options\.targets === undefined \? "safe" : options\.targets/);
+    assert.match(SOURCE, /const LIMITS = \{ seconds: 600, settleMs: 60000, auditMs: 10000, countdownMs: 60000, top: 10 \};/);
     assert.match(SOURCE, /value === "audited" \? \[\.\.\.SAFE, \.\.\.audited\]/);
     assert.match(SOURCE, /registerDiagnosticReporter\?\.\("Performance harness"/);
     assert.match(SOURCE, /verify: \(\) => typeof window\.ZentralPerfHarness\?\.run === "function"/);
@@ -384,6 +441,8 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     assert.equal(w.clipboard[0], report);
     assert.match(report, /^ZENTRAL PERF HARNESS {2}\d{4}-\d\d-\d\dT[\d:.]+Z {2}seconds\/row=0\.6 {2}passes=single measurement\n/);
     assert.match(report, /zen=1\.25b {2}zentral=3\.4\.3 {2}window=2560x1440 {2}cores=8 {2}cpu=kernel32 GetProcessTimes \+ GetThreadTimes/);
+    assert.match(report, /cpu is the parent process \(the browser UI\) and its main thread; web content runs in other processes and is not counted/);
+    assert.match(report, /the harness's own cost \(one frame loop, one 100 ms timer, one document observer, the timer wrappers\) and the open Browser Console are inside every number/);
     assert.match(report, /== single measurement == {2}\(0\.6\d? s\)/);
     // The fake burns half a core in the process and a quarter on the main thread, so the machine shares are an
     // eighth of that. One decimal of tolerance: the CPU reading and the wall-clock reading are not the same call.
@@ -465,9 +524,22 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
   });
 
   await test("a row says what every feature holds, and when that changed during the row", async () => {
-    const w = boot({ liveAfter: 1, liveEnd: { notes: { cleanups: 5, timers: 0, frames: 0 }, rss: { cleanups: 2, timers: 1, frames: 0 } } });
+    const w = boot({ liveAfter: 2, liveEnd: { notes: { cleanups: 5, timers: 0, frames: 0 }, rss: { cleanups: 2, timers: 1, frames: 0 } } });
+    w.runtime.resetSnapshots();
+    // measure() asks whether the runtime is ready (snapshot 1), then reads what is held when the row begins
+    // (snapshot 2, still the old numbers) and when it ends (snapshot 3, the new ones).
     const report = await w.api.measure({ seconds: 0.05 });
     assert.match(report, / {2}held at rest: rss 1 timer\(s\) · widgets 1 frame\(s\) · 22 feature\(s\) hold 48 cleanups/);
+    // A window that is not being painted says why there is no frame figure.
+    const dark = boot({ noFrames: true });
+    const darkReport = await dark.api.measure({ seconds: 0.05 });
+    assert.match(darkReport, / {2}frames: none \(no animation frame fired during this row: the window was not being painted\)/);
+    // A hidden window says it was hidden, which is not the same thing.
+    const hidden = boot({ noFrames: true });
+    hidden.win.document.hidden = true;
+    const hiddenReport = await hidden.api.measure({ seconds: 0.05 });
+    assert.match(hiddenReport, / {2}frames: none \(the window was hidden or minimized, so it was not being painted: no frame and no paint figure here\)/);
+    assert.match(darkReport, /^single measurement \| 3\.\d \| — \| n\/a \| n\/a \| 0 \| n\/a \| n\/a$/m);
     assert.match(report, /== single measurement == {2}\(0\.0\d s\)/, "a short row keeps two decimals");
     assert.match(report, / {2}held when the row began: notes 2 timer\(s\) · widgets 1 frame\(s\) · 22 feature\(s\) hold 48 cleanups/);
   });
@@ -486,6 +558,11 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     // between the CPU reading and the wall-clock reading to show in the first decimal.)
     const global = boot({ ctypesSource: "global" });
     assert.match(await global.api.measure({ seconds: 0.05 }), /cpu: process 50(?:\.\d)?% of one core/);
+    // A build whose module cannot be imported: the component is asked instead.
+    const component = boot({ ctypesSource: "component" });
+    assert.match(await component.api.measure({ seconds: 0.05 }), /cpu: process 50(?:\.\d)?% of one core/);
+    assert.deepEqual(component.warns, []);
+    assert.equal(component.calls.length, 8, "the process and the main thread were sampled twice each");
   });
 
   await test("audit() suspends and resumes every candidate once, and says what it skipped", async () => {
@@ -518,6 +595,8 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     assert.deepEqual(plain(w.api.status()).suspended, []);
     assert.deepEqual(w.writes, [], "the audit writes no preference");
     assert.deepEqual(plain(w.reporters.get("Performance harness")().lastAudit), { ok: CANDIDATES, failed: [] });
+    // One line in the console, for the owner to read out loud.
+    assert.deepEqual(w.logs, [`[perf harness] audit: tested=${CANDIDATES.length} ok=${CANDIDATES.join(",")} failed=(none) skipped=13`]);
   });
 
   await test("a feature that does not come back is reported by name and is not touched again in this window", async () => {
@@ -533,11 +612,26 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     assert.equal(again.tested.includes("tab-drag"), false);
     assert.deepEqual(again.skipped.find((s) => s.id === "tab-drag"), { id: "tab-drag", why: "did not come back earlier" });
 
-    const report = await w.api.run({ ...fast, passes: [0, 2], targets: ["tab-drag", "notes"] });
+    const report = await w.api.run({ ...fast, passes: [0, 2, 3], targets: ["tab-drag", "notes"] });
     assert.match(report, /note: tab-drag did not come back from an earlier suspension and is left alone\./);
     assert.match(report, /did not come back, left alone for this window: tab-drag/);
     assert.equal(count(report, /^== 2 · without notes ==/gm), 1);
     assert.equal(count(w.events.join(" "), /suspend:tab-drag\b/g), 1, "it was suspended once, in the audit, and never again");
+    // It was already broken when the series resolved its targets: it is not one of them, and has no row.
+    assert.equal(count(report, /^== 3 · only notes back ==/gm), 1);
+    assert.equal(count(report, /^== 3 · only tab-drag back ==/gm), 0);
+
+    // A feature that breaks during the series itself (a safe-list module, so no audit is needed): pass 3 leaves
+    // it out of the all-out row and says so.
+    const late = boot({ onResume: (id) => id !== "notes" });
+    const lateReport = await late.api.run({ ...fast, passes: [2, 3], targets: ["notes", "rss"] });
+    assert.match(lateReport, /== pass 2 · notes == {2}skipped: did not come back \(failed\); it is left alone from here on/);
+    assert.match(lateReport, /== pass 3 · notes == {2}skipped: left alone: it did not come back earlier/);
+    assert.equal(count(lateReport, /^== 3 · only rss back ==/gm), 1);
+    assert.equal(count(lateReport, /^== 3 · only notes back ==/gm), 0);
+    assert.equal(count(late.events.join(" "), /suspend:notes\b/g), 1, "and it is never suspended again");
+    assert.deepEqual(plain(late.api.status()).broken, ["notes"]);
+    assert.equal(state(late, "rss"), "active", "the other target is back");
   });
 
   await test("run() measures the five passes over the safe list, writes only the level, and puts everything back", async () => {
@@ -658,6 +752,7 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     const w = boot({ startupLevel: 3, saved: "3" });
     assert.equal(plain(w.api.status()).inert, true);
     const report = await w.api.run({ seconds: 0.05 });
+    assert.match(report, /passes=inert window/);
     assert.match(report, /this window started at level 3: Zentral is switched off in it, so there is nothing to unload and one row is all there is/);
     assert.match(report, /== inert window \(started at level 3\) ==/);
     assert.equal(count(report, /^== /gm), 1);
@@ -681,6 +776,319 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     }
   });
 
+  await test("a series in another window refuses every operation: the level is one preference for every window", async () => {
+    const REFUSED =
+      "Another window is running a series. The Hardcore level is one preference for every window, so two series would change each other's numbers. Wait for it to end (or call ZentralPerfHarness.stop() in that window) and try again.";
+    const running = { closed: false, ZentralPerfHarness: { busy: () => true, status: () => assert.fail("status() must not be called in another window") } };
+    const w = boot({ others: [running] });
+    assert.equal(await w.api.run(), REFUSED);
+    assert.equal(await w.api.measure(), REFUSED);
+    assert.deepEqual(plain(await w.api.audit()), { error: REFUSED });
+    assert.equal(w.timers.created, 0, "nothing was started");
+    assert.deepEqual(w.writes, []);
+    assert.deepEqual(w.events, []);
+    assert.equal(w.api.busy(), false);
+
+    // A window that is idle, closed or gone does not hold this one back.
+    for (const other of [
+      { closed: false, ZentralPerfHarness: { busy: () => false } },
+      { closed: false },
+      { closed: true, get ZentralPerfHarness() { throw new Error("a closed window"); } },
+      null,
+    ]) {
+      const free = boot({ others: [other] });
+      const report = await free.api.run({ ...fast, passes: [0] });
+      assert.match(report, /^ZENTRAL PERF HARNESS /);
+      assert.equal(count(free.events.join(" "), /suspend:/g), 0);
+    }
+  });
+
+  await test("a module switch turned off during the series is reported, not remembered as broken", async () => {
+    const w = boot({ onResume: (id) => (id === "notes" ? "disabled" : true) });
+    const report = await w.api.run({ ...fast, passes: [2], targets: ["notes", "rss"] });
+    assert.match(report, /== pass 2 · notes == {2}skipped: its module switch was turned off during the series/);
+    assert.equal(count(report, /^== 2 · without rss ==/gm), 1);
+    assert.deepEqual(plain(w.api.status()).broken, [], "a switched-off module is not a broken feature");
+    assert.equal(state(w, "notes"), "disabled", "and it is left as the owner switched it");
+    assert.equal(count(w.events.join(" "), /resume:notes\b/g), 1, "it is not resumed again");
+    // The audit says the same.
+    const audit = boot({ onResume: (id) => (id === "boost" ? "disabled" : true) });
+    const result = plain(await audit.api.audit({ settleMs: 1 }));
+    assert.deepEqual(result.failed, [{ id: "boost", why: "its module switch was turned off during the audit" }]);
+    assert.deepEqual(plain(audit.api.status()).broken, []);
+  });
+
+  await test("the options are numbers: garbage falls back to the default and a huge value is clamped", async () => {
+    // The same file with short defaults and limits, so the fallbacks can be measured.
+    const fastSource = SOURCE.replace(
+      "const DEFAULTS = { seconds: 10, settleMs: 2000, auditMs: 400, countdownMs: 5000, top: 3 };",
+      "const DEFAULTS = { seconds: 0.05, settleMs: 1, auditMs: 1, countdownMs: 1, top: 3 };",
+    ).replace(
+      "const LIMITS = { seconds: 600, settleMs: 60000, auditMs: 10000, countdownMs: 60000, top: 10 };",
+      "const LIMITS = { seconds: 0.1, settleMs: 5, auditMs: 5, countdownMs: 5, top: 10 };",
+    );
+    assert.notEqual(fastSource, SOURCE, "the defaults moved: this replay no longer shortens anything");
+    const w = boot({ source: fastSource });
+    for (const bad of [NaN, -1, 0, "5", null, undefined, Infinity]) {
+      const report = await w.api.measure({ seconds: bad });
+      assert.match(report, /seconds\/row=0\.05 {2}passes=single measurement/, "seconds " + String(bad));
+      assert.match(report, /== single measurement == {2}\(0\.0\d s\)/);
+    }
+    const clamped = await w.api.measure({ seconds: 1e9 });
+    assert.match(clamped, /seconds\/row=0\.1 {2}/, "a mistyped number does not turn a row into an hour");
+    const series = await w.api.run({ seconds: "x", settleMs: -3, countdownMs: 0, top: 0, passes: "all", targets: "everything" });
+    assert.match(series, /seconds\/row=0\.05 {2}passes=0,1,2,3,4/);
+    assert.match(series, /note: "everything" is not a target list \("safe", "audited" or an array of ids\); the safe list is used\./);
+    // A passes list is filtered to the passes that exist, and a duplicate is measured once.
+    const filtered = await w.api.run({ ...fast, passes: [2, 2, 9, -1] });
+    assert.match(filtered, /passes=2\n/);
+    assert.equal(count(filtered, /^== 2 · without /gm), SAFE.length);
+    // A target named twice is one target, and a refused one is refused once.
+    const twice = await w.api.run({ ...fast, passes: [2], targets: ["notes", "notes", "panels", "panels"] });
+    assert.equal(count(twice, /^== 2 · without notes ==/gm), 1);
+    assert.equal(count(twice, /note: panels is never suspended by the harness\./g), 1);
+    // Anything that is not a list at all says so too, and a passes list with nothing usable in it measures nothing.
+    const objects = await w.api.run({ ...fast, passes: [0], targets: { notes: true } });
+    assert.match(objects, /note: \{"notes":true\} is not a target list/);
+    const nothing = await w.api.run({ ...fast, passes: [] });
+    assert.match(nothing, /note: none of the passes in the options exists \(they are 0, 1, 2, 3 and 4\), so the series has nothing to measure\./);
+    assert.equal(count(nothing, /^[0-4] · /gm), 0);
+    assert.equal(plain(w.api.status()).rows, 0);
+  });
+
+  await test("a series and an audit wait for the runtime to be ready; a single row does not", async () => {
+    const w = boot({ ready: false });
+    const refusal =
+      "The mod is not ready in this window (start-up stage: waiting-native-restoration). A feature suspended now would not be re-initialized when it is resumed. Wait until it is ready and try again.";
+    assert.equal(await w.api.run({ ...fast, passes: [2] }), refusal);
+    assert.deepEqual(plain(await w.api.audit({ settleMs: 1 })), {
+      error: "The mod is not ready in this window (start-up stage: waiting-native-restoration). Wait until it is ready and try again.",
+    });
+    assert.equal(w.timers.created, 0);
+    assert.deepEqual(w.writes, []);
+    assert.deepEqual(w.events, []);
+    // One row changes nothing in the window, so it is taken, and the report says that the mod was not ready.
+    const report = await w.api.measure({ seconds: 0.02 });
+    assert.match(report, /note: the mod is not ready in this window \(start-up stage: waiting-native-restoration\); the row was taken anyway/);
+    assert.match(report, /== single measurement ==/);
+    // An inert window is measured as it is, ready or not: nothing in it can be suspended.
+    const inert = boot({ ready: false, startupLevel: 3 });
+    assert.match(await inert.api.run({ ...fast }), /== inert window \(started at level 3\) ==/);
+    assert.deepEqual(inert.writes, []);
+  });
+
+  await test("the owner changing the Hardcore level during a series is reported, and the saved level is put back", async () => {
+    let w = null;
+    w = boot({
+      onResume: (id) => {
+        if (id === "notes") w.Services.prefs.setStringPref(PREF, "1");
+        return true;
+      },
+    });
+    const report = await w.api.run({ ...fast, passes: [0, 2], targets: ["notes"] });
+    assert.match(report, /note: at the end of the series the Hardcore level was "1", not "off"; it was put back to \(no value of its own, so the default\)/);
+    assert.deepEqual(w.writes.at(-1), ["clear", PREF], "and it really is the default again");
+    // A series nobody interfered with says nothing about it.
+    const quiet = await boot().api.run({ ...fast, passes: [0] });
+    assert.doesNotMatch(quiet, /was changed to/);
+
+    // A row taken after the change is marked: it was measured under a level the harness did not set.
+    const marked = boot({
+      onResume: (id) => {
+        if (id === "notes") marked.Services.prefs.setStringPref(PREF, "1");
+        return true;
+      },
+    });
+    const markedReport = await marked.api.run({ ...fast, passes: [2], targets: ["notes", "rss"] });
+    assert.match(markedReport, /note: the Hardcore level was changed to "1" during the series; the rows marked "level changed" were taken under a level the harness did not set/);
+    assert.match(markedReport, /note: at the end of the series the Hardcore level was "1", not "off"; it was put back to \(no value of its own, so the default\)/);
+    assert.match(markedReport, /== 2 · without notes == {2}\(0\.0\d s\)/, "the row before the change is not marked");
+    assert.match(markedReport, /== 2 · without rss == {2}\(0\.0\d s, level changed\)/);
+    assert.match(markedReport, /^2 · without notes \|/m);
+    assert.match(markedReport, /^2 · without rss \(level changed\) \|/m);
+
+    // A change made while a row is running marks that row as well.
+    const during = boot();
+    during.hooks.onInterval = () => during.Services.prefs.setStringPref(PREF, "1");
+    const duringReport = await during.api.run({ ...fast, passes: [0] });
+    assert.match(duringReport, /== 0 · wrappers only == {2}\(0\.0\d s, level changed\)/);
+    assert.match(duringReport, /the rows marked "level changed" were taken under a level the harness did not set/);
+    assert.match(duringReport, /it was put back to \(no value of its own, so the default\)/);
+    assert.equal(during.user.has(PREF), false);
+  });
+
+  await test("the saved level is written back even when the preference cannot be read at the end", async () => {
+    const w = boot({ saved: "1" });
+    // The store stops answering after the series has set the level: the read at the end fails, the write must not.
+    w.hooks.onInterval = () => {
+      w.hooks.levelReadThrows = true;
+    };
+    const report = await w.api.run({ ...fast, passes: [0] });
+    assert.deepEqual(w.writes.at(-1), ["string", PREF, "1"], "the saved level is written back, not left at the harness's");
+    assert.deepEqual(w.user.get(PREF), { type: 32, value: "1" });
+    assert.match(report, /== 0 · wrappers only == {2}\(0\.0\d s\)/, "a read that failed is not a change to report");
+    assert.doesNotMatch(report, /at the end of the series/);
+  });
+
+  await test("pass 3 goes on when a feature is switched off, or fails, while it is resumed", async () => {
+    // notes comes back the first time (pass 2) and is switched off the second time (pass 3).
+    const switched = new Map();
+    const off = boot({ onResume: (id) => (id === "notes" ? (switched.set(id, (switched.get(id) || 0) + 1), switched.get(id) > 1 ? "disabled" : true) : true) });
+    const offReport = await off.api.run({ ...fast, passes: [2, 3], targets: ["notes", "rss"] });
+    assert.match(offReport, /== pass 3 · notes == {2}skipped: its module switch was turned off during the series; it stays out, so the rows after this one are still all-out rows/);
+    assert.equal(count(offReport, /== pass 3 · notes ==/g), 1, "said once");
+    assert.equal(count(offReport, /^== 3 · only rss back ==/gm), 1, "the rows after it are still taken");
+    assert.equal(count(offReport, /^== 3 · only notes back ==/gm), 0, "a feature that is not back has no row");
+    assert.doesNotMatch(offReport, /could not be suspended again/);
+    assert.equal(state(off, "notes"), "disabled");
+    assert.equal(state(off, "rss"), "active");
+    assert.deepEqual(plain(off.api.status()).broken, []);
+
+    // The same, for a feature that fails when it is resumed in pass 3.
+    const failed = new Map();
+    const bad = boot({ onResume: (id) => (id === "notes" ? (failed.set(id, (failed.get(id) || 0) + 1), failed.get(id) > 1 ? false : true) : true) });
+    const badReport = await bad.api.run({ ...fast, passes: [2, 3], targets: ["notes", "rss"] });
+    assert.match(badReport, /== pass 3 · notes == {2}skipped: did not come back \(failed\); it is out, so the rows after this one are still all-out rows, and it is left alone from here on/);
+    assert.equal(count(badReport, /== pass 3 · notes ==/g), 1);
+    assert.equal(count(badReport, /^== 3 · only rss back ==/gm), 1);
+    assert.equal(count(badReport, /^== 3 · only notes back ==/gm), 0);
+    assert.equal(count(bad.events.join(" "), /suspend:notes\b/g), 2, "pass 2 and the all-out row, and never again");
+    assert.deepEqual(plain(bad.api.status()).broken, ["notes"]);
+    assert.equal(state(bad, "rss"), "active");
+  });
+
+  await test("a failed measurement prints no row of an earlier series", async () => {
+    const w = boot();
+    await w.api.run({ ...fast, passes: [0] });
+    assert.equal(plain(w.api.status()).rows, 1);
+    // A window whose observer refuses the document: the row cannot be taken (the failure is not swallowed).
+    w.win.MutationObserver = class {
+      constructor() {}
+      observe() {
+        throw new Error("the observer refused the document");
+      }
+      disconnect() {}
+    };
+    const report = await w.api.measure({ seconds: 0.02 });
+    assert.match(report, /note: the measurement failed: the observer refused the document/);
+    assert.doesNotMatch(report, /== 0 · wrappers only ==/);
+    assert.doesNotMatch(report, /== single measurement ==/);
+    assert.equal(plain(w.api.status()).rows, 0);
+    assert.equal(w.api.busy(), false);
+    assert.equal(w.win.setTimeout, w.originals.setTimeout, "no wrapper was left behind");
+  });
+
+  await test("pass 2 and pass 3 with nothing to unload say so instead of measuring the same window again", async () => {
+    const w = boot();
+    const report = await w.api.run({ ...fast, passes: [2, 3], targets: [] });
+    assert.match(report, /note: Pass 2 has no target to unload: no feature is on the safe list, audited, or named in the options\./);
+    assert.match(report, /note: Pass 3 has no target to unload, so there is no all-out row: every row after it would be the same window again\./);
+    assert.doesNotMatch(report, /== 3 · all listed features out ==/);
+    assert.doesNotMatch(report, /SUMMARY/);
+    assert.equal(plain(w.api.status()).rows, 0);
+  });
+
+  await test("a level that cannot be set is reported, and no row is measured at a level it does not have", async () => {
+    // The series cannot put the window at level "off" (it starts at "1", so a write is needed): it does not run at
+    // all, and nothing is left changed.
+    const refused = boot({ saved: "1" });
+    refused.hooks.writeThrows = true;
+    const report = await refused.api.run({ ...fast, passes: [0, 1] });
+    assert.match(report, /note: the series stopped on an error: the Hardcore level could not be set to "off"/);
+    assert.doesNotMatch(report, /== 0 · wrappers only ==/);
+    assert.doesNotMatch(report, /== 1 · whole mod/);
+    assert.equal(plain(refused.api.status()).rows, 0);
+    assert.equal(refused.api.busy(), false);
+    // The set failed and the series said so. The level was never changed, so nothing has to be put back.
+    assert.match(refused.warns[0], /\[perf harness\] could not set the level/);
+    assert.match(refused.warns[1], /\[perf harness\] the series failed/);
+    assert.equal(refused.warns.length, 2);
+    assert.deepEqual(refused.user.get(PREF), { type: 32, value: "1" }, "the owner's level is untouched");
+
+    // The series starts, and level 2 is refused: pass 1 is skipped and says so, the other passes are measured.
+    const half = boot({ saved: "1" });
+    half.hooks.onInterval = () => {
+      half.hooks.writeThrows = true;
+    };
+    const halfReport = await half.api.run({ ...fast, passes: [0, 1] });
+    assert.match(halfReport, /note: Pass 1 was skipped: the Hardcore level could not be set to 2/);
+    assert.match(halfReport, /== 0 · wrappers only ==/);
+    assert.doesNotMatch(halfReport, /== 1 · whole mod/);
+    assert.match(halfReport, /^0 · wrappers only \|/m, "the row that was taken stays in the table");
+
+    // Level 2 is set and "off" is refused: the series stops after pass 1, and pass 2 is not measured at level 2.
+    const stuck = boot({ saved: "1" });
+    stuck.hooks.onInterval = () => {
+      // "off" is written before pass 1 and "2" for it; from the start of the pass-1 row on, the store refuses.
+      stuck.hooks.writeThrows = true;
+    };
+    const stuckReport = await stuck.api.run({ ...fast, passes: [1, 2], targets: ["notes"] });
+    assert.match(stuckReport, /== 1 · whole mod, live \(level 2\) ==/);
+    assert.match(stuckReport, /note: the series stopped after pass 1: the Hardcore level could not be put back to "off"/);
+    assert.doesNotMatch(stuckReport, /== 2 · without notes ==/);
+    assert.doesNotMatch(stuckReport, /all listed features out/);
+  });
+
+  await test("the other-window check also reads the older enumerator, which is not iterable", async () => {
+    const other = { ZentralPerfHarness: { busy: () => true } };
+    const w = boot({ others: [other] });
+    w.hooks.enumerator = "hasMoreElements";
+    assert.match(await w.api.measure({ seconds: 0.02 }), /^Another window is running a series\./);
+
+    // A window whose harness is idle does not stop this one.
+    const free = boot({ others: [{ ZentralPerfHarness: { busy: () => false } }] });
+    free.hooks.enumerator = "hasMoreElements";
+    assert.match(await free.api.measure({ seconds: 0.02 }), /== single measurement ==/);
+  });
+
+  await test("status() reports the level whatever its type, and refuses nothing when it cannot read it", async () => {
+    const strings = boot({ saved: "2" });
+    assert.equal(strings.api.status().level, "2");
+    const ints = boot({ saved: 2 });
+    assert.equal(ints.api.status().level, 2, "an integer level is reported as it is, not as \"off\"");
+    const broken = boot();
+    broken.hooks.levelReadThrows = true;
+    assert.equal(broken.api.status().level, "off", "an unreadable level does not throw out of status()");
+  });
+
+  await test("a window with no MutationObserver is measured anyway: the row says zero mutations", async () => {
+    const w = boot();
+    w.win.MutationObserver = undefined;
+    const report = await w.api.measure({ seconds: 0.05 });
+    assert.doesNotMatch(report, /note: the measurement failed/);
+    assert.match(report, /== single measurement == {2}\(0\.0\d s\)/);
+    assert.match(report, / {2}mutations: 0 \(n\/a\) {2}attributes 0 {2}childList 0 {2}characterData 0/);
+    assert.deepEqual(w.observers.length, 0);
+  });
+
+  await test("the wrappers leave the window as they found it: an inherited function is inherited again, another mod's wrapper stays", async () => {
+    const inherited = boot({ inheritedTimers: true });
+    assert.equal(Object.prototype.hasOwnProperty.call(inherited.win, "setTimeout"), false, "the fake window inherits its timers");
+    await inherited.api.measure({ seconds: 0.02 });
+    for (const name of ["setTimeout", "setInterval", "requestAnimationFrame"]) {
+      assert.equal(Object.prototype.hasOwnProperty.call(inherited.win, name), false, name + " is not an own property any more");
+      assert.equal(inherited.win[name], inherited.originals[name]);
+    }
+    // A window with own properties gets the same functions back.
+    const own = boot();
+    await own.api.measure({ seconds: 0.02 });
+    assert.equal(own.win.setTimeout, own.originals.setTimeout);
+    assert.equal(Object.prototype.hasOwnProperty.call(own.win, "setTimeout"), true);
+
+    // Another mod wraps setTimeout while the row is running: the harness must not overwrite that wrapper.
+    const theirs = boot();
+    const wrapper = function () {
+      return "theirs";
+    };
+    theirs.hooks.onInterval = () => {
+      theirs.win.setTimeout = wrapper;
+    };
+    await theirs.api.measure({ seconds: 0.02 });
+    assert.equal(theirs.win.setTimeout, wrapper, "the other mod's wrapper is still there");
+    assert.equal(theirs.win.setInterval, theirs.originals.setInterval, "and what the harness installed is gone");
+    assert.equal(theirs.win.requestAnimationFrame, theirs.originals.requestAnimationFrame);
+  });
+
   await test("nothing but the level is ever written, and only real js-ctypes names are used", () => {
     const code = SOURCE.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""); // comments name things that are not calls
     const setters = [...code.matchAll(/Services\.prefs\.(setStringPref|setIntPref|setBoolPref|clearUserPref)\(\s*([^,)]+)/g)];
@@ -698,7 +1106,15 @@ const fast = { seconds: 0.02, settleMs: 1, countdownMs: 10 };
     for (const name of used) assert.ok(MEMBERS.has(name), "js-ctypes has no " + name);
     assert.match(SOURCE, /K\.StructType\("FILETIME", \[\{ low: K\.uint32_t \}, \{ high: K\.uint32_t \}\]\)/, "a FILETIME is two 32-bit halves");
     assert.match(SOURCE, /time\.high \* 4294967296 \+ time\.low/);
-    assert.match(SOURCE, /resource:\/\/gre\/modules\/ctypes\.sys\.mjs/);
+    // js-ctypes is not a global of a browser window: it is imported from the module the browser's own modules
+    // import it from (toolkit/components/ctypes/ctypes.sys.mjs), or asked for from its component. There is no
+    // module under resource://gre/modules/.
+    assert.match(SOURCE, /ChromeUtils\.importESModule\("moz-src:\/\/\/toolkit\/components\/ctypes\/ctypes\.sys\.mjs"\)/);
+    assert.equal(/resource:\/\/gre\/modules\/ctypes\.sys\.mjs/.test(SOURCE), false, "that module does not exist");
+    assert.match(SOURCE, /classes\["@mozilla\.org\/jsctypes;1"\]\.createInstance\(\)\(scope\)/);
+    // Services is a global of the browser window; the fallback is the module every module imports it from.
+    assert.match(SOURCE, /globalThis\.Services \|\|/);
+    assert.match(SOURCE, /ChromeUtils\.importESModule\("resource:\/\/gre\/modules\/Services\.sys\.mjs"\)\.Services/);
   });
 
   console.log(`\nperf-harness (${passed} passed)`);

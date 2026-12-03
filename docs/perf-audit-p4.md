@@ -1,4 +1,4 @@
-# P4 — Hardcore Performance Mode (2026-12-02)
+# P4 — Hardcore Performance Mode (2026-12-03)
 
 The owner's report after P3 (`bd7b073`): the CPU is still at about 50 % on any site, 35–40 % of it in the browser
 main thread. P4 does two things: it adds a switch that removes the known costs in one step, and it makes the

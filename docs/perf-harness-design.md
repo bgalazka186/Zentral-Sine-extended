@@ -94,13 +94,63 @@ check; the first audit in real Zen is an owner gate.
 ## As built (2026-12-03)
 
 `extension/performance/ZentralPerfHarness.uc.js`, catalog feature `perf-harness`, replayed by
-`tests/perf-harness.test.cjs` (16 cases). Two things differ from the table above, both in the direction of doing
+`tests/perf-harness.test.cjs` (30 cases). Two things differ from the table above, both in the direction of doing
 less:
 
 - `stop()` returns a promise. `await ZentralPerfHarness.stop()` settles when every suspended feature and the level
   are back, so whatever follows it in the console sees a restored window.
 - The level is written only when it has to change: a series that finds the level already `off` writes nothing
   before pass 1, and the restore writes nothing when the level is already what it was.
+
+### What the bug hunt added (2026-12-03)
+
+Troubleshooting code is held to a stricter rule than the features it measures: it must not change the window it is
+asked to measure, and it must not misreport. Each of these was found by reading the harness against the real
+runtime and the real platform, not by the replay, and each has its own case in the test.
+
+- **One window at a time.** The level is one preference for every window and the CPU reading is one process, so
+  `run()`, `measure()` and `audit()` refuse while the harness of another window is busy. They read
+  `ZentralPerfHarness.busy()` there, never `status()`.
+- **The runtime must be ready.** `run()` and `audit()` refuse before the runtime's activation pass is ready: a
+  feature suspended then would not be re-initialized when it is resumed. `measure()` changes nothing, so it takes
+  its row and says that the mod was not ready.
+- **Options are numbers.** A value that is not a positive number falls back to the default, and a value is capped
+  (600 s per row, 60 s to settle, 10 s per audit step, 60 s countdown, 10 suspects). A passes list is filtered to
+  the passes that exist.
+- **A switch the owner turns off is not a broken feature.** A module that is switched off while it is held comes
+  back as `disabled`; the report says so and the feature is not remembered as broken. Pass 3 goes on without a
+  feature that is switched off or fails when it is resumed, because it is out and the rows after it are still
+  all-out rows.
+- **The level is reported, not silently restored.** If the owner changes the Hardcore level during a series, the
+  report says what it was changed to and what it was put back to, and every row taken under a level the harness
+  did not set is marked `level changed`.
+- **The audit says what it found in one console line** (`audit: tested=… ok=… failed=… skipped=…`) next to the
+  object it returns, and a row with no animation frame says that the window was not being painted.
+- **A level that cannot be set is not pretended to work.** If the window cannot be put at `off` the series does not
+  run at all (nothing was changed, so nothing is left changed); if level 2 is refused, pass 1 is skipped and says
+  so, because its row would have measured the level the window was already at.
+- **The saved level is written back even when it cannot be read.** A read at the end that throws does not stop the
+  restore: the saved value is written unless a read succeeded and showed it was already there.
+- **A missing platform API costs one figure, not the row.** A window with no `MutationObserver`, or one that refuses
+  the document, is still measured and reports 0 mutations; a window that is not being painted says why there is no
+  frame figure. Only a failure of the row itself (an observer that refuses `observe()`) ends it, and that is
+  reported as `the measurement failed: …`.
+- **An empty pass is not a measurement.** Pass 2 and pass 3 with nothing to unload say so instead of taking an
+  all-out row that is the baseline again, and a report with no measurement in it has no summary table.
+- **The wrappers leave the window as they found it.** A function the window inherited is inherited again, and a
+  wrapper another mod installs during a row is not overwritten.
+- **A number that is not a number is not silently dropped.** `targets` that is neither `"safe"`, `"audited"` nor
+  an array is reported (whatever its type), a passes list with nothing usable in it says the series has nothing to
+  measure, and p95 is taken by nearest rank, so a small sample does not report its maximum as p95.
+- **The other-window check reads both enumerator shapes.** `Services.wm.getEnumerator()` is iterable in current
+  builds; the older `hasMoreElements()` / `getNext()` pair is the fallback, capped at 50 windows, so a build that
+  hands out the older object cannot make the check answer "nobody else is running".
+- **The platform names are the real ones.** js-ctypes is not a global of a browser window: it is imported from
+  `moz-src:///toolkit/components/ctypes/ctypes.sys.mjs`, the module the browser's own modules import it from, or
+  asked for from `@mozilla.org/jsctypes;1`. Without this the CPU column would have read `n/a` in every real
+  window. `Services` falls back to `resource://gre/modules/Services.sys.mjs`, and the clipboard uses `Cc`/`Ci` or
+  `Components`.
+- **A failed row prints nothing of an earlier series**, and a series stopped between two rows adds no empty row.
 
 Defaults: 10 s per row, 2 s to settle after a change, 400 ms per step of the audit, a 5 s countdown in pass 4, the
 top three suspects. A row shorter than 0.5 s has no per-second figures. `stop()` cuts the row it is in, and the
