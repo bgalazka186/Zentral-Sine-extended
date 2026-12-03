@@ -8,6 +8,11 @@
  * Large shadow: a blur radius of 12px or more.
  */
 
+/* ---- additional/folders/ZentralColorfulFolders.css ---- */
+.zcf-panel {
+  box-shadow: none !important;
+}
+
 /* ---- additional/notes/ZentralNotes.css ---- */
 .zentral-notes-sheet {
   box-shadow: none !important;
