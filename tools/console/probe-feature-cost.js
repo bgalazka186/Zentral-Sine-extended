@@ -343,6 +343,14 @@
   /* ---------------------------------------------------------------- switching one feature */
   const rowOf = (id) => runtime.snapshot?.().features?.find((feature) => feature.id === id) || null;
   const stateOf = (id) => rowOf(id)?.state || "missing";
+  // Why a row is not what it should be. The runtime keeps `reason` (and the first line of `error`) on the record; the
+  // owner's run reported `state now: failed` with no cause, which is unusable.
+  const whyOf = (id) => {
+    const row = rowOf(id);
+    if (!row) return "";
+    const error = String(row.error || "").split("\n")[0].trim();
+    return [row.reason, error && "error: " + error].filter(Boolean).join(" · ");
+  };
   const available = CONFIG.features.filter((id) => rowOf(id));
   const missing = CONFIG.features.filter((id) => !rowOf(id));
   const turnOff = (id) => {
@@ -373,21 +381,31 @@
     } catch (error) {
       console.warn("[feature probe] resume failed", id, error);
     }
-    // A resume that ran `init` and then threw leaves the feature `failed`, not `suspended`, and the runtime will not
-    // resume a row that is not suspended: one throw would cost the owner that feature until the next restart (that is
-    // how `panels` stayed failed for a whole session). One retry, and only for a row that is actually failed.
-    if (!ok && stateOf(id) === "failed" && typeof runtime.retry === "function") {
+    // `resume()` returns true once it has handed the row to the activation pass, NOT once the feature is running: when
+    // `init` throws after that, the row is `failed` and the return value still says true. The owner's run is exactly
+    // that (`state now: failed`, no retry), so the state is what decides, never the return value.
+    // `blocked` is the same story one level down: a feature that requires a failed one is blocked by the activation
+    // sweep, so `panels` failing also parks `panel-enhancements`.
+    let state = stateOf(id);
+    if (["failed", "blocked"].includes(state) && typeof runtime.retry === "function") {
+      const broken = state;
       try {
         ok = runtime.retry(id) === true;
       } catch (error) {
         console.warn("[feature probe] retry failed", id, error);
       }
-      if (ok) return "resumed (retried after a failed init)";
+      state = stateOf(id);
+      if (!["failed", "blocked"].includes(state)) {
+        sleepers.delete(id);
+        return "resumed (retried after being " + broken + ")";
+      }
+      console.warn("[feature probe] " + id + " is still " + state + ": " + (whyOf(id) || "no reason recorded"));
+      return "refused (" + state + ")";
     }
-    // A resume that failed keeps the feature on the list, so restore() tries again at the end and the report can say
-    // how many are still suspended instead of claiming a clean hand-back.
-    if (ok) sleepers.delete(id);
-    return ok ? "resumed" : "refused (" + stateOf(id) + ")";
+    // A feature that did not come back keeps the feature on the list, so restore() tries again at the end and the
+    // report can say how many are still suspended instead of claiming a clean hand-back.
+    if (ok && state === "active") sleepers.delete(id);
+    return ok ? "resumed" : "refused (" + state + ")";
   };
 
   /* ---------------------------------------------------------------- progress */
@@ -436,7 +454,7 @@
     const applied = turnOff(id);
     // A refused switch measures nothing: say so instead of spending a window on a row that changed no state.
     if (applied !== "suspended" && applied !== "paused") {
-      console.log(`[feature probe]       ${id}: ${applied}, no measurement spent`);
+      console.log(`[feature probe]       ${id}: ${applied}, no measurement spent` + (whyOf(id) ? " — " + whyOf(id) : ""));
       rows.push({ kind: "skipped", feature: id, pass, skipped: applied, seconds: 0 });
       return;
     }
@@ -454,7 +472,9 @@
     rows.push(row);
     console.log(
       `[feature probe]       ${id}: ${row.cpu ? r1(row.cpu.process) + "% of a core" : "n/a"}` +
-      ` · ${row.mutations.total} mutations · ${row.paints} paints · ${back}`,
+      ` · ${row.mutations.total} mutations · ${row.paints} paints · ${back}` +
+      // After the resume the row is active again on purpose, so read the reason only when it did NOT come back.
+      (["failed", "blocked", "suspended"].includes(row.stateAfter) ? " — now " + row.stateAfter + ": " + (whyOf(id) || "no reason recorded") : ""),
     );
   };
   const passes = Math.max(1, Number(CONFIG.passes) || 1);
@@ -586,8 +606,18 @@
       if (entry.key === "baseline" || entry.process == null) continue;
       const saving = base.process - entry.process;
       const share = base.process > 0 ? Math.round((saving / base.process) * 100) : null;
-      lines.push(`  ${String(entry.key).padEnd(20)} ${(saving >= 0 ? "+" : "")}${r1(saving)}% of a core` + (share == null ? "" : `  (${share}% of the baseline)`) + (entry.n < passes ? `  [${entry.n}/${passes} passes]` : ""));
+      const thin = entry.n < passes ? `  [${entry.n}/${passes} passes — not a median, read with care]` : "";
+      lines.push(`  ${String(entry.key).padEnd(20)} ${(saving >= 0 ? "+" : "")}${r1(saving)}% of a core` + (share == null ? "" : `  (${share}% of the baseline)`) + thin);
     }
+  }
+  // Rows that produced no number at all, with the runtime's own reason for each: otherwise they simply vanish from
+  // the summary and the run looks complete when a feature was never measured.
+  const skipped = rows.filter((row) => row.kind === "skipped");
+  if (skipped.length) {
+    const byFeature = new Map();
+    for (const row of skipped) byFeature.set(row.feature, row.skipped + (whyOf(row.feature) ? " — " + whyOf(row.feature) : ""));
+    lines.push("", "NOT MEASURED");
+    for (const [feature, why] of byFeature) lines.push(`  ${String(feature).padEnd(20)} ${why}`);
   }
   lines.push("", `state handed back: level ${levelRestored}${gameWasOn ? ", Game Mode " + gameRestored : ""}${holdWas ? ", pause hold released" : ""}, ${sleepers.size} feature(s) still suspended`);
   lines.push(`browser memory at the end: ${totalMB == null ? "n/a" : totalMB + " MB across every process"}`);

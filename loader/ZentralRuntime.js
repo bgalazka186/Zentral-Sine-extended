@@ -1296,7 +1296,19 @@
       const row = records.get(id);
       // A panel part is owned by its coordinator's cleanup list, like in `suspend`: it is restarted by the coordinator,
       // never on its own.
-      if (!row || row.part || row.state !== "failed") return false;
+      if (!row || row.part) return false;
+      // `blocked` is recoverable too, and has to be: when a feature's `init` throws, the activation sweep blocks every
+      // feature that requires it, so one failure parks a second feature (`panels` failing left `panel-enhancements`
+      // blocked for the owner's whole run). Both rows come back through one retry.
+      if (!["failed", "blocked"].includes(row.state)) return false;
+      if (!enabled(id)) {
+        // The module switch was turned off meanwhile: it stays off, as it would after a restart (same rule as resume).
+        row.state = "disabled";
+        row.reason = "Module switch is off";
+        syncOwnerStyles(id);
+        emit();
+        return true;
+      }
       row.state = "registered";
       row.error = undefined;
       row.reason = "Retried";
@@ -1304,7 +1316,7 @@
       // Same gate as `resume`: before the activation stage a retry only re-arms the record, it does not start it.
       if (activationReady) activateReady();
       emit();
-      return records.get(id)?.state === "active" || records.get(id)?.state === "registered";
+      return ["active", "registered", "dormant"].includes(records.get(id)?.state);
     },
     setAvailable(id, value) {
       availability.set(id, !!value);
@@ -1408,6 +1420,8 @@
       if (r?.state === "active" || r?.state === "initializing") return;
       if (r?.state === "failed" && optional) return;
       const p = parts.get(id);
+      // An optional part that never registered (its source is in the standalone-only list) has no iterator. It used
+      // to reach the throw below with `optional` set, so `Blocked` was dead code and activation died instead.
       if (!p?.iterator) {
         if (optional) {
           if (r) {
@@ -3997,11 +4011,19 @@
       for (const r of records.values())
         if (r.state === "registered" || r.state === "blocked") {
           r.state = "blocked";
+          const unmet = [...(r.requires || []), ...(r.sources || [])].filter(
+            (id) => records.get(id)?.state !== "active",
+          );
           r.reason = r.part
             ? "Panel coordinator did not start"
-            : [...(r.requires || []), ...(r.sources || [])]
-                .filter((id) => records.get(id)?.state !== "active")
-                .join(", ") || "Dependency cycle";
+            : unmet.join(", ") || "Dependency cycle";
+          // Name the cause, not only the dependency: `panel-enhancements` blocked on `panels` says nothing about why
+          // panels is gone (the owner's run reported `blocked` for three passes with no clue in it).
+          const broken = unmet.find((id) => records.get(id)?.state === "failed");
+          if (broken) {
+            const first = String(records.get(broken)?.error || "").split("\n")[0].trim();
+            r.reason += " — " + broken + " failed" + (first ? ": " + first : "");
+          }
         }
     } finally {
       activating = false;

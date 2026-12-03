@@ -396,6 +396,32 @@ test("retry recovers a feature whose init threw, and touches nothing else", () =
   assert.equal(registry.retry("unknown"), false);
 });
 
+test("retry also frees a blocked row, because one failure parks every feature that required it", () => {
+  // The owner's run: `panels` went failed, so the activation sweep blocked `panel-enhancements` (it requires panels)
+  // and both rows stayed dead for the whole session.
+  const records = new Map([
+    ["panel-enhancements", feature("panel-enhancements", "blocked", { reason: "panels" })],
+  ]);
+  const { registry, events } = makeRegistry({ records });
+  assert.equal(registry.retry("panel-enhancements"), true);
+  assert.equal(records.get("panel-enhancements").state, "registered");
+  assert.equal(records.get("panel-enhancements").reason, "Retried");
+  assert.deepEqual(events, ["styles:panel-enhancements", "activate", "emit"]);
+  // ...but a suspended row is still `resume`'s business, not `retry`'s.
+  records.set("rss", feature("rss", "suspended"));
+  assert.equal(registry.retry("rss"), false);
+  assert.equal(records.get("rss").state, "suspended");
+});
+
+test("retry respects the module switch, like resume", () => {
+  const records = new Map([["panels", feature("panels", "failed")]]);
+  const world = makeRegistry({ records, enabled: () => false });
+  assert.equal(world.registry.retry("panels"), true);
+  assert.equal(records.get("panels").state, "disabled", "a switch turned off meanwhile wins");
+  assert.equal(records.get("panels").reason, "Module switch is off");
+  assert.deepEqual(world.events, ["styles:panels", "emit"], "and nothing is activated");
+});
+
 test("retry respects the activation stage, like resume", () => {
   const records = new Map([["panels", feature("panels", "failed")]]);
   const early = makeRegistry({ records, activationReady: false });
@@ -417,6 +443,56 @@ test("setAvailable keeps its meaning next to suspend and resume", () => {
   registry.setAvailable("rss", true);
   assert.equal(records.get("rss").state, "suspended", "availability alone does not undo a hold");
   registry.setAvailable("unknown", false);
+});
+
+/* ------------------------------------------------------------------ optional parts and blocked reasons */
+// `runPart` reads `enabled`/`MANIFEST`/`records`/`parts` from its closure, so it is cut out with those stand-ins.
+const RUN_PART = cut("    runPart(id) {", "\n    // Widened range of a numeric setting");
+const runPartWith = ({ optional, hasIterator = true, enabled = true }) => {
+  const records = new Map([["panel-enhancements", feature("panel-enhancements", "registered")]]);
+  const parts = new Map([["panel-enhancements", hasIterator ? { iterator: [1] } : { iterator: null }]]);
+  const fn = new Function(
+    "records", "parts", "MANIFEST", "enabled", "runPartBody",
+    "return {" + RUN_PART + "};",
+  )(records, parts, [{ id: "panel-enhancements", optional }], () => enabled, RUN_PART);
+  return { runPart: fn.runPart, records };
+};
+
+test("an optional part with no source is blocked, never thrown, and an active one is left alone", () => {
+  // The throw used to run for an optional part too (`optional` was only checked after it), so `Blocked` was dead code.
+  const missing = runPartWith({ optional: true, hasIterator: false });
+  assert.equal(missing.runPart("panel-enhancements"), undefined, "no throw");
+  assert.equal(missing.records.get("panel-enhancements").state, "blocked");
+  assert.equal(missing.records.get("panel-enhancements").reason, "Optional source unavailable");
+  const required = runPartWith({ optional: false, hasIterator: false });
+  assert.throws(() => required.runPart("panel-enhancements"), /Panel phase was not prepared/, "a required part still fails loudly");
+  const running = runPartWith({ optional: true });
+  running.records.get("panel-enhancements").state = "active";
+  running.runPart("panel-enhancements");
+  assert.equal(running.records.get("panel-enhancements").state, "active", "a running part is not touched");
+  const off = runPartWith({ optional: true, enabled: false });
+  off.runPart("panel-enhancements");
+  assert.equal(off.records.get("panel-enhancements").state, "disabled");
+});
+
+test("a blocked row names its unmet dependency, and the failure behind it", () => {
+  const SWEEP = cut("      for (const r of records.values())\n        if (r.state === \"registered\" || r.state === \"blocked\") {", "\n    } finally {");
+  const sweep = (rows) => {
+    const records = new Map(rows.map((row) => [row.id, row]));
+    new Function("records", "return (() => {" + SWEEP + "})();")(records);
+    return records;
+  };
+  const blocked = sweep([
+    { id: "panels", state: "failed", error: "TypeError: ctx.periodicFallbackPollingEnabled is not a function\n  at init" },
+    { id: "panel-enhancements", state: "registered", requires: ["panels"] },
+    { id: "geometry", state: "active" },
+  ]);
+  const reason = blocked.get("panel-enhancements").reason;
+  assert.match(reason, /^panels/, "the unmet dependency is named first");
+  assert.match(reason, /panels failed: TypeError: ctx\.periodicFallbackPollingEnabled is not a function/, "and the first line of the error behind it");
+  assert.doesNotMatch(reason, /\n/, "the stack is not pasted into the reason");
+  const cycle = sweep([{ id: "a", state: "registered", requires: [] }]);
+  assert.equal(cycle.get("a").reason, "Dependency cycle", "a row with no unmet dependency keeps the old wording");
 });
 
 /* ------------------------------------------------------------------ wiring */

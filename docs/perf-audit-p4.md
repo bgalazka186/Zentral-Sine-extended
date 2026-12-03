@@ -309,6 +309,44 @@ unknown) and the activation stage.
 `resumed (retried after a failed init)` instead of being dropped silently for the remaining passes, so one defect in
 one feature no longer shortens the series for all the others.
 
+### Why `panels` did not come back (owner's run with the sidebar visible, 2026-12-03)
+
+The probe's progress lines showed this run was on the new build, so the retry had every chance to fire and did not.
+Three separate defects, all in the switch-back path:
+
+1. **`resume()` returns `true` before the feature is running.** It hands the row to the activation pass and returns
+   success; when `init` then throws, the row is `failed` and the return value still says `true`. The probe read only
+   that value, so it never asked `retry()` and never noticed. The state is what decides now, never the return value.
+2. **`blocked` was not recoverable.** When a feature's `init` throws, the activation sweep blocks every feature that
+   requires it, so `panels` failing also parked `panel-enhancements` (`blocked` in all three passes). `retry()` now
+   re-arms a `blocked` row as well, refuses parts as before, and honours the module switch the way `resume` does.
+3. **Nothing said why.** `state now: failed` and a bare `blocked` are not actionable. The sweep's reason now names the
+   unmet dependency *and* the first line of the error behind it
+   (`panels — panels failed: TypeError: ctx.periodicFallbackPollingEnabled is not a function`), the probe prints it on
+   the row and in a `NOT MEASURED` section of the report, and `retry()` logs the reason when it refuses.
+
+Two neighbouring bugs found on the way: `runPart()` checked `optional` *after* the throw it guards, so "Blocked" was
+dead code for an optional part whose source is not in the pack; and a row measured in only 1 of 3 passes was shown in
+the summary as if it were a median — it now says `[1/3 passes — not a median, read with care]`.
+
+### Two things in that run that need saying plainly
+
+The run proves the per-feature method works, and it also shows two rows that must not be read as savings:
+
+- **`boost` off: 25.8 % of a core, 0 frames over 50 ms, 1.3 mutations/s** (against a 222.4 % baseline). Boost's own
+  timers are not the cost — the *absence of its three metric writes* is. In every other row the toolbar paints at
+  ~14/s with 161 frames over 50 ms, so the whole window is fighting ~56 forced layouts per second
+  (64.8–69.6 ms late on a 100 ms timer) while the sidebar is visible; with Boost suspended, paints go to 90/s, the
+  timer is 0.5 ms late and there is nothing to do. Same shape for `widgets` (28.1 %, 90.5 paints/s, 0 over 50).
+  **Read both rows as "this feature is why the window is busy", not as "this feature burns a core".** What burns the
+  core is whatever paints on the toolbar in response.
+- **`#TabsToolbar-customization-target` at 648 childList / 12 s, identical in all six baseline rows (648, 648, 648,
+  648, 676, 680) and ~664 in the `panels off` row.** That constancy across passes, including rows where the feature
+  under test was suspended, is the signature of a resize-driven loop, not of a feature's own pass — the same node
+  count on all three baselines to the record. The probe now prints `moved:` (what was added/removed, by node name) so
+  the next run identifies the nodes; `#ublock0_raymondhill_net-BAP`, `#checkerplusforgmail_…-BAP` and `label`/`span`
+  targets in the same rows are extensions and chrome, not Zentral.
+
 ### Three-pass feature series, read as a whole (2026-12-03)
 
 Baseline in that run: **266.2 % of a core, 44.4 % of the machine, 96.5 % main thread, 36.2 paints/s, 76.7 mutations/s**.
@@ -394,14 +432,14 @@ window (`about:profiling`, *Web Developer* preset, nothing but the page open). T
 | :--- | :--- | :--- |
 | `tests/hardcore-mode.test.cjs` | 17 | the feature against fake preferences, runtime and the real pause switch |
 | `tests/g12-game-mode-hardcore.test.cjs` | 10 | Game Mode taking level 2 and giving it back: both real features in one window, the saved level untouched, level 3 never lowered, the inert window and the missing-mode pack |
-| `tests/hardcore-startup-gate.test.cjs` | 16 | the startup level reader, `enabled`, the stylesheet rule, `suspend`/`resume`, `retry` (a failed row is re-armed, nothing else is touched, the activation gate holds) and the boot wiring, cut out of the real runtime |
+| `tests/hardcore-startup-gate.test.cjs` | 20 | the startup level reader, `enabled`, the stylesheet rule, `suspend`/`resume`, `retry` (a failed **or blocked** row is re-armed, nothing else is touched, the module switch and the activation gate hold), `runPart` on an optional part with no source, the blocked reason naming its dependency and the error behind it, and the boot wiring, cut out of the real runtime |
 | `tests/hardcore-effects-sheet.test.cjs` | 11 | the level-1 policy table, the scanner and the committed sheet |
 | `tests/hardcore-settings.test.cjs` | 8 | the settings row, its category, the generated Sine preference, the Polish texts and both code fallbacks |
 | `tests/hardcore-pause-holds.test.cjs` | 10 | named holds on the real switch |
 | `tests/idle-timer-budget.test.cjs` | 6 | the interval list, the bounded self-rearming timers and the infinite animations |
 | `tests/idle-probe-snippet.test.cjs` | 11 | the Browser Console idle probe: the level series, the restore, the CPU arithmetic and the counters |
 | `tests/ow-134-widget-write-budget.test.cjs` | 5 | the widgets layout pass writes only what changed: 20 identical passes write nothing, a real change writes once, and the module's writers go through the guarded helpers |
-| `tests/feature-probe-snippet.test.cjs` | 13 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, the `cpuTime` unit (nanoseconds, so a share of a core and not millions of percent), stop/throw safety, Game Mode and pause hold handed back, no preference written |
+| `tests/feature-probe-snippet.test.cjs` | 17 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, the `cpuTime` unit (nanoseconds, so a share of a core and not millions of percent), stop/throw safety, Game Mode and pause hold handed back, no preference written |
 | `tests/g6-automatic-wake-guards.test.cjs` | 12 | the automatic-wake predicate, and the real `syncPanelFallbackPolling` body against a `ctx` whose shared getter is absent, throwing, `false` or `true` (the `panels` crash that left the feature `failed`) |
 | `tests/ow-134-widget-write-budget.test.cjs` | 7 | a tray removed by someone else is restored by an idle pass, on top of the write budget above |
 

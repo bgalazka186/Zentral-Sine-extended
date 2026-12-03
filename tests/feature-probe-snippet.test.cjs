@@ -35,9 +35,10 @@ const test = async (name, fn) => {
 };
 
 /* ------------------------------------------------------------------ the fake window */
-function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" } = {}) {
+function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn = [], savedLevel = "off" } = {}) {
   const logs = [], warns = [], clipboard = [], calls = [], writes = [];
-  const suspended = [], resumed = [];
+  const suspended = [], resumed = [], retried = [];
+  const reasons = new Map(), errors = new Map();
   const features = new Map([
     ["widgets", "active"],
     ["notes", "active"],
@@ -117,7 +118,7 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
         isHeld: (name) => holds.has(name),
         snapshot: () => ({ paused: holds.size > 0, gamePaused: false, holds: [...holds] }),
       },
-      snapshot: () => ({ features: [...features].map(([id, state]) => ({ id, state })) }),
+      snapshot: () => ({ features: [...features].map(([id, state]) => ({ id, state, reason: reasons.get(id), error: errors.get(id) })) }),
       suspend(id) {
         if (refuse.includes(id)) return false;
         suspended.push(id);
@@ -126,9 +127,25 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
       },
       resume(id) {
         resumed.push(id);
+        // `failOn` / `blockOn`: a resume that runs init and leaves the row `failed`, or a row the sweep blocked.
+        if (failOn.includes(id)) {
+          features.set(id, "failed");
+          return true;
+        }
+        if (blockOn.includes(id)) {
+          features.set(id, "blocked");
+          return true;
+        }
         features.set(id, "active");
         return true;
       },
+      retry(id) {
+        retried.push(id);
+        if (![...failOn, ...blockOn].includes(id)) return false;
+        features.set(id, "active");
+        return true;
+      },
+      snapshotReason: (id) => reasons.get(id) || "",
     },
     ZentralBoost: {
       gameModeState: () => ({ on: gameActive }),
@@ -201,7 +218,7 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
       error: (...args) => warns.push(args.join(" ")),
     },
   };
-  return { sandbox, win, logs, warns, clipboard, calls, writes, suspended, resumed, features, holds, pauseCalls, gameCalls, listeners };
+  return { sandbox, win, logs, warns, clipboard, calls, writes, suspended, resumed, retried, features, reasons, errors, holds, pauseCalls, gameCalls, listeners };
 }
 
 async function run(options = {}, source = fast) {
@@ -268,6 +285,35 @@ async function run(options = {}, source = fast) {
     assert.deepEqual(resumed, ["widgets"]);
     assert.match(report, /== notes == {2}skipped: refused \(active\)/);
     assert.equal(count(report, /== notes off ==/g), 0, "no row was measured for it");
+  });
+
+  await test("a row that comes back `failed` or `blocked` is retried once and says why", async () => {
+    // The owner's run: `panels` came back `failed` after the first resume and never recovered, and
+    // `panel-enhancements` sat `blocked` behind it. Both must get one retry, and the console must say what is wrong.
+    const w = world({ failOn: ["widgets"], blockOn: ["notes"] });
+    w.reasons.set("notes", "panels — panels failed: TypeError: ctx.periodicFallbackPollingEnabled is not a function");
+    w.errors.set("widgets", "Error: boom\n  at init (ZentralPanels.uc.js:1)");
+    const message = await vm.runInNewContext(fast, w.sandbox);
+    assert.match(message, /Feature probe done/);
+    assert.deepEqual(w.retried, ["widgets", "notes"], "each broken row was retried once");
+    assert.equal(w.features.get("widgets"), "active", "and the retry put it back");
+    assert.equal(w.features.get("notes"), "active");
+    assert.ok(
+      w.logs.some((line) => /widgets: .*resumed \(retried after being failed\)/.test(line)),
+      "the row line says the retry is what brought it back: " + JSON.stringify(w.logs.filter((line) => line.includes("widgets"))),
+    );
+    const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
+    assert.match(report, /switched: suspended → resumed \(retried after being blocked\)/, "the report names the state it recovered from");
+  });
+
+  await test("a refusal prints the runtime's own reason, and the report lists what was never measured", async () => {
+    const w = world({ refuse: ["notes"] });
+    w.reasons.set("notes", "Owner feature failed: boom");
+    await vm.runInNewContext(fast, w.sandbox);
+    assert.ok(w.logs.some((line) => /notes: refused \(active\), no measurement spent — Owner feature failed: boom/.test(line)), "the console says why");
+    const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
+    assert.match(report, /NOT MEASURED/);
+    assert.match(report, /notes {2,}refused \(active\) — Owner feature failed: boom/);
   });
 
   await test("the per-process columns come from requestProcInfo's own cpuTime", async () => {

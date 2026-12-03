@@ -263,8 +263,9 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
     assert.equal(count(report, /mutations: 2 \(.*\) {2}attributes 1 {2}childList 1 {2}characterData 0/g), 3);
     assert.equal(count(report, /by kind: @style 1, childList 1/g), 3);
     assert.equal(count(report, /by target: #navigator-toolbox 1, tab 1/g), 3);
-    // OW-135: a childList record now also names the node that came or went.
-    assert.equal(count(report, /added: .zw-card 1/g), 3);
+    // OW-135: a childList record also names the node that came or went, with its node kind and id, because the
+    // toolbar churn is XUL `<label>` / `<toolbaritem>` nodes whose class name is empty or shared.
+    assert.equal(count(report, /added: section\.zw-card 1/g), 3);
     assert.equal(count(report, /removed: spacer 1/g), 3);
     assert.equal(count(report, /long tasks: n\/a \(no longtask \/ long-animation-frame entry type\)/g), 3);
     assert.match(report, /the probe's own cost \(one rAF loop, one 100 ms timer, one document observer\) is inside every number/);

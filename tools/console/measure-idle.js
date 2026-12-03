@@ -151,7 +151,16 @@
         if (targets.has(label) || targets.size < 300) targets.set(label, (targets.get(label) || 0) + 1);
         // A childList record names the node that came or went, too: "624 childList on the toolbar" cannot be acted on,
         // "624 childList on the toolbar because .zw-card was re-inserted" can.
-        const nameOf = (el) => (el?.id ? "#" + el.id : el?.className ? "." + String(el.className).split(/\s+/).slice(0, 2).join(".") : el?.nodeName || "?");
+        // A bare `.className` is not enough on this window: the toolbar churn is `<label>`, `<toolbaritem>` and other
+        // XUL nodes whose class is empty or shared, so the name is `<nodeName>#id.class` with the id kept (which is how
+        // an extension's own node is told apart from ours), capped so a long class list cannot flood the report.
+        const nameOf = (el) => {
+          if (!el) return "?";
+          const kind = el.nodeName || "?";
+          const id = el.id ? "#" + el.id : "";
+          const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : "";
+          return (kind + id + cls).slice(0, 48);
+        };
         for (const child of record.addedNodes || []) added.set(nameOf(child), (added.get(nameOf(child)) || 0) + 1);
         for (const child of record.removedNodes || []) removed.set(nameOf(child), (removed.get(nameOf(child)) || 0) + 1);
       }
