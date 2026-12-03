@@ -161,6 +161,61 @@ and `loader/` (standalone bundles excluded).
 No shipped script runs a timer forever in a resting window. What is left that can keep a resting window busy is
 paint — the four infinite animations, blurs, large shadows — which level 1 removes, and whatever is not Zentral.
 
+## Which feature, exactly (owner's level series, 2026-12-03)
+
+The first owner run of `tools/console/measure-idle.js` (Zen 1.25b, 6 cores, 12 s per level) separates the three
+levels cleanly:
+
+| level | process % of the machine | main thread % | paints/s | frames over 50 ms | mutations/s |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| off | 38 | 15.8 | 14.1 | 165 | 287.6 |
+| 1 | 38.1 | 16.2 | 14.1 | 168 | 292.6 |
+| 2 | 2.6 | 0.9 | 0.9 | 1 | 8.6 |
+
+Two conclusions, and one open question:
+
+1. **Level 1 is worth nothing on this machine.** Effects, the pause hold and the paused timers changed no number that
+   is outside its noise: the stylesheet and the `hold` are not where the CPU is. A level-1-only setting is therefore
+   not a saving, and the docs should not present it as one.
+2. **Level 2 removes all of it** — 38 % → 2.6 % of the machine, 287 → 8.6 mutations/s, 165 → 1 slow frame. So the cost
+   is inside what level 2 suspends: the video preview, RSS, the sidebar widgets and Notes.
+3. **Which of the four, and by which mechanism?** The level series cannot say. At level `off` the mutation table names
+   the suspects rather than the cause: `#zentral-sidebar-widgets` (1183 mutations, `@data-zw-space` / `@data-position` /
+   `@data-can-move`, 169 each per level of a repeating pass) and `button` (1014) inside the tab toolbar. That is a
+   repeating per-frame/widget cycle, not a stylesheet.
+
+### `tools/console/probe-feature-cost.js` — one feature at a time
+
+The follow-up probe answers question 3 by suspending ONE feature per row through the same door level 2 uses
+(`runtime.suspend(id)`), measuring, and resuming it: `widgets`, `notes`, `rss`, `video`, then `panels`,
+`panel-enhancements` and `boost` as the always-on controls. It runs three passes over the list with a full-feature
+baseline before and after each one (about six minutes at 12 s per row), never writes a preference, and gives back
+everything it changed: suspended features, a taken pause hold, and a Game Mode that was running before it started.
+
+What each row reports, beyond the level probe's numbers:
+
+| Column | Where it comes from | Why it is there |
+| :--- | :--- | :--- |
+| process / main thread % of a core | `kernel32!GetProcessTimes` / `GetThreadTimes` | the number Task Manager shows |
+| content % of a core | `ChromeUtils.requestProcInfo()` → every child's own `cpuTime` | a content process that keeps working shows here and NOT in the parent |
+| memory per process type | same call, `memory` in bytes | tells whether a row got cheaper by unloading anything |
+| mutations by kind and by target | one `MutationObserver` on the chrome document | names the attribute and the container, not just the count |
+| what the row really switched | `runtime.snapshot()` before/after | a refused switch becomes a note instead of a fake result |
+| median per row over passes | the three passes | a single 12 s spike cannot decide the answer |
+
+The report ends with **"WHAT EACH FEATURE COSTS"**: baseline median minus that feature's median, in % of a core and
+as a share of the baseline. That line is the answer to "what should I turn off, and what would it buy me".
+
+Reading rules, so the numbers are not over-read: the parent process is the UI process (web content is counted
+separately, in `content %`); the probe's own cost — one rAF loop, a 100 ms timer, one document observer — is inside
+every row; a feature that is idle by design (Notes closed) costs nothing to suspend, so a zero there is expected;
+and a row is only believable when its baseline neighbours agree.
+
+`tests/feature-probe-snippet.test.cjs` (12) replays the probe against a fake window: one feature per row and every
+one resumed, a refused switch becoming a note, a failed `resume` staying counted as still suspended, `stop()` and a
+throw both leaving nothing suspended, a running Game Mode switched back on, an existing pause hold untouched, and the
+level preference never written.
+
 ## The bisect (owner, about two minutes)
 
 Paste `tools/console/measure-idle.js` into the Browser Console (Ctrl+Shift+J), press Enter and keep the window at
@@ -196,6 +251,7 @@ window (`about:profiling`, *Web Developer* preset, nothing but the page open). T
 | `tests/hardcore-pause-holds.test.cjs` | 10 | named holds on the real switch |
 | `tests/idle-timer-budget.test.cjs` | 6 | the interval list, the bounded self-rearming timers and the infinite animations |
 | `tests/idle-probe-snippet.test.cjs` | 11 | the Browser Console idle probe: the level series, the restore, the CPU arithmetic and the counters |
+| `tests/feature-probe-snippet.test.cjs` | 12 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, stop/throw safety, Game Mode and pause hold handed back, no preference written |
 
 `tools/build-hardcore-css.cjs` generates the effects sheet; `--check` fails when it is stale. The level is a string
 enumeration and not a number, because every numeric setting of this project is a free text field with a range

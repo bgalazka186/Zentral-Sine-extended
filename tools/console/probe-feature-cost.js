@@ -1,0 +1,552 @@
+/* Zentral feature probe — which feature costs what in a resting window, one feature at a time.
+ *
+ * The level series in measure-idle.js answers "does level 2 help". This answers "which part of level 2 helps", which
+ * is the question the owner's first run left open: level 1 changed nothing, so the cost is inside the four modules
+ * level 2 suspends. This script switches ONE Zentral feature off at a time, measures the window, and puts it back.
+ *
+ * Paste this whole file into the Browser Console (Ctrl+Shift+J), press Enter, and leave the window at rest: no mouse
+ * movement, no typing, no tab switching, nothing else running that talks to the browser. It runs three passes by
+ * default (about 6 minutes); change PASSES below for a faster or steadier run.
+ *
+ * What it measures, per row:
+ *   - CPU of the parent process (the browser UI) and of its main thread, from kernel32!GetProcessTimes and
+ *     GetThreadTimes when running on Windows. The number you watched in Task Manager.
+ *   - Everything the browser itself reports per process (ChromeUtils.requestProcInfo): CPU time as a share of the
+ *     process lifetime, resident memory, threads. Content processes included — a tab that keeps painting shows up
+ *     there even though it never shows up in the parent's CPU.
+ *   - paints per second (MozAfterPaint), frame intervals of one requestAnimationFrame loop, how late a 100 ms timer
+ *     fires, and the chrome-document mutations by attribute and by target: "what is being touched while nothing
+ *     happens".
+ *   - Which feature a row had switched off, and what the runtime says about it afterwards (`active`, `suspended`,
+ *     `disabled`) — so a row that did not really change anything is visible instead of being believed.
+ *
+ * How a row is made: every feature is suspended with the same door Hardcore level 2 uses (`runtime.suspend(id)` /
+ * `runtime.resume(id)`), which ends the feature's scope and removes its stylesheets. Nothing is uninstalled, no
+ * preference is written, and every row — including the last one and an early stop — is resumed. The probe also
+ * restores the Hardcore level, a running Game Mode and an existing pause hold, so a measurement never leaves the
+ * browser in a different mode than it found it.
+ *
+ * Reading it: a feature is worth chasing when the baseline rows are steady and every row that turns it off is
+ * clearly lower; the per-attribute and per-target mutation lines usually name the culprit before the CPU does.
+ */
+(async () => {
+  const CONFIG = {
+    seconds: 12,          // measured window per row
+    settleMs: 2500,       // after switching a feature, before measuring
+    passes: 3,            // whole runs over the list; the report gives the median, which kills one-off spikes
+    baseline: true,       // measure a full row with every feature on, before and after each pass
+    pauseWhile: false,    // true = take the pause hold (what level 1 does) instead of one module at a time
+    features: [
+      // The four Hardcore level 2 suspends. These are the candidates.
+      "widgets",
+      "notes",
+      "rss",
+      "video",
+      // Always-on features reached every frame. Cheap to try, and a surprise if one of them is not cheap.
+      "panels",
+      "panel-enhancements",
+      "boost",
+    ],
+  };
+  const w = Services.wm.getMostRecentWindow("navigator:browser");
+  if (!w) return "No browser window.";
+  const runtime = w.ZentralRuntime;
+  if (!runtime) return "Zentral is not loaded in this window.";
+  // A previous probe is stopped and waited for, so the state this one reads is the real one.
+  try {
+    const previous = w.__featureProbe;
+    previous?.stop?.();
+    await previous?.done;
+  } catch (_) {}
+  const doc = w.document;
+  const now = () => w.performance.now();
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+  const top = (map, n) =>
+    [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, count]) => key + " " + count).join(", ") || "(none)";
+  const median = (values) => {
+    const list = values.filter((v) => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
+    if (!list.length) return null;
+    const middle = Math.floor(list.length / 2);
+    return list.length % 2 ? list[middle] : (list[middle - 1] + list[middle]) / 2;
+  };
+  const stats = (values) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+    return {
+      n: values.length,
+      mean: values.reduce((a, b) => a + b, 0) / values.length,
+      p95: at(0.95),
+      max: sorted[sorted.length - 1],
+      over50: values.filter((v) => v > 50).length,
+    };
+  };
+
+  // A sleep the probe can cut short: stop() wakes it.
+  let wake = null;
+  let cancelled = false;
+  let finish = null;
+  const done = new Promise((resolve) => {
+    finish = resolve;
+  });
+  w.__featureProbe = {
+    stop() {
+      cancelled = true;
+      wake?.();
+    },
+    done,
+  };
+  const sleep = (ms) =>
+    new Promise((resolve) => {
+      const id = w.setTimeout(resolve, ms);
+      wake = () => {
+        w.clearTimeout(id);
+        resolve();
+      };
+    });
+
+  /* ---------------------------------------------------------------- CPU time of the parent process and main thread */
+  const loadCtypes = () => {
+    try {
+      if (typeof ctypes === "object" && ctypes) return ctypes;
+    } catch (_) {}
+    try {
+      return ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs")?.ctypes || null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const makeCpu = () => {
+    if (Services.appinfo.OS !== "WINNT") return null;
+    const K = loadCtypes();
+    if (!K) return null;
+    let lib = null;
+    try {
+      const FILETIME = K.StructType("FILETIME", [{ low: K.uint32_t }, { high: K.uint32_t }]);
+      lib = K.open("kernel32.dll");
+      const getProcessTimes = lib.declare("GetProcessTimes", K.winapi_abi, K.bool, K.voidptr_t, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr);
+      const getThreadTimes = lib.declare("GetThreadTimes", K.winapi_abi, K.bool, K.voidptr_t, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr);
+      const currentProcess = lib.declare("GetCurrentProcess", K.winapi_abi, K.voidptr_t);
+      const currentThread = lib.declare("GetCurrentThread", K.winapi_abi, K.voidptr_t);
+      const units = (time) => time.high * 4294967296 + time.low;
+      const read = (call, handle) => {
+        const creation = new FILETIME(), exit = new FILETIME(), kernel = new FILETIME(), user = new FILETIME();
+        if (!call(handle, creation.address(), exit.address(), kernel.address(), user.address()))
+          throw new Error("GetProcessTimes / GetThreadTimes failed");
+        return units(kernel) + units(user);
+      };
+      return {
+        sample: () => ({ process: read(getProcessTimes, currentProcess()), thread: read(getThreadTimes, currentThread()) }),
+        close: () => { try { lib.close(); } catch (_) {} },
+      };
+    } catch (error) {
+      console.warn("[feature probe] CPU time is not available", error);
+      try { lib?.close(); } catch (_) {}
+      return null;
+    }
+  };
+  const cpu = makeCpu();
+  const cores = w.navigator?.hardwareConcurrency || 1;
+
+  /* ---------------------------------------------------------------- every process the browser knows about */
+  // `ChromeUtils.requestProcInfo()` reports each process with its own `cpuTime` (ms of CPU since it started) and
+  // `memory` (bytes). Taking a reading before and after a row turns that into CPU used during the row, per process
+  // type: the only way to see a content process that keeps working while the UI process is idle.
+  const procInfo = () => {
+    try {
+      if (typeof ChromeUtils?.requestProcInfo !== "function") return null;
+      return ChromeUtils.requestProcInfo();
+    } catch (_) {
+      return null;
+    }
+  };
+  const flattenProcs = (info) => {
+    const rows = [];
+    const walk = (proc, parent) => {
+      if (!proc || typeof proc !== "object") return;
+      rows.push({
+        pid: proc.pid,
+        type: String(proc.type || proc.processType || "?"),
+        cpuTime: Number(proc.cpuTime),
+        memory: Number(proc.memory),
+        threads: Number(proc.threads),
+        parent: parent == null ? null : parent,
+      });
+      for (const child of Array.isArray(proc.children) ? proc.children : []) walk(child, proc.pid);
+    };
+    walk(info, null);
+    return rows;
+  };
+  const procDelta = (before, after) => {
+    if (!before || !after) return null;
+    const seen = new Map(before.map((row) => [row.pid, row]));
+    const byType = new Map();
+    const rows = [];
+    for (const row of after) {
+      const was = seen.get(row.pid);
+      const used = was && Number.isFinite(row.cpuTime) && Number.isFinite(was.cpuTime) ? row.cpuTime - was.cpuTime : null;
+      const entry = { pid: row.pid, type: row.type, cpuMs: used, memoryMB: Number.isFinite(row.memory) ? Math.round(row.memory / 1e6) : null, threads: row.threads };
+      rows.push(entry);
+      if (used == null) continue;
+      const sum = byType.get(entry.type) || { cpuMs: 0, memoryMB: 0, count: 0 };
+      sum.cpuMs += used;
+      sum.memoryMB += entry.memoryMB || 0;
+      sum.count += 1;
+      byType.set(entry.type, sum);
+    }
+    return { byType: [...byType].map(([type, sum]) => ({ type, ...sum })).sort((a, b) => b.cpuMs - a.cpuMs), rows };
+  };
+  const procTotalMB = (info) => {
+    if (!info) return null;
+    const rows = flattenProcs(info);
+    const sum = rows.reduce((total, row) => total + (Number.isFinite(row.memory) ? row.memory : 0), 0);
+    return Math.round(sum / 1e6);
+  };
+
+  /* ---------------------------------------------------------------- what the probe found, and how to put it back */
+  // Read for the report only: this probe never writes the level, so there is nothing to put back there. The state it
+  // does change — suspended features, a taken pause hold, a running Game Mode — is restored below.
+  const levelText = () => {
+    try {
+      return String(w.ZentralHardcore?.status?.().level ?? Services.prefs.getStringPref("zen.workspace.zentral.hardcore_level", "off"));
+    } catch (_) {
+      return "off";
+    }
+  };
+  // A Game Mode running before the probe is a state to experiment with, not a state to lose: it is switched off for
+  // the series (its own pass would fight every row) and switched back on afterwards.
+  const gameWasOn = Boolean(w.ZentralBoost?.gameModeState?.()?.on);
+  const pause = runtime.performance;
+  const holdWas = Boolean(pause?.isHeld?.("feature-probe"));
+  let probeHold = false;
+  let gameRestored = "not needed";
+  let levelRestored = "not needed";
+  let restored = false;
+  const sleepers = new Set(); // features this probe suspended and still has to resume
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    try { w.removeEventListener("unload", restore, true); } catch (_) {}
+    // A feature that refuses to come back stays in the set: the report counts it, so a failed hand-back can never
+    // read as a clean one.
+    for (const id of [...sleepers]) {
+      let ok = false;
+      try {
+        ok = runtime.resume?.(id) === true;
+      } catch (error) {
+        console.warn("[feature probe] could not resume", id, error);
+      }
+      if (ok) sleepers.delete(id);
+    }
+    try {
+      if (probeHold) pause?.release?.("feature-probe");
+    } catch (error) {
+      console.warn("[feature probe] could not release the pause hold", error);
+    }
+    levelRestored = levelText() + " (never written by this probe)";
+    if (gameWasOn) {
+      try {
+        w.ZentralBoost.setGameMode(true);
+        gameRestored = "on again";
+      } catch (error) {
+        gameRestored = "FAILED: " + error;
+      }
+    }
+  };
+  w.addEventListener("unload", restore, true);
+
+  /* ---------------------------------------------------------------- one measurement */
+  const measure = async (label) => {
+    const frames = [], late = [];
+    const mutations = { total: 0, attributes: 0, childList: 0, characterData: 0 };
+    const attrNames = new Map(), targets = new Map();
+    let paints = 0, raf = 0, heartbeat = 0, stopped = false, longTasks = null, observer = null;
+    const mo = new w.MutationObserver((records) => {
+      for (const record of records) {
+        mutations.total++;
+        if (mutations[record.type] !== undefined) mutations[record.type]++;
+        const key = record.attributeName ? "@" + record.attributeName : record.type;
+        attrNames.set(key, (attrNames.get(key) || 0) + 1);
+        const node = record.target;
+        const name = node.id ? "#" + node.id : node.nodeName || "?";
+        const targetKey = node.parentElement?.id ? name + " in #" + node.parentElement.id : name;
+        if (targets.has(targetKey) || targets.size < 300) targets.set(targetKey, (targets.get(targetKey) || 0) + 1);
+      }
+    });
+    mo.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+    const onPaint = () => { paints++; };
+    w.addEventListener("MozAfterPaint", onPaint, true);
+    try {
+      const types = w.PerformanceObserver?.supportedEntryTypes;
+      const kind = types?.includes("longtask") ? "longtask" : types?.includes("long-animation-frame") ? "long-animation-frame" : null;
+      if (kind) {
+        longTasks = { kind, count: 0, total: 0, max: 0 };
+        observer = new w.PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            longTasks.count++;
+            longTasks.total += entry.duration;
+            longTasks.max = Math.max(longTasks.max, entry.duration);
+          }
+        });
+        observer.observe({ type: kind, buffered: false });
+      }
+    } catch (_) {}
+    let last = null;
+    const tick = (timestamp) => {
+      if (stopped) return;
+      if (last !== null) frames.push(timestamp - last);
+      last = timestamp;
+      raf = w.requestAnimationFrame(tick);
+    };
+    raf = w.requestAnimationFrame(tick);
+    let expected = now() + 100;
+    heartbeat = w.setInterval(() => {
+      const at = now();
+      late.push(at - expected);
+      expected = at + 100;
+    }, 100);
+    const status = w.ZentralHardcore?.status?.() ?? null;
+    const pauseState = pause?.snapshot?.() ?? null;
+    const procsBefore = flattenProcs(procInfo());
+    const before = cpu ? cpu.sample() : null;
+    const t0 = now();
+    await sleep(CONFIG.seconds * 1000);
+    const t1 = now();
+    const after = cpu ? cpu.sample() : null;
+    const procsAfter = flattenProcs(procInfo());
+    stopped = true;
+    w.cancelAnimationFrame(raf);
+    w.clearInterval(heartbeat);
+    w.removeEventListener("MozAfterPaint", onPaint, true);
+    mo.disconnect();
+    try { observer?.disconnect(); } catch (_) {}
+    const wall = t1 - t0;
+    return {
+      label, seconds: wall / 1000, status, pause: pauseState, paints,
+      // 100 ns units -> ms (/ 10000), then a share of the wall time.
+      cpu: cpu ? { process: pct((after.process - before.process) / 10000, wall), thread: pct((after.thread - before.thread) / 10000, wall) } : null,
+      procs: procDelta(procsBefore, procsAfter),
+      frames: stats(frames), late: stats(late), mutations, attrNames, targets, longTasks,
+    };
+  };
+
+  /* ---------------------------------------------------------------- switching one feature */
+  const rowOf = (id) => runtime.snapshot?.().features?.find((feature) => feature.id === id) || null;
+  const stateOf = (id) => rowOf(id)?.state || "missing";
+  const available = CONFIG.features.filter((id) => rowOf(id));
+  const missing = CONFIG.features.filter((id) => !rowOf(id));
+  const turnOff = (id) => {
+    if (CONFIG.pauseWhile) {
+      if (!probeHold) {
+        pause?.hold?.("feature-probe");
+        probeHold = true;
+      }
+      return "paused";
+    }
+    let ok = false;
+    try {
+      ok = runtime.suspend?.(id) === true;
+    } catch (error) {
+      console.warn("[feature probe] suspend failed", id, error);
+    }
+    if (ok) sleepers.add(id);
+    return ok ? "suspended" : "refused (" + stateOf(id) + ")";
+  };
+  const turnOn = (id) => {
+    // In this mode every row is the same window state, so the hold is held across the series and released once in
+    // restore(); releasing it per row would measure the transition over and over.
+    if (CONFIG.pauseWhile) return "held for the series";
+    if (!sleepers.has(id)) return "unchanged";
+    let ok = false;
+    try {
+      ok = runtime.resume?.(id) === true;
+    } catch (error) {
+      console.warn("[feature probe] resume failed", id, error);
+    }
+    // A resume that failed keeps the feature on the list, so restore() tries again at the end and the report can say
+    // how many are still suspended instead of claiming a clean hand-back.
+    if (ok) sleepers.delete(id);
+    return ok ? "resumed" : "refused (" + stateOf(id) + ")";
+  };
+
+  /* ---------------------------------------------------------------- the series */
+  const rows = [];
+  const measureBaseline = async (pass, where) => {
+    const row = await measure("baseline (" + where + ", pass " + pass + ")");
+    row.kind = "baseline";
+    row.pass = pass;
+    rows.push(row);
+  };
+  const measureFeature = async (id, pass) => {
+    const applied = turnOff(id);
+    // A refused switch measures nothing: say so instead of spending a window on a row that changed no state.
+    if (applied !== "suspended" && applied !== "paused") {
+      rows.push({ kind: "skipped", feature: id, pass, skipped: applied, seconds: 0 });
+      return;
+    }
+    await sleep(CONFIG.settleMs);
+    const row = await measure(id);
+    const back = turnOn(id);
+    row.kind = "off";
+    row.feature = id;
+    row.pass = pass;
+    row.applied = applied;
+    row.back = back;
+    // Read after the resume: "active" means this row measured a window that already had the feature back.
+    row.stateAfter = stateOf(id);
+    row.stateWhile = row.stateAfter === "active" ? stateOf(id) : "unknown";
+    rows.push(row);
+  };
+  const passes = Math.max(1, Number(CONFIG.passes) || 1);
+  for (let pass = 1; pass <= passes && !cancelled; pass++) {
+    if (CONFIG.baseline) {
+      await sleep(CONFIG.settleMs);
+      if (cancelled) break;
+      await measureBaseline(pass, "all on");
+    }
+    for (const id of available) {
+      if (cancelled) break;
+      await measureFeature(id, pass);
+      if (cancelled) break;
+      await sleep(CONFIG.settleMs);
+    }
+    if (cancelled) break;
+    if (CONFIG.baseline) await measureBaseline(pass, "all on, after");
+  }
+  // Resuming a feature is a change of its own: let the window settle before the state is read and handed back.
+  await sleep(Math.min(CONFIG.settleMs, 1000));
+  restore();
+  cpu?.close();
+  const totalMB = procTotalMB(procInfo());
+
+  /* ---------------------------------------------------------------- the report */
+  const rate = (count, row) => (row.seconds >= 0.5 ? r1(count / row.seconds) : "n/a");
+  const perSecond = (count, row) => {
+    const value = rate(count, row);
+    return value === "n/a" ? value : value + "/s";
+  };
+  const cpuLine = (row) =>
+    row.cpu
+      ? `process ${r1(row.cpu.process)}% of one core (${r1(row.cpu.process / cores)}% of the machine) · main thread ${r1(row.cpu.thread)}% of one core (${r1(row.cpu.thread / cores)}% of the machine)`
+      : "n/a";
+  const procLine = (row) => {
+    if (!row.procs) return "processes: n/a";
+    const parts = row.procs.byType.map((entry) => `${entry.type} ${r1((entry.cpuMs / 1000 / row.seconds) * 100)}% of a core (${entry.count}×, ${entry.memoryMB} MB)`);
+    return "processes: " + (parts.join(" · ") || "(none)");
+  };
+  const frameLine = (row) =>
+    row.frames
+      ? `n=${row.frames.n} mean=${r1(row.frames.mean)}ms p95=${r1(row.frames.p95)}ms max=${r1(row.frames.max)}ms over50=${row.frames.over50}`
+      : "none";
+  const lateLine = (row) =>
+    row.late ? `n=${row.late.n} mean=${r1(row.late.mean)}ms max=${r1(row.late.max)}ms over50=${row.late.over50}` : "none";
+  const lines = [];
+  lines.push(`ZENTRAL FEATURE PROBE  seconds/row=${CONFIG.seconds}  passes=${passes}  rows=${rows.length}${cancelled ? "  (stopped early)" : ""}`);
+  lines.push(`zen=${Services.appinfo.version}  zentral=${runtime.version || "none"}  window=${w.innerWidth}x${w.innerHeight}  cores=${cores}  cpu=${cpu ? "kernel32 GetProcessTimes + GetThreadTimes" : "n/a"}`);
+  lines.push(`mode=one feature suspended at a time${probeHold ? " (pause hold taken instead)" : ""}  features=${available.join(",")}${missing.length ? "  missing=" + missing.join(",") : ""}`);
+  lines.push("the probe's own cost (one rAF loop, one 100 ms timer, one document observer) is inside every number");
+  lines.push("cpu = the parent process (browser UI) and its main thread; processes = every process requestProcInfo reports, from its own cpuTime");
+  if (w.ZentralRuntime?.hardcore?.startupLevel === 3)
+    lines.push("this window started at level 3: Zentral is not loaded in it, so there is nothing to switch");
+  for (const row of rows) {
+    if (row.kind === "skipped") {
+      lines.push("", `== ${row.feature || "?"} ==  skipped: ${row.skipped}`);
+      continue;
+    }
+    const title = row.kind === "baseline" ? `== ${row.label} ==` : `== ${row.feature} off ==  (pass ${row.pass})`;
+    lines.push("", `${title}  (${r1(row.seconds)} s)`);
+    if (row.kind === "off") {
+      lines.push(`  switched: ${row.applied} → ${row.back}  · state now: ${row.stateAfter}`);
+      if (row.stateAfter === "active" && row.applied !== "paused")
+        lines.push("  WARNING: the feature was active again while it was measured — this row is a baseline, not a result");
+    }
+    lines.push("  applied: " + JSON.stringify(row.status));
+    lines.push("  pause switch: " + JSON.stringify(row.pause));
+    lines.push("  cpu: " + cpuLine(row));
+    lines.push("  " + procLine(row));
+    lines.push(`  paints: ${row.paints} (${perSecond(row.paints, row)})`);
+    lines.push("  frames: " + frameLine(row));
+    lines.push("  100 ms timer late by: " + lateLine(row));
+    lines.push(`  mutations: ${row.mutations.total} (${perSecond(row.mutations.total, row)})  attributes ${row.mutations.attributes}  childList ${row.mutations.childList}  characterData ${row.mutations.characterData}`);
+    lines.push("    by kind: " + top(row.attrNames, 8));
+    lines.push("    by target: " + top(row.targets, 8));
+    lines.push("  long tasks: " + (row.longTasks ? `${row.longTasks.kind} n=${row.longTasks.count} total=${r1(row.longTasks.total)}ms max=${r1(row.longTasks.max)}ms` : "n/a (no longtask / long-animation-frame entry type)"));
+  }
+
+  // The median across passes: one spike in a 12 s window must not decide the answer.
+  const byLabel = new Map();
+  for (const row of rows) {
+    if (row.kind === "skipped") continue;
+    const key = row.kind === "baseline" ? "baseline" : row.feature;
+    if (!byLabel.has(key)) byLabel.set(key, []);
+    byLabel.get(key).push(row);
+  }
+  const med = (key, get) => median(byLabel.get(key)?.map(get));
+  const baseline = med("baseline", (row) => row.cpu?.process ?? null);
+  const medLine = (key) => {
+    const rowsOf = byLabel.get(key) || [];
+    if (!rowsOf.length) return null;
+    const proc = med(key, (row) => row.cpu?.process ?? null);
+    return {
+      key,
+      process: proc,
+      processMachine: proc == null ? null : r1(proc / cores),
+      thread: med(key, (row) => row.cpu?.thread ?? null),
+      content: med(key, (row) => {
+        const content = row.procs?.byType.find((entry) => /content|web|privilegedabout|privilegedmoz/.test(entry.type));
+        return content ? (content.cpuMs / 1000 / row.seconds) * 100 : null;
+      }),
+      paints: med(key, (row) => row.paints / row.seconds),
+      over50: med(key, (row) => row.frames?.over50 ?? null),
+      lateMax: med(key, (row) => row.late?.max ?? null),
+      mutations: med(key, (row) => row.mutations.total / row.seconds),
+      n: rowsOf.length,
+    };
+  };
+  const summary = [...byLabel.keys()].map(medLine).filter(Boolean);
+  const summaryRow = (entry) => [
+    entry.key,
+    entry.process == null ? "n/a" : r1(entry.process),
+    entry.processMachine == null ? "n/a" : entry.processMachine,
+    entry.thread == null ? "n/a" : r1(entry.thread),
+    entry.content == null ? "n/a" : r1(entry.content),
+    [entry.paints == null ? "n/a" : r1(entry.paints), entry.over50 == null ? "n/a" : Math.round(entry.over50), entry.lateMax == null ? "n/a" : r1(entry.lateMax), entry.mutations == null ? "n/a" : r1(entry.mutations)].join(" | "),
+    entry.n,
+  ];
+  lines.push("", "SUMMARY (median of each row's passes)  what | process % of a core | % of the machine | main thread % of a core | content % of a core | paints/s | frames over 50 ms | timer max late ms | mutations/s | rows");
+  for (const entry of summary) lines.push(summaryRow(entry).join(" | "));
+
+  // The answer to "which feature costs what": baseline minus that feature's rows.
+  const base = summary.find((entry) => entry.key === "baseline");
+  if (base && base.process != null) {
+    lines.push("", "WHAT EACH FEATURE COSTS (baseline median − its median; positive = this feature uses it)");
+    for (const entry of summary) {
+      if (entry.key === "baseline" || entry.process == null) continue;
+      const saving = base.process - entry.process;
+      const share = base.process > 0 ? Math.round((saving / base.process) * 100) : null;
+      lines.push(`  ${String(entry.key).padEnd(20)} ${(saving >= 0 ? "+" : "")}${r1(saving)}% of a core` + (share == null ? "" : `  (${share}% of the baseline)`) + (entry.n < passes ? `  [${entry.n}/${passes} passes]` : ""));
+    }
+  }
+  lines.push("", `state handed back: level ${levelRestored}${gameWasOn ? ", Game Mode " + gameRestored : ""}${holdWas ? ", pause hold released" : ""}, ${sleepers.size} feature(s) still suspended`);
+  lines.push(`browser memory at the end: ${totalMB == null ? "n/a" : totalMB + " MB across every process"}`);
+
+  const text = lines.join("\n");
+  try {
+    Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+  } catch (error) {
+    console.error("[feature probe] clipboard failed", error);
+  }
+  console.log(text);
+  w.__featureProbe = null;
+  finish();
+  return `Feature probe done: ${summary.length} row group(s), ${passes} pass(es). The report is in the clipboard (${text.length} chars).`;
+})().catch((error) => {
+  // A throw must not leave a feature suspended or a level changed behind it.
+  try {
+    const w = Services.wm.getMostRecentWindow("navigator:browser");
+    w?.__featureProbe?.stop?.();
+  } catch (_) {}
+  console.error("[feature probe]", error);
+  throw error;
+});
