@@ -46,7 +46,9 @@ function walk(dir, out = []) {
     const rel = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (!SKIP_DIR.has(entry.name)) walk(rel, out);
-    } else if (/\.(js|cjs|uc\.js)$/.test(entry.name) && !entry.name.includes(".standalone.")) {
+      // `.mjs` is a shipped script too: the video actor that runs in the page is one, and it holds the frame timers of a
+      // preview session.
+    } else if (/\.(js|cjs|mjs|uc\.js)$/.test(entry.name) && !entry.name.includes(".standalone.")) {
       out.push(rel);
     }
   }
@@ -187,29 +189,41 @@ function functionBody(text, openBrace) {
   return text.slice(openBrace + 1, openBrace + 4000);
 }
 
+// Every way this tree declares a named function a timer can be handed: a declaration (`function tick() {`), an
+// assignment to an arrow (`const tick = () => {`, also `tick = async (n) => {`), and an assignment to a function
+// expression (`const tick = function () {`). The earlier version knew only the first shape and so missed ten real
+// chains — a poll, a retry, a pump, a tick and several sync passes — because this tree writes them as arrows.
+const FUNCTION_FORMS = [
+  /function\s+([\w$]+)\s*\([^)]*\)\s*\{/g,
+  /(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>\s*\{/g,
+  /(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?function\s*\([^)]*\)\s*\{/g,
+];
+
 // A function that schedules itself again: a self-rearming chain.
 function selfRearming(rel, text, findings) {
   if (EXPECTED_LOOPS.has(rel)) return;
-  const re = /function\s+([\w$]+)\s*\([^)]*\)\s*\{/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const name = m[1];
-    const body = functionBody(text, m.index + m[0].length - 1);
-    // The name is scheduled again from inside its own body: called (`setTimeout(tick, ...)`) or passed as the
-    // callback (`setTimeout(again, 500)`). A function whose only re-arm is a frame request is reported by the frame
-    // detector instead, so the same loop is not counted twice.
-    const timerRearms = new RegExp(`(?:setTimeout|setInterval)[\\s\\S]{0,80}?\\b${name}\\b`).test(body);
-    const frameRearms = new RegExp(`requestAnimationFrame\\s*\\(\\s*${name}\\b`).test(body);
-    if (!timerRearms) continue;
-    findings.push({
-      kind: "self-rearming-loop",
-      severity: 3,
-      file: rel,
-      line: lineOf(text, m.index),
-      what: `${name}() schedules itself`,
-      why: "a loop that re-arms runs for ever unless something stops it; check what stops it, and that it stops in an idle window",
-      excerpt: oneLine(body).slice(0, 220),
-    });
+  for (const re of FUNCTION_FORMS) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      const name = m[1];
+      const body = functionBody(text, m.index + m[0].length - 1);
+      // The name is scheduled again from inside its own body: called (`setTimeout(tick, ...)`) or passed as the
+      // callback (`setTimeout(again, 500)`). A function whose only re-arm is a frame request is reported by the frame
+      // detector instead, so the same loop is not counted twice.
+      const timerRearms = new RegExp(`(?:setTimeout|setInterval)[\\s\\S]{0,80}?\\b${name}\\b`).test(body);
+      const frameRearms = new RegExp(`requestAnimationFrame\\s*\\(\\s*${name}\\b`).test(body);
+      if (!timerRearms) continue;
+      findings.push({
+        kind: "self-rearming-loop",
+        severity: 3,
+        file: rel,
+        line: lineOf(text, m.index),
+        what: `${name}() schedules itself`,
+        why: "a loop that re-arms runs for ever unless something stops it; check what stops it, and that it stops in an idle window",
+        excerpt: oneLine(body).slice(0, 220),
+      });
+    }
   }
 }
 

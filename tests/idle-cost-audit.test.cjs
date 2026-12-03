@@ -92,6 +92,35 @@ test("every detector still fires on a source built to trip it, at the right line
     assert.equal(at(kind).length, 1, `the audit no longer reports ${kind}: its detector is broken`);
 });
 
+test("a chain written as an arrow is found too, in each of the three shapes", () => {
+  // The first version of the detector only understood `function name() {}` and so missed ten real chains in this
+  // tree: a poll, a retry, a pump, a tick and several sync passes are all arrows.
+  const found = runOn({
+    "loader/forms.js": [
+      "const poll = () => {",
+      "  if (done()) return;",
+      "  timer = setTimeout(poll, 100);",
+      "};",
+      "let pump = async () => {",
+      "  timer = window.setTimeout(pump, 100);",
+      "};",
+      "const tick = function () {",
+      "  timer = setInterval(tick, 100);",
+      "};",
+      "const once = () => {",
+      "  setTimeout(other, 10);",
+      "};",
+    ].join("\n"),
+  });
+  const rows = found.filter((finding) => finding.kind === "self-rearming-loop");
+  assert.deepEqual(
+    rows.map((finding) => finding.line).sort((a, b) => a - b),
+    [1, 5, 8],
+    "an arrow or a function expression that re-arms a timer was missed",
+  );
+  assert.match(rows.find((finding) => finding.line === 1).what, /poll/, "the report names the function");
+});
+
 test("an observer that writes back the value it read is a restore, not a loop", () => {
   // The real tree has that shape in ZentralGroupsDom.js: a style guard captures the inline style, disconnects, sets
   // the resting styles back and reconnects. The second write carries no change, so there is no record to feed the
