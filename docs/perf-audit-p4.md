@@ -216,6 +216,50 @@ one resumed, a refused switch becoming a note, a failed `resume` staying counted
 throw both leaving nothing suspended, a running Game Mode switched back on, an existing pause hold untouched, and the
 level preference never written.
 
+### The owner's per-feature run (2026-12-03) — the answer, and the fix
+
+Three passes of `probe-feature-cost.js`, 12 s per row, Zen 1.25b on 6 cores. Median of each row's passes:
+
+| row | process % of a core | % of the baseline | what it means |
+| :--- | ---: | ---: | :--- |
+| baseline (all on) | 263.9 | 100 % | 44 % of the machine, as in the level series |
+| **widgets off** | **4.4** | **2 %** | the whole idle cost is the sidebar widgets tray |
+| notes off | 252.5 | 96 % | no measurable cost when closed |
+| rss off | 263.8 | 100 % | none |
+| video off | 259.4 | 98 % | none while the preview is idle |
+| boost off | 3.5 | 1 % | Boost's timers are cheap; the row also reports 0 paints |
+| panels / panel-enhancements | — | — | cannot be suspended (`failed` / `blocked`); reported as skipped rows |
+
+And the row carried the mechanism, which the CPU number alone would not have:
+
+```
+mutations: 4384 (365/s)   attributes 3508  childList 876
+  by kind:   @data-zw-space 651, @data-position 651, @data-can-move 651,
+             @data-zw-space-mode 217, @data-zw-space-pressure 217, @data-zw-look 217, @hidden 217
+  by target: #zentral-sidebar-widgets 1519, button 1302, section in #zentral-sidebar-widgets 651
+```
+
+651 writes in 12 s with two cards is **169 per card**, and 217 per tray-level attribute is exactly `651 / 3`: the
+layout pass ran ~14 times a second and rewrote eight attributes per card every time, whether or not the value had
+changed. Each write is a style invalidation, a MutationRecord and — because the pass re-arms itself from the sidebar
+observers — the next frame.
+
+**Fix (OW-134).** `syncWidgetsAndLayout()` now writes through three guarded helpers (`setAttr`, `removeAttr`,
+`setVar`): compare the current value, touch the DOM only on a difference. A still window produces no writes at all, so
+the pass costs a read instead of a write-amplification loop. Nothing about the geometry, the space plan, the look or
+the ordering changed — only whether an unchanged value is written again. `tests/ow-134-widget-write-budget.test.cjs`
+proves it on the real pass: 20 identical `api.remeasure()` calls write nothing; a changed share, look, order or
+visibility writes once; and the previous module fails the same test with exactly the writes the owner's probe recorded.
+
+Two bugs in the probe itself came out of the same report, both fixed: `ChromeUtils.requestProcInfo()` returns a
+**Promise** (so every per-process column was empty — `processes: (none)`, `0 MB at the end`), and the "active again
+while it was measured" warning read the feature's state *after* the resume, which is why all seven honest rows carried
+it. The state is now read before the resume and printed as `state while measured:`.
+
+What is left to measure, in this order: the same two probes on the fixed build (the baseline should drop on its own,
+with no level set); then the *trigger* of those 14 passes a second — the tray still re-measures more often than its
+geometry changes, and the next step is to find which observer fires and rate-limit the pass to a real change.
+
 ## The bisect (owner, about two minutes)
 
 Paste `tools/console/measure-idle.js` into the Browser Console (Ctrl+Shift+J), press Enter and keep the window at
@@ -251,7 +295,8 @@ window (`about:profiling`, *Web Developer* preset, nothing but the page open). T
 | `tests/hardcore-pause-holds.test.cjs` | 10 | named holds on the real switch |
 | `tests/idle-timer-budget.test.cjs` | 6 | the interval list, the bounded self-rearming timers and the infinite animations |
 | `tests/idle-probe-snippet.test.cjs` | 11 | the Browser Console idle probe: the level series, the restore, the CPU arithmetic and the counters |
-| `tests/feature-probe-snippet.test.cjs` | 12 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, stop/throw safety, Game Mode and pause hold handed back, no preference written |
+| `tests/ow-134-widget-write-budget.test.cjs` | 5 | the widgets layout pass writes only what changed: 20 identical passes write nothing, a real change writes once, and the module's writers go through the guarded helpers |
+| `tests/feature-probe-snippet.test.cjs` | 13 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, stop/throw safety, Game Mode and pause hold handed back, no preference written |
 
 `tools/build-hardcore-css.cjs` generates the effects sheet; `--check` fails when it is stale. The level is a string
 enumeration and not a number, because every numeric setting of this project is a free text field with a range

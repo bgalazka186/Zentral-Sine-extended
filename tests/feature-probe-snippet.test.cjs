@@ -190,7 +190,7 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
         if (uri !== "resource://gre/modules/ctypes.sys.mjs") throw new Error("no such module: " + uri);
         return { ctypes: C };
       },
-      requestProcInfo: () => procs(),
+      requestProcInfo: async () => procs(),
     },
     console: {
       log: (...args) => logs.push(args.join(" ")),
@@ -226,7 +226,8 @@ async function run(options = {}, source = fast) {
     assert.match(report, /== baseline \(all on, after, pass 1\) ==/);
     assert.match(report, /== widgets off == {2}\(pass 1\)/);
     assert.match(report, /== notes off == {2}\(pass 1\)/);
-    assert.match(report, /switched: suspended → resumed {2}· state now: active/);
+    assert.match(report, /switched: suspended → resumed {2}· state now: active {2}· state while measured: suspended/);
+    assert.equal(count(report, /WARNING: the feature was active again/g), 0, "an honest row is not warned about");
     assert.match(report, /\d+ feature\(s\) still suspended/);
     assert.match(report, /0 feature\(s\) still suspended/);
     assert.match(message, /Feature probe done: \d+ row group\(s\), 1 pass\(es\)/);
@@ -313,6 +314,18 @@ async function run(options = {}, source = fast) {
     assert.equal(holds.has("feature-probe"), false, "and released at the end");
     assert.equal([...features.values()].every((state) => state === "active"), true, "every module is still active");
     assert.match(report, /mode=one feature suspended at a time \(pause hold taken instead\)/);
+  });
+
+  await test("a feature that is active while it is measured is called out, and only that row", async () => {
+    const w = world();
+    // suspend() says yes, resume() is never reached, but the runtime still reports the feature as active.
+    const realSnapshot = w.win.ZentralRuntime.snapshot;
+    w.win.ZentralRuntime.suspend = () => true;
+    w.win.ZentralRuntime.snapshot = () => ({ features: realSnapshot().features.map((f) => ({ ...f, state: "active" })) });
+    await vm.runInNewContext(fast, w.sandbox);
+    const report = w.logs[0];
+    assert.equal(count(report, /WARNING: the feature was active again/g), 2, "both rows said so");
+    assert.match(report, /state while measured: active/);
   });
 
   await test("the report is printed once, copied once, and reads like a table", async () => {

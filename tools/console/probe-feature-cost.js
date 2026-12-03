@@ -153,11 +153,14 @@
   // `ChromeUtils.requestProcInfo()` reports each process with its own `cpuTime` (ms of CPU since it started) and
   // `memory` (bytes). Taking a reading before and after a row turns that into CPU used during the row, per process
   // type: the only way to see a content process that keeps working while the UI process is idle.
-  const procInfo = () => {
+  // The API returns a Promise (the browser has to ask its own process manager), and the owner's first run showed what
+  // happens when that is forgotten: every per-process column empty while the CPU columns looked fine. It is awaited.
+  const procInfo = async () => {
     try {
       if (typeof ChromeUtils?.requestProcInfo !== "function") return null;
-      return ChromeUtils.requestProcInfo();
-    } catch (_) {
+      return await ChromeUtils.requestProcInfo();
+    } catch (error) {
+      console.warn("[feature probe] requestProcInfo failed", error);
       return null;
     }
   };
@@ -308,13 +311,13 @@
     }, 100);
     const status = w.ZentralHardcore?.status?.() ?? null;
     const pauseState = pause?.snapshot?.() ?? null;
-    const procsBefore = flattenProcs(procInfo());
+    const procsBefore = flattenProcs(await procInfo());
     const before = cpu ? cpu.sample() : null;
     const t0 = now();
     await sleep(CONFIG.seconds * 1000);
     const t1 = now();
     const after = cpu ? cpu.sample() : null;
-    const procsAfter = flattenProcs(procInfo());
+    const procsAfter = flattenProcs(await procInfo());
     stopped = true;
     w.cancelAnimationFrame(raf);
     w.clearInterval(heartbeat);
@@ -387,15 +390,15 @@
     }
     await sleep(CONFIG.settleMs);
     const row = await measure(id);
+    // Read BEFORE the resume: this is the state the window was in while it was measured.
+    row.stateWhile = stateOf(id);
     const back = turnOn(id);
     row.kind = "off";
     row.feature = id;
     row.pass = pass;
     row.applied = applied;
     row.back = back;
-    // Read after the resume: "active" means this row measured a window that already had the feature back.
     row.stateAfter = stateOf(id);
-    row.stateWhile = row.stateAfter === "active" ? stateOf(id) : "unknown";
     rows.push(row);
   };
   const passes = Math.max(1, Number(CONFIG.passes) || 1);
@@ -418,7 +421,7 @@
   await sleep(Math.min(CONFIG.settleMs, 1000));
   restore();
   cpu?.close();
-  const totalMB = procTotalMB(procInfo());
+  const totalMB = procTotalMB(await procInfo());
 
   /* ---------------------------------------------------------------- the report */
   const rate = (count, row) => (row.seconds >= 0.5 ? r1(count / row.seconds) : "n/a");
@@ -457,8 +460,8 @@
     const title = row.kind === "baseline" ? `== ${row.label} ==` : `== ${row.feature} off ==  (pass ${row.pass})`;
     lines.push("", `${title}  (${r1(row.seconds)} s)`);
     if (row.kind === "off") {
-      lines.push(`  switched: ${row.applied} → ${row.back}  · state now: ${row.stateAfter}`);
-      if (row.stateAfter === "active" && row.applied !== "paused")
+      lines.push(`  switched: ${row.applied} → ${row.back}  · state now: ${row.stateAfter}  · state while measured: ${row.stateWhile}`);
+      if (row.stateWhile === "active" && row.applied !== "paused")
         lines.push("  WARNING: the feature was active again while it was measured — this row is a baseline, not a result");
     }
     lines.push("  applied: " + JSON.stringify(row.status));

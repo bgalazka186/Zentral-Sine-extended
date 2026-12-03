@@ -4702,11 +4702,13 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           const visible = home ? [...(home.children || [])].filter((el) => (el?.getAttribute?.("data-zw-widget") || "") !== "").length : 0;
           // `dataset` is not on every DOM this runs against (the widget host is also driven by a bare test double), so the
           // state is written as attributes: the same thing in a browser, and readable everywhere.
-          grip.setAttribute("data-position", at >= 0 ? String(at + 1) : "0");
-          grip.setAttribute("data-can-move", visible > 1 ? "true" : "false");
-          grip.disabled = visible <= 1;
-          if (grip.disabled) grip.setAttribute("disabled", "true");
-          else grip.removeAttribute("disabled");
+          setAttr(grip, "data-position", at >= 0 ? String(at + 1) : "0");
+          setAttr(grip, "data-can-move", visible > 1 ? "true" : "false");
+          // `disabled` is a property AND a content attribute; writing both on every pass was two records per card.
+          const disabled = visible <= 1;
+          if (grip.disabled !== disabled) grip.disabled = disabled;
+          if (disabled) setAttr(grip, "disabled", "true");
+          else removeAttr(grip, "disabled");
         };
         syncGrip();
         card.addEventListener("zw-order-changed", syncGrip);
@@ -4785,6 +4787,37 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         } catch (_) {}
       }
 
+      /* ---------------------------------------------------------- OW-134: write only what changed */
+      // The owner's idle probe caught the layout pass re-arming itself about fourteen times a second: every pass wrote
+      // eight attributes per card (`data-zw-space`, the inline `order`, `data-zw-space-mode`,
+      // `data-zw-space-pressure`, `data-zw-look`, `data-position`, `data-can-move`, `disabled`) even when the value was
+      // already there. A layout pass is not a change, and a write that changes nothing still costs a style
+      // invalidation, a MutationRecord and a frame. These three helpers are the only writers of that state now: they
+      // touch the DOM when the value differs, and are pure reads otherwise. `force` exists for the one case where the
+      // value is right but the browser lost it (a stale observer may have skipped a change while suspended).
+      function setAttr(el, name, value) {
+        if (!el) return false;
+        const next = String(value);
+        if (el.getAttribute?.(name) === next) return false;
+        el.setAttribute(name, next);
+        return true;
+      }
+      function removeAttr(el, name) {
+        if (!el?.hasAttribute?.(name)) return false;
+        el.removeAttribute(name);
+        return true;
+      }
+      // A CSS custom property is read back through `style.getPropertyValue`, which returns "" for "not set": both
+      // mean the same thing here, and neither may cause a write.
+      function setVar(el, name, value) {
+        if (!el?.style) return false;
+        const next = value == null ? "" : String(value);
+        if ((el.style.getPropertyValue?.(name) || "") === next) return false;
+        if (next === "") el.style.removeProperty(name);
+        else el.style.setProperty(name, next);
+        return true;
+      }
+
       function sortedDefinitions() {
         const byDefault = [...registry.values()].sort(
           (a, b) =>
@@ -4807,8 +4840,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         if (config.enabled) {
           ensureTray();
         } else if (tray) {
-          tray.hidden = true;
-          tray.setAttribute("data-zw-reason", "disabled");
+          if (!tray.hidden) tray.hidden = true;
+          setAttr(tray, "data-zw-reason", "disabled");
         }
 
         const rt = getRuntime();
@@ -4848,8 +4881,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           if (!mountableIds.has(id)) unmountWidgetCard(id);
         }
         if (tray) {
-          tray.setAttribute("data-zw-space-mode", spacePlan.spaceMode);
-          tray.setAttribute("data-zw-space-pressure", spacePressure ? "true" : "false");
+          setAttr(tray, "data-zw-space-mode", spacePlan.spaceMode);
+          setAttr(tray, "data-zw-space-pressure", spacePressure ? "true" : "false");
         }
 
         // Mount newly enabled widgets in deterministic sort order.
@@ -4901,8 +4934,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               : spacePlan.scroll.includes(id)
                 ? "scroll"
                 : "never";
-            mounted.card.setAttribute("data-zw-space", role);
-            mounted.card.style.setProperty("order", String(Math.max(0, spacePlan.order.indexOf(id))));
+            setAttr(mounted.card, "data-zw-space", role);
+            setVar(mounted.card, "order", String(Math.max(0, spacePlan.order.indexOf(id))));
           }
           // OW-100: the cards are in place now, so each handle re-reads whether it has anywhere to move. This runs after
           // the mount and the reorder, so the count it sees is the one a person sees.
@@ -4931,26 +4964,24 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             getString(WIDGET_PREFS.APPEARANCE_BG, DEFAULTS.APPEARANCE_BG),
             getString(WIDGET_PREFS.APPEARANCE_TEXT, DEFAULTS.APPEARANCE_TEXT),
           );
-          for (const name of ["--zw-card-bg", "--zw-card-text"]) tray.style.removeProperty(name);
-          for (const [name, value] of Object.entries(look.vars)) tray.style.setProperty(name, value);
-          tray.setAttribute("data-zw-look", look.refused ? "unreadable" : Object.keys(look.vars).length ? "custom" : "theme");
+          // The target pair is decided first and then compared: removing both and setting them again every pass was
+          // two writes per pass, forever, for a look that had not changed.
+          for (const name of ["--zw-card-bg", "--zw-card-text"]) setVar(tray, name, look.vars[name] ?? "");
+          setAttr(tray, "data-zw-look", look.refused ? "unreadable" : Object.keys(look.vars).length ? "custom" : "theme");
         }
 
         // Apply layout budget & visibility without ever touching #zentral-video-preview.
         if (tray) {
-          tray.hidden = !area.visible;
-          tray.setAttribute("data-zw-reason", area.reason);
-          tray.setAttribute("data-zw-density", area.density);
-          tray.setAttribute(
-            "data-zw-video-avoiding",
-            area.videoPlayerVisible ? "true" : "false",
-          );
+          if (tray.hidden !== !area.visible) tray.hidden = !area.visible;
+          setAttr(tray, "data-zw-reason", area.reason);
+          setAttr(tray, "data-zw-density", area.density);
+          setAttr(tray, "data-zw-video-avoiding", area.videoPlayerVisible ? "true" : "false");
           if (area.visible) {
-            tray.style.setProperty("--zw-max-height", area.maxTrayHeight + "px");
-            tray.style.setProperty("--zw-free-height", area.rawFreeHeight + "px");
+            setVar(tray, "--zw-max-height", area.maxTrayHeight + "px");
+            setVar(tray, "--zw-free-height", area.rawFreeHeight + "px");
           } else {
-            tray.style.removeProperty("--zw-max-height");
-            tray.style.removeProperty("--zw-free-height");
+            setVar(tray, "--zw-max-height", "");
+            setVar(tray, "--zw-free-height", "");
           }
         }
 

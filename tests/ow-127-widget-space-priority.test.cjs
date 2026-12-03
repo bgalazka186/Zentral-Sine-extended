@@ -97,8 +97,9 @@ try {
   test("6. runtime wiring is bounded to the existing scroll tray, with no added collapsed height", () => {
     assert.match(SRC, /cleanWidgetSpacePolicy\(config\.spacePriority, config\.spaceScroll/);
     assert.match(SRC, /planWidgetSpace\(enabledDefs, spacePolicy/);
-    assert.match(SRC, /tray\.setAttribute\("data-zw-space-mode", spacePlan\.spaceMode\)/);
-    assert.match(SRC, /tray\.setAttribute\("data-zw-space-pressure", spacePressure \? "true" : "false"\)/);
+    // OW-134 moved these two onto the guarded writer: same attribute, same value, written only when it changes.
+    assert.match(SRC, /setAttr\(tray, "data-zw-space-mode", spacePlan\.spaceMode\)/);
+    assert.match(SRC, /setAttr\(tray, "data-zw-space-pressure", spacePressure \? "true" : "false"\)/);
     assert.match(CSS, /#zentral-sidebar-widgets\[data-zw-space-mode="fixed"\]/);
     assert.match(CSS, /#zentral-sidebar-widgets\[data-zw-space-pressure="true"\] \.zw-card\[data-zw-space="scroll"\]/);
     assert.match(CSS, /scroll-snap-align:\s*start/);

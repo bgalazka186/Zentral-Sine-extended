@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, "..", "..");
 const widgetSrc = fs.readFileSync(path.join(root, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
 const widgetCss = fs.readFileSync(path.join(root, "additional/widgets/ZentralWidgets.css"), "utf8");
 
-function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, notes = false, console: consoleImpl = null } = {}) {
+function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, notes = false, console: consoleImpl = null, recordWrites = false } = {}) {
   const prefs = new Map(Object.entries(initialPrefs));
   const prefObservers = [];
   let nowMs = 1_700_000_000_000;
@@ -27,6 +27,7 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
 
   class FakeElement {
     constructor(tag, id = "") {
+      const thisEl = this;
       this.tagName = String(tag || "div").toUpperCase();
       this.localName = String(tag || "div").toLowerCase();
       this.nodeType = 1;
@@ -45,8 +46,14 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
       this._listeners = [];
       this.style = {
         _props: new Map(),
-        setProperty(k, v) { this._props.set(k, String(v)); },
-        removeProperty(k) { this._props.delete(k); },
+        setProperty(k, v) {
+          recordWrite("style", thisEl, k);
+          this._props.set(k, String(v));
+        },
+        removeProperty(k) {
+          recordWrite("style", thisEl, k);
+          this._props.delete(k);
+        },
         getPropertyValue(k) { return this._props.get(k) || ""; },
       };
       // The real DOM's `dataset` is a live view of `data-*` attributes. Its absence here was a harness gap, not a
@@ -97,6 +104,7 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
       return { ...this._rect };
     }
     setAttribute(k, v) {
+      recordWrite("attr", this, k);
       this.attrs.set(k, String(v));
       if (k === "id") this.id = String(v);
       if (k === "class") this.className = String(v);
@@ -110,6 +118,7 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
       return k === "hidden" ? this.hidden || this.attrs.has("hidden") : this.attrs.has(k);
     }
     removeAttribute(k) {
+      recordWrite("remove", this, k);
       this.attrs.delete(k);
       if (k === "hidden") this.hidden = false;
     }
@@ -395,6 +404,13 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
     };
   }
 
+  // OW-134: an opt-in ledger of DOM writes. A layout pass that rewrites the same eight attributes on every card is
+  // invisible to a functional test and very visible in the owner's idle probe, so the writers are counted here.
+  const writeLog = [];
+  const recordWrite = (kind, el, name) => {
+    if (recordWrites) writeLog.push({ kind, name, id: el?.id || "", cls: el?.className || "" });
+  };
+
   class FakeMutationObserver {
     constructor(cb) {
       this.cb = cb;
@@ -518,6 +534,8 @@ function createFakeSidebarHarness(initialPrefs = {}, { fetch: fetchImpl = null, 
     fireTab,
     getNow: () => nowMs,
     setNow: (v) => { nowMs = v; },
+    writes: () => writeLog.slice(),
+    clearWrites: () => writeLog.splice(0),
     counts: () => ({
       timers: timers.size,
       rafs: rafs.size,
