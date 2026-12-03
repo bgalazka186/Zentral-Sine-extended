@@ -303,7 +303,7 @@
         file: "extension/performance/ZentralHardcore.uc.js",
         alwaysOn: true,
         description:
-          "Three levels that trade Zentral's looks and background work for frame time. Off by default; never changes a module switch.",
+          "Four levels that trade Zentral's looks and background work for frame time, from level 0 (paint work only, nothing paused) up. Off by default; never changes a module switch.",
       },
     ];
     const CSS_MANIFEST = [

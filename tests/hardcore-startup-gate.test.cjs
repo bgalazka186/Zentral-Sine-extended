@@ -41,8 +41,12 @@ const STARTUP_LEVEL = cut('  const HARDCORE_PREF = "', "\n  // Catalog entries t
 const readStartupLevel = (raw) =>
   new Function("getPref", STARTUP_LEVEL + "\nreturn hardcoreStartupLevel;")(() => raw);
 
-test("the startup level is read once from the preference: 1-3 are levels, anything else is off", () => {
+test("the startup level is read once from the preference: only 3 is read here, and level 0 does not start inert", () => {
+  // This gate answers one question at startup ("did this window start with Zentral off?"), so 3 is the only level it
+  // keeps; 0-2 are live levels the feature applies. Level 0 matters here for a cost reason: it must stay a level
+  // that is cheap to reach, never a reason to skip loading.
   for (const [raw, expected] of [
+    ["0", 0],
     [1, 1],
     [2, 2],
     [3, 3],

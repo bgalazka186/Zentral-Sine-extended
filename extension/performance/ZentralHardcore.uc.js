@@ -48,9 +48,12 @@
     return level;
   };
 
-  // The preference is the string enumeration of extension/performance/settings.json ("off", "1", "2", "3"): the
-  // mode is an enumeration, not a quantity, so it is not a numeric setting. An integer-typed value (an older
-  // build, an import) still reads as a level; a boolean does not.
+  // What the preference means. The preference is the string enumeration of extension/performance/settings.json
+  // ("off", "0", "1", "2", "3"): the mode is an enumeration, not a quantity, so it is not a numeric setting. An
+  // integer-typed value (an older build, an import) still reads as a level; a boolean does not.
+  // `OFF` is "the mode is not on at all", which is NOT level 0: level 0 is a rung (the paint work is gone and
+  // nothing else is touched), so the two cannot share a number.
+  const OFF = -1;
   const readLevel = () => {
     let raw;
     try {
@@ -62,16 +65,19 @@
       try {
         raw = Services.prefs.getIntPref(PREF);
       } catch (__) {
-        return 0;
+        return OFF;
       }
     }
-    // The same rule as the runtime's startup reader: 1-3 are levels, a boolean never is, everything else is off.
-    const value = typeof raw === "boolean" ? NaN : Number(raw);
-    return Number.isInteger(value) && value >= 1 && value <= 3 ? value : 0;
+    // The same rule as the runtime's startup reader: 0-3 are levels (0 removes the paint work and nothing else), a
+    // boolean never is, everything else is off. `""` is not 0: an empty preference is a broken one, not a level.
+    const text = typeof raw === "string" ? raw.trim() : "";
+    const value = typeof raw === "boolean" ? NaN : Number(text === "" && typeof raw === "string" ? NaN : raw);
+    return Number.isInteger(value) && value >= 0 && value <= 3 ? value : OFF;
   };
   const writeLevel = (value) => {
     try {
-      Services.prefs.setStringPref(PREF, value > 0 ? String(value) : "off");
+      // 0 and "off" are different rungs, so the number is written out rather than folded into "off".
+      Services.prefs.setStringPref(PREF, Number.isInteger(value) && value >= 0 && value <= 3 ? String(value) : "off");
     } catch (error) {
       console.warn("[Zentral hardcore] Could not save the level", error);
     }
@@ -83,7 +89,7 @@
       // What this window started with. At level 3 the runtime loaded nothing else, so the live levels (1, 2) have
       // nothing to act on and leaving the mode needs a restart.
       const startedInert = runtime?.hardcore?.startupLevel === 3;
-      let level = 0;
+      let level = OFF;
       let effectsURI = null;
       let effectsOn = false;
       let reapplyTimer = 0;
@@ -97,7 +103,9 @@
       function setRootAttribute(next) {
         const ui = document.documentElement;
         if (!ui) return;
-        if (next > 0) {
+        // Any level marks the window, level 0 included: the attribute says "the mode is on at this rung", and a
+        // stylesheet can read it. Off removes it.
+        if (next >= 0) {
           if (ui.getAttribute(ROOT_ATTRIBUTE) !== String(next))
             ui.setAttribute(ROOT_ATTRIBUTE, String(next));
         } else if (ui.hasAttribute(ROOT_ATTRIBUTE)) {
@@ -177,17 +185,19 @@
       }
 
       /* ---------------------------------------------------------- level 3: the button */
+      // A mode that is on owns a way to turn it off -- level 0 included, which has no press-and-forget.
       const needsRestart = () => startedInert || level === 3;
+      const modeOn = () => level >= 0;
       function buttonLabel() {
         if (startedInert)
-          return level > 0
+          return modeOn()
             ? "Hardcore " + level + " · Zentral off"
             : "Restart to bring Zentral back";
         return "Hardcore 3 · restart to apply";
       }
       function statusText() {
         if (startedInert)
-          return level > 0
+          return modeOn()
             ? "Zentral is switched off in this window. Turn the mode off and restart to bring it back."
             : "Zentral comes back after a restart.";
         return "Level 3 switches Zentral off. It takes effect after a restart.";
@@ -239,7 +249,7 @@
           action.addEventListener("click", run);
           actions.appendChild(action);
         };
-        if (level > 0) addAction("Turn off", () => writeLevel(0));
+        if (modeOn()) addAction("Turn off", () => writeLevel(OFF));
         if (needsRestart()) addAction("Restart now", restart);
         addAction("Close", closePanel);
         panel.append(title, text, actions);
@@ -252,7 +262,6 @@
       // The level changed while the panel is open: show the new state, or close it when no restart is needed.
       function refreshPanel() {
         if (!panel) return;
-        if (!needsRestart()) return closePanel();
         closePanel();
         openPanel();
       }
@@ -281,14 +290,17 @@
       // `level` is what the preference says (the person's own choice). What the window is showing is `effectiveLevel`
       // of it, which a held minimum can raise; `apply` takes the effective value, so nothing below needs to know which
       // owner asked for it.
-      let savedLevel = 0;
+      let savedLevel = OFF;
       function apply(next) {
         const previous = level;
         level = next;
         setRootAttribute(next);
         // An inert window has no Zentral stylesheet to override, no timer to pause and no module to suspend.
         if (!startedInert) {
-          setEffects(next >= 1);
+          // Level 0 is the effects sheet alone. The pause is what level 1 adds, which is what its old meaning of
+          // "effects and timers" was: the sheet has always been the cheap rung, so it is the one that goes lowest.
+          // OFF must not reach the sheet as "load it": `next >= 0` would, so the off case is asked first.
+          setEffects(next !== OFF);
           setPause(next >= 1);
           if (next >= 2 && previous < 2) setBackgroundModules(true);
           else if (next < 2 && previous >= 2) setBackgroundModules(false);
@@ -297,6 +309,9 @@
         refreshPanel();
       }
       // The one door the preference observer and the minimum both use. A minimum never reaches the preference.
+      // `effectiveLevel` folds the held minimums in. OFF is the lowest number there is, so an off mode stays off
+      // unless an owner holds a floor over it -- which is exactly how Game Mode switches the mode on for the length
+      // of a game and off again afterwards.
       function refresh() {
         apply(effectiveLevel(savedLevel));
       }
@@ -319,9 +334,12 @@
         return status();
       }
 
+      const rung = (value) => (value === OFF ? 0 : value);
       const status = () => ({
-        level,
-        saved: savedLevel,
+        level: rung(level),
+        saved: rung(savedLevel),
+        // `on` is what tells level 0 apart from off: both answer level 0, because off has always answered 0.
+        on: modeOn(),
         minimum: Math.max(0, ...MIN_LEVEL.values()),
         startedInert,
         effects: effectsOn,
@@ -333,8 +351,9 @@
         button: Boolean(button),
       });
       window.ZentralHardcore = {
-        level: () => level,
-        saved: () => savedLevel,
+        level: () => rung(level),
+        saved: () => rung(savedLevel),
+        on: modeOn,
         status,
         setMinimum,
         releaseMinimum,
@@ -362,7 +381,8 @@
         removeButton();
         setEffects(false);
         setPause(false);
-        setRootAttribute(0);
+        // OFF, not 0: level 0 is a rung and would leave its mark on a window that no longer has the mode.
+        setRootAttribute(OFF);
       };
     },
     verify: () => typeof window.ZentralHardcore?.status === "function",

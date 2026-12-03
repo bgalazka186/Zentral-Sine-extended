@@ -325,6 +325,14 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
   new language is not possible here and must never be claimed.
 - **D3**: add a **level 0** that stops no timers but removes every shadow and blur, built so more can be added later (other
   mods' preferences too). Then Game Mode and Hardcore in whichever order the code makes cheapest — "they mostly exist".
+  **Done (level 0).** The rungs are now cumulative from the bottom: 0 = the effects sheet alone (shadows, blurs,
+  animations, layer hints; no timer is stopped, no module suspended, no corner button), 1 = 0 + the pause hold,
+  2 = 1 + the four background modules, 3 = 2 + a window that starts with Zentral off. "Off" is a separate value, not
+  level 0: the feature reads it as `OFF` (-1) internally and still reports 0 to every outside reader, because Boost's
+  Game Mode, the probes and the doctor have always read off as 0; `ZentralHardcore.on()` is what tells them apart. The
+  effects sheet was already the cheap rung, so 0 costs the window nothing at startup — the generator
+  (`tools/build-hardcore-css.cjs`) is untouched and level 0 reuses its output verbatim, which is also the hook for
+  "more can be added later": a new shadow or blur is one more rule in one more source stylesheet.
 - **D4 = yes**: `zen-glance-tab` guard in `putAddonHostTabInFolder`, with a test. Done (OW-153).
 - **D5**: Little Zen **still sometimes fires and turns the mod on**, which is the lag; Little Zen must stay as light as
   possible, especially at startup. Addressed by OW-152.

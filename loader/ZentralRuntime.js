@@ -114,12 +114,14 @@
   };
   // P4 — Hardcore Performance Mode. One core preference, read ONCE here. Level 3 means "this window starts with
   // every feature switched off"; that decision cannot be made or unmade in the middle of a session, because at
-  // level 3 the features were never loaded. Levels 1 and 2 are live and never reach this gate. The mode's own
-  // feature reads the live value and tells the user when a restart is what applies it.
+  // level 3 the features were never loaded. Levels 0, 1 and 2 are live and never reach this gate — level 0 in
+  // particular has to stay reachable at startup with speed, because it is the level a slow window is switched to.
+  // The mode's own feature reads the live value and tells the user when a restart is what applies it.
   const HARDCORE_PREF = "zen.workspace.zentral.hardcore_level";
   const hardcoreStartupLevel = (() => {
-    // The preference is the string enumeration of extension/performance/settings.json ("off", "1", "2", "3"); the
-    // fallback is its schema default. A boolean is not a level: `true` would otherwise read as level 1.
+    // The preference is the string enumeration of extension/performance/settings.json ("off", "0", "1", "2", "3");
+    // the fallback is its schema default. A boolean is not a level: `true` would otherwise read as level 1. Only 3
+    // is read past this point, so every other value answers 0 here; the feature's own reader keeps 0 and off apart.
     const raw = getPref(HARDCORE_PREF, "off");
     const value = typeof raw === "boolean" ? NaN : Number(raw);
     return Number.isInteger(value) && value >= 1 && value <= 3 ? value : 0;

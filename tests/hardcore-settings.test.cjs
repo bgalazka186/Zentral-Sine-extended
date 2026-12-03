@@ -42,14 +42,19 @@ test("the descriptor is owned by the mode and holds exactly one integer dropdown
   // An enumeration, not a quantity: every numeric setting of this project is a free text field with a range
   // (tools/lib/sine-prefs.cjs), so the level is a string dropdown and stays a dropdown in Sine.
   assert.equal(row.defaultValue, "off", "off by default, and the default is one of the option values");
-  assert.deepEqual(row.options.map((option) => option.value), ["off", "1", "2", "3"]);
+  assert.deepEqual(row.options.map((option) => option.value), ["off", "0", "1", "2", "3"]);
   assert.ok(row.options.some((option) => option.value === row.defaultValue));
   assert.equal("numeric" in row, false);
   assert.equal(/^-?\d+(\.\d+)?$/.test(String(row.defaultValue)), false, "numeric-prefs.test.cjs would reject a numeric dropdown");
-  assert.equal(new Set(row.options.map((option) => option.label)).size, 4);
+  assert.equal(new Set(row.options.map((option) => option.label)).size, 5);
   assert.match(row.options[0].label, /off/i);
-  for (const level of [1, 2, 3]) assert.match(row.options[level].label, new RegExp(`^Level ${level}\\b`));
-  assert.match(row.options[3].label, /restart/i, "level 3 says what it needs");
+  // Level 0 is the rung that removes the paint work and pauses nothing (the owner's D3 request), and its label has
+  // to say so: it is the level a slow window is switched to, and "Effects and timers" would be a lie about it.
+  assert.match(row.options[1].label, /^Level 0\b/);
+  assert.match(row.options[1].label, /nothing/i);
+  for (const level of [1, 2, 3]) assert.match(row.options[level + 1].label, new RegExp(`^Level ${level}\\b`));
+  assert.match(row.options[2].label, /timer/i, "level 1 adds the timers, and says so");
+  assert.match(row.options[4].label, /restart/i, "level 3 says what it needs");
   assert.match(row.description, /restart/);
   assert.match(row.description, /Module switches are never changed\./);
   assert.deepEqual(descriptor.settings[PREF], { category: "hardcore", section: "Levels", owner: "hardcore" });
@@ -101,7 +106,9 @@ test("both code readers fall back to the schema default, so Sine, the settings w
   const runtime = read("loader/ZentralRuntime.js");
   assert.match(feature, new RegExp(`getStringPref\\(PREF, "${row.defaultValue}"\\)`));
   assert.match(runtime, new RegExp(`getPref\\(HARDCORE_PREF, "${row.defaultValue}"\\)`));
-  assert.match(feature, /setStringPref\(PREF, value > 0 \? String\(value\) : "off"\)/, "the feature writes the option values");
+  // The write is the option value verbatim: 0 is written as "0", because it is a rung and not "off".
+  for (const option of row.options) assert.ok(feature.includes(`Number.isInteger(value) && value >= 0 && value <= 3 ? String(value) : "off"`), "the feature writes the option values");
+  assert.match(feature, /value >= 0 && value <= 3 \? String\(value\) : "off"/);
   const drift = spawnSync(process.execPath, [path.join(ROOT, "tools/check-default-drift.cjs"), "--json"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(drift.status, 0, drift.stdout + drift.stderr);
 });
@@ -114,7 +121,7 @@ test("every text of the row and its category has a Polish translation", () => {
     assert.ok(pl[text].trim().length > 0);
   }
   const levels = row.options.slice(1).map((option) => pl[option.label]);
-  assert.equal(new Set(levels).size, 3);
+  assert.equal(new Set(levels).size, 4);
   for (const text of levels) assert.match(text, /^Poziom \d/);
 });
 

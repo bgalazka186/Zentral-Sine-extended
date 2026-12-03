@@ -1,7 +1,8 @@
 /* Zentral feature probe — which feature costs what in a resting window, one feature at a time.
  *
  * The level series in measure-idle.js answers "does level 2 help". This answers "which part of level 2 helps", which
- * is the question the owner's first run left open: level 1 changed nothing, so the cost is inside the four modules
+ * is the question the owner's first run left open: the effects sheet alone changed nothing, so the cost is inside the
+ * four modules
  * level 2 suspends. This script switches ONE Zentral feature off at a time, measures the window, and puts it back.
  *
  * Paste this whole file into the Browser Console (Ctrl+Shift+J), press Enter, and leave the window at rest: no mouse
@@ -35,7 +36,7 @@
     settleMs: 2500,       // after switching a feature, before measuring
     passes: 3,            // whole runs over the list; the report gives the median, which kills one-off spikes
     baseline: true,       // measure a full row with every feature on, before and after each pass
-    pauseWhile: false,    // true = take the pause hold (what level 1 does) instead of one module at a time
+    pauseWhile: false,    // true = take the pause hold (what level 1 adds) instead of one module at a time
     features: [
       // The four Hardcore level 2 suspends. These are the candidates.
       "widgets",

@@ -160,10 +160,10 @@ and `loader/` (standalone bundles excluded).
 | `setInterval` | 11 | 8 belong to one video preview session (5 in the page, 3 in the parent) and stop with it; the panel fallback poll is off by default and stops while the pause switch is held; the app badge poll is off by default (0 ms) |
 | Timers that re-arm themselves | 10 | all bounded: a deadline, a fixed retry list, a counter or a queue |
 | Animation-frame loops that re-arm themselves | 1 | the panel position burst, which ends 200 ms after the last geometry change |
-| Infinite CSS animations | 4 | the Notes armed-tool pulse, two Notes reminder accents and the collapsed group marquee; all four are switched off at level 1 |
+| Infinite CSS animations | 4 | the Notes armed-tool pulse, two Notes reminder accents and the collapsed group marquee; all four are switched off at level 0 and above |
 
 No shipped script runs a timer forever in a resting window. What is left that can keep a resting window busy is
-paint — the four infinite animations, blurs, large shadows — which level 1 removes, and whatever is not Zentral.
+paint — the four infinite animations, blurs, large shadows — which level 0 removes, and whatever is not Zentral.
 
 ## Which feature, exactly (owner's level series, 2026-12-03)
 
@@ -565,7 +565,7 @@ acted on; with it, the next run says whose node is moving.
 ## The bisect (owner, about two minutes)
 
 Paste `tools/console/measure-idle.js` into the Browser Console (Ctrl+Shift+J), press Enter and keep the window at
-rest for about a minute. The probe measures the window at level off, level 1 and level 2, puts the level back the
+rest for about a minute. The probe measures the window at level off, level 0, level 1 and level 2, puts the level back the
 way it found it and copies a report to the clipboard: CPU of the parent process and of the main thread (per core
 and per machine, so they read next to Task Manager), paints per second, frame intervals, how late a 100 ms timer
 fires, and which elements the chrome document mutates while nothing happens. Level 3 needs a restart: restart with
@@ -578,7 +578,8 @@ at rest:
 1. **Level 3** (restart): Zentral is off in that window. If the load is gone, it is Zentral; if it is still there,
    it is not (Zen itself, the profile, the GPU process, an extension).
 2. **Level 2**: video, RSS, widgets and Notes are suspended too. If the load drops here, it is one of those four.
-3. **Level 1**: effects and timers only. A drop here is paint (animations, blurs, shadows) or a repeating timer.
+3. **Level 0 / 1**: level 0 is the effects sheet alone, level 1 adds the pause hold. A drop at 0 is paint
+   (animations, blurs, shadows); a further drop at 1 is a repeating timer.
 4. **Off**: the baseline.
 
 Three facts make the answer precise: whether the hot process is the one with the tabs (Task Manager → *Processes*),

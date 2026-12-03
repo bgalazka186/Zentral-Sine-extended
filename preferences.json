@@ -2739,7 +2739,7 @@
   {
     "property": "zen.workspace.zentral.hardcore_level",
     "label": "Hardcore performance mode",
-    "description": "Trades Zentral's looks and background work for frame time. Level 1 removes blurs, large shadows, animations and layer hints and pauses repeating timers. Level 2 also switches off the video preview, RSS reader, sidebar widgets and Notes until the level is lowered. Level 3 also starts the window with Zentral switched off: it needs a restart, and a button in the corner turns the mode off again. Module switches are never changed.",
+    "description": "Trades Zentral's looks and background work for frame time. Level 0 removes blurs, large shadows, animations and layer hints and pauses nothing: it costs no timer, so it is the level a slow window can be switched to. Level 1 also pauses repeating timers. Level 2 also switches off the video preview, RSS reader, sidebar widgets and Notes until the level is lowered. Level 3 also starts the window with Zentral switched off: it needs a restart, and a button in the corner turns the mode off again. Module switches are never changed.",
     "type": "dropdown",
     "defaultValue": "off",
     "options": [
@@ -2748,7 +2748,11 @@
         "value": "off"
       },
       {
-        "label": "Level 1 · Effects and timers",
+        "label": "Level 0 · Effects only, nothing paused",
+        "value": "0"
+      },
+      {
+        "label": "Level 1 · Also pauses repeating timers",
         "value": "1"
       },
       {

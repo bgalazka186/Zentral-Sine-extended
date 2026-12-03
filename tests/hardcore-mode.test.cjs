@@ -6,9 +6,10 @@
  * not a spy), and a runtime that records suspend/resume. The scope is the same shape the runtime hands a feature.
  *
  * What is pinned here is the contract the mode promises:
- *   - off by default, and nothing is touched at level 0;
- *   - level 1 = the effects sheet + a named pause hold; level 2 adds the four background modules; level 3 in a
- *     running window is level 2 plus the restart button;
+ *   - off by default, and "off" touches nothing;
+ *   - level 0 = the effects sheet alone, no hold (the D3 addition: the calmest rung costs no timer);
+ *   - level 1 = level 0 + a named pause hold; level 2 adds the four background modules; level 3 in a running
+ *     window is level 2 plus the restart button;
  *   - every step is reversible in the same window, and a module switch is never written;
  *   - an inert window (started at level 3) loads no sheet, takes no hold, suspends nothing, and still has a way out.
  */
@@ -101,7 +102,9 @@ function makeSwitch() {
   return w.ZentralPerformanceSwitch.create();
 }
 
-function boot({ level = 0, startupLevel = 0, pause = "holds" } = {}) {
+// `level` is the preference value, verbatim: "off" is the mode off, "0" is the calmest rung. `mode: "off"` is the
+// same thing spelled for the tests that only ever talk about the state.
+function boot({ level = "off", startupLevel = 0, pause = "holds" } = {}) {
   const prefs = new Map([[PREF, level]]);
   const observers = [];
   const writes = [];
@@ -352,7 +355,7 @@ test("it registers one always-on feature with a postcondition, and does nothing 
   assert.equal(bare.window.ZentralHardcore, undefined, "a standalone window has no mode");
 });
 
-test("level 0 (the default) touches nothing: no sheet, no hold, no module, no attribute, no button", () => {
+test('"off" (the default) touches nothing: no sheet, no hold, no module, no attribute, no button', () => {
   const world = boot();
   world.start();
   assert.deepEqual(world.sheetOps(), []);
@@ -360,9 +363,35 @@ test("level 0 (the default) touches nothing: no sheet, no hold, no module, no at
   assert.deepEqual(world.suspended, []);
   assert.equal(world.root.hasAttribute("zentral-hardcore-level"), false);
   assert.equal(world.button(), null);
-  assert.deepEqual(world.status(), { level: 0, saved: 0, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 0, saved: 0, on: false, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
   assert.equal(world.observers.length, 1, "one preference observer, for the level");
   assert.equal(world.observers[0].key, PREF);
+});
+
+test("level 0 loads the effects sheet and nothing else: no hold, no module, no button", () => {
+  const world = boot({ level: "0" });
+  world.start();
+  // The D3 request: the calmest state must cost no timer, because a window that takes this rung is already slow.
+  // The sheet is removed first, then loaded: that is how loadEffects makes it the last user sheet.
+  assert.deepEqual(world.sheetOps(), ["remove", "load"]);
+  assert.deepEqual(world.sheets.at(-1), { op: "load", uri: EFFECTS, type: 1 });
+  assert.equal(world.switch.isPaused(), false, "nothing is paused at level 0");
+  assert.equal(world.switch.isHeld("hardcore"), false, "and no hold is taken");
+  assert.deepEqual(world.suspended, []);
+  assert.equal(world.root.getAttribute("zentral-hardcore-level"), "0", "the window says which rung it is on");
+  assert.equal(world.button(), null, "levels 0-2 are left from the settings window, not a corner button");
+  assert.deepEqual(world.status(), { level: 0, saved: 0, on: true, minimum: 0, startedInert: false, effects: true, paused: false, suspended: [], button: false });
+  // Raising to level 1 adds the hold; lowering back to 0 removes it and keeps the sheet.
+  world.setLevel(1);
+  assert.equal(world.switch.isHeld("hardcore"), true);
+  world.setLevel(0);
+  assert.equal(world.switch.isHeld("hardcore"), false);
+  assert.equal(world.sheets.at(-1).op, "load", "the sheet stays: it is the rung's whole effect");
+  // Off is not level 0: it takes the sheet away and the attribute with it.
+  world.setLevel("off");
+  assert.deepEqual(world.sheetOps().slice(-1), ["remove"]);
+  assert.equal(world.root.hasAttribute("zentral-hardcore-level"), false);
+  assert.equal(world.status().on, false);
 });
 
 test("level 1 loads the effects sheet as a user sheet and takes a named hold on the pause switch", () => {
@@ -376,7 +405,7 @@ test("level 1 loads the effects sheet as a user sheet and takes a named hold on 
   assert.equal(world.root.getAttribute("zentral-hardcore-level"), "1");
   assert.deepEqual(world.suspended, []);
   assert.equal(world.button(), null);
-  assert.deepEqual(world.status(), { level: 1, saved: 1, minimum: 0, startedInert: false, effects: true, paused: true, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 1, saved: 1, on: true, minimum: 0, startedInert: false, effects: true, paused: true, suspended: [], button: false });
 });
 
 test("level 2 also suspends exactly the background modules, once", () => {
@@ -391,7 +420,7 @@ test("level 2 also suspends exactly the background modules, once", () => {
   assert.deepEqual(world.suspended, BACKGROUND);
 });
 
-test("lowering the level gives everything back in the same window", () => {
+test("lowering the level gives everything back in the same window, rung by rung", () => {
   const world = boot({ level: 2 });
   world.start();
   world.setLevel(1);
@@ -400,11 +429,16 @@ test("lowering the level gives everything back in the same window", () => {
   assert.equal(world.sheets.at(-1).op, "load", "the effects sheet stays");
   assert.equal(world.root.getAttribute("zentral-hardcore-level"), "1");
   world.setLevel(0);
-  assert.deepEqual(world.sheetOps().slice(-1), ["remove"]);
+  // Level 0 keeps the sheet and gives the timers back: it is a rung, not "off".
   assert.equal(world.switch.isHeld("hardcore"), false);
   assert.equal(world.switch.isPaused(), false);
+  assert.equal(world.sheets.at(-1).op, "load");
+  assert.equal(world.root.getAttribute("zentral-hardcore-level"), "0");
+  assert.deepEqual(world.status(), { level: 0, saved: 0, on: true, minimum: 0, startedInert: false, effects: true, paused: false, suspended: [], button: false });
+  world.setLevel("off");
+  assert.deepEqual(world.sheetOps().slice(-1), ["remove"], "off takes the sheet away");
   assert.equal(world.root.hasAttribute("zentral-hardcore-level"), false);
-  assert.deepEqual(world.status(), { level: 0, saved: 0, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 0, saved: 0, on: false, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
 });
 
 test("level 3 in a running window is level 2 plus a restart button, and the button's panel can turn the mode off", () => {
@@ -455,7 +489,7 @@ test("an inert window loads no sheet, takes no hold, suspends nothing, and still
   assert.deepEqual(world.suspended, []);
   assert.equal(world.root.getAttribute("zentral-hardcore-level"), "3");
   assert.equal(world.button().textContent, "Hardcore 3 · Zentral off");
-  assert.deepEqual(world.status(), { level: 3, saved: 3, minimum: 0, startedInert: true, effects: false, paused: false, suspended: [], button: true });
+  assert.deepEqual(world.status(), { level: 3, saved: 3, on: true, minimum: 0, startedInert: true, effects: false, paused: false, suspended: [], button: true });
   world.button().dispatch("click");
   assert.equal(world.panelText(), "Zentral is switched off in this window. Turn the mode off and restart to bring it back.");
   assert.deepEqual(world.actions(), ["Turn off", "Restart now", "Close"]);
@@ -546,7 +580,7 @@ test("another owner's stylesheet loaded later does not win: the effects sheet is
   const off = boot();
   off.start();
   off.fireWindow("zentral-runtime-change");
-  assert.equal(off.scope.pending.timers, 0, "level 0 has nothing to reapply");
+  assert.equal(off.scope.pending.timers, 0, "off has nothing to reapply");
   off.scope.runTimers();
   assert.deepEqual(off.sheets, []);
 });
@@ -560,12 +594,14 @@ test("a runtime older than the named holds still pauses through setPaused", () =
   assert.equal(world.status().paused, false, "status reports the hold only when the switch has holds");
 });
 
-test("the level is read from the preference, whatever its type: 1-3 are levels, anything else is off", () => {
-  // The first eight rows are the settings window's option values; the integers are what an older build or an
-  // import left behind. The startup reader of loader/ZentralRuntime.js applies the same rule (hardcore-startup-gate).
+test("the level is read from the preference, whatever its type: 0-3 are levels, anything else is off", () => {
+  // The first nine rows are the settings window's option values; the integers are what an older build or an
+  // import left behind. The startup reader of loader/ZentralRuntime.js reads 3 out of the same values, and only 3
+  // (hardcore-startup-gate): every other value is "not 3" there.
   for (const [value, expected] of [
     ["off", 0],
-    ["1", 1],
+    ["0", 0],
+    ["on", 0],
     ["2", 2],
     ["3", 3],
     [" 2 ", 2],
@@ -578,6 +614,7 @@ test("the level is read from the preference, whatever its type: 1-3 are levels, 
     [0, 0],
     [4, 0],
     [-1, 0],
+    [-0.5, 0],
     [2.5, 0],
     [true, 0],
     [null, 0],
@@ -585,6 +622,10 @@ test("the level is read from the preference, whatever its type: 1-3 are levels, 
     const world = boot({ level: value });
     world.start();
     assert.equal(world.status().level, expected, `preference ${JSON.stringify(value)}`);
+    // Level 0 and off both answer level 0 (every reader outside the mode has always read off as 0), so the rung
+    // is what tells them apart: `on` is true only for a value this reader accepted as a level.
+    const isLevel = ["0", "1", "2", "3", " 2 ", 0, 1, 2, 3].includes(value);
+    assert.equal(world.status().on, isLevel, `on, for ${JSON.stringify(value)}`);
   }
 });
 
@@ -610,7 +651,7 @@ test("the diagnostic reporter and status() describe the live state", () => {
   world.start();
   const report = world.reporters.get("hardcore");
   assert.equal(typeof report, "function");
-  assert.deepEqual(plain(report()), { level: 2, saved: 2, minimum: 0, startedInert: false, effects: true, paused: true, suspended: BACKGROUND, button: false });
+  assert.deepEqual(plain(report()), { level: 2, saved: 2, on: true, minimum: 0, startedInert: false, effects: true, paused: true, suspended: BACKGROUND, button: false });
   assert.equal(world.win.ZentralHardcore.level(), 2);
 });
 
