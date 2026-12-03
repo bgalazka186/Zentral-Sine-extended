@@ -15,7 +15,8 @@ const BOOST_SOURCE = read("additional/boost/ZentralBoostWidget.js");
 const BOOST_BUNDLE = read("additional/boost/ZentralBoost.standalone.uc.js");
 const BOOST_CSS = read("additional/boost/ZentralBoostWidget.css");
 const MOUNT_SOURCE = read("loader/ZentralSidebarMount.js");
-const ACTION_IDS = ["free-light", "free-deep", "game-mode", "restore"];
+// P5 added the Light profile between Game Mode and Restore.
+const ACTION_IDS = ["free-light", "free-deep", "game-mode", "light-profile", "restore"];
 const WIDGETS_ENABLED = "zen.workspace.zentral.widgets.enabled";
 const WIDGETS_DISABLED_IDS = "zen.workspace.zentral.widgets.disabled_ids";
 const BOOST_WIDGET_ENABLED = "zen.workspace.zentral.boost.widget_enabled";

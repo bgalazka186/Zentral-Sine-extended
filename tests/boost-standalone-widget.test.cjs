@@ -23,7 +23,8 @@ const THEME = json("additional/boost/theme.json");
 const CATALOG = read("loader/ZentralCatalog.js");
 const WIDGET_PREF = "zen.workspace.zentral.boost.widget_enabled";
 const row = (rows, property) => rows.find((item) => item && item.property === property);
-const ACTION_IDS = ["free-light", "free-deep", "game-mode", "restore"];
+// P5 added a fifth row: the Light profile (the mod tuner), between Game Mode and Restore.
+const ACTION_IDS = ["free-light", "free-deep", "game-mode", "light-profile", "restore"];
 
 let passed = 0;
 const tests = [];
@@ -311,7 +312,7 @@ test("the generated package is current and the Boost setting remains in the cata
   assert.match(coverage.stdout, /catalog checks passed/);
 });
 
-test("standalone Boost mounts one visible card with RAM and all four actions", async () => {
+test("standalone Boost mounts one visible card with RAM and all five actions", async () => {
   const h = await boot();
   const card = h.doc.getElementById("zentral-boost-widget");
   assert.ok(h.win.__zentralBoostWidget, "Boost owns one destroyable instance marker");
@@ -437,12 +438,12 @@ test("English and Polish actions use the Boost-owned dictionary", async () => {
   const en = await boot({ language: "en" });
   assert.equal(en.doc.getElementById("zentral-boost-widget").getAttribute("aria-label"), "512 MB \u00b7 Memory Boost");
   assert.equal(en.doc.getElementById("zentral-boost-widget").querySelector(".zbw-label").textContent, "Memory Boost");
-  assert.deepEqual(en.actions().map((el) => el.textContent), ["Light", "Deep", "Game", "Restore"]);
+  assert.deepEqual(en.actions().map((el) => el.textContent), ["Light", "Deep", "Game", "Mods", "Restore"]);
   en.destroy();
   const pl = await boot({ language: "pl-PL" });
   assert.match(pl.doc.getElementById("zentral-boost-widget").getAttribute("aria-label"), /Pamięć Boost/);
   assert.equal(pl.doc.getElementById("zentral-boost-widget").querySelector(".zbw-label").textContent, "Pamięć Boost");
-  assert.deepEqual(pl.actions().map((el) => el.textContent), ["Lekko", "Głęboko", "Gra", "Przywróć"]);
+  assert.deepEqual(pl.actions().map((el) => el.textContent), ["Lekko", "Głęboko", "Gra", "Mody", "Przywróć"]);
   pl.destroy();
 });
 
@@ -450,7 +451,8 @@ test("OW-121 keeps the readable action grid, short Restore badge, tooltips and s
   const h = await boot();
   const tile = h.doc.getElementById("zentral-boost-widget");
   const row = tile.querySelector(".zbw-row");
-  assert.equal(row.querySelectorAll("[data-zbw-action]").length, 4);
+  // Five since P5: the Light profile row joined the grid, which stays two columns of short badges.
+  assert.equal(row.querySelectorAll("[data-zbw-action]").length, 5);
   assert.ok(tile.querySelector(".zbw-header"));
   assert.equal(tile.querySelector(".zbw-label").textContent, "Memory Boost", "the visible label keeps card.title translation semantics");
   assert.match(CSS, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
@@ -477,9 +479,10 @@ test("OW-121 keeps the readable action grid, short Restore badge, tooltips and s
     gameMode: { on: false }, snapshot: { panels: 1, tabs: 2 },
     skipped: { "pinned-kept": 2, audible: 1 }, loadedTabs: { pinned: 2, unpinned: 1 },
   });
-  assert.equal(items.length, 5, "skip reasons are tooltip data, not another visible action");
-  assert.equal(items[4].id, "deep-skipped");
-  assert.match(items[4].label, /pinned-kept: 2 · audible: 1/);
+  // Six since P5: five actions, plus the skip line, which stays tooltip data and not a sixth button in the grid.
+  assert.equal(items.length, 6, "skip reasons are tooltip data, not another visible action");
+  assert.equal(items[5].id, "deep-skipped");
+  assert.match(items[5].label, /pinned-kept: 2 · audible: 1/);
   assert.equal(api.widgetResultText({
     by: "level2", freedMB: 10, unloaded: { tabs: 1, panels: 0 },
     skippedCounts: { "pinned-kept": 2, audible: 1 },
@@ -510,10 +513,10 @@ test("the full-pack adapter mounts in flow without splitting the video-player an
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     widgetLanguage: (lang) => String(lang).toLowerCase().startsWith("pl") ? "pl" : "en",
     widgetText(lang, key, params) {
-      const en = { "card.title": "Memory Boost", "card.unknown": "RAM unknown", "card.ram": `${params?.mb || 0} MB`, "card.light": "Light", "card.deep": "Deep", "card.game": "Game", "card.restore": "Restore", "card.restoreLabel": "Restore", "card.nothingRestore": "Nothing to restore", "card.lightHint": "Light", "card.deepHint": "Deep", "card.gameHint": "Game", "card.gameHintOn": "Game on", "card.restoreHint": "Restore", "card.busy": "Working", "card.result": "Freed ${params?.mb || 0} MB", "card.restoreDone": "Restored", "feedback.gameStarting": "Game starting", "feedback.keptMore": "more", "feedback.keptNone": "none", "feedback.gameOn": "Game on", "feedback.gameOff": "Game off", "feedback.restoreAction": "Restore" };
+      const en = { "card.title": "Memory Boost", "card.unknown": "RAM unknown", "card.ram": `${params?.mb || 0} MB`, "card.light": "Light", "card.deep": "Deep", "card.game": "Game", "card.restore": "Restore", "card.restoreLabel": "Restore", "card.nothingRestore": "Nothing to restore", "card.lightHint": "Light", "card.deepHint": "Deep", "card.gameHint": "Game", "card.gameHintOn": "Game on", "card.tuner": "Mods", "card.tunerHint": "Mods", "card.restoreHint": "Restore", "card.busy": "Working", "card.result": "Freed ${params?.mb || 0} MB", "card.restoreDone": "Restored", "feedback.gameStarting": "Game starting", "feedback.keptMore": "more", "feedback.keptNone": "none", "feedback.gameOn": "Game on", "feedback.gameOff": "Game off", "feedback.restoreAction": "Restore" };
       return en[key] || key;
     },
-    widgetMenu() { return ACTION_IDS.map((id, i) => ({ id, shortLabel: ["Light", "Deep", "Game", "Restore"][i], label: ["Light", "Deep", "Game", "Restore"][i], available: true })); },
+    widgetMenu() { return ACTION_IDS.map((id, i) => ({ id, shortLabel: ["Light", "Deep", "Game", "Mods", "Restore"][i], label: ["Light", "Deep", "Game", "Mods", "Restore"][i], available: true })); },
     widgetResultText: () => "Freed 10 MB",
     widgetPreviewText: () => "Will free about 2 tabs and 1 apps",
     widgetRestoreLabel: () => "Restore",

@@ -22,9 +22,26 @@
   ],
   "externalPrefs": [
     "zen.workspace.zentral.boost.keep_pinned",
-    "zen.workspace.zentral.widgets.boost.enabled"
+    "zen.workspace.zentral.widgets.boost.enabled",
+    "arc-compact-sidebar-blur",
+    "arc-urlbar-blur",
+    "arc-findbar-blur",
+    "arc-menu-animations",
+    "arc-disable-tab-hover-animations",
+    "arc-disable-player-glow-effect",
+    "arc-tab-switch-animation",
+    "arc-tab-loading-animation",
+    "arc-urlbar-animation",
+    "arc.detaloadingbar.blur.enabled",
+    "arc-mediaplayer-blur",
+    "arc-mediaplayer-cover-blur",
+    "librarytweaks-content-animate",
+    "mod.sameerasw.zen_tab_switch_anim",
+    "mod.sameerasw_zen_animations",
+    "mod.sameerasw.zen_no_shadow",
+    "mod.sameerasw.zen_bg_blur"
   ],
-  "externalPrefsReason": "OW-112 reads the retired keep_pinned pref once, to carry an owner's existing 'on' choice over to unload_pinned and use it as a read-only fallback for one release. W5 reads the retired Widgets Boost toggle once to migrate a saved value to Boost's widget_enabled preference; it is never cleared or exposed as a second setting.",
+  "externalPrefsReason": "OW-112 reads the retired keep_pinned pref once, to carry an owner's existing 'on' choice over to unload_pinned and use it as a read-only fallback for one release. W5 reads the retired Widgets Boost toggle once to migrate a saved value to Boost's widget_enabled preference; it is never cleared or exposed as a second setting. P5 reads the memory-saver list of the other mods (Arc 2.0, Transparent Zen, Zen Library Tweaks) by name: they are theirs, none of them is installed with Zentral, and the Light profile writes a value only when the pref already exists, so a mod that is not installed leaves no trace.",
   "borrowedSettings": [
     {
       "from": "loader/settings.json",

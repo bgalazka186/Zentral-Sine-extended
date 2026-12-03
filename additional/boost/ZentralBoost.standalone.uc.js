@@ -1584,6 +1584,7 @@ function fallbackMenu(api, snapshot, previewLine = "") {
     { id: "free-light", level: "light", shortLabel: t("card.light"), label: t("card.light"), hint: t("card.lightHint"), available: true },
     { id: "free-deep", level: "deep", shortLabel: t("card.deep"), label: t("card.deep"), hint: t("card.deepHint"), available: Boolean(api?.runLevel2) },
     { id: "game-mode", level: "game", shortLabel: t("card.game"), label: t("card.game"), hint: previewLine || t(gameOn ? "card.gameHintOn" : "card.gameHint"), available: Boolean(api?.setGameMode), checked: gameOn },
+    { id: "light-profile", level: "light", shortLabel: t("card.tuner"), label: t("card.tuner"), hint: t("card.tunerHint"), available: Boolean(api?.setLightProfile), checked: Boolean(api?.lightProfileState?.()?.on) },
     { id: "restore", level: "restore", shortLabel: t("card.restore"), label: count ? api?.widgetRestoreLabel?.(snapshot, lang) || t("card.restoreLabel", { panels: number(snapshot.panels, 0), tabs: number(snapshot.tabs ?? snapshot.restorableTabs, 0) }) : t("card.nothingRestore"), hint: count ? t("card.restoreHint") : t("card.nothingRestore"), available: count > 0 && Boolean(api?.restoreSession || api?.restore) },
   ];
 }
@@ -1605,6 +1606,8 @@ function menuItems(api, snapshot, previewLine = "", actionRunning = false) {
     skipped: state.lastSkipped,
     loadedTabs: state.loadedTabs,
     restoreLabel: typeof api?.widgetRestoreLabel === "function" ? api.widgetRestoreLabel(snapshot, lang) : "",
+    light: typeof api?.lightProfileState === "function" ? api.lightProfileState() : null,
+    canLightProfile: typeof api?.setLightProfile === "function",
   };
   const items = typeof api?.widgetMenu === "function" ? api.widgetMenu(options) : fallbackMenu(api, snapshot, previewLine);
   return Array.isArray(items) ? items : fallbackMenu(api, snapshot, previewLine);
@@ -1960,7 +1963,7 @@ function createCard({ root, mode }) {
 
   async function runAction(id) {
     const api = boostApi();
-    if (!api || (running && id !== "game-mode")) return null;
+    if (!api || (running && id !== "game-mode" && id !== "light-profile")) return null;
     if (id === "free-light" && typeof api.runLevel1 === "function")
       return runCleanAction(api, () => api.runLevel1());
     if (id === "free-deep" && typeof api.runLevel2 === "function")
@@ -1973,6 +1976,22 @@ function createCard({ root, mode }) {
       try { result = api.setGameMode(next); } catch (_) { result = null; }
       if (gameModeEventCount === eventsBefore)
         showToast(text(next ? "card.gameOn" : "card.gameOff"));
+      paintMenu();
+      return result;
+    }
+    if (id === "light-profile" && typeof api.setLightProfile === "function") {
+      const next = !api.lightProfileState?.()?.on;
+      let result = null;
+      try { result = api.setLightProfile(next); } catch (_) { result = null; }
+      const count = next
+        ? (Array.isArray(result?.changed) ? result.changed.length : 0)
+        : (Array.isArray(result?.restored) ? result.restored.length : 0);
+      const absent = next && result?.plan ? Number(result.plan.rows?.filter?.((row) => row.state === "absent").length || 0) : 0;
+      showToast(next
+        ? (count ? text("card.tunerOn", { count }) : text("card.tunerNothing"))
+        : text("card.tunerUndone", { count }));
+      // A mod that is not installed is a fact worth saying once, not an error: the profile simply had nothing to do.
+      if (absent) showToast(text("card.tunerAbsent", { count: absent }));
       paintMenu();
       return result;
     }
@@ -3081,6 +3100,11 @@ __zentralShim.register = function (def) {
     // B7 (OW-94): Game Mode, the Level 3 TOGGLE. Off by default and not remembered across a restart: a browser that
     // comes back from a restart still paused would look broken to anyone who forgot they turned it on.
     GAME_MODE: "zen.workspace.zentral.boost.game_mode",
+    // P5: the Light profile — the owner's "mod tuner". Boost writes other mods' OWN preferences (never their
+    // files, never a Zentral module switch) and keeps the old value of each one so Undo is exact. The catalogue is
+    // code, not settings.json, because a setting per row would be a second place to keep a list; `lightProfile()`
+    // answers what is active and `lightPlan()` answers what a run would do, without changing anything.
+    LIGHT_PROFILE: "zen.workspace.zentral.boost.light_profile",
     // B7.2: "Stronger saver" also sleeps the records marked `live` (WhatsApp, Messenger). A separate switch, OFF by
     // default, because sleeping a notification app is the one thing the mode may not decide on its own.
     STRONGER_SAVER: "zen.workspace.zentral.boost.stronger_saver",
@@ -3255,6 +3279,12 @@ __zentralShim.register = function (def) {
       "card.deepHint": "Deep: Light clean first, then eligible tabs sleep. Restore available.",
       "card.gameHint": "Game Mode: Hardcore 2, paused repeating features and idle non-essential browsers.",
       "card.gameHintOn": "Game Mode on — Hardcore 2, timers paused, background tabs idle",
+      "card.tuner": "Mods",
+      "card.tunerHint": "Light profile: blurs to 0, animations and shadows off, in the other mods. It writes only preferences that already exist, lists them, and Undo puts every old value back.",
+      "card.tunerOn": "Light profile on — {count} mod preference(s) changed",
+      "card.tunerNothing": "Light profile on — the other mods already look light",
+      "card.tunerUndone": "Light profile off — {count} value(s) put back",
+      "card.tunerAbsent": "{count} of those preferences are absent, so those mods are not installed (or use other names).",
       "card.deepSoon": "Needs the shared tab policy",
       "card.restoreHint": "Restore: reloads what was unloaded — panels as panels, tabs as tabs.",
       "card.nothingRestore": "Nothing to restore yet",
@@ -3294,6 +3324,12 @@ __zentralShim.register = function (def) {
       "card.deepHint": "Głęboko: najpierw lekkie czyszczenie, potem usypianie kart. Dostępne Przywróć.",
       "card.gameHint": "Tryb gry: Hardcore 2, wstrzymane cykliczne funkcje i wygaszone niepotrzebne karty.",
       "card.gameHintOn": "Tryb gry włączony — Hardcore 2, liczniki wstrzymane, karty w tle bezczynne",
+      "card.tuner": "Mody",
+      "card.tunerHint": "Lekki profil: rozmycia na 0, animacje i cienie wyłączone, w innych modach. Zapisuje tylko istniejące preferencje, wypisuje je, a Cofnij przywraca wszystkie stare wartości.",
+      "card.tunerOn": "Lekki profil włączony — zmieniono {count} preferencji modów",
+      "card.tunerNothing": "Lekki profil włączony — inne mody już wyglądają lekko",
+      "card.tunerUndone": "Lekki profil wyłączony — przywrócono {count} wartości",
+      "card.tunerAbsent": "{count} z tych preferencji nie istnieje, więc te mody nie są zainstalowane (albo używają innych nazw).",
       "card.deepSoon": "Wymaga wsp\u00f3lnej polityki kart",
       "card.restoreHint": "Przywróć: wczytuje to, co zostało uśpione — panele jako panele, karty jako karty.",
       "card.nothingRestore": "Nie ma jeszcze czego przywraca\u0107",
@@ -3410,6 +3446,9 @@ __zentralShim.register = function (def) {
       ? String(options.previewHint)
       : t(gameOn ? "card.gameHintOn" : "card.gameHint");
     const skippedLine = boostWidgetSkippedLine(options.skipped);
+    const light = options.light && typeof options.light === "object" ? options.light : null;
+    const lightOn = Boolean(light && light.on);
+    const lightChanged = light && light.last && Array.isArray(light.last.changed) ? light.last.changed.length : 0;
     const loadedTabs = options.loadedTabs && typeof options.loadedTabs === "object" ? options.loadedTabs : {};
     const items = [
       {
@@ -3425,6 +3464,15 @@ __zentralShim.register = function (def) {
         id: "game-mode", level: "game", shortLabel: t("card.game"), label: t("card.game"),
         description: t("card.gameHint"), hint: gameHint, available: options.canGameMode !== false,
         checked: gameOn,
+      },
+      {
+        // P5: the mod tuner. One switch, an on-card list of what it changed and one Undo; `options.light` is the
+        // state the feature reports, so the row says what it would do before anything is written.
+        id: "light-profile", level: "light", shortLabel: t("card.tuner"), label: t("card.tuner"),
+        description: t("card.tunerHint"),
+        hint: lightOn ? t("card.tunerOn", { count: lightChanged }) : t("card.tunerHint"),
+        available: options.canLightProfile !== false,
+        checked: lightOn,
       },
       {
         id: "restore", level: "restore", shortLabel: t("card.restore"),
@@ -6221,6 +6269,206 @@ __zentralShim.register = function (def) {
         });
       }
 
+
+      /* ---------------- P5: the Light profile (the mod tuner) ---------------- */
+
+      // The owner's proposal: Boost reads the other mods and turns their expensive looks off by setting THEIR OWN
+      // preferences, with a list of exactly what changed and a one-click Undo. Three rules hold the whole design:
+      //   1. never edit a file, never toggle a Zentral module — only another pack's preference;
+      //   2. a preference that does not exist is not created (a mod that is not installed leaves no trace behind);
+      //   3. the value it had is written down before it is changed, so Undo puts back that value and nothing else.
+      // The rows are checked against the real mod sources (tests/light-profile.test.cjs reads the preference names out
+      // of the prefs those mods declare); a renamed preference in a newer mod version therefore fails a test instead
+      // of quietly doing nothing.
+      // Every row below was checked against the owner's own prefs.js (2026-12-03), which is the only authority for
+      // the TYPE of these preferences: Arc and Transparent Zen store the blurs as STRINGS ("10px"), their animation
+      // switches as INTEGERS (0/1/2), and a few as booleans. A row with the wrong type would be skipped as "type" and
+      // never applied, so the kind is data here and `lightPlan` reports a type mismatch instead of guessing.
+      const LIGHT_TARGETS = Object.freeze([
+        // Arc 2.0 — blurs are strings in px.
+        { key: "arc-compact-sidebar-blur", kind: "px", off: "0px", label: "Compact sidebar blur" },
+        { key: "arc-urlbar-blur", kind: "px", off: "0px", label: "URL bar blur" },
+        { key: "arc-findbar-blur", kind: "px", off: "0px", label: "Find bar blur" },
+        { key: "arc-mediaplayer-blur", kind: "px", off: "0px", label: "Media player blur" },
+        { key: "arc-mediaplayer-cover-blur", kind: "px", off: "0px", label: "Media cover blur" },
+        // Arc 2.0 — booleans and integers, mixed, and that is the mod's own split.
+        { key: "arc-menu-animations", kind: "bool", off: false, label: "Menu animations" },
+        { key: "arc-disable-tab-hover-animations", kind: "bool", off: true, label: "Tab hover animations off" },
+        { key: "arc-disable-player-glow-effect", kind: "bool", off: true, label: "Player glow off" },
+        { key: "arc-tab-switch-animation", kind: "int", off: 0, label: "Tab switch animation" },
+        { key: "arc-tab-loading-animation", kind: "int", off: 0, label: "Tab loading animation" },
+        { key: "arc-urlbar-animation", kind: "int", off: 0, label: "URL bar animation" },
+        { key: "arc.detaloadingbar.blur.enabled", kind: "bool", off: false, label: "Loading bar blur" },
+        // Transparent Zen — prefixed mod.sameerasw. in the owner's profile. The animation speed is the string "0".
+        { key: "mod.sameerasw.zen_tab_switch_anim", kind: "bool", off: false, label: "Tab switch animation" },
+        { key: "mod.sameerasw_zen_animations", kind: "px", off: "0", label: "Animation speed" },
+        { key: "mod.sameerasw.zen_no_shadow", kind: "bool", off: true, label: "Shadows off" },
+        // The page background blur is a look the person chose to see through, so it is only taken when the profile is
+        // applied with `{ looks: true }`. Everything else is a cost with no picture attached.
+        { key: "mod.sameerasw.zen_bg_blur", kind: "px", off: "0px", label: "Page background blur", looks: true },
+        // Zen Library Tweaks.
+        { key: "librarytweaks-content-animate", kind: "bool", off: false, label: "Library content animation" },
+      ]);
+
+      const light = { undo: [], runs: 0, lastResult: null, looks: false };
+
+      const prefExists = (key) => {
+        try {
+          return Services.prefs.getPrefType(key) !== Services.prefs.PREF_INVALID;
+        } catch (_) {
+          return false;
+        }
+      };
+      // The value as it is now, in the type the row expects; null when the preference is absent or of another type
+      // (a string preference named like a boolean is not ours to change).
+      function lightRead(target) {
+        try {
+          if (!prefExists(target.key)) return null;
+          const type = Services.prefs.getPrefType(target.key);
+          if (target.kind === "bool") {
+            return type === Services.prefs.PREF_BOOL ? Services.prefs.getBoolPref(target.key) : null;
+          }
+          if (target.kind === "int") {
+            return type === Services.prefs.PREF_INT ? Services.prefs.getIntPref(target.key) : null;
+          }
+          // A px value is stored as a string by the mods themselves ("10px"); anything else is not ours to touch.
+          return type === Services.prefs.PREF_STRING ? Services.prefs.getStringPref(target.key) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+      function lightWrite(target, value) {
+        try {
+          if (target.kind === "bool") Services.prefs.setBoolPref(target.key, Boolean(value));
+          else if (target.kind === "int") Services.prefs.setIntPref(target.key, Math.round(Number(value)));
+          else Services.prefs.setStringPref(target.key, String(value));
+          return true;
+        } catch (error) {
+          warn("the Light profile could not write " + target.key, error);
+          return false;
+        }
+      }
+
+      // What a run would do, without doing it. A row whose preference does not exist is reported as absent, not as
+      // "already off": those are different facts, and only one of them is about this browser.
+      function lightPlan(options = {}) {
+        const includeVisual = options.looks === true || light.looks;
+        const rows = [];
+        for (const target of LIGHT_TARGETS) {
+          if (target.looks && !includeVisual) continue;
+          const current = lightRead(target);
+          if (current === null) {
+            rows.push({ key: target.key, label: target.label, state: prefExists(target.key) ? "type" : "absent" });
+            continue;
+          }
+          rows.push({
+            key: target.key,
+            label: target.label,
+            state: current === target.off ? "already" : "would",
+            from: current,
+            to: target.off,
+          });
+        }
+        return { looks: includeVisual, rows, changing: rows.filter((row) => row.state === "would").length };
+      }
+
+      // One run. `looks: true` also takes the page background blur; the default leaves a look the person chose alone.
+      // `apply` is idempotent: a second run has nothing to change and writes nothing.
+      function applyLightProfile(options = {}) {
+        const plan = lightPlan(options);
+        if (options.looks === true) light.looks = true;
+        const changed = [];
+        for (const row of plan.rows) {
+          if (row.state !== "would") continue;
+          const target = LIGHT_TARGETS.find((item) => item.key === row.key);
+          if (!target || !lightWrite(target, row.to)) continue;
+          // The undo record is written before the next write, never after the loop: a throw halfway must still know
+          // what was changed.
+          light.undo.push({ key: target.key, kind: target.kind, value: row.from });
+          changed.push({ key: target.key, label: target.label, from: row.from, to: row.to });
+        }
+        light.runs += 1;
+        light.lastResult = { changed, plan: lightPlan(), at: Date.now() };
+        return { changed, plan: light.lastResult.plan, looks: light.looks };
+      }
+
+      // Undo puts every recorded value back, newest first, and forgets the records whether or not a write succeeded
+      // (a preference deleted by an uninstall must not keep the record alive for ever).
+      function undoLightProfile() {
+        const restored = [];
+        while (light.undo.length) {
+          const record = light.undo.pop();
+          const target = { key: record.key, kind: record.kind };
+          if (!prefExists(record.key)) continue;
+          if (lightWrite(target, record.value)) restored.push({ key: record.key, value: record.value });
+        }
+        light.looks = false;
+        light.runs += 1;
+        light.lastResult = { changed: [], plan: lightPlan(), at: Date.now(), undone: restored };
+        return restored;
+      }
+
+      function lightProfileState() {
+        return {
+          on: prefBool(PREF.LIGHT_PROFILE, false),
+          undo: light.undo.slice(),
+          runs: light.runs,
+          looks: light.looks,
+          last: light.lastResult,
+          plan: lightPlan(),
+        };
+      }
+
+      // The switch itself. On = plan and apply; off = undo. The preference is written first, then the effect, the
+      // same order Game Mode uses, so the observer below sees a real change and does nothing twice.
+      function setLightProfile(on, options = {}) {
+        const target = Boolean(on);
+        const runsBefore = light.runs;
+        if (prefBool(PREF.LIGHT_PROFILE, false) !== target) {
+          try {
+            Services.prefs.setBoolPref(PREF.LIGHT_PROFILE, target);
+          } catch (_) {}
+        }
+        // The preference observer runs synchronously inside that write (it does in Gecko too), so the profile may
+        // already have been applied. A second run would only report "nothing to change" -- and that is exactly what
+        // a caller must not receive instead of the list of what changed.
+        if (light.runs === runsBefore) {
+          if (target) applyLightProfile(options);
+          else undoLightProfile();
+        }
+        const last = light.lastResult || { changed: [] };
+        return {
+          changed: last.changed || [],
+          restored: last.undone || [],
+          plan: last.plan || lightPlan(),
+          looks: light.looks,
+        };
+      }
+
+      // The pref is the switch, so Settings and the widget write the same thing and only one path acts on it. Unlike
+      // Game Mode the profile is a look that was asked for, so it DOES persist across a restart; the undo records do
+      // not (they are values from the old session, and a mod update between sessions may have changed them).
+      function installLightProfile() {
+        light.undo.length = 0;
+        if (prefBool(PREF.LIGHT_PROFILE, false)) applyLightProfile();
+        const observer = {
+          observe(_subject, _topic, data) {
+            if (data && data !== PREF.LIGHT_PROFILE) return;
+            const next = prefBool(PREF.LIGHT_PROFILE, false);
+            if (next) applyLightProfile();
+            else undoLightProfile();
+          },
+        };
+        try {
+          Services.prefs.addObserver(PREF.LIGHT_PROFILE, observer);
+          onCleanup(() => {
+            try {
+              Services.prefs.removeObserver(PREF.LIGHT_PROFILE, observer);
+            } catch (_) {}
+          });
+        } catch (_) {}
+      }
+
       /* ---------------- public API ---------------- */
 
       let disposed = false;
@@ -6242,6 +6490,14 @@ __zentralShim.register = function (def) {
         // observer is the only other entry point.
         setGameMode,
         applyGameMode,
+        // P5: the Light profile — plan, apply, undo and its state. `LIGHT_TARGETS` is exposed so a live check and the
+        // test can print the catalogue the code actually holds.
+        setLightProfile,
+        applyLightProfile,
+        undoLightProfile,
+        lightProfileState,
+        lightPlan,
+        LIGHT_TARGETS,
         gameModeState,
         decideGameMode,
         gameModeTargets,
@@ -6462,6 +6718,7 @@ __zentralShim.register = function (def) {
       installShortcut();
       installLimiter();
       installGameMode();
+      installLightProfile();
 
       // A build without requestProcInfo has a memory meter that can never answer: say so once and stay out of the way
       // (the plan's B2.1). Level 1 is still useful on its own, so the module keeps running rather than disabling

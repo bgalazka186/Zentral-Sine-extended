@@ -64,9 +64,9 @@ test("the Boost card menu shows grouped reasons and loaded-tab counts in both la
     const plRow = pl.find((x) => x.id === "deep-skipped");
     assert.equal(plRow.label, api.widgetText("pl", "card.skipped", { reasons: "pinned-kept: 12 · audible: 2" }));
     assert.equal(plRow.hint, api.widgetText("pl", "card.loaded", loadedTabs));
-    // No skipped data: the four visible actions are unchanged.
+    // No skipped data: the visible actions are unchanged (five since P5 added the Light profile row).
     const plain = api.widgetMenu({ running: false, canDeep: true });
-    assert.deepEqual(JSON.parse(JSON.stringify(plain.map((x) => x.id))), ["free-light", "free-deep", "game-mode", "restore"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(plain.map((x) => x.id))), ["free-light", "free-deep", "game-mode", "light-profile", "restore"]);
     assert.equal(plain.find((x) => x.id === "deep-skipped"), undefined);
   } finally {
     h.destroy();

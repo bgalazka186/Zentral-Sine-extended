@@ -13,9 +13,18 @@
       "type": "dropdown",
       "defaultValue": "inherit",
       "options": [
-        { "label": "Same as the Zentral language", "value": "inherit" },
-        { "label": "English", "value": "en" },
-        { "label": "Polski (Polish)", "value": "pl" }
+        {
+          "label": "Same as the Zentral language",
+          "value": "inherit"
+        },
+        {
+          "label": "English",
+          "value": "en"
+        },
+        {
+          "label": "Polski (Polish)",
+          "value": "pl"
+        }
       ]
     },
     {
@@ -109,6 +118,13 @@
       }
     },
     {
+      "property": "zen.workspace.zentral.boost.light_profile",
+      "label": "Light profile for other mods",
+      "description": "Turns off the expensive looks of the other mods (Arc 2.0, Transparent Zen, Zen Library Tweaks) by writing their own preferences: blurs to 0, animations off, shadows off. It never edits their files and never switches a Zentral module. The list of changes — and one Undo that puts every value back — is on the Boost card. A mod that is not installed is left alone. Off by default.",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
       "property": "zen.workspace.zentral.boost.game_mode",
       "label": "Game Mode: pause everything else while I play",
       "description": "Level 3 of Memory Boost. Runs ONE plan-driven unload pass through the panel sleep door, then a light clean after the settle and one late clean about 30 s later. Pauses repeating timers (widgets, video discovery, RSS, Notes) and stops painting tabs you are not looking at. Audible tabs, the video preview source, sharing/PiP/private/add-on host tabs and configured keep-hosts stay loaded. Unloaded tabs lose unsaved page state and need a short reload when you return; Restore is available. Also takes Hardcore level 2 (effects, paused timers, background modules) for as long as the game lasts, live and without a restart; your own Hardcore level is never changed and comes back when the game ends. Off when the browser restarts.",
@@ -143,10 +159,22 @@
       "type": "dropdown",
       "defaultValue": "all",
       "options": [
-        { "label": "All snapshot tabs", "value": "all" },
-        { "label": "Recent snapshot tabs", "value": "recent" },
-        { "label": "Panels only", "value": "panels" },
-        { "label": "Nothing (selection hand-back only)", "value": "none" }
+        {
+          "label": "All snapshot tabs",
+          "value": "all"
+        },
+        {
+          "label": "Recent snapshot tabs",
+          "value": "recent"
+        },
+        {
+          "label": "Panels only",
+          "value": "panels"
+        },
+        {
+          "label": "Nothing (selection hand-back only)",
+          "value": "none"
+        }
       ]
     },
     {
@@ -155,7 +183,10 @@
       "description": "Used by the recent profile. Newest last-accessed tabs come first; zero restores no tabs.",
       "type": "input",
       "defaultValue": 8,
-      "numeric": { "min": 0, "max": 500 }
+      "numeric": {
+        "min": 0,
+        "max": 500
+      }
     },
     {
       "property": "zen.workspace.zentral.boost.game_restore_stagger_ms",
@@ -163,7 +194,10 @@
       "description": "One item starts per one-shot timer, at most two loading at once. Zero is allowed but restores everything as fast as the browser answers.",
       "type": "input",
       "defaultValue": 700,
-      "numeric": { "min": 0, "max": 60000 }
+      "numeric": {
+        "min": 0,
+        "max": 60000
+      }
     },
     {
       "property": "zen.workspace.zentral.boost.game_restore_on_exit",
@@ -172,9 +206,18 @@
       "type": "dropdown",
       "defaultValue": "ask",
       "options": [
-        { "label": "Ask (show Restore action)", "value": "ask" },
-        { "label": "Always restore automatically", "value": "always" },
-        { "label": "Never restore automatically", "value": "never" }
+        {
+          "label": "Ask (show Restore action)",
+          "value": "ask"
+        },
+        {
+          "label": "Always restore automatically",
+          "value": "always"
+        },
+        {
+          "label": "Never restore automatically",
+          "value": "never"
+        }
       ]
     }
   ],
@@ -232,6 +275,11 @@
     "zen.workspace.zentral.boost.limit_target_pct": {
       "category": "boost",
       "section": "Limiter",
+      "owner": "boost"
+    },
+    "zen.workspace.zentral.boost.light_profile": {
+      "category": "boost",
+      "section": "Light profile",
       "owner": "boost"
     },
     "zen.workspace.zentral.boost.game_mode": {

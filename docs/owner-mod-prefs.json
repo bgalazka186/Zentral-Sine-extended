@@ -1,0 +1,36 @@
+{
+  "_documentation": {
+    "purpose": "The preference NAMES and TYPES of the third-party mods Boost's Light profile writes. Names and types only: no values, no paths, no account details, nothing else from the profile is stored here or anywhere in the repository.",
+    "consumer": "tests/light-profile.test.cjs checks every catalogue row against this file, so a kind that disagrees with the real profile fails a test instead of being skipped as a type mismatch in Zen.",
+    "why": "The mods are not part of this repository. The catalogue was first written from a static read of the mod sources; the owner then supplied his preference list, which showed three rows with the wrong type (Arc stores blurs as strings such as \"10px\" and its animation switches as integers) and four Transparent Zen names that are actually prefixed mod.sameerasw. A wrong kind fails silently in the browser, which is the one failure mode this file exists to remove."
+  },
+  "source": "mod preference names and types, supplied by the owner on 2026-12-03 (Zen 1.25b)",
+  "prefs": {
+    "arc-compact-sidebar-blur": "string",
+    "arc-urlbar-blur": "string",
+    "arc-findbar-blur": "string",
+    "arc-mediaplayer-blur": "string",
+    "arc-mediaplayer-cover-blur": "string",
+    "arc-menu-animations": "bool",
+    "arc-disable-tab-hover-animations": "bool",
+    "arc-disable-player-glow-effect": "bool",
+    "arc-tab-switch-animation": "int",
+    "arc-tab-loading-animation": "int",
+    "arc-urlbar-animation": "int",
+    "arc.detaloadingbar.blur.enabled": "bool",
+    "arc.detaloadingbar.blur.intensity": "string",
+    "arc.detaloadingbar.boxshadow.enabled": "bool",
+    "mod.sameerasw.zen_tab_switch_anim": "bool",
+    "mod.sameerasw_zen_animations": "string",
+    "mod.sameerasw.zen_no_shadow": "bool",
+    "mod.sameerasw.zen_bg_blur": "string",
+    "mod.sameerasw.zen_transparent_sidebar_enabled": "bool",
+    "mod.sameerasw.zen_transparent_glance_enabled": "bool",
+    "librarytweaks-content-animate": "bool",
+    "librarytweaks-downloadslist-rightclick": "bool",
+    "mod.floaty.use-blur": "bool",
+    "mod.floaty.blur-radius": "string",
+    "var-nebula-glass-blur": "string",
+    "wireframe.tab-shadow.disabled": "bool"
+  }
+}

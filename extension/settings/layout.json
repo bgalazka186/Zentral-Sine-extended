@@ -354,6 +354,9 @@
           "label": "Limiter"
         },
         {
+          "label": "Light profile"
+        },
+        {
           "label": "Game Mode"
         }
       ]
@@ -1183,6 +1186,12 @@
     "zen.workspace.zentral.boost.limit_mode",
     "zen.workspace.zentral.boost.limit_cooldown_s",
     "zen.workspace.zentral.boost.limit_target_pct",
+    {
+      "type": "text",
+      "label": "**Memory Boost · Light profile**",
+      "size": "16px"
+    },
+    "zen.workspace.zentral.boost.light_profile",
     {
       "type": "text",
       "label": "**Memory Boost · Game Mode**",

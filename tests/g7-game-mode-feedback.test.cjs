@@ -87,8 +87,8 @@ test("Boost owns the G8 diagnostic shape, an event door and no new setting", () 
   assert.match(BOOST_SRC, /onGameModeEvent,/);
   for (const action of ["on", "on-settle", "on-final", "off"])
     assert.match(BOOST_SRC, new RegExp('action: "' + action + '"'), "the module emits " + action);
-  assert.equal(ROOT_PREFS.filter((row) => row && row.property).length, 612,
-    "W4 removes the retired Widgets toggle; G7 adds no preference; the central language, Boost's own language, the folder-colors language and the Windows setting add four (611); P4 adds the one Hardcore performance level (612)");
+  assert.equal(ROOT_PREFS.filter((row) => row && row.property).length, 613,
+    "W4 removes the retired Widgets toggle; G7 adds no preference; the central language, Boost's own language, the folder-colors language and the Windows setting add four; P4 adds the one Hardcore performance level (612); P5 adds the one Light-profile switch (613)");
   assert.equal(ROOT_PREFS.some((row) => row?.property === "zen.workspace.zentral.widgets.boost.enabled"), false,
     "the old Widgets preference is no longer declared");
 });
@@ -113,7 +113,8 @@ test("Boost's four action entries use the live snapshot Restore label", () => {
     language: "en", running: false, canDeep: true, canGameMode: true, canRestore: true,
     gameMode: { on: true }, snapshot: SNAPSHOT,
   });
-  assert.deepEqual(items.map((item) => item.id), ["free-light", "free-deep", "game-mode", "restore"]);
+  // Five rows since P5: the Light profile ("Mods") is a menu action like the other four.
+  assert.deepEqual(items.map((item) => item.id), ["free-light", "free-deep", "game-mode", "light-profile", "restore"]);
   const restore = items.find((item) => item.id === "restore");
   assert.equal(restore.label, EN_OFF.slice("Game Mode off · ".length));
   assert.equal(restore.shortLabel, "Restore");
