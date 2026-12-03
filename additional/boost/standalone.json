@@ -39,9 +39,10 @@
     "mod.sameerasw.zen_tab_switch_anim",
     "mod.sameerasw_zen_animations",
     "mod.sameerasw.zen_no_shadow",
-    "mod.sameerasw.zen_bg_blur"
+    "mod.sameerasw.zen_bg_blur",
+    "browser.tabs.allow_transparent_browser"
   ],
-  "externalPrefsReason": "OW-112 reads the retired keep_pinned pref once, to carry an owner's existing 'on' choice over to unload_pinned and use it as a read-only fallback for one release. W5 reads the retired Widgets Boost toggle once to migrate a saved value to Boost's widget_enabled preference; it is never cleared or exposed as a second setting. P5 reads the memory-saver list of the other mods (Arc 2.0, Transparent Zen, Zen Library Tweaks) by name: they are theirs, none of them is installed with Zentral, and the Light profile writes a value only when the pref already exists, so a mod that is not installed leaves no trace.",
+  "externalPrefsReason": "OW-112 reads the retired keep_pinned pref once, to carry an owner's existing 'on' choice over to unload_pinned and use it as a read-only fallback for one release. W5 reads the retired Widgets Boost toggle once to migrate a saved value to Boost's widget_enabled preference; it is never cleared or exposed as a second setting. P5 reads the memory-saver list of the other mods (Arc 2.0, Transparent Zen, Zen Library Tweaks) by name: they are theirs, none of them is installed with Zentral, and the Light profile writes a value only when the pref already exists, so a mod that is not installed leaves no trace. P6 only READS Transparent Zen's `browser.tabs.allow_transparent_browser`: Firefox reads it when it builds a widget, so a change needs a restart, and Game Mode therefore reports its state in the game report instead of turning it off and on (which would be two restarts for one game). It is never written.",
   "borrowedSettings": [
     {
       "from": "loader/settings.json",

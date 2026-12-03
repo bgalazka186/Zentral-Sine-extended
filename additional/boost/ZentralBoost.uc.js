@@ -239,6 +239,12 @@
       "card.deepHint": "Deep: Light clean first, then eligible tabs sleep. Restore available.",
       "card.gameHint": "Game Mode: Hardcore 2, paused repeating features and idle non-essential browsers.",
       "card.gameHintOn": "Game Mode on — Hardcore 2, timers paused, background tabs idle",
+      // P6: the report also says what the game did about the other mods and about transparency.
+      "feedback.gameLight": "mods: {count} value(s) borrowed, given back on exit",
+      "feedback.gameLightOwn": "mods: your Light profile stays yours",
+      // P6: Firefox reads the transparency preference when it builds a widget, so a game cannot take it without a
+      // restart. The report states the fact instead of pretending it was turned off.
+      "feedback.gameTransparency": "transparency stays as it is: only a restart can change it",
       "card.tuner": "Mods",
       "card.tunerHint": "Light profile: blurs to 0, animations and shadows off, in the other mods. It writes only preferences that already exist, lists them, and Undo puts every old value back.",
       "card.tunerOn": "Light profile on — {count} mod preference(s) changed",
@@ -284,6 +290,9 @@
       "card.deepHint": "Głęboko: najpierw lekkie czyszczenie, potem usypianie kart. Dostępne Przywróć.",
       "card.gameHint": "Tryb gry: Hardcore 2, wstrzymane cykliczne funkcje i wygaszone niepotrzebne karty.",
       "card.gameHintOn": "Tryb gry włączony — Hardcore 2, liczniki wstrzymane, karty w tle bezczynne",
+      "feedback.gameLight": "mody: {count} zapożyczonych wartości, wracają po wyjściu",
+      "feedback.gameLightOwn": "mody: twój Lekki profil zostaje twój",
+      "feedback.gameTransparency": "przezroczystość bez zmian: zmienia ją tylko restart",
       "card.tuner": "Mody",
       "card.tunerHint": "Lekki profil: rozmycia na 0, animacje i cienie wyłączone, w innych modach. Zapisuje tylko istniejące preferencje, wypisuje je, a Cofnij przywraca wszystkie stare wartości.",
       "card.tunerOn": "Lekki profil włączony — zmieniono {count} preferencji modów",
@@ -468,6 +477,21 @@
       ? boostWidgetText(language, "card.restoreLabel", { panels, tabs })
       : boostWidgetText(language, "card.nothingRestore");
   }
+  // P6: what the game did about the other mods, and the one pref it could not take. Both are facts about THIS game, so
+  // they are printed with the rest of the report and nowhere else.
+  function boostWidgetGameLightLine(state, language) {
+    const src = state && typeof state === "object" ? state : {};
+    const light = src.light && typeof src.light === "object" ? src.light : null;
+    const parts = [];
+    if (light && light.borrowed)
+      parts.push(boostWidgetText(language, "feedback.gameLight", {
+        count: Array.isArray(light.changed) ? light.changed.length : 0,
+      }));
+    else if (light && light.reason === "already-on") parts.push(boostWidgetText(language, "feedback.gameLightOwn"));
+    const transparency = src.transparency && typeof src.transparency === "object" ? src.transparency : null;
+    if (transparency && transparency.state === "on") parts.push(boostWidgetText(language, "feedback.gameTransparency"));
+    return parts.join(" \u00b7 ");
+  }
   function boostWidgetFeedbackText(state, language) {
     const src = state && typeof state === "object" ? state : {};
     const unloaded = src.unloaded && typeof src.unloaded === "object" ? src.unloaded : {};
@@ -480,12 +504,14 @@
     });
     if (kept.length > 3)
       names.push(boostWidgetText(language, "feedback.keptMore", { count: kept.length - 3 }));
-    return boostWidgetText(language, "feedback.gameOn", {
+    const line = boostWidgetText(language, "feedback.gameOn", {
       mb: boostWidgetNumber(src.freedMB ?? src.finalFreedMB, 0),
       tabs: boostWidgetNumber(unloaded.tabs, 0),
       panels: boostWidgetNumber(unloaded.panels, 0),
       kept: names.length ? names.join(", ") : boostWidgetText(language, "feedback.keptNone"),
     });
+    const extra = boostWidgetGameLightLine(src, language);
+    return extra ? line + " \u00b7 " + extra : line;
   }
   function boostWidgetOffText(snapshot, language) {
     const restore = boostWidgetRestoreLabel(snapshot, language);
@@ -2614,6 +2640,46 @@
       // A teardown that runs without an exit (a window closing in a game) must not leave the mount point dirty either.
       window.addEventListener("unload", () => holdHardcoreLevel(false), { once: true });
 
+      /* P6 — the rest of "everything heavy" (§1.9): the Light profile, and the one thing a game cannot take. */
+
+      // Transparent Zen's page transparency is `browser.tabs.allow_transparent_browser`, and Firefox reads it when it
+      // builds a widget, so a change needs a restart. Turning it off for a game therefore cannot be a switch that goes
+      // on and comes back on exit; and turning it on at the end of a game would be a restart the person did not ask
+      // for. Game Mode reports the state instead of touching it, and the report says so in those words.
+      const TRANSPARENCY_PREF = "browser.tabs.allow_transparent_browser";
+      function transparencyState() {
+        // `state` is "absent" when the preference is not in this profile at all: a browser without the mod, or an
+        // older one, has nothing for a game to weigh. Reporting that separately from "off" is the same rule the Light
+        // profile follows for a row whose preference does not exist.
+        try {
+          const type = Services.prefs.getPrefType(TRANSPARENCY_PREF);
+          if (type === Services.prefs.PREF_INVALID || type === 0) return { pref: TRANSPARENCY_PREF, state: "absent" };
+          return { pref: TRANSPARENCY_PREF, state: prefBool(TRANSPARENCY_PREF, false) ? "on" : "off" };
+        } catch (_) {
+          return { pref: TRANSPARENCY_PREF, state: "absent" };
+        }
+      }
+
+      // The Light profile, borrowed for the game. `applyLightProfile` is used directly and NOT `setLightProfile`: the
+      // switch is the person's, and a game must not leave it on or off after it ends. The undo records are in memory,
+      // so an exit restores exactly the values the game found. A profile the person already switched on is left to
+      // them -- borrowing it would undo their own choice on exit.
+      // The answer always has the same shape -- `borrowed`, `changed`, `restored` and a `reason` when it did nothing --
+      // because the report and the test read it without a branch per case.
+      function borrowLightForGame(on) {
+        if (on) {
+          if (gameMode.lightBorrowed) return { borrowed: true, changed: [], restored: [] };
+          if (prefBool(PREF.LIGHT_PROFILE, false))
+            return { borrowed: false, changed: [], restored: [], reason: "already-on" };
+          const result = applyLightProfile();
+          gameMode.lightBorrowed = true;
+          return { borrowed: true, changed: result.changed, restored: [] };
+        }
+        if (!gameMode.lightBorrowed) return { borrowed: false, changed: [], restored: [], reason: "not-borrowed" };
+        gameMode.lightBorrowed = false;
+        return { borrowed: false, changed: [], restored: undoLightProfile() };
+      }
+
       // Which of these may be deactivated. `exempt` is the podcast (an audible tab) and the video preview's source tab:
       // the plan's own exception list, and the owner gate is exactly that a podcast keeps playing.
       //
@@ -2697,6 +2763,9 @@
         on: false, saved: new Map(), woke: [], pausedBy: false, run: 0,
         // G12: "held" while Hardcore level 2 is standing in for this game, "released" after the exit.
         hardcore: "released",
+        // P6: whether the Light profile was applied BY the game (and must be undone on exit), and what the
+        // transparency preference says. The person's own Light-profile switch is never written by either.
+        lightBorrowed: false, light: null,
         lastActed: 0, lastResult: null, lastPlan: null,
         // G8: the final memory report and the one-shot cleanup chain belong to the current Game Mode run only.
         beforeMB: null, afterMB: null, finalMB: null, freedMB: null, finalFreedMB: null,
@@ -3054,6 +3123,9 @@
           // G12: the hardcore half of the game (effects sheet, pause hold, background modules) is held by name,
           // so the person's own level is never written and comes back by itself on exit.
           gameMode.hardcore = holdHardcoreLevel(true);
+          // P6: the other mods' expensive looks go too, through the Light profile's own plan (it only writes
+          // preferences that already exist, and it records every old value), then give them back on exit.
+          gameMode.light = borrowLightForGame(true);
           // G2/G4/G8: one dry run decides what may sleep and whether the selected tab is parked. `parkSelected`
           // creates ONE ephemeral tab now and defers the selection/unload. The G8 pass waits for that same door,
           // then unloads exactly the planned tabs and panel records through G1's sleepPanelRecord helper. No
@@ -3098,6 +3170,9 @@
         }
         // G12: hand Hardcore back the saved level; Game Mode never leaves level 2 latched in the window.
         gameMode.hardcore = holdHardcoreLevel(false);
+        // P6: and the mods' looks the game borrowed, before Hardcore's level comes back, so the window is already
+        // repairing itself rather than drawing one heavy frame with every blur still on.
+        gameMode.light = borrowLightForGame(false);
         syncPanelActivity();
         // G8: an enabled limiter takes its normal one-shot cadence back on exit, never during the game.
         armLimiter();
@@ -3115,6 +3190,9 @@
           // G12: Game Mode's own hardcore level, and the level actually in force (a saved level 3 wins).
           hardcore: gameMode.hardcore,
           hardcoreLevel: hardcoreMode()?.level?.() ?? null,
+          // P6: the Light profile the game borrowed (never the person's switch), and the one pref a game cannot take.
+          light: gameMode.light || null,
+          transparency: transparencyState(),
           stronger: prefBool(PREF.STRONGER_SAVER, false),
           saved: gameMode.saved.size,
           woke: gameMode.woke.length,
@@ -3547,6 +3625,9 @@
         cancelGameModeWork("destroy");
         // G12: a window torn down during a game hands Hardcore back before the mode is disposed.
         if (gameMode.hardcore === "held") holdHardcoreLevel(false);
+        // P6: and the mods' looks the game borrowed, for the same reason -- a window that closes mid-game must not
+        // leave the other mods light with no record left to undo it.
+        if (gameMode.lightBorrowed) borrowLightForGame(false);
         disposed = true;
         // G5: cancel the restore chain and remove every owned load listener/timeout before the window goes away.
         cancelRestore("destroy");
