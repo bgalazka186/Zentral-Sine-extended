@@ -17997,6 +17997,10 @@
 
     function createSheet({ store, adapter, env, ensureStore }) {
       const token = {};
+      // The wall clock of this sheet. Everything that answers "what day is it" goes through it: `env.now` exists so a
+      // test (and a replay) can hold the clock still, and a date surface that reads `Date.now()` directly instead
+      // would silently ignore it — which is exactly how a "Notes by date" dialog used to open on the real today.
+      const nowMs = () => (env && env.now ? env.now() : Date.now());
       const cleanups = [];
       const resources = createResourceRegistry();
       let openWindowOff = [];
@@ -20555,7 +20559,6 @@
       }
 
       // ---- reminders (P2) ----------------------------------------------------------------------
-      const nowMs = () => (env.now ? env.now() : Date.now());
       function reminderText(t) {
         return remindDateText(t) + " " + remindTimeText(t);
       }
@@ -26079,7 +26082,7 @@
       const pointAnchor = (e) => ({ getBoundingClientRect: () => ({ left: e.clientX, top: e.clientY, right: e.clientX + 1, bottom: e.clientY + 1, width: 1, height: 1 }) });
       // Where today's quick-capture line goes: { id, body, at } (the note is created when missing, like openDay does).
       function todayCaptureTarget() {
-        const { ms, ymd } = dateTarget("today", Date.now());
+        const { ms, ymd } = dateTarget("today", nowMs());
         if (dateMode() === "single") {
           let j = store.list().find(isJournal);
           if (!j) j = store.create("# " + JOURNAL_TITLE + "\n", "");
@@ -28362,7 +28365,7 @@
         openDay(ms, ymd);
       }
       function askOtherDate(initialDate = "") {
-        const d = field("Date", parseYmd(initialDate) ? initialDate : ymdOf(Date.now()), "14, 14.11 or 2026-11-03");
+        const d = field("Date", parseYmd(initialDate) ? initialDate : ymdOf(nowMs()), "14, 14.11 or 2026-11-03");
         const dEntry = bindEntry(d, { kind: "date", onEnter: () => go() });
         const pickBtn = chip("Pick day\u2026");
         pickBtn.title = "Pick the day in a calendar";
@@ -28443,7 +28446,7 @@
         const intervalRow = h("label", { class: "zn-field-row zn-recurrence-interval" }, h("span", {}, "Repeat every"), interval, h("span", {}, "interval(s)"));
         const dayCodes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"], dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
         const startMs = current.start?.date ? parseYmd(current.start.date) : Date.parse(current.start?.dateTime || "");
-        const defaultDay = Number.isFinite(startMs) ? new Date(startMs).getDay() : new Date().getDay();
+        const defaultDay = Number.isFinite(startMs) ? new Date(startMs).getDay() : new Date(nowMs()).getDay();
         const initialDays = currentRule?.byday?.length ? currentRule.byday.map((day) => ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day]) : [ ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][defaultDay] ];
         const dayChecks = dayCodes.map((code, i) => {
           const input = h("input", { type: "checkbox", "aria-label": dayLabels[i] }); input.checked = initialDays.includes(code);
@@ -29068,7 +29071,7 @@
         // A cancelled import is an exception, not an event: it is the one thing that never goes back out.
         const all = (items.list() || []).filter((it) => it && !it.x?.icsCancelled);
         if (!all.length) { flash(t("cal.ics.exportEmpty")); return; }
-        const year = new Date().getFullYear();
+        const year = new Date(nowMs()).getFullYear();
         const inYear = all.filter((it) => {
           const start = C.parseYmd(it.start?.date) || new Date(it.start?.dateTime || "");
           return Number.isFinite(start?.getTime?.()) && start.getFullYear() === year;
@@ -29098,7 +29101,7 @@
           const out = C.icsFromItems(chosen, { now: Date.now(), name: "Zentral Notes" });
           if (!out.count) { closeDialog(); flash(t("cal.ics.exportEmpty")); return; }
           closeDialog();
-          Promise.resolve(env.saveIcs(out.text, "zentral-notes-" + CALENDAR_PART.ymd(new Date()))).then((saved) => {
+          Promise.resolve(env.saveIcs(out.text, "zentral-notes-" + CALENDAR_PART.ymd(new Date(nowMs())))).then((saved) => {
             if (saved) flash(t("cal.ics.exportDone", { n: out.count }));
             focusEditor();
           }).catch((error) => { warn(error); flash(t("cal.ics.exportFailed")); });
@@ -33535,7 +33538,7 @@
       async function exportBackupZip() {
         try {
           const archive = await store.buildBackupArchive();
-          const d = new Date();
+          const d = new Date(nowMs());
           const day = CALENDAR_PART?.ymd ? CALENDAR_PART.ymd(d) : d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
           const file = await pick(Ci.nsIFilePicker.modeSave, "Save full Notes backup (ZIP)", "zentral-notes-backup-" + day + ".zip", "zip");
           if (!file) return { ok: false, cancelled: true };
