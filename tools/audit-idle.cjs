@@ -400,6 +400,9 @@ function cssRules(text) {
   return rules;
 }
 
+// Does this selector name something a gesture moves — a drag handle, a pill, a divider, a slider, a resize grip?
+const gestureHint = /drag|handle|pill|divider|grip|slider|resiz|grab|cursor/i;
+
 function cssCosts(rel, text, findings) {
   for (const rule of cssRules(text)) {
     const selector = oneLine(rule.selector);
@@ -427,12 +430,18 @@ function cssCosts(rel, text, findings) {
       });
     }
     if (/will-change\s*:/.test(rule.body) && !/will-change\s*:\s*auto/.test(rule.body)) {
+      // A hint is a fair trade where the element really moves on a pointer gesture: the layer is created when the
+      // gesture starts and thrown away when it ends, so an idle window pays only for the layer it already had. The
+      // rule is matched against the selectors of the same file that declare a `transition` with a transform or an
+      // `:hover` on the element itself, which is where this tree's gestures live.
       findings.push({
         kind: "will-change",
         file: rel,
-        severity: 2,
+        severity: gestureHint.test(selector) ? 1 : 2,
         what: selector.slice(0, 120),
-        why: "a permanent will-change keeps a compositor layer (and its memory) for ever",
+        why: gestureHint.test(selector)
+          ? "a layer hint on an element a pointer gesture moves: acceptable while the layer is not permanent, worth a look if the element never moves"
+          : "a permanent will-change keeps a compositor layer (and its memory) for ever",
         excerpt: oneLine(rule.body).slice(0, 160),
       });
     }

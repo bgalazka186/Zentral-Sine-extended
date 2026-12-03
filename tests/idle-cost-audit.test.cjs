@@ -92,6 +92,21 @@ test("every detector still fires on a source built to trip it, at the right line
     assert.equal(at(kind).length, 1, `the audit no longer reports ${kind}: its detector is broken`);
 });
 
+test("a layer hint on a drag handle ranks below one on a container that never moves", () => {
+  // Both are worth reading, but only one of them is a candidate for "the layer is created when the gesture starts".
+  const found = runOn({
+    "extension/hints.css": [
+      ".panel-drag-handle { will-change: transform; }",
+      ".apps-container { will-change: transform, opacity; }",
+    ].join("\n"),
+  });
+  const rows = found.filter((finding) => finding.kind === "will-change");
+  assert.equal(rows.length, 2, "both hints are reported");
+  assert.equal(rows.find((finding) => /drag-handle/.test(finding.what)).severity, 1);
+  assert.equal(rows.find((finding) => /apps-container/.test(finding.what)).severity, 2);
+  assert.match(rows.find((finding) => /apps-container/.test(finding.what)).why, /permanent/);
+});
+
 test("a chain written as an arrow is found too, in each of the three shapes", () => {
   // The first version of the detector only understood `function name() {}` and so missed ten real chains in this
   // tree: a poll, a retry, a pump, a tick and several sync passes are all arrows.
