@@ -259,6 +259,22 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 
 1. **[ME]** Run the compatibility audit as in `docs/zen-1243b-compat-audit.md` and `docs/zen-125t-compat-audit.md`; write `docs/zen-125b-compat-audit.md`
    (compact sidebar attributes, toolbox and sidebar ids, tab and folder APIs, essentials, prefs). This replaces the old "1.24.3b audit" row.
+   **DONE 2026-12-03 — `docs/zen-125b-compat-audit.md`.** Done against the **real `1.25b` tree** (tag → commit `046d15f`, published 2026-11-29,
+   Firefox 161.0, source downloaded, not audit by release-notes prose). Every host Zentral uses is still there under the same id
+   (`#navigator-toolbox`, `#zen-essentials`, `#tabbrowser-tabs`, `#tabbrowser-tabpanels`, `#zen-appcontent-wrapper`, `#browser`); `zen-compact-mode` and
+   `zen-right-side` are still written where Zentral reads them; the Little Zen gate is still keyed on the attribute 1.25b actually ships
+   (`zen-little-window-urlbar-only`, on a window that keeps `windowtype="navigator:browser"`); `gBrowser.pinTab`, `createFolder`, the `zen-folder` CSS
+   variables and `zen-workspace-switched` are unchanged; all five Spaces-sync files OW-122 shields still exist, while the older `ZenPinnedTabsStorage`
+   no longer does (the old shield is genuinely dead). The new Alt+click / Ctrl+Alt+click do not collide: Zentral's window-level click handlers are
+   capture-phase but never `preventDefault`/`stopPropagation`.
+   **It also found a real bug** (finding 11): Zentral repaired a collapsed addon-host folder with `gZenFolders.relayoutCollapsedFolder(folder)` — a name
+   that has **never existed** in Zen (1.24.3b and 1.25b both define only `relayoutCollapsedFolders()`, no argument), so the optional-chained call was a
+   silent no-op since the first commit and the folder's margins were left from the previous layout. Fixed. `tests/zen-125b-compat.test.cjs` (8) pins the
+   fix and every name the audit leans on; it fails against the old line. Suite 365/365, baseline re-saved.
+   **Left for you (OWNER GATE, in the doc):** the right-side sidebar switch with a panel open, Little Zen from another app, Alt+click/Ctrl+Alt+click
+   inside a panel, glance + `Cmd/Ctrl+1-9`, and compact mode with many tabs. One item is deliberately **not** patched: the addon-folder path has no
+   `zen-glance-tab` guard (the tab-drag code does); a one-line guard is proposed in the doc but not applied, because nothing shows a glance tab
+   reaching it today and a change without a failing test behind it is a guess.
 2. **[OWNER]** A capture with a Little Zen window open (the assistant writes the snippet): `location.href`, `windowtype`, `chromehidden`, `window.toolbar.visible`, the root
    attributes, `window.opener`. The old plan already found that Little Zen exists on the Twilight channel and that its window type was still unconfirmed.
 3. **[ME]** Check the popup gate (`zentralWindowSkipReason`, loader and standalone shim) against the capture; add its signature if it is not skipped; test; keep failing open.

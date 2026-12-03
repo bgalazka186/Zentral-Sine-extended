@@ -1272,7 +1272,11 @@
           folder.collapsed = !isAddonHostFolderVisible();
           if (folder.collapsed) {
             folder.removeAttribute("has-active");
-            window.gZenFolders?.relayoutCollapsedFolder?.(folder);
+            // Zen's name is relayoutCollapsedFolders (plural) and takes no argument: it re-measures every collapsed
+            // folder, deepest first. The singular was never in Zen (1.24.3b and 1.25b both define only the plural),
+            // so this call has always been a silent no-op and the folder's margins were left at whatever the
+            // previous layout produced. Optional chaining keeps a host without gZenFolders working.
+            window.gZenFolders?.relayoutCollapsedFolders?.();
           }
         } catch (_) {}
       }, 0);
