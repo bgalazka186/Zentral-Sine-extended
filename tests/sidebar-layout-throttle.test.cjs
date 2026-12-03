@@ -103,7 +103,7 @@ test("sidebarLayoutDelay is the wait of the plan", () => {
 });
 test("the counters start at zero and the diagnostics report shows them", () => {
   assert.deepEqual({ ...ctx.stats }, {
-    passes: 0, throttled: 0, deferred: 0, rootWrites: 0, panelMoves: 0, panelKept: 0, slowestMs: 0, lastMs: 0,
+    passes: 0, throttled: 0, deferred: 0, rootWrites: 0, panelMoves: 0, panelKept: 0, reveals: 0, slowestMs: 0, lastMs: 0,
   });
   assert.match(src, /registerDiagnosticReporter\?\.\("Sidebar layout", \(\) => \(\{/);
   assert.match(src, /quietMs: SIDEBAR_LAYOUT_QUIET_MS,\s*maxWaitMs: SIDEBAR_LAYOUT_MAX_WAIT_MS,/);
@@ -125,7 +125,8 @@ test("a caller and a deliberate change are never held back", () => {
   assert.match(src, /observe: \(\) => \{\s*window\.Zentral\?\.Apps\?\.scheduleRepositionGrid\?\.\(0\);\s*queue\(\{ ignoreMotion: true \}\);/);
 });
 test("the sidebar moving is noticed: its inline style and a transition that starts", () => {
-  assert.match(src, /record\.attributeName === "style" && record\.target === native\)\s*noteMotion\(\);/);
+  // The write also stamps `lastStyleMotion`, which is what tells the panel layer a reveal is being slid.
+  assert.match(src, /record\.attributeName === "style" && record\.target === native\)\s*\{\s*noteMotion\(\);\s*lastStyleMotion = Date\.now\(\);\s*\}/);
   assert.match(src, /props\.set\(event\.propertyName, Date\.now\(\) \+ 5000\);\s*noteMotion\(\);/);
   assert.match(src, /const sidebarTransitioning = \(\) => \{/, "a transition whose end never arrives is dropped");
 });

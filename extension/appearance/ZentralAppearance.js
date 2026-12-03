@@ -1157,19 +1157,41 @@
       )
         queueArtworkScale(true);
     });
-    const artworkLayoutObserver = new MutationObserver(() =>
-      queueArtworkScale(),
-    );
+    // Where native artwork can appear: the tab strip, the sidebar/toolbar that holds it and its workspace
+    // indicator. Watching the document element for child lists made a record for every node the browser chrome
+    // inserts anywhere (tabs, tooltips, menus, panel contents) while this preference is on. These hosts cover the
+    // folder icons and the workspace indicator, and a layout that has none of them falls back to the document
+    // element. The hosts are looked up again whenever a layout attribute changes, so a replaced sidebar is picked up.
+    const artworkHosts = () => {
+      const hosts = ["tabbrowser-tabs", "navigator-toolbox", "sidebar-box"]
+        .map((id) => document.getElementById(id))
+        .filter((node) => node && node.isConnected !== false);
+      return hosts.length ? hosts : [document.documentElement];
+    };
+    let artworkAnchors = [];
+    function observeArtworkHosts() {
+      const hosts = artworkHosts();
+      if (
+        hosts.length === artworkAnchors.length &&
+        hosts.every((node, index) => node === artworkAnchors[index])
+      )
+        return;
+      artworkObserver.disconnect();
+      artworkAnchors = hosts;
+      for (const node of hosts)
+        artworkObserver.observe(node, { subtree: true, childList: true });
+    }
+    const artworkLayoutObserver = new MutationObserver(() => {
+      observeArtworkHosts();
+      queueArtworkScale(true);
+    });
     let artworkWatching = false;
     function syncArtworkObservation() {
       const enabled = ctx.getPref(LOOK_PREFS.DENSITY_ICONS, false) === true;
       if (enabled && !artworkWatching) {
-        // Keep child discovery rooted above native sidebar replacements, while
-        // attribute observation stays on the root itself.
-        artworkObserver.observe(document.documentElement, {
-          subtree: true,
-          childList: true,
-        });
+        // Child discovery stays on the hosts above, while attribute
+        // observation stays on the root itself.
+        observeArtworkHosts();
         artworkLayoutObserver.observe(document.documentElement, {
           attributes: true,
           attributeFilter: [
@@ -1183,6 +1205,7 @@
         artworkWatching = true;
       } else if (!enabled && artworkWatching) {
         artworkObserver.disconnect();
+        artworkAnchors = [];
         artworkLayoutObserver.disconnect();
         artworkWatching = false;
       }
@@ -1193,6 +1216,7 @@
       if (artworkFrame !== null) window.cancelAnimationFrame(artworkFrame);
       artworkFrame = null;
       artworkObserver.disconnect();
+      artworkAnchors = [];
       artworkLayoutObserver.disconnect();
       artworkResize?.disconnect();
       for (const node of artworkNodes)

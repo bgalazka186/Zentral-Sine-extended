@@ -18206,6 +18206,15 @@
       const prefStr = (k, d) => String(getPref(k, d) ?? d);
       const THEME_PALETTE_PREFS = new Set([PREF.THEME, PREF.LOOK_BG, PREF.LOOK_TEXT, PREF.LOOK_ACCENT, PREF.LOOK_LINE]);
       const paletteRefreshers = new Set();
+      // What the sheet's colours come from. A refresh that resolves the same surface changes nothing.
+      function surfaceKey(spec) {
+        try {
+          return JSON.stringify(spec) || "";
+        } catch (_) {
+          return String(Math.random()); // cannot be compared: treat it as changed
+        }
+      }
+      let lastSurfaceKey = "";
       function currentSurfaceSpec() {
         const rootDoc = document.documentElement;
         const attrTheme = rootDoc?.getAttribute?.("zentral-notes-theme") || "";
@@ -18263,6 +18272,7 @@
       }
       function syncSheetSurfaceTokens() {
         const s = currentSurfaceSpec();
+        lastSurfaceKey = surfaceKey(s);
         root.dataset.scheme = s.scheme;
         root.style.setProperty("--zn-accent-safe", s.accent);
         root.style.setProperty("--zn-accent-outline", s.accentOutline);
@@ -18356,9 +18366,30 @@
         // The tokens themselves can change without any event reaching this window (a theme re-applied by stylesheet or
         // by the parent process). Watching the root's attributes catches the attribute-driven path the theme service
         // uses (zentral-effective-theme, lwtheme, lwtheme-brighttext).
-        const themeObserver = new MutationObserver(() => refreshSheetThemeColors());
+        // The root's inline style is watched too, because the Notes look variables live there. Everything else writes
+        // its variables there as well (the sidebar layout pass, the panel, other modules), and a refresh for each of
+        // those re-renders the open sheet. So a style change is looked at once per frame, and only a surface that
+        // really changed is refreshed.
+        let styleCheckFrame = 0;
+        const themeObserver = new MutationObserver((records) => {
+          if (records.some((record) => record.attributeName !== "style")) {
+            refreshSheetThemeColors();
+            return;
+          }
+          if (styleCheckFrame || destroyed) return;
+          styleCheckFrame = window.requestAnimationFrame(() => {
+            styleCheckFrame = 0;
+            if (destroyed) return;
+            if (surfaceKey(currentSurfaceSpec()) === lastSurfaceKey) return;
+            refreshSheetThemeColors();
+          });
+        });
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["zentral-effective-theme", "zentral-contrast-policy", "lwtheme", "lwtheme-brighttext", "lwt-default-theme-in-dark-mode", "style"] });
-        cleanups.push(() => themeObserver.disconnect());
+        cleanups.push(() => {
+          themeObserver.disconnect();
+          if (styleCheckFrame) window.cancelAnimationFrame(styleCheckFrame);
+          styleCheckFrame = 0;
+        });
       } catch (_) {}
       try {
         const mq = window.matchMedia?.("(prefers-color-scheme: light)");

@@ -41,6 +41,16 @@
         SVG_STRINGS,
         WELL_KNOWN_SERVICES,
       } = shared;
+      // Where a `zen-library` element can appear with [open] already set. Only these parents are watched for added
+      // children; see syncLibraryPanelGuard.
+      let libraryChildObserver = null;
+      let libraryChildParents = new WeakSet();
+      const watchLibraryChildren = (node) => {
+        if (!node || libraryChildParents.has(node) || !libraryChildObserver)
+          return;
+        libraryChildParents.add(node);
+        libraryChildObserver.observe(node, { childList: true });
+      };
       return {
         libraryPanelGuardEnabled() {
           return (
@@ -192,13 +202,15 @@
             access.libraryGuardStyle.textContent =
               ":root[zentral-library-panel-conflict]:has(zen-library[open]) #zen-app-panel-root { visibility: hidden !important; pointer-events: none !important; }";
             document.documentElement.appendChild(access.libraryGuardStyle);
-            access.libraryGuardObserver = new MutationObserver((records) => {
+            const onGuardMutation = (records) => {
               if (!this.libraryPanelGuardEnabled()) return;
               for (const record of records) {
                 if (
                   record.type === "attributes" &&
                   record.target.localName === "zen-library"
                 ) {
+                  // Wherever the element lives, a replacement of it is noticed from here on.
+                  watchLibraryChildren(record.target.parentElement);
                   if (!record.target.hasAttribute("open")) {
                     access.libraryYieldingToPanel = false;
                     document.documentElement.removeAttribute(
@@ -235,10 +247,12 @@
                   this.closePanelsForLibrary();
                 }
               }
-            });
+            };
+            // Attributes: only four names, anywhere in the document. That is a filter check per attribute change and
+            // nothing else, and it catches the library's own `open` wherever Zen keeps the element.
+            access.libraryGuardObserver = new MutationObserver(onGuardMutation);
             access.libraryGuardObserver.observe(document.documentElement, {
               subtree: true,
-              childList: true,
               attributes: true,
               attributeFilter: [
                 "open",
@@ -247,6 +261,17 @@
                 "zen-sidebar-right",
               ],
             });
+            // Added children: watching the whole document for them made every node the browser chrome inserts or
+            // removes (tabs, tooltips, menus, the URL bar's results) a record here. Only the places a library can be
+            // dropped into are watched: the document element, the body if there is one, and the parent of a library
+            // that is already there. Zen toggles the element's `open` attribute when it opens the library, which the
+            // attribute observer above sees at any depth.
+            libraryChildObserver = new MutationObserver(onGuardMutation);
+            watchLibraryChildren(document.documentElement);
+            watchLibraryChildren(document.body);
+            watchLibraryChildren(
+              document.querySelector("zen-library")?.parentElement,
+            );
             // If enabled while both are visible, Library owns the space.
             if (document.querySelector("zen-library[open]"))
               this.closePanelsForLibrary();
@@ -258,6 +283,9 @@
         removeLibraryPanelGuard() {
           access.libraryGuardObserver?.disconnect();
           access.libraryGuardObserver = null;
+          libraryChildObserver?.disconnect();
+          libraryChildObserver = null;
+          libraryChildParents = new WeakSet();
           if (
             access.libraryGuardAPI &&
             access.libraryGuardAPI.animateProgress ===

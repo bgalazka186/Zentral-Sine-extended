@@ -1255,6 +1255,27 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         }
 
         let cleanupObservers = [];
+        // Observers and tracers that only have work to do while the logger is on. They are attached and detached
+        // with the diagnostics preference (see "Respect Diagnostics Prefs" at the end of this module).
+        let tracerCleanups = [];
+        let tracersAttached = false;
+        const attachTracers = () => {
+          if (tracersAttached) return;
+          tracersAttached = true;
+          setupLayoutObservers();
+          setupTabContextMenuTracer();
+          setupTabDragAndSplitViewTracer();
+        };
+        const detachTracers = () => {
+          if (!tracersAttached) return;
+          tracersAttached = false;
+          tracerCleanups.forEach((fn) => {
+            try {
+              fn();
+            } catch (_) {}
+          });
+          tracerCleanups = [];
+        };
         const MAX_ENTRIES = 8000;
         const ringBuffer = window._zentralLoggerRingBuffer || [];
         window._zentralLoggerRingBuffer = ringBuffer;
@@ -1996,8 +2017,18 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               }
             }
           });
-          rootObserver.observe(document.documentElement, { attributes: true });
-          cleanupObservers.push(() => rootObserver.disconnect());
+          // Only the four names the callback reads: without the filter every attribute the browser or another module
+          // writes on the root (the inline style alone changes on every layout pass) became a record to throw away.
+          rootObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: [
+              "zen-right-side",
+              "zen-sidebar-collapsed",
+              "zen-single-toolbar",
+              "zentral-label-opacity-below-85",
+            ],
+          });
+          tracerCleanups.push(() => rootObserver.disconnect());
 
           // 2. Apps Grid Observer
           const grid = document.getElementById("zen-apps-sidebar-grid");
@@ -2026,7 +2057,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               childList: true,
               subtree: false,
             });
-            cleanupObservers.push(() => gridObserver.disconnect());
+            tracerCleanups.push(() => gridObserver.disconnect());
             if (isLoggerEnabled()) {
               ZentralLogger.layout("AppsGrid", "Apps Grid observer attached.");
             }
@@ -2066,7 +2097,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               attributes: true,
               attributeFilter: ["collapsed", "label", "style", "class"],
             });
-            cleanupObservers.push(() => tabGroupObserver.disconnect());
+            tracerCleanups.push(() => tabGroupObserver.disconnect());
           }
         }
 
@@ -2164,7 +2195,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             });
           };
           window.addEventListener("contextmenu", onContextMenu, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("contextmenu", onContextMenu, true),
           );
 
@@ -2205,7 +2236,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               attributes: true,
               attributeFilter: ["label", "hidden", "disabled", "class"],
             });
-            cleanupObservers.push(() => observer.disconnect());
+            tracerCleanups.push(() => observer.disconnect());
           }
 
           const onPopupShowing = (e) => {
@@ -2235,7 +2266,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             );
           };
           window.addEventListener("popupshowing", onPopupShowing, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("popupshowing", onPopupShowing, true),
           );
 
@@ -2252,7 +2283,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             );
           };
           window.addEventListener("popupshown", onPopupShown, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("popupshown", onPopupShown, true),
           );
 
@@ -2268,7 +2299,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             );
           };
           window.addEventListener("popuphiding", onPopupHiding, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("popuphiding", onPopupHiding, true),
           );
 
@@ -2297,7 +2328,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             }
           };
           window.addEventListener("command", onCommand, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("command", onCommand, true),
           );
         }
@@ -2383,7 +2414,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               true,
             );
             tabContainer.addEventListener("mouseup", onTabStripMouseUp, true);
-            cleanupObservers.push(() => {
+            tracerCleanups.push(() => {
               tabContainer.removeEventListener(
                 "mousedown",
                 onTabStripMouseDown,
@@ -2442,7 +2473,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           window.addEventListener("dragstart", onDragStart, true);
           window.addEventListener("dragend", onDragEnd, true);
           window.addEventListener("drop", onDrop, true);
-          cleanupObservers.push(() => {
+          tracerCleanups.push(() => {
             window.removeEventListener("dragstart", onDragStart, true);
             window.removeEventListener("dragend", onDragEnd, true);
             window.removeEventListener("drop", onDrop, true);
@@ -2459,7 +2490,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             );
           };
           window.addEventListener("TabSelect", onTabSelect, true);
-          cleanupObservers.push(() =>
+          tracerCleanups.push(() =>
             window.removeEventListener("TabSelect", onTabSelect, true),
           );
 
@@ -2486,7 +2517,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
                 }
                 return origSplitTabs.apply(this, arguments);
               };
-              cleanupObservers.push(() => {
+              tracerCleanups.push(() => {
                 splitter.splitTabs = origSplitTabs;
               });
             }
@@ -2507,7 +2538,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
                 }
                 return origActivateSplitView.apply(this, arguments);
               };
-              cleanupObservers.push(() => {
+              tracerCleanups.push(() => {
                 splitter.activateSplitView = origActivateSplitView;
               });
             }
@@ -2525,7 +2556,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
                 }
                 return origDeactivateCurrentSplitView.apply(this, arguments);
               };
-              cleanupObservers.push(() => {
+              tracerCleanups.push(() => {
                 splitter.deactivateCurrentSplitView =
                   origDeactivateCurrentSplitView;
               });
@@ -2553,7 +2584,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               }
               return origStartTabDrag.apply(this, arguments);
             };
-            cleanupObservers.push(() => {
+            tracerCleanups.push(() => {
               dragProto.startTabDrag = origStartTabDrag;
             });
           }
@@ -2807,6 +2838,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
 
         // Register cleanup handler on window for hot-reloading
         window._zentralLoggerCleanup = () => {
+          detachTracers();
           cleanupObservers.forEach((fn) => {
             try {
               fn();
@@ -2855,22 +2887,25 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           window.removeEventListener("unload", onLoggerUnload),
         );
 
-        // Run observers & tracers ONLY if enabled
-        if (document.readyState === "complete") {
-          setupLayoutObservers();
-          setupTabContextMenuTracer();
-          setupTabDragAndSplitViewTracer();
-        } else {
-          window.addEventListener(
-            "DOMContentLoaded",
-            () => {
-              setupLayoutObservers();
-              setupTabContextMenuTracer();
-              setupTabDragAndSplitViewTracer();
-            },
-            { once: true },
+        // Run observers & tracers ONLY while the logger is enabled. With the logger off (the default) nothing is
+        // observed at all: the root, the apps grid and the tab strip used to produce a mutation record for the
+        // logger to throw away on every layout write and every tab change, and the tab drag tracer patched the
+        // splitter for nothing. Turning the preference on attaches them; turning it off detaches them again.
+        const syncTracers = () =>
+          isLoggerEnabled() ? attachTracers() : detachTracers();
+        const onDebugPrefChanged = () => syncTracers();
+        Services.prefs.addObserver(
+          "zen.workspace.zentral.debug",
+          onDebugPrefChanged,
+        );
+        cleanupObservers.push(() => {
+          Services.prefs.removeObserver(
+            "zen.workspace.zentral.debug",
+            onDebugPrefChanged,
           );
-        }
+          detachTracers();
+        });
+        syncTracers();
 
         ZentralLogger.log(
           "Zentral-Logger",

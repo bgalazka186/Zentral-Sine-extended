@@ -1808,6 +1808,7 @@
       rootWrites: 0,
       panelMoves: 0,
       panelKept: 0,
+      reveals: 0,
       slowestMs: 0,
       lastMs: 0,
     };
@@ -1847,6 +1848,7 @@
         /^(transform|translate|width|height|min-width|max-width|left|right|inset.*|margin.*|padding.*|flex-basis|opacity)$/;
       let lastRun = 0,
         lastMotion = 0,
+        lastStyleMotion = 0,
         pendingSince = 0,
         waitTimer = null,
         forceNext = false,
@@ -1874,6 +1876,32 @@
         }
         return transitions.size > 0;
       };
+      // Is the compact sidebar being slid across the window right now (a reveal or a hide)? Only a translation of the
+      // sidebar counts: a width or margin change is a real geometry change, and whatever is placed from it follows
+      // that as before. The panel layer asks this so it does not chase a reveal frame by frame; the pass above
+      // places everything once the reveal has ended.
+      let revealWasMoving = false;
+      const sidebarRevealMoving = () => {
+        let moving = false;
+        if (compactMode()) {
+          const now = Date.now();
+          if (lastStyleMotion > 0 && now - lastStyleMotion < SIDEBAR_LAYOUT_QUIET_MS)
+            moving = true;
+          else {
+            const props = native ? transitions.get(native) : null;
+            if (props && native.isConnected)
+              for (const name of ["translate", "transform"]) {
+                const deadline = props.get(name);
+                if (deadline && deadline > now) moving = true;
+              }
+          }
+        }
+        // Counted for the diagnostics line, so a probe run shows how many reveals the panel layer sat out.
+        if (moving && !revealWasMoving) sidebarLayoutStats.reveals++;
+        revealWasMoving = moving;
+        return moving;
+      };
+      runtime.sidebarRevealMoving = sidebarRevealMoving;
       // queue()                          a pass when the sidebar allows it: spaced out, and in compact mode only
       //                                  once the sidebar is still
       // queue(true)                      a pass on the next frame whatever is going on (requestSidebarLayout)
@@ -1929,8 +1957,10 @@
       const anchors = new MutationObserver((records) => {
         // A reveal driven from script rewrites the sidebar's inline style on every animation frame.
         for (const record of records)
-          if (record.attributeName === "style" && record.target === native)
+          if (record.attributeName === "style" && record.target === native) {
             noteMotion();
+            lastStyleMotion = Date.now();
+          }
         queue();
       });
       const bind = () => {
@@ -2130,6 +2160,7 @@
       update();
       disposers.push(() => {
         delete runtime.requestSidebarLayout;
+        delete runtime.sidebarRevealMoving;
         disposed = true;
         if (frame != null) window.cancelAnimationFrame(frame);
         if (waitTimer != null) window.clearTimeout(waitTimer);

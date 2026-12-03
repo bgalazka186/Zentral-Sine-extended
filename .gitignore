@@ -27,6 +27,7 @@ docs/*
 !docs/ADDING_A_LANGUAGE.md
 !docs/MENU_BASELINE.md
 !docs/perf-results.md
+!docs/perf-audit-p3.md
 !docs/ow-114-pending-css-audit.md
 !docs/st7-4-agenda-rows-research.md
 !docs/bugfix-2026-11-18.md

@@ -43,6 +43,16 @@
         SVG_STRINGS,
         WELL_KNOWN_SERVICES,
       } = shared;
+      // positionPanel() runs on every frame of a transition. A custom property or an attribute that already holds
+      // the value is not written again: the browser would parse it, compare it and (for the attribute) hand a
+      // record to every observer that watches it, for nothing.
+      const setVarIfChanged = (style, name, value) => {
+        if (style && style.getPropertyValue?.(name) !== value)
+          style.setProperty(name, value);
+      };
+      const setAttrIfChanged = (el, name, value) => {
+        if (el.getAttribute?.(name) !== value) el.setAttribute(name, value);
+      };
       return {
         isSidebarRight() {
           if (typeof runtime.nativeSidebarSide === "function")
@@ -162,12 +172,36 @@
             }
           };
 
+          // A compact reveal only slides the sidebar across the window. Chasing it frame by frame is what made the
+          // reveal lag, and it went on for 200 ms after the reveal had ended; the runtime's layout pass places the
+          // panel once, with the final geometry. So while the runtime reports a reveal in progress this burst keeps
+          // its place and does no layout work, and the first frame after the reveal gives the apps bar its one
+          // settle and ends the burst. Every other change (a width, a margin, a resize) is followed as before.
+          const REVEAL_BURST_MAX_MS = 2000;
+          const revealMoving = () =>
+            window.ZentralRuntime?.sidebarRevealMoving?.() === true;
+          let revealBurst = false;
+          let revealBurstStart = 0;
+
           let rafId = null;
           let lastActivityTime = 0;
 
           const rafLoop = () => {
             if (!this._isTrackingPosition) return;
-            reposition();
+            const waitingForReveal =
+              revealBurst &&
+              revealMoving() &&
+              Date.now() - revealBurstStart < REVEAL_BURST_MAX_MS;
+            if (!waitingForReveal) {
+              if (revealBurst) {
+                revealBurst = false;
+                lastActivityTime = 0;
+                if (this.isPlacementVerticalBar())
+                  this.updateVerticalBarBounds();
+              } else {
+                reposition();
+              }
+            }
             for (const [target, properties] of this
               ._activePositionTransitions || []) {
               for (const [property, deadline] of properties)
@@ -177,6 +211,7 @@
                 this._activePositionTransitions.delete(target);
             }
             if (
+              waitingForReveal ||
               this._activePositionTransitions?.size ||
               Date.now() - lastActivityTime < 200
             ) {
@@ -194,6 +229,17 @@
               !access.dom.root?.hasAttribute("open")
             )
               return;
+            if (revealMoving()) {
+              if (!revealBurst) {
+                revealBurst = true;
+                revealBurstStart = Date.now();
+              }
+              if (!rafId) {
+                rafId = requestAnimationFrame(rafLoop);
+                this._positionTrackingRAF = rafId;
+              }
+              return;
+            }
             lastActivityTime = Date.now();
             if (!rafId) {
               rafId = requestAnimationFrame(rafLoop);
@@ -219,6 +265,12 @@
             }
           };
           this._sidebarResizeObserver = new ResizeObserver(() => {
+            // A reveal resizes the sidebar host as its content changes width. That is part of the reveal: the burst
+            // waits for the end of it and settles there.
+            if (revealMoving()) {
+              triggerBurst();
+              return;
+            }
             reposition();
           });
           const idsToObserve = [
@@ -290,7 +342,9 @@
           }
 
           this._docAttrObserver = new MutationObserver((mutations) => {
-            reposition();
+            // A root attribute that changes while the sidebar is being revealed is part of the reveal: the layout
+            // pass answers it when the reveal has ended.
+            if (!revealMoving()) reposition();
             triggerBurst();
           });
           this._docAttrObserver.observe(document.documentElement, {
@@ -457,15 +511,18 @@
             const isVbRight = this.isVerticalBarOnRight();
             const bounds = this.getAppsBarPanelBounds();
             // These properties are consumed only by Apps Bar CSS overrides.
-            root.style.setProperty(
+            setVarIfChanged(
+              root.style,
               "--zentral-appsbar-panel-inset",
               bounds.barInset + gap + "px",
             );
-            root.style.setProperty(
+            setVarIfChanged(
+              root.style,
               "--zentral-appsbar-edge-inset",
               bounds.barInset + "px",
             );
-            document.documentElement.style.setProperty(
+            setVarIfChanged(
+              document.documentElement.style,
               "--zentral-appsbar-push-extra",
               (bounds.autohide ? bounds.barInset : 0) + "px",
             );
@@ -493,7 +550,8 @@
               const inset = this.isPanelAttachedToRight()
                 ? window.innerWidth - sidebarRect.left
                 : sidebarRect.right;
-              root.style.setProperty(
+              setVarIfChanged(
+                root.style,
                 "--zentral-sidebar-edge-inset",
                 Math.max(0, inset) + "px",
               );
@@ -562,12 +620,12 @@
             root.style.left = "auto";
             root.style.right = targetRight + "px";
             root.style.transform = "translateX(0)";
-            root.setAttribute("data-panel-side", "right");
+            setAttrIfChanged(root, "data-panel-side", "right");
           } else {
             root.style.right = "auto";
             root.style.left = targetLeft + "px";
             root.style.transform = "translateX(0)";
-            root.setAttribute("data-panel-side", "left");
+            setAttrIfChanged(root, "data-panel-side", "left");
           }
           window.ZentralRuntime?.constrainPanelToSidebar?.(root);
         },

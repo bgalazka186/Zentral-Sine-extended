@@ -11,8 +11,9 @@
  * out of loader/ZentralRuntime.js and run against a small fake window: a clock the test steps, a sidebar whose rect
  * it moves, and transition events, attribute mutations and resize entries delivered the way the browser delivers
  * them. The pass's own counters (passes, deferred, rootWrites, panelMoves, panelKept) and the fake's counters
- * (reads, root writes, positionPanel calls) are what the assertions look at. This does NOT measure the lag in Zen:
- * the owner checks that with tools/console/measure-compact-reveal.js, whose report now shows the new counters.
+ * (reads, root writes, positionPanel calls) are what the assertions look at. The tracking also answers
+ * `runtime.sidebarRevealMoving()` for the panel layer, which is checked here too. This does NOT measure the lag in
+ * Zen: the owner checks that with tools/console/measure-compact-reveal.js, whose report now shows the new counters.
  */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -678,6 +679,45 @@ test("outside compact mode nothing waits: the panel keeps following the sidebar 
   }
 });
 
+test("the panel layer can ask whether the sidebar is being slid: only a translation in compact mode counts", () => {
+  const w = makeWorld();
+  try {
+    quiet(w);
+    assert.equal(w.runtime.sidebarRevealMoving(), false, "nothing is moving");
+    w.fire("transitionrun", { target: w.toolbox, propertyName: "width" });
+    assert.equal(w.runtime.sidebarRevealMoving(), false, "a width change is real geometry, not a reveal");
+    w.fire("transitionend", { target: w.toolbox, propertyName: "width" });
+    const before = w.reporters["Sidebar layout"]().reveals;
+    w.fire("transitionrun", { target: w.toolbox, propertyName: "translate" });
+    assert.equal(w.runtime.sidebarRevealMoving(), true, "a translation of the sidebar is a reveal");
+    w.runtime.sidebarRevealMoving();
+    assert.equal(w.reporters["Sidebar layout"]().reveals, before + 1, "and it is counted once for the diagnostics line");
+    w.fire("transitionend", { target: w.toolbox, propertyName: "translate" });
+    assert.equal(w.runtime.sidebarRevealMoving(), false, "and it ends with the transition");
+    w.fire("transitionrun", { target: w.toolbox, propertyName: "translate" });
+    w.step(5000);
+    assert.equal(w.runtime.sidebarRevealMoving(), false, "a transition whose end never arrives stops counting at its deadline");
+    w.writeSidebarStyle();
+    assert.equal(w.runtime.sidebarRevealMoving(), true, "a reveal driven from script rewrites the sidebar's inline style");
+    w.step(w.api.SIDEBAR_LAYOUT_QUIET_MS);
+    assert.equal(w.runtime.sidebarRevealMoving(), false, "until the sidebar has been still for the quiet period");
+  } finally {
+    w.dispose();
+  }
+});
+
+test("outside compact mode the sidebar is never reported as being revealed", () => {
+  const w = makeWorld({ compact: false });
+  try {
+    quiet(w);
+    w.fire("transitionrun", { target: w.toolbox, propertyName: "translate" });
+    w.writeSidebarStyle();
+    assert.equal(w.runtime.sidebarRevealMoving(), false);
+  } finally {
+    w.dispose();
+  }
+});
+
 test("teardown stops the tracking and takes the root variables away", () => {
   const w = makeWorld();
   try {
@@ -685,6 +725,7 @@ test("teardown stops the tracking and takes the root variables away", () => {
     assert.equal(w.root.style.getPropertyValue("--zentral-safe-left"), "44px");
     w.dispose();
     assert.equal(w.runtime.requestSidebarLayout, undefined);
+    assert.equal(w.runtime.sidebarRevealMoving, undefined);
     assert.equal(w.root.style.getPropertyValue("--zentral-safe-left"), "");
     assert.equal(w.root.getAttribute("zentral-safe-layout"), null);
     assert.equal(w.root.getAttribute("zentral-native-sidebar-side"), null);

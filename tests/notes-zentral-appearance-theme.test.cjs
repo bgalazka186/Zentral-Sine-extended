@@ -61,7 +61,7 @@ const settings = require("../additional/notes/settings.json");
   for (const attr of ["zentral-effective-theme", "lwtheme", "lwtheme-brighttext"]) {
     assert.ok(block.includes(attr), `the observer watches ${attr}`);
   }
-  assert.ok(block.includes("cleanups.push(() => themeObserver.disconnect())"), "the observer is released with the sheet");
+  assert.ok(/cleanups\.push\(\(\) => \{[^}]*themeObserver\.disconnect\(\)/.test(block), "the observer is released with the sheet");
   assert.ok(
     source.includes('id: "sheet.themeObserver"') && /const ACTIVE_RESOURCE_INVENTORY[\s\S]*?sheet\.themeObserver/.test(source),
     "the observer is in the resource inventory so the leak audit counts it",

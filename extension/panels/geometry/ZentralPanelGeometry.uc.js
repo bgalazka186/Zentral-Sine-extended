@@ -467,13 +467,36 @@
         : 0;
     }
 
+    // The offset is read by the pill and by the hover zone beside it (ZentralControls.css). While it is dragged it
+    // is written on those two elements instead of the document element: a custom property that changes on the root
+    // makes the browser restyle the whole window on every mouse move, and the gesture only moves two boxes. The
+    // saved value goes back on the root when the gesture ends.
+    const PILL_OFFSET_VAR = "--bgalazka-pill-offset";
+    const pillOffsetTargets = () => {
+      const targets = [];
+      const pill = document.getElementById("zen-app-panel-pill");
+      if (pill) targets.push(pill);
+      for (const zone of document.querySelectorAll(
+        "#zen-app-panel-root .zen-app-hover-zone",
+      ))
+        targets.push(zone);
+      return targets;
+    };
+    const setRootPillOffset = (value) =>
+      document.documentElement.style.setProperty(PILL_OFFSET_VAR, value + "%");
+
     function applyPillPosition(value) {
-      document.documentElement.style.setProperty(
-        "--bgalazka-pill-offset",
-        // Keep fractional percentages during the gesture: rounding to a whole
-        // percent moves a tall panel's pill in visible multi-pixel steps.
-        clampPillPosition(value) + "%",
-      );
+      // Keep fractional percentages during the gesture: rounding to a whole
+      // percent moves a tall panel's pill in visible multi-pixel steps.
+      const clamped = clampPillPosition(value);
+      const targets = pillOffsetTargets();
+      if (!targets.length) {
+        // Nothing to carry the offset yet: the root value is the only one the stylesheet can read.
+        setRootPillOffset(clamped);
+        return;
+      }
+      for (const el of targets)
+        el.style.setProperty(PILL_OFFSET_VAR, clamped + "%");
     }
 
     function startPillPositionDrag(e, startY, startPosition) {
@@ -512,11 +535,13 @@
       document.removeEventListener("mouseup", stopPillPositionDrag);
       window.removeEventListener("blur", stopPillPositionDrag);
       document.documentElement.removeAttribute("bgalazka-pill-pos-dragging");
-      if (pillPosDragState)
-        ctx.setPref(
-          PILL_POSITION_PREF,
-          Math.round(pillPosDragState.livePosition),
-        );
+      if (pillPosDragState) {
+        const saved = Math.round(pillPosDragState.livePosition);
+        ctx.setPref(PILL_POSITION_PREF, saved);
+        setRootPillOffset(saved);
+      }
+      for (const el of pillOffsetTargets())
+        el.style.removeProperty(PILL_OFFSET_VAR);
       pillPosDragState = null;
     }
     ctx.registerCleanup(stopPillPositionDrag);

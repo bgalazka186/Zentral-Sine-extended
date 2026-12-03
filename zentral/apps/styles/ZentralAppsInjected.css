@@ -78,7 +78,7 @@
   border-radius: var(--toolbarbutton-border-radius, 6px);
   position: relative !important;
   background-color: transparent;
-  will-change: max-height, padding, background-color;
+  /* No will-change here: max-height and padding are layout properties, and a hint for them only costs a layer. */
   transition:
     max-height 0.24s cubic-bezier(0.25, 1, 0.5, 1),
     padding 0.24s cubic-bezier(0.25, 1, 0.5, 1),
@@ -430,7 +430,8 @@
   pointer-events: none;
   transform: translateY(-8px);
   order: 1;
-  will-change: max-height, opacity, transform;
+  /* max-height is a layout property and is left out of the hint (see the autohide grid above). */
+  will-change: opacity, transform;
   transition:
     max-height 0.24s cubic-bezier(0.25, 1, 0.5, 1),
     opacity 0.2s ease,

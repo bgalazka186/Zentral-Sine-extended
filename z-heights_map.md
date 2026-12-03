@@ -65,12 +65,12 @@ when the ordering rules below are broken.
 | 2147483638 | Dock ghost (floating panel preview) | `#zentral-dock-ghost` | extension/panels/floating/ZentralFloatingPanels.css:111 |
 | 2147483603 | Triple View drag handle | `.bgalazka-triple-drag-handle` | extension/panels/browsers/ZentralBrowserIntegrations.css:520 |
 | 2147483601 | Super Pin panel | `:root[bgalazka-super-pin="true"] #bgalazka-super-panel` | extension/panels/browsers/ZentralBrowserIntegrations.css:561 |
-| 2147483600 | Zentral panel root | `#zen-app-panel-root` | zentral/apps/styles/ZentralAppsInjected.css:1043 |
-| 2147483600 | Zentral panel root | `#zen-app-panel-root` | zentral/apps/styles/ZentralAppsInjected.css:1527 |
+| 2147483600 | Zentral panel root | `#zen-app-panel-root` | zentral/apps/styles/ZentralAppsInjected.css:1044 |
+| 2147483600 | Zentral panel root | `#zen-app-panel-root` | zentral/apps/styles/ZentralAppsInjected.css:1528 |
 | 2147483600 | Zentral panel root | `#zen-app-panel-root` | zentral/apps/styles/ZentralVerticalBarLayout.css:281 |
-| 2147483550 | Vertical-bar apps toolbar | `:root[zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar-trigger` | zentral/apps/styles/ZentralAppsInjected.css:1964 |
+| 2147483550 | Vertical-bar apps toolbar | `:root[zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar-trigger` | zentral/apps/styles/ZentralAppsInjected.css:1965 |
 | 2147483550 | Vertical-bar apps toolbar | `:root[zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar-trigger` | zentral/apps/styles/ZentralVerticalBarPresentation.css:366 |
-| 2147483500 | Autohidden vertical bar | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar` | zentral/apps/styles/ZentralAppsInjected.css:1383 |
+| 2147483500 | Autohidden vertical bar | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar` | zentral/apps/styles/ZentralAppsInjected.css:1384 |
 | 2147483500 | Autohidden vertical bar | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar` | zentral/apps/styles/ZentralVerticalBarLayout.css:121 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="right"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:383 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="left"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:499 |
@@ -139,16 +139,16 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | zentral/apps/controllers/ZentralAppsLauncher.js | 851 | 5 | `btn.style.zIndex = "5";` |
 | zentral/apps/styles/ZentralAppsInjected.css | 52 | 5 | `#zen-apps-sidebar-grid .zen-apps-autohide-dots` |
 | zentral/apps/styles/ZentralAppsInjected.css | 359 | 12 | `#zentral-apps-utility-section` |
-| zentral/apps/styles/ZentralAppsInjected.css | 761 | 10 | `#zen-apps-sidebar-grid` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1024 | 10 | `.zen-app-badge` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1105 | 20 | `#zen-app-panel-pill` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1140 | 10 | `.zen-app-hover-zone` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1259 | 15 | `.zen-app-resize-strip` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1327 | 10 | `:root[zentral-apps-placement="vertical-bar"]:not([zentral-apps-autohide="true"]) #zentral-apps-vertical-bar` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1425 | -2 | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar::before` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1449 | -1 | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar::after` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1586 | 10 | `#zentral-apps-vertical-bar-footer` |
-| zentral/apps/styles/ZentralAppsInjected.css | 1995 | 15 | `.zen-app-vb-hover-zone` |
+| zentral/apps/styles/ZentralAppsInjected.css | 762 | 10 | `#zen-apps-sidebar-grid` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1025 | 10 | `.zen-app-badge` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1106 | 20 | `#zen-app-panel-pill` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1141 | 10 | `.zen-app-hover-zone` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1260 | 15 | `.zen-app-resize-strip` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1328 | 10 | `:root[zentral-apps-placement="vertical-bar"]:not([zentral-apps-autohide="true"]) #zentral-apps-vertical-bar` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1426 | -2 | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar::before` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1450 | -1 | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar::after` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1587 | 10 | `#zentral-apps-vertical-bar-footer` |
+| zentral/apps/styles/ZentralAppsInjected.css | 1996 | 15 | `.zen-app-vb-hover-zone` |
 | zentral/apps/styles/ZentralUtilityControls.css | 28 | 12 | `#zentral-apps-utility-section` |
 | zentral/apps/styles/ZentralVerticalBarLayout.css | 60 | 10 | `:root[zentral-apps-placement="vertical-bar"]:not([zentral-apps-autohide="true"]) #zentral-apps-vertical-bar` |
 | zentral/apps/styles/ZentralVerticalBarLayout.css | 151 | -1 | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar #zentral-apps-vertical-bar-bg` |
