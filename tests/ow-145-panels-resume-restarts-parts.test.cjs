@@ -20,9 +20,25 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const SOURCE = fs.readFileSync(path.join(ROOT, "loader/ZentralRuntime.js"), "utf8");
+
+// The REAL catalog, evaluated the way the runtime's module loader evaluates it. This matters: the first version of
+// this file used an invented manifest whose parts carried `requires: ["panels"]`, the fix matched on that, the test
+// passed, and the fix did nothing at all in the browser — the real parts link to their coordinator through
+// `contextDependencies` and set no `requires`. A test with a manifest of its own can only prove that the test agrees
+// with itself.
+const CATALOG = (() => {
+  const defs = {};
+  const sandbox = { window: { ZentralModuleLoader: { define: (name, fn) => (defs[name] = fn()) } } };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "loader/ZentralCatalog.js"), "utf8"), sandbox);
+  assert.ok(defs.catalog?.MANIFEST, "the catalog no longer defines MANIFEST");
+  return defs.catalog.MANIFEST;
+})();
+const PARTS = CATALOG.filter((m) => m.part).map((m) => m.id);
 
 let passed = 0;
 const test = (name, fn) => {
@@ -48,27 +64,17 @@ function cut(startMarker, endMarker) {
 const RESET = cut("  function resetPartsOf(coordinator) {", "\n  const fail = ");
 const SUSPEND = cut("    suspend(id) {", "    resume(id) {");
 
-// The four panel parts the coordinator starts, plus a module that is not a part at all.
-const MANIFEST = [
-  { id: "panels" },
-  { id: "geometry", part: true, requires: ["panels"] },
-  { id: "corner-panels", part: true, requires: ["panels"] },
-  { id: "panel-toolbar", part: true, requires: ["panels"] },
-  { id: "browser-integrations", part: true, requires: ["panels", "apps"] },
-  { id: "notes" },
-];
-
-function makeWorld({ states = {}, iterators = {} } = {}) {
+// A world built from the real catalog, plus one whole feature the parts may depend on (`apps`) and one that is not a
+// part at all (`notes`), so "does this touch the wrong things" can be answered.
+function makeWorld({ states = {} } = {}) {
   const records = new Map();
   const parts = new Map();
-  for (const entry of MANIFEST) {
+  for (const entry of [...CATALOG.filter((m) => m.part), { id: "panels" }, { id: "notes" }, { id: "apps" }]) {
     // The runtime builds a record by spreading the manifest entry, so `part` is on the record too.
     records.set(entry.id, { ...entry, state: states[entry.id] || "active" });
-    if (entry.part)
-      parts.set(entry.id, { iterator: iterators[entry.id] ?? { halfRun: true } });
+    if (entry.part) parts.set(entry.id, { iterator: { halfRun: true } });
   }
   const scopes = new Map([["panels", { destroy() {} }]]);
-  const availability = new Map();
   const runtime = new Function(
     "records",
     "parts",
@@ -82,34 +88,51 @@ function makeWorld({ states = {}, iterators = {} } = {}) {
   )(
     records,
     parts,
-    MANIFEST,
+    CATALOG,
     scopes,
-    availability,
+    new Map(),
     () => {},
     () => {},
     { warn: () => {} },
   );
-  return { runtime, records, parts, availability };
+  return { runtime, records, parts };
 }
 
-test("suspend leaves every part of the coordinator re-runnable", () => {
+test("every real part of `panels` is re-runnable after a suspend", () => {
   const world = makeWorld();
   assert.equal(world.runtime.suspend("panels"), true);
-  for (const id of ["geometry", "corner-panels", "panel-toolbar"]) {
+  // ALL seven, from the real catalog: each names `panels` in its contextDependencies.
+  assert.equal(PARTS.length, 7, "the catalog's panel parts");
+  for (const id of PARTS) {
     assert.equal(world.records.get(id).state, "registered", id + " is back to registered");
     assert.equal(world.parts.get(id).iterator, null, id + " has no stale iterator");
   }
   assert.equal(world.records.get("panels").state, "suspended");
 });
 
-test("a part whose own dependency is not active is left alone", () => {
-  // `browser-integrations` requires `apps`; a resume that restarts it while `apps` is held would fail on the next
-  // activation pass and park the whole coordinator again.
-  const world = makeWorld({ states: { apps: "suspended" } });
-  world.records.set("apps", { id: "apps", state: "suspended" });
+test("siblings in a dependency cycle do not block each other", () => {
+  // `corner-panels` names `panel-toolbar`, which names `corner-panels`, and every one of them was just torn down.
+  // Requiring an active sibling would skip all seven and bring back the bug, so this is asserted as a property of the
+  // real catalog rather than assumed.
+  const cyclic = PARTS.filter((id) => {
+    const entry = CATALOG.find((m) => m.id === id);
+    return (entry.contextDependencies || []).some((dep) => PARTS.includes(dep));
+  });
+  assert.ok(cyclic.length > 0, "the catalog really does have siblings naming each other");
+  const world = makeWorld();
   world.runtime.suspend("panels");
-  assert.equal(world.records.get("browser-integrations").state, "active", "still active, untouched");
-  assert.notEqual(world.parts.get("browser-integrations").iterator, null, "and its iterator kept");
+  for (const id of cyclic) assert.equal(world.records.get(id).state, "registered", id + " still restarts");
+});
+
+test("the catalog is what links a part to its coordinator, not `requires`", () => {
+  // The regression this file exists for: the reset was written against `requires`, which no panel part sets, so it
+  // matched nothing. Pin the field that actually carries the link.
+  for (const id of PARTS) {
+    const entry = CATALOG.find((m) => m.id === id);
+    assert.ok((entry.contextDependencies || []).includes("panels"), id + " names its coordinator");
+    assert.equal(entry.requires, undefined, id + " still has no `requires` (that field is for whole features)");
+  }
+  assert.ok((CATALOG.find((m) => m.id === "panels").requires || []).includes("apps"), "panels itself requires apps");
 });
 
 test("a switched-off part stays switched off across a suspend", () => {
@@ -124,12 +147,12 @@ test("a part is never suspended on its own", () => {
   assert.equal(world.records.get("corner-panels").state, "active");
 });
 
-test("suspending an ordinary feature leaves the parts of the coordinator alone", () => {
+test("suspending an ordinary feature leaves the panel parts alone", () => {
   const world = makeWorld();
   assert.equal(world.records.get("geometry").state, "active", "the world starts with running parts");
   world.runtime.suspend("notes");
   assert.equal(world.records.get("notes").state, "suspended");
-  assert.equal(world.records.get("geometry").state, "active", "an unrelated suspend does not touch panels");
+  for (const id of PARTS) assert.equal(world.records.get(id).state, "active", id + " is untouched by an unrelated suspend");
 });
 
 test("the reset is present in the real suspend, not only in this cut", () => {

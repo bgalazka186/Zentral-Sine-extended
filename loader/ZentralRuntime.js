@@ -238,13 +238,24 @@
   // Return every part of a coordinator to the state a fresh start expects: no half-run generator, and a record the
   // activation gate accepts. `disabled` is never undone — that switch belongs to the person, not to a resume.
   function resetPartsOf(coordinator) {
+    const siblings = new Set(
+      MANIFEST.filter(
+        (m) => m.part && (m.contextDependencies || []).includes(coordinator),
+      ).map((m) => m.id),
+    );
     for (const part of MANIFEST.filter((m) => m.part)) {
-      // A part belongs to the coordinator it requires. Suspending `notes` must not restart the panel parts.
-      if (!(part.requires || []).includes(coordinator)) continue;
-      // A part that also needs something else (browser-integrations needs `apps`) is only restarted when that something
-      // is running; restarting it against a held dependency would fail the next activation pass and park the coordinator
-      // again, which is the failure this is meant to end.
-      if ((part.requires || []).some((id) => id !== coordinator && records.get(id)?.state !== "active")) continue;
+      // A part belongs to the coordinator named in its `contextDependencies` — that is the field the catalog actually
+      // fills in (`requires` is for whole features, and the panel parts do not use it). Suspending `notes` must not
+      // restart the panel parts, and this is the test that says which parts are whose.
+      if (!siblings.has(part.id)) continue;
+      // Nothing else is waited for, and that is deliberate. A part's other contextDependencies are its SIBLINGS, and
+      // they point at each other in a cycle (`corner-panels` names `panel-toolbar`, which names `corner-panels`); every
+      // one of them was just torn down with the coordinator, so no sibling can be "active" here by construction.
+      // Waiting on them would skip all seven parts and bring back the bug this fixes. The one whole-feature dependency
+      // any part names is the coordinator itself, which `siblings` already answers.
+      // (A first version of this checked `part.requires`, which no panel part sets — the reset then matched nothing and
+      // silently did nothing in the browser while its own test, built on an invented manifest, passed. The test now
+      // reads the real catalog.)
       const row = records.get(part.id);
       if (row && row.state !== "disabled") {
         row.state = "registered";
