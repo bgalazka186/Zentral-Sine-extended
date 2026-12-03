@@ -67,7 +67,7 @@ test("the startup level is read once from the preference: 1-3 are levels, anythi
 /* ------------------------------------------------------------------ enabled */
 const ENABLED = cut("  const enabled = (id) =>", "\n  const emit = () =>");
 const makeEnabled = ({
-  alwaysOn = new Set(["hardcore"]),
+  alwaysOn = new Set(["perf-harness", "hardcore"]),
   startupInert = false,
   settingsSupport = true,
   protectedModules = new Set(["apps", "panels"]),
@@ -96,6 +96,7 @@ const makeEnabled = ({
 test("a normal window is unchanged: protected modules stay on, the others follow their switch", () => {
   const enabled = makeEnabled({ prefs: { [PREF + "notes.enabled"]: false } });
   assert.equal(enabled("hardcore"), true, "the mode is always on");
+  assert.equal(enabled("perf-harness"), true, "and so is the measurement harness");
   assert.equal(enabled("apps"), true, "a protected module ignores its switch");
   assert.equal(enabled("panels"), true);
   assert.equal(enabled("notes"), false, "an ordinary module follows its switch");
@@ -111,12 +112,15 @@ test("an inert window starts every feature off, except the ones the catalog mark
   for (const id of ["apps", "panels", "geometry", "corner-panels", "panel-toolbar", "browser-integrations", "panel-styles", "notes", "rss", "widgets", "video", "boost", "startup", "logger", "extension-settings", "addon-x"])
     assert.equal(enabled(id), false, id + " must not start in an inert window");
   assert.equal(enabled("hardcore"), true);
-  assert.equal(makeEnabled({ startupInert: true, alwaysOn: new Set() })("hardcore"), false, "without the catalog flag even the mode is off");
+  assert.equal(enabled("perf-harness"), true, "the harness has to be there in a window where everything else is off");
+  const bare = makeEnabled({ startupInert: true, alwaysOn: new Set() });
+  assert.equal(bare("hardcore"), false, "without the catalog flag even the mode is off");
+  assert.equal(bare("perf-harness"), false);
 });
 
-test("the protected set gained exactly the mode, and the catalog marks it alwaysOn and last", () => {
+test("the protected set gained exactly the mode and the harness, and the catalog marks both alwaysOn, the mode last", () => {
   const set = new Function(cut("  const protectedModules = new Set([", "\n  const protectedCSS = new Set([") + "\nreturn protectedModules;")();
-  assert.deepEqual([...set].sort(), ["apps", "browser-integrations", "corner-panels", "geometry", "hardcore", "panel-styles", "panel-toolbar", "panels"]);
+  assert.deepEqual([...set].sort(), ["apps", "browser-integrations", "corner-panels", "geometry", "hardcore", "panel-styles", "panel-toolbar", "panels", "perf-harness"]);
   assert.match(SOURCE, /for \(const item of MANIFEST\) if \(item\.alwaysOn\) alwaysOn\.add\(item\.id\);/);
 
   const definitions = {};
@@ -127,7 +131,15 @@ test("the protected set gained exactly the mode, and the catalog marks it always
   assert.equal(MANIFEST.at(-1).alwaysOn, true);
   assert.equal(MANIFEST.at(-1).file, "extension/performance/ZentralHardcore.uc.js");
   assert.ok(fs.existsSync(path.join(ROOT, MANIFEST.at(-1).file)));
-  assert.deepEqual(plain(MANIFEST.filter((item) => item.alwaysOn).map((item) => item.id)), ["hardcore"]);
+  assert.deepEqual(plain(MANIFEST.filter((item) => item.alwaysOn).map((item) => item.id)), ["perf-harness", "hardcore"]);
+  // The harness is before the mode: the mode's effects sheet must stay the last user sheet in the window.
+  const harness = MANIFEST.find((item) => item.id === "perf-harness");
+  assert.equal(harness.file, "extension/performance/ZentralPerfHarness.uc.js");
+  assert.equal(harness.alwaysOn, true);
+  assert.equal(harness.part, undefined);
+  assert.ok(fs.existsSync(path.join(ROOT, harness.file)));
+  assert.equal(MANIFEST.indexOf(harness), MANIFEST.length - 2);
+  assert.equal(CSS_MANIFEST.some((item) => item.owners?.includes("perf-harness")), false, "the harness owns no stylesheet");
   const sheet = CSS_MANIFEST.find((item) => item.id === "Hardcore");
   assert.deepEqual(plain({ file: sheet.file, owners: sheet.owners }), { file: "extension/performance/ZentralHardcore.css", owners: ["hardcore"] });
   assert.equal(CSS_MANIFEST.some((item) => item.file.includes("HardcoreEffects")), false, "the effects sheet is loaded and removed by the mode itself");

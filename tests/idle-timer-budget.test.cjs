@@ -61,6 +61,10 @@ const INTERVALS = {
     count: 1,
     why: "app badge poll: needs badge_poll_interval_ms > 0 (default 0) and at least one app",
   },
+  "extension/performance/ZentralPerfHarness.uc.js": {
+    count: 1,
+    why: "the 100 ms heartbeat of ONE measurement: the harness is inert until the owner calls it, and the timer is cleared when the measurement returns",
+  },
 };
 
 const intervalCounts = {};
@@ -126,6 +130,12 @@ const CHAINS = [
   "extension/panels/styling/ZentralPanelStyles.uc.js::deliver",
   "zentral/apps/controllers/ZentralPanelPosition.js::rafLoop",
 ];
+// Chains that exist only while a measurement is running. They are listed with the reason instead of a bound, and
+// the file that owns them is checked to be inert until it is called.
+const MEASUREMENT_ONLY = {
+  "extension/performance/ZentralPerfHarness.uc.js::tick":
+    "the frame sampler of ONE measurement: measure() starts it, the measurement's finally sets stopped and cancels the frame, and nothing creates it before the owner calls the harness",
+};
 
 /* ------------------------------------------------------------------ 3. infinite animations */
 function cssRules(text) {
@@ -207,7 +217,10 @@ test("every setInterval() in the shipped sources is listed, with a reason", () =
 
 test("the interval count is small and every interval is reachable from the pause switch or a session", () => {
   const total = Object.values(intervalCounts).reduce((sum, count) => sum + count, 0);
-  assert.equal(total, 11);
+  assert.equal(total, 12);
+  // The harness's heartbeat lives and dies with one measurement.
+  assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /heartbeat = raw\.setInterval\(/);
+  assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /if \(heartbeat !== null\) raw\.clearInterval\(heartbeat\);/);
   // The two polls that can run in a resting window are both off by default and both stop while the switch is held.
   assert.match(source.get("extension/panels/ZentralPanels.uc.js"), /!automaticWakeBlocked\(\) &&\s*panelMaintenanceVisible\(\)/);
   assert.match(source.get("extension/panels/navigation/ZentralPanelToolbar.uc.js"), /PERIODIC_FALLBACK_POLLING,\s*false,/);
@@ -217,13 +230,27 @@ test("the interval count is small and every interval is reachable from the pause
 });
 
 test("every timer that re-arms itself is listed and has a bound", () => {
-  assert.deepEqual([...chains.keys()].sort(), CHAINS);
-  for (const [key, entry] of chains) assert.ok(entry.bounded, key + " has no deadline, retry list, counter or queue");
+  assert.deepEqual([...chains.keys()].sort(), [...CHAINS, ...Object.keys(MEASUREMENT_ONLY)].sort());
+  for (const [key, entry] of chains) {
+    if (key in MEASUREMENT_ONLY) {
+      assert.ok(MEASUREMENT_ONLY[key].length > 40, key + " needs a reason");
+      continue;
+    }
+    assert.ok(entry.bounded, key + " has no deadline, retry list, counter or queue");
+  }
+  // The one measurement-only loop really is one: it returns as soon as the measurement stopped, and the
+  // measurement stops it in its finally, whatever happened.
+  const harness = source.get("extension/performance/ZentralPerfHarness.uc.js");
+  assert.match(harness, /const tick = \(timestamp\) => \{\s*if \(stopped\) return;/);
+  assert.match(harness, /\} finally \{\s*stopped = true;\s*if \(rafId !== null\) raw\.cancelAnimationFrame\(rafId\);/);
 });
 
-test("the only self-rearming animation-frame loop is the panel position burst, and it stops", () => {
+test("the only self-rearming animation-frame loop in a resting window is the panel position burst, and it stops", () => {
   const rafChains = [...chains.entries()].filter(([, entry]) => entry.raf).map(([key]) => key);
-  assert.deepEqual(rafChains, ["zentral/apps/controllers/ZentralPanelPosition.js::rafLoop"]);
+  assert.deepEqual(
+    rafChains.filter((key) => !(key in MEASUREMENT_ONLY)),
+    ["zentral/apps/controllers/ZentralPanelPosition.js::rafLoop"],
+  );
   const text = source.get("zentral/apps/controllers/ZentralPanelPosition.js");
   const from = text.indexOf("const rafLoop = () => {");
   const to = text.indexOf("const triggerBurst = () => {", from);

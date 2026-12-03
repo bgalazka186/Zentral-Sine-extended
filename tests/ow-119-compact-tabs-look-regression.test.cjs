@@ -29,8 +29,9 @@ const COMPACT_SNAPSHOT = {
   // (loader/standalone/ZentralStandaloneShim.js). ZentralCompactHover.uc.js above (the module itself) is unchanged.
   // Updated on purpose 2026-12-03: the same shared shim copies nativeSidebarRect and nativeSidebarSide from the runtime,
   // and those two now take the sidebar element a caller has already resolved (performance P2, the cheap layout pass).
-  // ZentralCompactHover.uc.js above (the module itself) is unchanged.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "9791acbd0726d53623c2e3abf3291a898be90bdd65dd43c75fc2c1652ef9b33c",
+  // Updated on purpose 2026-12-03: the same shared shim copies the runtime's feature scope, which gained counts()
+  // (the measurement harness reads what a scope holds). ZentralCompactHover.uc.js above (the module itself) is unchanged.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "0af80bc9353db2a3912b156d764f1466895eb4e84cc8a69480aba86c2c4f66ed",
 };
 
 const sha256 = (rel) => {

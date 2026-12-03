@@ -718,6 +718,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         return active && !stopped;
       },
       bindings,
+      // What the scope holds right now. Read by ZentralRuntime.snapshot() and by the performance harness.
+      counts: () => ({ cleanups: cleanups.size, timers: timers.size, frames: frames.size }),
       own(dispose) {
         if (typeof dispose !== "function")
           throw new TypeError("Cleanup must be a function");

@@ -35,7 +35,8 @@
  * additional/boost/ZentralBoost.uc.js; additional/tabs/startup/ZentralStartup.uc.js;
  * additional/tabs/unloading/ZentralTabUnload.uc.js;
  * additional/video/ZentralVideoPreview.css; additional/video/ZentralVideoPreview.uc.js;
- * extension/performance/ZentralHardcore.css; extension/performance/ZentralHardcore.uc.js
+ * extension/performance/ZentralPerfHarness.uc.js; extension/performance/ZentralHardcore.css;
+ * extension/performance/ZentralHardcore.uc.js
  * Returned factory API: CSS_MANIFEST; MANIFEST
  *
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
@@ -282,6 +283,16 @@
         extraSources: ["loader/ZentralSidebarMount.js"],
         description:
           "Opt-in sidebar widget tray with automatic free-area sizing, video-player avoidance, pause-when-hidden, and cached values.",
+      },
+      // The measurement harness. alwaysOn like the mode below it, because it has to be there in a window where
+      // everything else is off. It is inert until ZentralPerfHarness.run() is called from the Browser Console.
+      {
+        id: "perf-harness",
+        name: "Performance harness",
+        file: "extension/performance/ZentralPerfHarness.uc.js",
+        alwaysOn: true,
+        description:
+          "Measures the window at rest and with features switched off, one row per state. Does nothing until it is run.",
       },
       // P4 — Hardcore Performance Mode. LAST on purpose: it activates after every other feature, so the effects
       // sheet it loads at level 1 is the last user sheet in the window. `alwaysOn` keeps it out of the startup

@@ -209,6 +209,8 @@
     "panel-styles",
     // P4: the mode that can switch everything else off must not be switchable off itself.
     "hardcore",
+    // The performance harness: always on and inert, so a measurement is possible in any window.
+    "perf-harness",
   ]);
   const protectedCSS = new Set([
     "Base",
@@ -825,6 +827,8 @@
         return active && !stopped;
       },
       bindings,
+      // What the scope holds right now. Read by ZentralRuntime.snapshot() and by the performance harness.
+      counts: () => ({ cleanups: cleanups.size, timers: timers.size, frames: frames.size }),
       own(dispose) {
         if (typeof dispose !== "function")
           throw new TypeError("Cleanup must be a function");
@@ -1536,6 +1540,9 @@
         features: [...records.values()].map((r) => ({
           ...r,
           nextEnabled: enabled(r.id),
+          available: availability.get(r.id) !== false,
+          // Live timers, frames and cleanups of the feature's scope; null while it has none (suspended, disabled).
+          live: featureScopes.get(r.id)?.counts?.() || null,
           nativeBindings: Object.fromEntries(
             featureScopes.get(r.id)?.bindings || [],
           ),
