@@ -415,9 +415,6 @@
       ? String(options.previewHint)
       : t(gameOn ? "card.gameHintOn" : "card.gameHint");
     const skippedLine = boostWidgetSkippedLine(options.skipped);
-    const light = options.light && typeof options.light === "object" ? options.light : null;
-    const lightOn = Boolean(light && light.on);
-    const lightChanged = light && light.last && Array.isArray(light.last.changed) ? light.last.changed.length : 0;
     const loadedTabs = options.loadedTabs && typeof options.loadedTabs === "object" ? options.loadedTabs : {};
     const items = [
       {
@@ -433,15 +430,6 @@
         id: "game-mode", level: "game", shortLabel: t("card.game"), label: t("card.game"),
         description: t("card.gameHint"), hint: gameHint, available: options.canGameMode !== false,
         checked: gameOn,
-      },
-      {
-        // P5: the mod tuner. One switch, an on-card list of what it changed and one Undo; `options.light` is the
-        // state the feature reports, so the row says what it would do before anything is written.
-        id: "light-profile", level: "light", shortLabel: t("card.tuner"), label: t("card.tuner"),
-        description: t("card.tunerHint"),
-        hint: lightOn ? t("card.tunerOn", { count: lightChanged }) : t("card.tunerHint"),
-        available: options.canLightProfile !== false,
-        checked: lightOn,
       },
       {
         id: "restore", level: "restore", shortLabel: t("card.restore"),

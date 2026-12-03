@@ -154,6 +154,8 @@ Purpose: a clean baseline that answers whether visual effects and background wor
 
 ### 1.8 Boost as a "mod tuner" (owner proposal)
 
+**Card experiment retired:** the fifth **Mods** button had no visible effect in owner testing. Keep the four existing actions; the Light profile remains available in Boost settings and to Game Mode.
+
 Boost reads the installed mods and applies a **Light profile** to them by setting their own prefs (listed in the last bullet of 1.4): blurs to 0, animations off, shadows off,
 with a list of exactly what changed and a one-click undo, never by editing their files. Profiles: Normal (nothing changed), Light, Game. Questions in
 section 8 (Q13-Q14). Also tune Zentral itself (P2-P4) so the profile mostly concerns the other mods.

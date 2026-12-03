@@ -59,7 +59,7 @@ test("Boost-owned menu data has three levels, compact labels and deterministic E
     gameMode: { on: false }, snapshot: { panels: 1, tabs: 2 },
   });
   const byId = Object.fromEntries(en.map((item) => [item.id, item]));
-  assert.deepEqual(en.map((item) => item.id), ["free-light", "free-deep", "game-mode", "light-profile", "restore"]);
+  assert.deepEqual(en.map((item) => item.id), ["free-light", "free-deep", "game-mode", "restore"]);
   for (const [id, shortKey, descriptionKey] of [
     ["free-light", "card.light", "card.lightHint"],
     ["free-deep", "card.deep", "card.deepHint"],
@@ -77,8 +77,7 @@ test("Boost-owned menu data has three levels, compact labels and deterministic E
     language: "pl", running: false, canDeep: true, canGameMode: true, canRestore: true,
     gameMode: { on: false }, snapshot: { panels: 1, tabs: 2 },
   });
-  // Five labels since P5: the Light profile ("Mody") sits between Game Mode and Restore.
-  assert.deepEqual(pl.map((item) => item.shortLabel), ["Lekko", "Głęboko", "Gra", "Mody", "Przywróć"]);
+  assert.deepEqual(pl.map((item) => item.shortLabel), ["Lekko", "Głęboko", "Gra", "Przywróć"]);
   assert.equal(pl.find((item) => item.id === "restore").label, "Przywróć (1 aplikacji, 2 kart)");
   for (const key of Object.keys(c.strings.en)) assert.ok(key in c.strings.pl, key + " is translated");
 });

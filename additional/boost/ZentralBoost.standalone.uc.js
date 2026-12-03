@@ -1589,7 +1589,6 @@ function fallbackMenu(api, snapshot, previewLine = "") {
     { id: "free-light", level: "light", shortLabel: t("card.light"), label: t("card.light"), hint: t("card.lightHint"), available: true },
     { id: "free-deep", level: "deep", shortLabel: t("card.deep"), label: t("card.deep"), hint: t("card.deepHint"), available: Boolean(api?.runLevel2) },
     { id: "game-mode", level: "game", shortLabel: t("card.game"), label: t("card.game"), hint: previewLine || t(gameOn ? "card.gameHintOn" : "card.gameHint"), available: Boolean(api?.setGameMode), checked: gameOn },
-    { id: "light-profile", level: "light", shortLabel: t("card.tuner"), label: t("card.tuner"), hint: t("card.tunerHint"), available: Boolean(api?.setLightProfile), checked: Boolean(api?.lightProfileState?.()?.on) },
     { id: "restore", level: "restore", shortLabel: t("card.restore"), label: count ? api?.widgetRestoreLabel?.(snapshot, lang) || t("card.restoreLabel", { panels: number(snapshot.panels, 0), tabs: number(snapshot.tabs ?? snapshot.restorableTabs, 0) }) : t("card.nothingRestore"), hint: count ? t("card.restoreHint") : t("card.nothingRestore"), available: count > 0 && Boolean(api?.restoreSession || api?.restore) },
   ];
 }
@@ -1611,8 +1610,6 @@ function menuItems(api, snapshot, previewLine = "", actionRunning = false) {
     skipped: state.lastSkipped,
     loadedTabs: state.loadedTabs,
     restoreLabel: typeof api?.widgetRestoreLabel === "function" ? api.widgetRestoreLabel(snapshot, lang) : "",
-    light: typeof api?.lightProfileState === "function" ? api.lightProfileState() : null,
-    canLightProfile: typeof api?.setLightProfile === "function",
   };
   const items = typeof api?.widgetMenu === "function" ? api.widgetMenu(options) : fallbackMenu(api, snapshot, previewLine);
   return Array.isArray(items) ? items : fallbackMenu(api, snapshot, previewLine);
@@ -1968,7 +1965,7 @@ function createCard({ root, mode }) {
 
   async function runAction(id) {
     const api = boostApi();
-    if (!api || (running && id !== "game-mode" && id !== "light-profile")) return null;
+    if (!api || (running && id !== "game-mode")) return null;
     if (id === "free-light" && typeof api.runLevel1 === "function")
       return runCleanAction(api, () => api.runLevel1());
     if (id === "free-deep" && typeof api.runLevel2 === "function")
@@ -1981,22 +1978,6 @@ function createCard({ root, mode }) {
       try { result = api.setGameMode(next); } catch (_) { result = null; }
       if (gameModeEventCount === eventsBefore)
         showToast(text(next ? "card.gameOn" : "card.gameOff"));
-      paintMenu();
-      return result;
-    }
-    if (id === "light-profile" && typeof api.setLightProfile === "function") {
-      const next = !api.lightProfileState?.()?.on;
-      let result = null;
-      try { result = api.setLightProfile(next); } catch (_) { result = null; }
-      const count = next
-        ? (Array.isArray(result?.changed) ? result.changed.length : 0)
-        : (Array.isArray(result?.restored) ? result.restored.length : 0);
-      const absent = next && result?.plan ? Number(result.plan.rows?.filter?.((row) => row.state === "absent").length || 0) : 0;
-      showToast(next
-        ? (count ? text("card.tunerOn", { count }) : text("card.tunerNothing"))
-        : text("card.tunerUndone", { count }));
-      // A mod that is not installed is a fact worth saying once, not an error: the profile simply had nothing to do.
-      if (absent) showToast(text("card.tunerAbsent", { count: absent }));
       paintMenu();
       return result;
     }
@@ -3460,9 +3441,6 @@ __zentralShim.register = function (def) {
       ? String(options.previewHint)
       : t(gameOn ? "card.gameHintOn" : "card.gameHint");
     const skippedLine = boostWidgetSkippedLine(options.skipped);
-    const light = options.light && typeof options.light === "object" ? options.light : null;
-    const lightOn = Boolean(light && light.on);
-    const lightChanged = light && light.last && Array.isArray(light.last.changed) ? light.last.changed.length : 0;
     const loadedTabs = options.loadedTabs && typeof options.loadedTabs === "object" ? options.loadedTabs : {};
     const items = [
       {
@@ -3478,15 +3456,6 @@ __zentralShim.register = function (def) {
         id: "game-mode", level: "game", shortLabel: t("card.game"), label: t("card.game"),
         description: t("card.gameHint"), hint: gameHint, available: options.canGameMode !== false,
         checked: gameOn,
-      },
-      {
-        // P5: the mod tuner. One switch, an on-card list of what it changed and one Undo; `options.light` is the
-        // state the feature reports, so the row says what it would do before anything is written.
-        id: "light-profile", level: "light", shortLabel: t("card.tuner"), label: t("card.tuner"),
-        description: t("card.tunerHint"),
-        hint: lightOn ? t("card.tunerOn", { count: lightChanged }) : t("card.tunerHint"),
-        available: options.canLightProfile !== false,
-        checked: lightOn,
       },
       {
         id: "restore", level: "restore", shortLabel: t("card.restore"),

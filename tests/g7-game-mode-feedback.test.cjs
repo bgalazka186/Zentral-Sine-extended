@@ -113,8 +113,7 @@ test("Boost's four action entries use the live snapshot Restore label", () => {
     language: "en", running: false, canDeep: true, canGameMode: true, canRestore: true,
     gameMode: { on: true }, snapshot: SNAPSHOT,
   });
-  // Five rows since P5: the Light profile ("Mods") is a menu action like the other four.
-  assert.deepEqual(items.map((item) => item.id), ["free-light", "free-deep", "game-mode", "light-profile", "restore"]);
+  assert.deepEqual(items.map((item) => item.id), ["free-light", "free-deep", "game-mode", "restore"]);
   const restore = items.find((item) => item.id === "restore");
   assert.equal(restore.label, EN_OFF.slice("Game Mode off · ".length));
   assert.equal(restore.shortLabel, "Restore");

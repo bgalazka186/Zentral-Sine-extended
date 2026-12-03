@@ -56,10 +56,8 @@ keeps its deterministic tooltip in English and Polish:
 - **Deep** — Light clean first, then eligible tabs sleep. Restore available.
 - **Game Mode** — pauses repeating features and idles non-essential browsers.
 - **Restore** — reloads what was unloaded: panels as panels, tabs as tabs.
-- **Mods** — the Light profile: turns off the other mods' blurs, animations and shadows by writing their own
-  preferences, lists what changed, and Undo puts every old value back. It never edits a file and never switches a
-  Zentral module; a preference that does not exist is left alone, so an uninstalled mod leaves no trace. The
-  background blur is a real look, so it is only taken when the profile is applied with `{ shadows: true }`.
+
+The experimental **Mods** card button was removed after testing. To manage the Light profile for other mods, use Boost settings.
 
 OW-115's grouped skip reasons and pinned/unpinned loaded-tab counts are folded into the Deep tooltip. The existing
 post-run toast adds a short ` · skipped N protected tab(s)` suffix when a run reports grouped skips; no result row
