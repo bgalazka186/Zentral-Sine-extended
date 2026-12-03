@@ -228,6 +228,9 @@
       mentionRe: (...a) => mentionRe(...a),
       hasMention: (...a) => hasMention(...a),
       noteLinksIn: (...a) => PARSER_UI.noteLinksIn(...a),
+      known: (...a) => noteIdKnown(...a),
+      exact: (...a) => noteFileIdOf(...a),
+      fileNameOf: (...a) => noteFileBaseOf(...a),
       get format() { return BACKUP_FORMAT; },
       get version() { return BACKUP_VERSION; },
     };
@@ -541,7 +544,9 @@
     }
     const NOTE_COLORS = ["none", "yellow", "green", "blue", "pink", "purple", "orange", "red", "teal", "gray"];
     const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink", "orange", "purple", "red", "teal", "gray", "brown", "lime", "cyan"];
-    const FILE_RE = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,120}\.md$/;
+    // A note file is "Title.ID.md" (see noteFileBase): any character a file name may hold, never a leading dot,
+    // never a separator. The parser part owns the rule; the copy here is for a host without the part.
+    const FILE_RE = PARSER_PART?.NOTE_FILE_NAME_RE || /^(?:[^\\/:*?"<>|\u0000-\u001f\u007f.][^\\/:*?"<>|\u0000-\u001f\u007f]{0,239})\.md$/;
     const FRONT_KEYS = new Set([
       "id",
       "created",
@@ -775,8 +780,8 @@
       return { meta, body };
     }
 
-    function noteFromFile(id, text, mtime) {
-      const { meta, body } = parseNoteText(text);
+    function noteFromFile(id, text, mtime, parsed = null) {
+      const { meta, body } = parsed || parseNoteText(text);
       return {
         id,
         body,
@@ -2493,34 +2498,130 @@
     // is NOT a note link and stays an ordinary link. "[[Title]]" / "[[Title|label]]" is an editor
     // shorthand only: it is looked up by title when the note is drawn and written out as the canonical
     // link on export, so no exported file contains it. Opening a note link never touches the network.
+    // A note's file name is "Title.ID.md": the title part follows the note's first line, the id never changes.
+    // These are the pure decisions; the parser part owns the same functions and is used when it is loaded.
     const NOTE_ID_RE = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,120}$/;
-    function noteLinkTarget(href) {
-      if (PARSER_PART) return PARSER_UI.noteLinkTarget(href);
+    const MADE_ID_RE = /^n[0-9a-z]+-[0-9a-z]{4}$/;
+    const NOTE_FILE_RE = /^[^\\/:*?"<>|\u0000-\u001f\u007f.][^\\/:*?"<>|\u0000-\u001f\u007f]{0,239}$/;
+    const NOTE_FILE_NAME_RE = /^(?:[^\\/:*?"<>|\u0000-\u001f\u007f.][^\\/:*?"<>|\u0000-\u001f\u007f]{0,239})\.md$/;
+    // What may go into a file name out of a title: characters a file name cannot hold become a blank, and so does
+    // "#" (inside a link it would start a heading), runs of dots collapse (Windows drops trailing dots and blanks),
+    // and the rest is cut so that "title.id.md" (plus the ".bak" / ".tmp" names a save uses) stays below the 255
+    // characters every file system allows.
+    function safeNoteTitle(title, id) {
+      if (PARSER_PART) return PARSER_PART.safeNoteTitle(title, id);
+      const room = Math.max(0, 200 - String(id ?? "").length - 1);
+      let t = String(title ?? "")
+        .replace(/[\u0000-\u001f\u007f<>:"/\\|?*#]+/g, " ")
+        .replace(/\s+/g, " ")
+        .replace(/\.{2,}/g, ".")
+        .trim()
+        .replace(/^[.\s]+/, "")
+        .replace(/[.\s]+$/, "");
+      if (t.length > room) t = t.slice(0, room).replace(/[.\s]+$/, "");
+      return t;
+    }
+    // "Shopping list.n1a2b3c-xy12"; a note without a usable title keeps the bare id as its file name.
+    function noteFileBase(title, id) {
+      if (PARSER_PART) return PARSER_PART.noteFileBase(title, id);
+      const own = String(id ?? "");
+      if (!own) return "";
+      const t = safeNoteTitle(title, own);
+      return t ? t + "." + own : own;
+    }
+    // The id a file name belongs to. "Title.ID.md" is told from the old "<id>.md" by the id in the note's own front
+    // matter, which counts only when the file name really ends with "." + that id. Without it the whole name is the
+    // id, as before; a name that cannot be an id at all is not a note file ("").
+    function noteIdFromFileName(name, frontMatterId = "") {
+      if (PARSER_PART) return PARSER_PART.noteIdFromFileName(name, frontMatterId);
+      const file = String(name ?? "");
+      if (!NOTE_FILE_NAME_RE.test(file)) return "";
+      const base = file.slice(0, -3);
+      if (base.includes("..")) return "";
+      const own = String(frontMatterId ?? "").trim();
+      if (own && own !== base && NOTE_ID_RE.test(own) && !own.includes("..") && base.endsWith("." + own)) return own;
+      if (!NOTE_ID_RE.test(base)) return "";
+      // Without an id in the file: the part after the last dot when it is an id the store makes ("Title.ID.md" whose
+      // front matter is gone), else the whole name, as before.
+      const dot = base.lastIndexOf(".");
+      const made = dot > 0 ? base.slice(dot + 1) : "";
+      return MADE_ID_RE.test(made) ? made : base;
+    }
+    // A link target that is a note file, as the file name without ".md" (decoded, without the "#heading" part).
+    function noteLinkFile(href) {
+      if (PARSER_PART) return PARSER_PART.noteLinkFile(href);
       let t = String(href ?? "").trim();
       if (!t || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(t) || /^[\\/]/.test(t)) return null;
       t = t.replace(/^\.\//, "");
       const hash = t.indexOf("#");
       if (hash >= 0) t = t.slice(0, hash);
       if (!t.endsWith(".md")) return null;
-      let id;
-      try {
-        id = decodeURIComponent(t.slice(0, -3));
-      } catch (_) {
-        return null;
+      let base;
+      try { base = decodeURIComponent(t.slice(0, -3)); } catch (_) { base = t.slice(0, -3); } // a hand-typed "%" stays as it is
+      return NOTE_FILE_RE.test(base) && !base.includes("..") ? base : null;
+    }
+    // Every reading of a file name, longest first: the whole name (the old "<id>.md", and a note without a title),
+    // then what follows each dot from the right ("Title.ID", and an id that itself contains dots).
+    function noteLinkCandidates(base) {
+      if (PARSER_PART) return PARSER_PART.noteLinkCandidates(base);
+      const value = String(base ?? "");
+      const out = [value];
+      for (let i = value.length - 1; i > 0; i--) if (value[i] === "." && value.slice(i + 1)) out.push(value.slice(i + 1));
+      return out;
+    }
+    // Parentheses stay readable in a file name but would end a Markdown link target, so they are encoded too.
+    const encodeNoteFile = (name) =>
+      PARSER_PART ? PARSER_PART.encodeNoteFile(name) : encodeURIComponent(String(name ?? "")).replace(/\(/g, "%28").replace(/\)/g, "%29");
+    // Every open store of this window. A link is resolved to a note id, and a note id to its file name, through
+    // this list: the Markdown parser and the link builders are module-level and have no store to ask.
+    const liveNoteStores = [];
+    const noteIdKnown = (id) => {
+      for (const live of liveNoteStores) if (live.notes.has(id)) return true;
+      return false;
+    };
+    const noteFileBaseOf = (id) => {
+      for (const live of liveNoteStores) {
+        const note = live.notes.get(id);
+        if (note) return live.fileNames.get(id) || noteFileBase(titleOf(note.body), id);
       }
-      return NOTE_ID_RE.test(id) && !id.includes("..") ? id : null;
+      return "";
+    };
+    // The id of the note whose file has exactly this name ("" for a name no note of this window has).
+    const noteFileIdOf = (base) => {
+      for (const live of liveNoteStores) {
+        const id = live.fileIds.get(base);
+        if (id !== undefined && live.notes.has(id)) return id;
+      }
+      return "";
+    };
+    // A link is written with the real file name of the note it points at ("[label](Title.ID.md#heading)"), so it
+    // works in Obsidian as well; the id in the file name is what identifies the note. Old links ("<id>.md") and
+    // links to notes this window does not have are still understood.
+    function noteLinkTarget(href) {
+      const base = noteLinkFile(href);
+      if (base !== null) {
+        const exact = noteFileIdOf(base); // a file this window has: its id, whatever dots the title or the id hold
+        if (exact) return exact;
+      }
+      if (PARSER_PART) return PARSER_UI.noteLinkTarget(href);
+      if (base === null) return null;
+      for (const c of noteLinkCandidates(base)) if (noteIdKnown(c)) return c;
+      const dot = base.lastIndexOf(".");
+      const guess = dot > 0 && MADE_ID_RE.test(base.slice(dot + 1)) ? base.slice(dot + 1) : base;
+      return NOTE_ID_RE.test(guess) && !guess.includes("..") ? guess : null;
     }
     const cleanLinkLabel = (label) => {
       if (PARSER_PART) return PARSER_UI.cleanLinkLabel(label);
       return String(label ?? "").replace(/[\[\]\n]+/g, " ").replace(/\s+/g, " ").trim() || "note";
     };
-    const buildNoteLink = (id, label, heading = "") => {
-      if (PARSER_PART) return PARSER_UI.buildNoteLink(id, label, heading);
-      return "[" + cleanLinkLabel(label) + "](" + encodeURIComponent(id) + ".md" + (cleanAnchor(heading) ? "#" + cleanAnchor(heading) : "") + ")";
+    // `name` is the file name of the linked note when the caller knows it (a note that is not in a store yet).
+    const buildNoteLink = (id, label, heading = "", name = "") => {
+      if (PARSER_PART) return PARSER_UI.buildNoteLink(id, label, heading, name);
+      return "[" + cleanLinkLabel(label) + "](" + encodeNoteFile(name || noteFileBaseOf(id) || id) + ".md" + (cleanAnchor(heading) ? "#" + cleanAnchor(heading) : "") + ")";
     };
-    function insertNoteLink(value, s, e, id, label, heading = "") {
-      if (PARSER_PART) return PARSER_UI.insertNoteLink(value, s, e, id, label, heading);
-      const md = buildNoteLink(id, label, heading);
+    function insertNoteLink(value, s, e, id, label, heading = "", name = "") {
+      if (PARSER_PART) return PARSER_UI.insertNoteLink(value, s, e, id, label, heading, name);
+      const md = buildNoteLink(id, label, heading, name);
       return { start: s, end: e, text: md, selStart: s + md.length, selEnd: s + md.length };
     }
     // Shared CommonMark fence state: remember both the delimiter and its opening length.
@@ -2721,16 +2822,21 @@
       });
       return ids;
     }
-    // Export: links to notes in `names` (id -> exported file name) point at the exported file; links to
-    // notes that are not part of the export stay as they are.
+    // Export and rename: links to notes in `names` (id -> file name, extension included) point at that file; links
+    // to notes that are not in `names` stay as they are.
     function rewriteNoteLinks(body, names) {
       if (PARSER_PART) return PARSER_UI.rewriteNoteLinks(body, names);
       return mapOutsideCode(body, (seg) =>
         seg.replace(/\]\(([^\s)]+)((?:\s+"[^"]*")?)\)/g, (all, href, title) => {
-          const id = noteLinkTarget(href);
-          const name = id && names.get(id);
+          const base = noteLinkFile(href);
+          let name = "";
+          if (base !== null) {
+            const exact = noteFileIdOf(base);
+            if (exact && names.has(exact)) name = names.get(exact);
+            else for (const c of noteLinkCandidates(base)) if (names.has(c)) { name = names.get(c); break; }
+          }
           const hash = /#.*$/.exec(href)?.[0] || "";
-          return name ? "](" + encodeURIComponent(name) + hash + title + ")" : all;
+          return name ? "](" + encodeNoteFile(name) + hash + title + ")" : all;
         }),
       );
     }
@@ -8085,6 +8191,25 @@
       getParseOptions = () => { try { return { lang: notesLanguageRaw(), acceptAll: Services.prefs.getBoolPref(PREF.NOTES_LANGUAGE_ACCEPT_ALL, true) }; } catch (_) { return { lang: "en", acceptAll: true }; } },
     }) {
       const notes = new Map();
+      // The file name of each note without ".md". The id part never changes; the title part follows the note's first
+      // line (see renameNoteFile). A note that is not listed here is not on disk yet: its name is computed from its body.
+      const fileNames = new Map();
+      const fileIds = new Map(); // the same pairs the other way round: file name -> id
+      const setFileName = (id, base) => {
+        const prev = fileNames.get(id);
+        if (prev === base) return;
+        if (prev !== undefined && fileIds.get(prev) === id) fileIds.delete(prev);
+        fileNames.set(id, base);
+        fileIds.set(base, id);
+      };
+      const dropFileName = (id) => {
+        const prev = fileNames.get(id);
+        if (prev !== undefined && fileIds.get(prev) === id) fileIds.delete(prev);
+        fileNames.delete(id);
+      };
+      const live = { notes, fileNames, fileIds };
+      const leaveRegistry = () => { const i = liveNoteStores.indexOf(live); if (i >= 0) liveNoteStores.splice(i, 1); };
+      liveNoteStores.push(live);
       // Exact bytes last read or written for each note. This detects stale writes even when a window is dirty.
       const diskSnapshots = new Map();
       // One active-note owner per sheet; a note stays protected while any sheet is displaying it.
@@ -8626,7 +8751,7 @@
             continue;
           }
           if (existing && dirty.has(noteId)) continue;
-          const file = io.join(ownerDir, noteId + ".md");
+          const file = (await findNoteFile(ownerDir, noteId)) || io.join(ownerDir, noteId + ".md");
           const fresh = await readNote(file).catch(() => null);
           if (!fresh || fresh.trashed) {
             if (existing) {
@@ -8724,12 +8849,34 @@
         }
       };
       const noteDir = (id) => notes.get(id)?._spaceDir || dir;
-      const fileOf = (id) => io.join(noteDir(id), id + ".md");
+      const fileBaseOf = (id) => fileNames.get(id) || (notes.has(id) ? noteFileBase(titleOf(notes.get(id).body), id) : id);
+      const fileOf = (id) => io.join(noteDir(id), fileBaseOf(id) + ".md");
+      // The file of a note in a folder, found by its name: "<id>.md" (no title, the old layout) or "Title.<id>.md".
+      // With more than one match the newest file wins; "" when there is none.
+      async function findNoteFile(dirPath, id) {
+        let children = [];
+        try { children = await io.children(dirPath); } catch (_) { return ""; }
+        const hits = [];
+        for (const p of children) {
+          const name = io.filename(p);
+          if (!FILE_RE.test(name)) continue;
+          const base = name.slice(0, -3);
+          if (base === id || base.endsWith("." + id)) hits.push(p);
+        }
+        if (hits.length <= 1) return hits[0] || "";
+        let best = hits[0], bestMs = -1;
+        for (const p of hits) {
+          let ms = 0;
+          try { ms = (await io.stat(p)).lastModified || 0; } catch (_) {}
+          if (ms > bestMs) { best = p; bestMs = ms; }
+        }
+        return best;
+      }
 
-      async function readNote(file) {
+      // One note file, read but not registered: { note, text, base }. null when the file is not a readable note.
+      async function readNoteFile(file) {
         const name = io.filename(file);
-        const id = name.slice(0, -3);
-        if (/^meta\.json|^calendar\.json/.test(name) && !/\.md$/.test(name)) return null;
+        if (!FILE_RE.test(name)) return null;
         let text = null;
         for (const candidate of [file, file + ".bak"]) {
           try {
@@ -8745,25 +8892,53 @@
         try {
           mtime = (await io.stat(file)).lastModified || mtime;
         } catch (_) {}
-        const note = noteFromFile(id, text, mtime);
-        diskSnapshots.set(id, text);
-        return note;
+        const parsed = parseNoteText(text);
+        const id = noteIdFromFileName(name, parsed.meta.id);
+        if (!id) return null;
+        const note = noteFromFile(id, text, mtime, parsed);
+        note._fileId = String(parsed.meta.id ?? "").trim(); // the id the file's own front matter carries ("" for a foreign file)
+        return { note, text, base: name.slice(0, -3) };
       }
+      async function readNote(file) {
+        const got = await readNoteFile(file);
+        if (!got) return null;
+        diskSnapshots.set(got.note.id, got.text);
+        if (!fileNames.has(got.note.id)) setFileName(got.note.id, got.base);
+        return got.note;
+      }
+      // Two files of one note (an interrupted rename, a copy made outside): the one its own title names wins, else
+      // the newer one. The other file is left where it is; nothing is deleted behind the user's back.
+      const noteFileWins = (a, b) => {
+        const own = (got) => got.base === noteFileBase(titleOf(got.note.body), got.note.id);
+        if (own(a) !== own(b)) return own(a);
+        return (a.note._mtime || 0) > (b.note._mtime || 0);
+      };
 
       async function loadAll() {
         notes.clear();
         dirty.clear();
         diskSnapshots.clear();
+        fileNames.clear();
+        fileIds.clear();
         let children = [];
         try {
           children = await io.children(dir);
         } catch (_) {}
-        const found = await Promise.all(
-          children
-            .filter((p) => FILE_RE.test(io.filename(p)))
-            .map((p) => readNote(p).catch(() => null)),
-        );
-        for (const note of found) if (note) notes.set(note.id, decorateNoteOwnership(note, { ownerSpaceId: activeSpaceId, ownerDir: dir, foreign: false }));
+        const files = children
+          .filter((p) => FILE_RE.test(io.filename(p)))
+          .sort((a, b) => (io.filename(a) < io.filename(b) ? -1 : io.filename(a) > io.filename(b) ? 1 : 0));
+        const found = await Promise.all(files.map((p) => readNoteFile(p).catch(() => null)));
+        const picked = new Map();
+        for (const got of found) {
+          if (!got) continue;
+          const prev = picked.get(got.note.id);
+          if (!prev || noteFileWins(got, prev)) picked.set(got.note.id, got);
+        }
+        for (const got of picked.values()) {
+          diskSnapshots.set(got.note.id, got.text);
+          setFileName(got.note.id, got.base);
+          notes.set(got.note.id, decorateNoteOwnership(got.note, { ownerSpaceId: activeSpaceId, ownerDir: dir, foreign: false }));
+        }
       }
 
       // The settings file (folders with their labels, colours and permanent ids, calendar and alert settings, layout).
@@ -9171,15 +9346,94 @@
           }
           diskSnapshots.set(note.id, text);
           note._mtime = now();
+          note._fileId = note.id; // the text just written carries the id
           if (conflictBackupPath) {
             emit("conflict", note.id, { winner: "local", backupPath: conflictBackupPath, reason: "concurrent-write" });
           }
-          notify({ id: note.id, origin: windowId, kind: "saved", dir: noteDir(note.id), ...(conflictBackupPath ? { conflictBackupPath } : {}) });
+          notify({ id: note.id, origin: windowId, kind: "saved", dir: noteDir(note.id), file: fileBaseOf(note.id), ...(conflictBackupPath ? { conflictBackupPath } : {}) });
         };
         // Calendar history already owns the coordinator that the windows of this application share
         // (see sharedNotesHome). Use a separate key for each note file.
         if (typeof withHistoryLock === "function") return withHistoryLock("note:" + file, persist);
         return persist();
+      }
+
+      // ---- the file name follows the title: "Title.ID.md" -----------------------------------------------
+      // A rename that cannot be done is reported, never thrown: whatever the caller's logger does, a save and the
+      // start-up go on with the old file name.
+      const noteWarn = (error) => { try { warn(error); } catch (_) {} };
+      // Returns the new file name (without ".md") when the note's file was renamed, else "". A rename that cannot
+      // be done is left undone: the old name keeps working and the note is saved under it.
+      async function renameNoteFile(note) {
+        const id = note.id;
+        const base = noteFileBase(titleOf(note.body), id);
+        if (!base) return "";
+        const from = fileOf(id);
+        const to = io.join(noteDir(id), base + ".md");
+        if (to === from) { setFileName(id, base); return ""; }
+        if (note._sharedFromOtherSpace) return ""; // another space's file: renamed when that space opens
+        if (!(await io.exists(from).catch(() => false))) { setFileName(id, base); return base; } // nothing on disk under the old name
+        if (await io.exists(to).catch(() => false)) return ""; // never overwrite a file that is already there
+        // The file has to carry the id its new name ends with: a foreign file (none of our front matter), or one
+        // renamed outside Notes. Written under the old name first, so a rename that fails leaves nothing broken.
+        if (note._fileId !== id) await writeNoteFile(note, serializeNote(note));
+        const moveFile = async (a, b) => {
+          if (typeof io.move === "function") return io.move(a, b);
+          if (typeof io.moveTree === "function") return io.moveTree(a, b);
+          if (typeof io.copy === "function") { await io.copy(a, b); await io.remove(a); return; }
+          throw new Error("This storage cannot rename a file.");
+        };
+        const run = async () => {
+          await moveFile(from, to);
+          // A storage whose "move" only handles folders leaves the file where it was: that is a failed rename.
+          if (!(await io.exists(to).catch(() => false))) throw new Error("The file was not moved.");
+          // The one backup copy follows the note; a leftover would be a second file under the old name.
+          if (await io.exists(from + ".bak").catch(() => false)) {
+            try { await io.remove(to + ".bak"); await moveFile(from + ".bak", to + ".bak"); }
+            catch (error) { noteWarn(error); await io.remove(from + ".bak").catch(() => {}); }
+          }
+          await io.remove(from + ".tmp").catch(() => {});
+        };
+        try {
+          if (typeof withHistoryLock === "function") await withHistoryLock("note:" + from, () => withHistoryLock("note:" + to, run));
+          else await run();
+        } catch (error) {
+          noteWarn(error);
+          return "";
+        }
+        setFileName(id, base);
+        rewriteLinksTo(id, base);
+        notify({ id, origin: windowId, kind: "renamed", dir: noteDir(id), file: base });
+        return base;
+      }
+      // Every note that links to this one still points at its old file name: rewrite those links (the same pure
+      // rewrite an export uses) and let the notes be saved. A link fix is not an edit: the note's own times stay.
+      function rewriteLinksTo(id, base) {
+        const names = new Map([[id, base + ".md"]]);
+        for (const other of notes.values()) {
+          if (other.id === id || other._sharedFromOtherSpace) continue;
+          const next = rewriteNoteLinks(other.body, names);
+          if (next === other.body) continue;
+          other.body = next;
+          if (next.trim() || other._onDisk) markDirty(other.id);
+          syncItems(other.id, false, true, { calendarSync: false });
+          emit("change", other.id, { source: "rename" });
+        }
+      }
+      // One start-up step: every note's file becomes "Title.ID.md" and the links to renamed notes are rewritten.
+      // Returns how many files were renamed.
+      async function migrateNoteFileNames() {
+        if (!dir || closed) return 0;
+        let renamed = 0;
+        for (const note of [...notes.values()]) {
+          if (note._sharedFromOtherSpace) continue;
+          try {
+            const want = noteFileBase(titleOf(note.body), note.id);
+            if (!want || want === fileNames.get(note.id)) continue; // already named after its title
+            if (await renameNoteFile(note)) renamed++;
+          } catch (error) { noteWarn(error); }
+        }
+        return renamed;
       }
 
       // ---- version history: history/<note id>/<UTC stamp>.md, written after a save, rules in the pure core ----
@@ -9230,6 +9484,12 @@
           state.save = "saving";
           emit("status");
           let failed = "", landed = false;
+          // The file name follows the title before anything is written. A rename rewrites the links to the note, which
+          // makes those notes dirty too, so they are part of this same flush and not left to the next one.
+          for (const id of [...dirty]) {
+            const note = notes.get(id);
+            if (note) await renameNoteFile(note).catch(noteWarn);
+          }
           for (const id of [...dirty]) {
             const note = notes.get(id);
             if (!note) {
@@ -9275,11 +9535,20 @@
         const prev = notes.get(id) || null;
         const targetDir = explicitDir || prev?._spaceDir || dir;
         if (!targetDir) return;
-        const file = io.join(targetDir, id + ".md");
+        let file = io.join(targetDir, fileBaseOf(id) + ".md");
         let exists = false;
         try {
           exists = await io.exists(file);
         } catch (_) {}
+        if (!exists) {
+          // Renamed by another window whose message has not arrived (or a file renamed outside Notes): find it by its id.
+          const found = await findNoteFile(targetDir, id);
+          if (found) {
+            file = found;
+            setFileName(id, io.filename(found).slice(0, -3));
+            exists = true;
+          }
+        }
         if (!exists) {
           if (notes.has(id) && !dirty.has(id)) {
             notes.delete(id);
@@ -9294,6 +9563,22 @@
         if (dirty.has(id)) return; // preserve local typing; its next save checks the disk snapshot
         const fresh = await readNote(file).catch(() => null);
         if (!fresh) return;
+        if (fresh.id !== id) {
+          // The file at this path now belongs to another note (its name was reused outside Notes).
+          if (notes.has(id) && !dirty.has(id)) {
+            notes.delete(id);
+            diskSnapshots.delete(id);
+            dropFileName(id);
+            syncItems(id);
+            emit("remove", id, { remote: true });
+          }
+          if (notes.has(fresh.id) || dirty.has(fresh.id)) return;
+          decorateNoteOwnership(fresh, { ownerSpaceId: activeSpaceId, ownerDir: targetDir, foreign: false });
+          notes.set(fresh.id, fresh);
+          syncItems(fresh.id, true, true, { remote: true });
+          emit("change", fresh.id, { remote: true });
+          return;
+        }
         if (prev?._sharedFromOtherSpace) {
           if (fresh.trashed) {
             notes.delete(id);
@@ -9390,6 +9675,7 @@
             text: serializeNote(note),
             baseline: typeof baseline === "string" ? baseline : null,
             onDisk: !!note._onDisk,
+            file: fileNames.get(id) || id,
           });
         }
         const dirtyCalendar = items?.unloadSnapshot ? items.unloadSnapshot() : null;
@@ -9480,7 +9766,7 @@
                 await cleanPair(parsed, name);
                 continue;
               }
-              const file = fileOf(parsed.id);
+              const file = (await findNoteFile(dir, parsed.id)) || fileOf(parsed.id);
               const handleNote = async () => {
                 const diskExists = await io.exists(file).catch(() => false);
                 const diskText = diskExists ? await io.readUTF8(file).catch(() => null) : null;
@@ -9599,6 +9885,7 @@
         notes.delete(id);
         dirty.delete(id);
         diskSnapshots.delete(id);
+        dropFileName(id);
         dropItems(id);
         if (activeSpaceMode === "space" && spaceShares.notes[id] && !spaceShares.notes[id].deleted && spaceShares.notes[id].ownerSpaceId === activeSpaceId) {
           mutateSpaceShares((cur) => {
@@ -9615,9 +9902,9 @@
         return [...notes.values()].some((n) => n.id !== id && [...assetRefs(n.body, n.id)].some((r) => r.startsWith(prefix)));
       }
       function removeNoteFiles(id) {
+        const file = fileOf(id);
         const note = forgetNote(id);
         const targetDir = note?._spaceDir || dir;
-        const file = io.join(targetDir, id + ".md");
         const noteHistDir = io.join(targetDir, HISTORY_DIR, id);
         return queue(async () => {
           // Pictures go with their note, unless another note (a copy, pasted text) still shows them.
@@ -9884,6 +10171,7 @@
             api.ensureFolderUids(); // every folder has its permanent uid before anything (tree, Zen sidebar) is built from it
             await archivePastDateNotes().catch(warn);
             await purgeOldTrash();
+            await migrateNoteFileNames().catch(noteWarn); // every note's file becomes "Title.ID.md"
             await purgeBackups().catch(warn);
             if (typeof startup === "function") {
               try { await startup(); } catch (error) { warn(error); }
@@ -10252,8 +10540,13 @@
           const localNotes = [...notes.values()].filter((n) => n && !n._sharedFromOtherSpace);
           const entries = [];
           const stamp = now();
+          // The archive keeps one file per note id, so the links inside it point at those names (a restore renames
+          // the files back to "Title.ID.md" and rewrites the links to them).
+          const archiveNames = new Map(localNotes.map((n) => [n.id, n.id + ".md"]));
           for (const n of localNotes) {
-            entries.push({ path: "notes/" + n.id + ".md", bytes: enc.encode(serializeNote(n)), mtime: n.updated || stamp });
+            const body = rewriteNoteLinks(n.body, archiveNames);
+            const text = body === n.body ? serializeNote(n) : serializeNote({ ...n, body });
+            entries.push({ path: "notes/" + n.id + ".md", bytes: enc.encode(text), mtime: n.updated || stamp });
           }
           const assetRels = await api.assetInventory().catch(() => []);
           const backedAssets = [];
@@ -11709,7 +12002,7 @@
             return null;
           }
           let id = p.id;
-          if (notes.has(id) || (await io.exists(fileOf(id)).catch(() => false))) {
+          if (notes.has(id) || (await findNoteFile(dir, id))) {
             id = makeId(now());
             while (notes.has(id)) id = makeId(now());
           }
@@ -11794,23 +12087,43 @@
             return;
           }
           const present = new Set();
+          const byPath = new Map();
+          for (const [id, n] of notes) if (!n._sharedFromOtherSpace) byPath.set(fileOf(id), id);
           for (const p of children) {
-            const name = io.filename(p);
-            if (!FILE_RE.test(name)) continue;
-            const id = name.slice(0, -3);
-            present.add(id);
-            const known = notes.get(id);
-            if (dirty.has(id)) continue;
+            if (!FILE_RE.test(io.filename(p))) continue;
+            const knownId = byPath.get(p);
             let mtime = 0;
             try {
               mtime = (await io.stat(p)).lastModified || 0;
             } catch (_) {}
-            if (!known || mtime > known._mtime + 2000) await reloadFromDisk(id);
+            if (knownId) {
+              present.add(knownId);
+              if (dirty.has(knownId)) continue;
+              if (mtime > (notes.get(knownId)?._mtime || 0) + 2000) await reloadFromDisk(knownId);
+              continue;
+            }
+            // A file this window does not know: new, or renamed by another program.
+            const got = await readNoteFile(p).catch(() => null);
+            if (!got) continue;
+            present.add(got.note.id);
+            if (dirty.has(got.note.id)) continue;
+            if (fileNames.has(got.note.id)) {
+              // A second file of a note we already have (an interrupted rename, a copy made outside).
+              if (fileNames.get(got.note.id) !== got.base || mtime > (notes.get(got.note.id)?._mtime || 0) + 2000) await reloadFromDisk(got.note.id);
+              continue;
+            }
+            diskSnapshots.set(got.note.id, got.text);
+            setFileName(got.note.id, got.base);
+            decorateNoteOwnership(got.note, { ownerSpaceId: activeSpaceId, ownerDir: dir, foreign: false });
+            notes.set(got.note.id, got.note);
+            syncItems(got.note.id, true, true, { remote: true });
+            emit("change", got.note.id, { remote: true });
           }
           for (const [id, n] of [...notes]) {
             if (n._sharedFromOtherSpace) continue;
             if (n._onDisk && !present.has(id) && !dirty.has(id)) {
               notes.delete(id);
+              dropFileName(id);
               syncItems(id);
               emit("remove", id, { remote: true });
             }
@@ -11880,6 +12193,8 @@
             const existing = notes.get(msg.id);
             if (existing?._sharedFromOtherSpace) return;
           }
+          // The other window saves under this file name ("Title.ID.md"): follow it before the file is read again.
+          if (typeof msg.file === "string" && FILE_RE.test(msg.file + ".md")) setFileName(msg.id, msg.file);
           // While the folder is being read the file may already have been read in its older state: look again afterwards.
           if (opening) {
             const prev = missedRemote.get(msg.id);
@@ -11893,6 +12208,7 @@
           if (unloading || windowGone) {
             flushOnUnload();
             closeSharedOwnerStores();
+            leaveRegistry();
             closed = true;
             if (retryTimer !== null) clearTimer(retryTimer);
             retryTimer = null;
@@ -11900,6 +12216,7 @@
           }
           await api.flush();
           closeSharedOwnerStores();
+          leaveRegistry();
           closed = true;
           if (retryTimer !== null) clearTimer(retryTimer);
           retryTimer = null;
@@ -14120,8 +14437,10 @@
               if (existingCanonical && (usedIds.has(existingCanonical.id) || existingById.has(existingCanonical.id))) return null;
               const noteHit = resolveVaultNote(src, pn.dirPath);
               if (!noteHit) return null;
-              const targetHref = noteHit.note.id + ".md" + (noteHit.headingSlug ? "#" + noteHit.headingSlug : "");
-              return "[" + info.label + "](" + targetHref + ")";
+              // The file the imported note will have: the one it has now (an existing note) or the one its title gives it.
+              const hit = noteHit.note;
+              const hitName = noteFileBaseOf(hit.id) || noteFileBase(titleOf(hit.rawBody || hit.body || ""), hit.id);
+              return buildNoteLink(hit.id, info.label, noteHit.headingSlug || "", hitName);
             },
           ));
         };
@@ -15000,7 +15319,7 @@
         const stem = unloadEntryStem(nowMs, seq++, windowId, "note", n.id);
         if (!stem) continue;
         if (n.onDisk) {
-          ops.push({ op: "copy", from: join(dir, n.id + ".md"), to: join(unloadDir, stem + ".prev"), kind: "note", id: n.id });
+          ops.push({ op: "copy", from: join(dir, (n.file || n.id) + ".md"), to: join(unloadDir, stem + ".prev"), kind: "note", id: n.id });
         }
         ops.push({
           op: "write",
@@ -15022,7 +15341,7 @@
         if (!n.onDisk) {
           ops.push({
             op: "write",
-            path: join(dir, n.id + ".md"),
+            path: join(dir, (n.file || n.id) + ".md"),
             text: n.text,
             opts: { mode: "create" },
             kind: "note",
@@ -16798,7 +17117,7 @@
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS,
-        projectNotesFolder, diffProjection, planCleanup, dropDecision, urlNoteBody, NOTES_ATTR, exportBody, noteLinkTarget, buildNoteLink, insertNoteLink, expandWikiLinks, parseWikiTarget, folderLabels, folderPathMatchesNote, resolveWikiTarget, wikiResolver, rewriteNoteLinks, findBacklinks, noteLinksIn, resolveNoteTitle, mapOutsideCode,
+        projectNotesFolder, diffProjection, planCleanup, dropDecision, urlNoteBody, NOTES_ATTR, exportBody, noteLinkTarget, buildNoteLink, insertNoteLink, safeNoteTitle, noteFileBase, noteIdFromFileName, noteLinkFile, noteLinkCandidates, encodeNoteFile, MADE_ID_RE, NOTE_FILE_RE, NOTE_FILE_NAME_RE, noteIdKnown, noteFileBaseOf, expandWikiLinks, parseWikiTarget, folderLabels, folderPathMatchesNote, resolveWikiTarget, wikiResolver, rewriteNoteLinks, findBacklinks, noteLinksIn, resolveNoteTitle, mapOutsideCode,
         FOLDER_ZEN_SIDEBAR_VALUES, cleanFolderZenSidebar, resolveFolderZenSidebar, folderZenSidebarMenuAction,
         BIRTHDAY_CATEGORY, BIRTHDAY_FOLDER_ID, resolveNoteZenSidebar, parseBirthdayDate, cleanBirthdayTime, formatBirthdayLine, buildBirthdayNoteBody, appendBirthdayEntry,
         createStore, safeHref, FILE_RE, createSheet, parseShortcut, matchesShortcut, menuPosition, calendarMenuPosition, normalizeContextMenuItems,
@@ -32717,6 +33036,8 @@
       },
       removeTree: (p) => IOUtils.remove(p, { recursive: true, ignoreAbsent: true }),
       moveTree: (from, to) => IOUtils.move(from, to),
+      // A rename that never replaces a file that is already there (IOUtils.move, MoveOptions.noOverwrite).
+      move: (from, to) => IOUtils.move(from, to, { noOverwrite: true }),
       copy: (from, to) => IOUtils.copy(from, to),
       // Owner-only permissions where the platform supports them.
       restrict: (p) =>

@@ -19,7 +19,7 @@ const UNLOAD_DIR = DIR + "/backup/unload";
 
 function makeWorld(extraMeta = {}) {
   const w = createPanelWorld({ sharedGlobal: { Map, Object } });
-  w.disk.set(DIR + "/n1.md", noteText("First", { body: "original line\n" }));
+  w.disk.set(DIR + "/n1.md", noteText("First", { body: "original line\n" })); // an old-style file name: start-up renames it to "First.n1.md"
   w.disk.set(META, JSON.stringify({
     folders: [{ id: "work", label: "Work", order: 0, collapsed: false, uid: "fwork00001" }],
     mode: "edit",
@@ -128,14 +128,14 @@ const backupMdFiles = (w, id) =>
 
     // Simulate closing the Firefox window 200ms later: zero promise continuations run in window `a`.
     await w.advance(200);
-    assert.ok(!w.disk.get(DIR + "/n1.md").includes("typed 200ms before close"), "autosave has not fired yet");
+    assert.ok(!w.disk.get(DIR + "/First.n1.md").includes("typed 200ms before close"), "autosave has not fired yet");
     a.unload();
     await w.settle();
 
     // Immediately after unload (before any second window opens):
     const aOps = w.ioOps.filter((x) => x.window === "a");
     const noteWriteIdx = aOps.findIndex((x) => x.op === "write" && x.path.includes("-note~n1.json"));
-    const noteCopyIdx = aOps.findIndex((x) => x.op === "copy" && x.path === DIR + "/n1.md");
+    const noteCopyIdx = aOps.findIndex((x) => x.op === "copy" && x.path === DIR + "/First.n1.md");
     const calWriteIdx = aOps.findIndex((x) => x.op === "write" && x.path.includes("-calendar~calendar.json"));
     assert.ok(noteCopyIdx >= 0 && noteCopyIdx < noteWriteIdx, "existing note copied to recovery before unsaved text");
     assert.ok(calWriteIdx > noteWriteIdx, "note writes dispatched strictly before calendar.json (UI4.7)");
@@ -149,7 +149,7 @@ const backupMdFiles = (w, id) =>
     await b.seam.ensureStore();
     await w.settle();
 
-    assert.match(w.disk.get(DIR + "/n1.md"), /typed 200ms before close/, "edited note text promoted to disk");
+    assert.match(w.disk.get(DIR + "/First.n1.md"), /typed 200ms before close/, "edited note text promoted to disk");
     assert.match(b.seam.store.get("n1").body, /typed 200ms before close/, "edited note loaded in new window");
     assert.match(b.seam.store.get(created.id).body, /just typed/, "brand-new note loaded in new window");
     assert.ok(b.seam.store.items.list().some((it) => it.summary === "Doctor visit"), "unsaved calendar item survived");
@@ -193,16 +193,17 @@ const backupMdFiles = (w, id) =>
     assert.ok(curItem, "initial calendar item loaded");
     a.seam.store.items.upsert({ ...curItem, summary: "Local edit from A" });
 
-    // An external editor modifies BOTH n1.md and calendar.json before Window A closes!
-    const foreignNote = noteText("First", { body: "FOREIGN EXTERNAL EDIT\n", updated: "2026-11-16T10:04:00.000Z" });
-    w.disk.set(DIR + "/n1.md", foreignNote);
+    // An external editor modifies BOTH the note's file and calendar.json before Window A closes!
+    // The other program keeps the note's front matter (id included), as an editor that only changes the text does.
+    const foreignNote = noteText("First", { id: "n1", body: "FOREIGN EXTERNAL EDIT\n", updated: "2026-11-16T10:04:00.000Z" });
+    w.disk.set(DIR + "/First.n1.md", foreignNote);
     w.disk.set(CAL, "{not valid json from foreign tool");
 
     a.unload();
     await w.settle();
 
     // Immediately after unload: foreign files are untouched!
-    assert.equal(w.disk.get(DIR + "/n1.md"), foreignNote, "unload never overwrote foreign note on disk");
+    assert.equal(w.disk.get(DIR + "/First.n1.md"), foreignNote, "unload never overwrote foreign note on disk");
     assert.equal(w.disk.get(CAL), "{not valid json from foreign tool", "unload never overwrote foreign calendar.json");
 
     // Reopen in fresh window B: foreign note stays live, A's unsaved text lives ONLY in 48h recovery backup!
@@ -211,7 +212,7 @@ const backupMdFiles = (w, id) =>
     await b.seam.ensureStore();
     await w.settle();
 
-    assert.equal(w.disk.get(DIR + "/n1.md"), foreignNote, "reconciliation kept foreign note untouched on disk");
+    assert.equal(w.disk.get(DIR + "/First.n1.md"), foreignNote, "reconciliation kept foreign note untouched on disk");
     assert.match(b.seam.store.get("n1").body, /FOREIGN EXTERNAL EDIT/, "loaded note keeps foreign content");
     const backups = backupMdFiles(w, "n1");
     assert.equal(backups.length, 1, "unsaved text preserved as a 48h recovery copy");
@@ -249,7 +250,7 @@ const backupMdFiles = (w, id) =>
     a.unload();
     await w.advance(500);
 
-    assert.match(w.disk.get(DIR + "/n1.md"), /from closing window A/, "Window B promoted Window A's unsaved note");
+    assert.match(w.disk.get(DIR + "/First.n1.md"), /from closing window A/, "Window B promoted Window A's unsaved note");
     assert.match(b.seam.store.get("n1").body, /from closing window A/, "Window B reloaded the promoted note");
     const bFolders = b.seam.store.meta.folders.map((f) => f.label).sort();
     assert.deepEqual(bFolders, ["Personal", "Travel", "Work"], "both Window A's and Window B's folders survive");
@@ -277,7 +278,7 @@ const backupMdFiles = (w, id) =>
     a.unload();
     await w.advance(500);
 
-    assert.match(w.disk.get(DIR + "/n1.md"), /saved edit in B/, "Window B's saved note is never overwritten");
+    assert.match(w.disk.get(DIR + "/First.n1.md"), /saved edit in B/, "Window B's saved note is never overwritten");
     assert.match(b.seam.store.get("n1").body, /saved edit in B/, "Window B keeps its saved content");
     const backups = backupMdFiles(w, "n1");
     assert.equal(backups.length, 1, "Window A's conflicting unsaved text is kept in recovery");

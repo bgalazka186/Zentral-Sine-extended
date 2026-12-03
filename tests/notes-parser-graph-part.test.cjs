@@ -66,6 +66,20 @@ test("the parser part exports pure decisions and a host-helper factory", () => {
   assert.equal(graph.buildBackupManifest({ notes: [{}, { trashed: true }], assets: [1] }).counts.notes, 1);
 });
 
+test("the wiki-link pattern is the same in the monolith and in the part, and an embed is never a wiki link", () => {
+  const literal = (src) => /const WIKI_RE = (\/.*\/g);/.exec(src)?.[1] || "";
+  const host = literal(MAIN), part = literal(read(PART_PATH));
+  assert.ok(host && part, "both files declare the pattern");
+  assert.equal(host, part, "the inline fallback and the part agree");
+  const parsed = /^\/(.*)\/([a-z]*)$/.exec(host);
+  assert.ok(parsed, "the pattern is a regular expression literal");
+  assert.equal(PARSER.WIKI_RE.source, parsed[1], "the exported pattern is that one");
+  assert.equal(PARSER.WIKI_RE.flags, parsed[2], "with the same flags");
+  const found = (text) => [...text.matchAll(new RegExp(PARSER.WIKI_RE.source, "g"))].map((m) => m[1]);
+  assert.deepEqual(found("[[Note]] and [[Other|alias]]"), ["Note", "Other"]);
+  assert.deepEqual(found("![[Embedded]] and ![[image.png]]"), [], "an embed is not a wiki link");
+});
+
 test("the standalone manifest embeds the parser part after the calendar UI part", () => {
   const include = MANIFEST.include;
   const ui = include.indexOf("calendar/ZentralNotesCalendarUI.js");

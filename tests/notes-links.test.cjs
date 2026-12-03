@@ -142,7 +142,7 @@ const n = (id, body, extra = {}) => ({ id, body, updated: 1000, trashed: 0, ...e
     const labels = rows.querySelectorAll("button").map((b) => b.textContent);
     assert.ok(labels.includes("Target note") && !labels.includes("Source"), "own note is not offered: " + labels);
     click(rows.querySelectorAll("button").find((b) => b.textContent === "Target note"));
-    assert.equal(ta.value, `see [word](${target.id}.md) here`);
+    assert.equal(ta.value, `see [word](Target%20note.${target.id}.md) here`, "the link is written with the file name of the note it points at");
   });
   await test("T1.11 creating a section link offers a one-click backlink in the target section", async () => {
     const sectionTarget = store.create("Heading target\n\n## Section\nDetails\n\n## Another\nTail");
@@ -161,7 +161,8 @@ const n = (id, body, extra = {}) => ({ id, body, updated: 1000, trashed: 0, ...e
     assert.ok(dialog && dialog.textContent.includes("Add a link back"), "reciprocal action is offered after creating the section link");
     click(dialog.querySelectorAll("button").find((b) => b.textContent === "Add link back"));
     const updatedTarget = store.get(sectionTarget.id).body;
-    const backlinkAt = updatedTarget.indexOf("(" + encodeURIComponent(src.id) + ".md)");
+    const srcFile = c.encodeNoteFile(store.notePath(src.id).split("/").pop()); // the source note's file, whatever its title is now
+    const backlinkAt = updatedTarget.indexOf("(" + srcFile + ")");
     assert.ok(backlinkAt > updatedTarget.indexOf("Details"), "backlink follows target section content");
     assert.ok(backlinkAt < updatedTarget.indexOf("## Another"), "backlink stays inside the target section");
     assert.ok(store.get(src.id).body.includes("#section"), "forward link remains in source note");

@@ -15,30 +15,104 @@
 (function () {
   "use strict";
   const NOTE_ID_RE = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,120}$/;
+  // An id the store makes: "n" + base36 time + "-" + four base36 characters (makeId).
+  const MADE_ID_RE = /^n[0-9a-z]+-[0-9a-z]{4}$/;
+  // A note's file name without ".md" ("Title.ID"). It has to be one path segment on every system Notes runs on,
+  // Windows included: no separator, no control character, none of < > : " / \ | ? *, never a leading dot, at
+  // most 240 characters. ".." is refused as well, so a title can never walk out of the folder.
+  const NOTE_FILE_RE = /^[^\\/:*?"<>|\u0000-\u001f\u007f.][^\\/:*?"<>|\u0000-\u001f\u007f]{0,239}$/;
+  const NOTE_FILE_NAME_RE = /^(?:[^\\/:*?"<>|\u0000-\u001f\u007f.][^\\/:*?"<>|\u0000-\u001f\u007f]{0,239})\.md$/;
   const WIKI_RE = /(?<!!)\[\[([^\[\]\n|]{1,120})(?:\|([^\[\]\n]{1,120}))?\]\]/g;
 
-  function noteLinkTarget(href) {
+  // What may go into a file name out of a title: characters a file name cannot hold become a blank, and so does
+  // "#" (inside a link it would start a heading), runs of dots collapse (Windows drops trailing dots and blanks),
+  // and the rest is cut so that "title.id.md" (plus the ".bak" / ".tmp" names a save uses) stays below the 255
+  // characters every file system allows.
+  function safeNoteTitle(title, id) {
+    const room = Math.max(0, 200 - String(id ?? "").length - 1);
+    let s = String(title ?? "")
+      .replace(/[\u0000-\u001f\u007f<>:"/\\|?*#]+/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\.{2,}/g, ".")
+      .trim()
+      .replace(/^[.\s]+/, "")
+      .replace(/[.\s]+$/, "");
+    if (s.length > room) s = s.slice(0, room).replace(/[.\s]+$/, "");
+    return s;
+  }
+  // "Shopping list.n1a2b3c-xy12"; a note without a usable title keeps the bare id as its file name.
+  function noteFileBase(title, id) {
+    const own = String(id ?? "");
+    if (!own) return "";
+    const t = safeNoteTitle(title, own);
+    return t ? t + "." + own : own;
+  }
+  // The id a file name belongs to. "Title.ID.md" is told from the old "<id>.md" by the id in the note's own front
+  // matter, which counts only when the file name really ends with "." + that id. Without it the whole name is the
+  // id, as before; a name that cannot be an id at all is not a note file ("").
+  function noteIdFromFileName(name, frontMatterId = "") {
+    const file = String(name ?? "");
+    if (!NOTE_FILE_NAME_RE.test(file)) return "";
+    const base = file.slice(0, -3);
+    if (base.includes("..")) return "";
+    const own = String(frontMatterId ?? "").trim();
+    if (own && own !== base && NOTE_ID_RE.test(own) && !own.includes("..") && base.endsWith("." + own)) return own;
+    if (!NOTE_ID_RE.test(base)) return "";
+    // Without an id in the file: the part after the last dot when it is an id the store makes ("Title.ID.md" whose
+    // front matter is gone), else the whole name, as before.
+    const dot = base.lastIndexOf(".");
+    const made = dot > 0 ? base.slice(dot + 1) : "";
+    return MADE_ID_RE.test(made) ? made : base;
+  }
+  // A link target that is a note file, as the file name without ".md" (decoded, without the "#heading" part).
+  function noteLinkFile(href) {
     let t = String(href ?? "").trim();
     if (!t || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(t) || /^[\\/]/.test(t)) return null;
     t = t.replace(/^\.\//, "");
     const hash = t.indexOf("#");
     if (hash >= 0) t = t.slice(0, hash);
     if (!t.endsWith(".md")) return null;
-    let id;
-    try { id = decodeURIComponent(t.slice(0, -3)); } catch (_) { return null; }
-    return NOTE_ID_RE.test(id) && !id.includes("..") ? id : null;
+    let base;
+    try { base = decodeURIComponent(t.slice(0, -3)); } catch (_) { base = t.slice(0, -3); } // a hand-typed "%" stays as it is
+    return NOTE_FILE_RE.test(base) && !base.includes("..") ? base : null;
   }
+  // Every reading of a file name, longest first: the whole name (the old "<id>.md", and a note without a title),
+  // then what follows each dot from the right ("Title.ID", and an id that itself contains dots).
+  function noteLinkCandidates(base) {
+    const out = [String(base ?? "")];
+    const s = String(base ?? "");
+    for (let i = s.length - 1; i > 0; i--) if (s[i] === "." && s.slice(i + 1)) out.push(s.slice(i + 1));
+    return out;
+  }
+  // The id a link points at. `exact(base)` is the id of the note whose file has exactly this name, when the caller
+  // knows the files (it wins: a title may contain dots, and so may an id). `known(id)` then says whether a note with
+  // that id exists, so an old or stale link still resolves. Without either the part after the last dot counts when
+  // it is an id the store makes, else the whole name, as before.
+  function noteLinkTarget(href, known, exact) {
+    const base = noteLinkFile(href);
+    if (base === null) return null;
+    if (typeof exact === "function") { const id = exact(base); if (id) return id; }
+    if (typeof known === "function") for (const c of noteLinkCandidates(base)) if (known(c)) return c;
+    const dot = base.lastIndexOf(".");
+    const guess = dot > 0 && MADE_ID_RE.test(base.slice(dot + 1)) ? base.slice(dot + 1) : base;
+    return NOTE_ID_RE.test(guess) && !guess.includes("..") ? guess : null;
+  }
+  // Parentheses stay readable in a file name but would end a Markdown link target, so they are encoded too.
+  const encodeNoteFile = (name) => encodeURIComponent(String(name ?? "")).replace(/\(/g, "%28").replace(/\)/g, "%29");
 
   const cleanLinkLabel = (label) => String(label ?? "").replace(/[\[\]\n]+/g, " ").replace(/\s+/g, " ").trim() || "note";
 
-  function buildNoteLink(id, label, heading = "", deps = {}) {
+  // `name` is the file name (without ".md") of the linked note; `deps.fileNameOf(id)` supplies it when the caller
+  // has no name at hand. Without either the id itself is the target, which is the old "<id>.md" link.
+  function buildNoteLink(id, label, heading = "", deps = {}, name = "") {
     const cleanAnchor = deps.cleanAnchor || ((value) => String(value ?? ""));
-    return "[" + cleanLinkLabel(label) + "](" + encodeURIComponent(id) + ".md" +
+    const target = name || (typeof deps.fileNameOf === "function" ? deps.fileNameOf(id) : "") || id;
+    return "[" + cleanLinkLabel(label) + "](" + encodeNoteFile(target) + ".md" +
       (cleanAnchor(heading) ? "#" + cleanAnchor(heading) : "") + ")";
   }
 
-  function insertNoteLink(value, s, e, id, label, heading = "", deps = {}) {
-    const md = buildNoteLink(id, label, heading, deps);
+  function insertNoteLink(value, s, e, id, label, heading = "", deps = {}, name = "") {
+    const md = buildNoteLink(id, label, heading, deps, name);
     return { start: s, end: e, text: md, selStart: s + md.length, selEnd: s + md.length };
   }
 
@@ -110,12 +184,14 @@
     return labelsEndWith(labels.slice(1), path.slice(1));
   }
 
+  // `deps.known(id)` says whether a note with that id exists, so a link written with the real file name resolves
+  // to the note even when the title or the id contains dots.
   function noteLinksIn(body, resolve, deps = {}) {
     const expand = deps.expandWikiLinks || ((text) => String(text));
     const ids = new Set();
     mapOutsideCode(expand(body, resolve || (() => null)), (seg) => {
       for (const m of seg.matchAll(/\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g)) {
-        const id = noteLinkTarget(m[1]);
+        const id = noteLinkTarget(m[1], deps.known, deps.exact);
         if (id) ids.add(id);
       }
       return seg;
@@ -123,13 +199,16 @@
     return ids;
   }
 
-  function rewriteNoteLinks(body, names) {
+  // Export and rename: links to notes in `names` (id -> file name, extension included) point at that file; links
+  // to notes that are not in `names` stay as they are.
+  function rewriteNoteLinks(body, names, exact) {
+    const has = (id) => names.has(id);
     return mapOutsideCode(body, (seg) =>
-      seg.replace(/\]\(([^\s)]+)((?:\\s+"[^"]*")?)\)/g, (all, href, title) => {
-        const id = noteLinkTarget(href);
+      seg.replace(/\]\(([^\s)]+)((?:\s+"[^"]*")?)\)/g, (all, href, title) => {
+        const id = noteLinkTarget(href, has, exact);
         const name = id && names.get(id);
         const hash = /#.*$/.exec(href)?.[0] || "";
-        return name ? "](" + encodeURIComponent(name) + hash + title + ")" : all;
+        return name ? "](" + encodeNoteFile(name) + hash + title + ")" : all;
       }),
     );
   }
@@ -201,16 +280,17 @@
   }
 
   const pure = {
-    NOTE_ID_RE, WIKI_RE, noteLinkTarget, cleanLinkLabel, buildNoteLink, insertNoteLink, nextMarkdownFence,
-    mapOutsideCode, resolveNoteTitle, parseWikiTarget, folderLabels, labelsEndWith, folderPathMatchesNote,
-    noteLinksIn, rewriteNoteLinks, uniqueFileNames, exportText, markdownExportSnapshot, cleanBackupZipPath,
-    buildBackupManifest, unlinkBroken, findBacklinks,
+    NOTE_ID_RE, MADE_ID_RE, NOTE_FILE_RE, NOTE_FILE_NAME_RE, WIKI_RE, safeNoteTitle, noteFileBase, noteIdFromFileName,
+    noteLinkFile, noteLinkCandidates, noteLinkTarget, encodeNoteFile, cleanLinkLabel, buildNoteLink, insertNoteLink,
+    nextMarkdownFence, mapOutsideCode, resolveNoteTitle, parseWikiTarget, folderLabels, labelsEndWith,
+    folderPathMatchesNote, noteLinksIn, rewriteNoteLinks, uniqueFileNames, exportText, markdownExportSnapshot,
+    cleanBackupZipPath, buildBackupManifest, unlinkBroken, findBacklinks,
   };
 
   // Bind the host's few helpers once, so every wrapper keeps its old signature.
   function createParserGraph(deps = {}) {
     return {
-      noteLinkTarget,
+      noteLinkTarget: (href) => noteLinkTarget(href, deps.known, deps.exact),
       cleanLinkLabel,
       nextMarkdownFence,
       mapOutsideCode,
@@ -220,13 +300,14 @@
       markdownExportSnapshot,
       cleanBackupZipPath,
       unlinkBroken,
-      buildNoteLink: (id, label, heading = "") => buildNoteLink(id, label, heading, deps),
-      insertNoteLink: (value, s, e, id, label, heading = "") => insertNoteLink(value, s, e, id, label, heading, deps),
+      buildNoteLink: (id, label, heading = "", name = "") => buildNoteLink(id, label, heading, deps, name),
+      insertNoteLink: (value, s, e, id, label, heading = "", name = "") => insertNoteLink(value, s, e, id, label, heading, deps, name),
       resolveNoteTitle: (notes, title) => resolveNoteTitle(notes, title, deps),
       folderLabels: (folders, folderId) => folderLabels(folders, folderId, deps),
       folderPathMatchesNote: (note, folders, path) => folderPathMatchesNote(note, folders, path, deps),
       noteLinksIn: (body, resolve) => noteLinksIn(body, resolve, deps),
       uniqueFileNames: (notes, ext = "md") => uniqueFileNames(notes, ext, deps),
+      rewriteNoteLinks: (body, names) => rewriteNoteLinks(body, names, deps.exact),
       exportText: (body, opts = {}) => exportText(body, opts, deps),
       buildBackupManifest: (input) => buildBackupManifest(input, deps),
       findBacklinks: (notes, target, folders = []) => findBacklinks(notes, target, folders, deps),

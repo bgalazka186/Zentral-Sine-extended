@@ -216,7 +216,7 @@ function mirror(store, id, noteId) {
     const h = createFakeZen({ files, id, prefs: { [PREF]: true }, hiddenDOMWindow: shared });
     await h.seam.ensureStore(); h.fireTimer(6500); await Promise.resolve(); return h;
   }
-  const noteFile = (files, id) => [...files.keys()].find((p) => p.endsWith("/" + id + ".md") && !p.includes("/backup/") && !p.includes("/history/"));
+  const noteFile = (files, id) => [...files.keys()].find((p) => p.endsWith(id + ".md") && !p.includes("/backup/") && !p.includes("/history/")); // "<id>.md" or "Title.<id>.md"
   const notesOnly = (p) => /\.md(\.tmp)?$/.test(p); // note files cannot be written; calendar.json can
   const calendar = (files) => JSON.parse(files.get(CAL) || "{\"items\":[]}").items;
   const tomorrow = (hour) => C.addDays(C.dayStart(Date.now()), 1) + hour * 3600000;
@@ -314,7 +314,7 @@ function mirror(store, id, noteId) {
     // Dragged two days later: its line leaves tomorrow's date note and joins a date note that does not exist yet.
     const later = tomorrow(10) + 2 * 86400000;
     const moved = a.seam.store.items.upsert({ ...before, start: { dateTime: new Date(later).toISOString() } });
-    files.fail = (p) => notesOnly(p) && !p.includes("/" + first.noteId + ".md"); // only the old note can be written
+    files.fail = (p) => notesOnly(p) && !p.endsWith(first.noteId + ".md"); // only the old note can be written
     assert.equal(a.seam.store.syncItemScheduleToNote(moved), true);
     const now = named(a.seam.store.items.list(), "Composer reminder");
     assert.equal(now.length, 1); assert.notEqual(now[0].x.noteId, first.noteId, "in this window the line is in the new day's note");

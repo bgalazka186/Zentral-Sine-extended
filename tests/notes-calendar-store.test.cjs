@@ -30,6 +30,8 @@ function fakeIO() {
     stat: async (p) => ({ size: (files.get(p)?.text || "").length, lastModified: files.get(p)?.mtime ?? 1 }),
     removeTree: async (d) => { for (const k of [...files.keys()]) if (k.startsWith(d + "/")) files.delete(k); },
     restrict: async () => {}, makeDir: async () => {},
+    // A file rename, as the real storage has it (IOUtils.move with noOverwrite): a note's file follows its title.
+    move: async (from, to) => { if (!files.has(from)) throw new Error("nf " + from); if (files.has(to)) throw new Error("exists " + to); files.set(to, files.get(from)); files.delete(from); },
   };
 }
 let clock = new Date(2026, 10, 11, 10, 0).getTime();
@@ -51,7 +53,7 @@ const BODY = "# Plan\n\n## Shifts\n%%calendar: Work%%\n- 2026-11-12 06:00-14:00 
     assert.equal(st.items.list({ noteId: n.id, kind: "reminder" }).length, 2, "one note stores multiple independent reminders");
     await st.flush();
     assert.ok(io.files.has("/n/calendar.json"), "flush writes the item file");
-    assert.ok(io.files.has("/n/" + n.id + ".md"));
+    assert.ok(io.files.has(st.notePath(n.id)), "the note's file is named after its title and id: " + st.notePath(n.id));
     const st2 = mk(io); await st2.open();
     assert.equal(st2.list().length, 1, "calendar.json is never loaded as a note");
     assert.equal(st2.items.list({ noteId: n.id }).length, 3, "items survive a reopen");
@@ -166,7 +168,7 @@ const BODY = "# Plan\n\n## Shifts\n%%calendar: Work%%\n- 2026-11-12 06:00-14:00 
     const io = fakeIO(), st = mk(io); await st.open();
     const keep = st.create(BODY), gone = st.create(BODY.replace("Plan", "Gone")), bin = st.create(BODY.replace("Plan", "Bin"));
     st.trash(bin.id); await st.flush();
-    io.files.delete("/n/" + gone.id + ".md"); // removed by another app while Zentral was closed
+    io.files.delete(st.notePath(gone.id)); // removed by another app while Zentral was closed
     const st2 = mk(io); await st2.open();
     assert.equal(st2.items.list().length, 2, "only the existing, non-trashed note shows items");
     assert.equal(st2.items.list({ noteId: keep.id }).length, 2);
@@ -177,11 +179,11 @@ const BODY = "# Plan\n\n## Shifts\n%%calendar: Work%%\n- 2026-11-12 06:00-14:00 
   await test("a file changed by another app is re-read and its items follow (remote reload)", async () => {
     const io = fakeIO(), st = mk(io); await st.open();
     const n = st.create(BODY); await st.flush();
-    io.files.set("/n/" + n.id + ".md", { text: st.get(n.id).body + "- 2026-11-15 Remote line\n", mtime: clock + 60000 });
+    io.files.set(st.notePath(n.id), { text: st.get(n.id).body + "- 2026-11-15 Remote line\n", mtime: clock + 60000 });
     await st.refresh();
     await st.flush(); // persist auto-managed IDs before simulating a separate external file deletion
     assert.ok(st.items.list().some((i) => i.summary === "Remote line"));
-    io.files.delete("/n/" + n.id + ".md"); await st.refresh();
+    io.files.delete(st.notePath(n.id)); await st.refresh();
     assert.equal(st.items.list().length, 0, "file gone: items hidden, not deleted");
     assert.ok(st.items.isHidden(n.id));
   });
@@ -329,7 +331,7 @@ const BODY = "# Plan\n\n## Shifts\n%%calendar: Work%%\n- 2026-11-12 06:00-14:00 
     st.update(note.id, generated);
     assert.equal(st.get(note.id).touched, true, "returning to the generated text must not erase the edit history");
     await st.flush();
-    assert.match(io.files.get("/n/" + note.id + ".md").text, /\ntouched: true\n/);
+    assert.match(io.files.get(st.notePath(note.id)).text, /\ntouched: true\n/);
     const reopened = mk(io); await reopened.open();
     assert.equal(reopened.get(note.id).touched, true);
     assert.deepEqual(Array.from(reopened.purgeBlankDateNotes()), []);

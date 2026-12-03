@@ -136,7 +136,7 @@ class FlakyFiles extends Map {
   }
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
-const noteFile = (files, id) => [...files.keys()].find(p => p.endsWith("/" + id + ".md") && !p.includes("/backup/") && !p.includes("/history/"));
+const noteFile = (files, id) => [...files.keys()].find(p => p.endsWith(id + ".md") && !p.includes("/backup/") && !p.includes("/history/")); // "<id>.md" or "Title.<id>.md"
 const quiet = async run => { const warn = console.warn; console.warn = () => {}; try { return await run(); } finally { console.warn = warn; } };
 
 test("a write blocked by a failed recovery copy keeps later edits and saves them once the copy can be stored", () => quiet(async () => {

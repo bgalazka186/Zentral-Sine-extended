@@ -185,6 +185,14 @@ function createFakeZen({ prefs = {}, files = new Map(), id = "one", deleteEmptyF
     read: async (p) => { if (!files.has(p)) { const e = new Error("not found"); e.code = "ENOENT"; throw e; } const v = files.get(p); return v instanceof Uint8Array ? new Uint8Array(v) : Buffer.from(String(v)); },
     write: async (p, bytes) => { files.set(p, bytes instanceof Uint8Array ? new Uint8Array(bytes) : new Uint8Array(bytes)); },
     copy: async (from, to) => { if (!files.has(from)) { const e = new Error("not found"); e.code = "ENOENT"; throw e; } const v = files.get(from); files.set(to, v instanceof Uint8Array ? new Uint8Array(v) : String(v)); },
+    // IOUtils.move: a file or a folder tree; with noOverwrite it refuses a destination that is already there.
+    move: async (from, to, opts) => {
+      const missing = (code) => { const e = new Error(code === "EEXIST" ? "destination exists" : "not found"); e.code = code; return e; };
+      if (!files.has(from) && !isDirPath(from)) throw missing("ENOENT");
+      if (opts?.noOverwrite && (files.has(to) || isDirPath(to))) throw missing("EEXIST");
+      if (files.has(from)) { files.set(to, files.get(from)); files.delete(from); }
+      for (const k of [...files.keys()]) if (k.startsWith(from + "/")) { files.set(to + k.slice(from.length), files.get(k)); files.delete(k); }
+    },
     getChildren: async (p) => [...new Set([...files.keys()].filter((entry) => entry.startsWith(p + "/")).map((entry) => p + "/" + entry.slice(p.length + 1).split("/")[0]))],
     stat: async (p) => {
       if (files.has(p)) { const v = files.get(p); return { type: "regular", size: v instanceof Uint8Array ? v.byteLength : Buffer.byteLength(String(v)), lastModified: FakeDate.now() }; }

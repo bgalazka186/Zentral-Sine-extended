@@ -75,7 +75,10 @@ function createPanelWorld({ sharedGlobal = null, hiddenWindow = null, freezeCui 
       exists: (p) => run("exists", p, async () => { await gate("exists", p, id); return disk.has(p) || [...disk.keys()].some((k) => k.startsWith(p + "/")); }),
       getChildren: (d) => run("children", d, async () => { await gate("children", d, id); return direct(d); }),
       stat: (p) => run("stat", p, async () => ({ lastModified: 1, type: disk.has(p) ? "regular" : "directory", size: String(disk.get(p) ?? "").length })),
-      move: (a, b) => run("move", a, async () => { for (const k of [...disk.keys()]) if (k === a || k.startsWith(a + "/")) { disk.set(b + k.slice(a.length), disk.get(k)); disk.delete(k); } }, { to: b }),
+      move: (a, b, opts) => run("move", a, async () => {
+        if (opts?.noOverwrite && [...disk.keys()].some((k) => k === b || k.startsWith(b + "/"))) { const e = new Error("destination exists"); e.code = "EEXIST"; throw e; }
+        for (const k of [...disk.keys()]) if (k === a || k.startsWith(a + "/")) { disk.set(b + k.slice(a.length), disk.get(k)); disk.delete(k); }
+      }, { to: b }),
     };
   };
   // ---- CustomizableUI: one module object for the application, frozen like the real one ----
@@ -205,6 +208,6 @@ function createPanelWorld({ sharedGlobal = null, hiddenWindow = null, freezeCui 
   return { DIR, disk, prefs, windows, writes, ioOps, warnings, widgets, cui, cuiLog, timers, openWindow, advance, flush, settle, hold, failNext, meta, noteFiles, observerTopics, get now() { return now; } };
 }
 // A note file as Notes writes it.
-const noteText = (title, { folder = "", body = "", updated = "2026-11-01T10:00:00.000Z" } = {}) =>
-  `---\ncreated: 2026-11-01T10:00:00.000Z\nupdated: ${updated}\n${folder ? "folder: " + folder + "\n" : ""}---\n# ${title}\n${body || "text of " + title}\n`;
+const noteText = (title, { id = "", folder = "", body = "", updated = "2026-11-01T10:00:00.000Z" } = {}) =>
+  `---\n${id ? "id: " + id + "\n" : ""}created: 2026-11-01T10:00:00.000Z\nupdated: ${updated}\n${folder ? "folder: " + folder + "\n" : ""}---\n# ${title}\n${body || "text of " + title}\n`;
 module.exports = { createPanelWorld, noteText, DIR };

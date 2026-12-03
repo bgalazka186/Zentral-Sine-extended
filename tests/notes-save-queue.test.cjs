@@ -26,6 +26,8 @@ function memoryFolder() {
     async children(dir) { return [...files.keys()].filter((p) => p.startsWith(dir + "/") && !p.slice(dir.length + 1).includes("/")); },
     async stat() { return { lastModified: 0 }; },
     async restrict() {}, async makeDir() {}, async removeTree() {}, async moveTree() {},
+    // A file rename, as the real storage has it: a note's file is named after its title and its id.
+    async move(from, to) { if (!files.has(from)) { const e = new Error("NotFound " + from); e.name = "NotFoundError"; throw e; } files.set(to, files.get(from)); files.delete(from); },
   };
   return { io, files, log };
 }
@@ -39,7 +41,11 @@ function makeStore(core, folder, hooks) {
   });
   return { store, timers };
 }
-const noteOnDisk = (folder, id) => folder.files.get("/notes/" + id + ".md") || "";
+// The text of a note's file, whatever its title is: "/notes/<id>.md" or "/notes/Title.<id>.md".
+const noteOnDisk = (folder, id) => {
+  for (const [p, text] of folder.files) if (p.startsWith("/notes/") && !p.slice("/notes/".length).includes("/") && p.endsWith(id + ".md")) return text;
+  return "";
+};
 
 (async () => {
   const core = createPanelWorld().openWindow({ id: "queue" }).core;
@@ -84,7 +90,7 @@ const noteOnDisk = (folder, id) => folder.files.get("/notes/" + id + ".md") || "
     store.update(note.id, store.get(note.id).body + "- [ ] " + day + " 11:00 Third line\n");
     folder.log.length = 0;
     await store.items.flush();
-    const noteAt = folder.log.findIndex((p) => p.endsWith("/" + note.id + ".md")), calendarAt = folder.log.lastIndexOf("/notes/" + C.ITEMS_FILE);
+    const noteAt = folder.log.findIndex((p) => p.endsWith(note.id + ".md")), calendarAt = folder.log.lastIndexOf("/notes/" + C.ITEMS_FILE);
     assert.ok(noteAt >= 0, "the calendar write flushed the note; before, it was handed the old rejected flush and wrote alone");
     assert.ok(calendarAt > noteAt, "note first, then calendar.json");
     assert.match(noteOnDisk(folder, note.id), /Third line/);

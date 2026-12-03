@@ -261,7 +261,7 @@ const makeNote = (id, body, extra = {}) => ({
 
       // Flush and confirm calendar_only: true is written to disk
       await store.flush();
-      const onDisk = String(h.files.get("/profile/zentral-notes/" + normal.id + ".md") || "");
+      const onDisk = String(h.files.get(store.notePath(normal.id)) || "");
       assert.ok(onDisk.includes("calendar_only: true"), "calendar_only persisted to .md front matter");
 
       // Hidden calendar-only notes stay fully live in All notes, search, wiki links/backlinks, and Calendar items!

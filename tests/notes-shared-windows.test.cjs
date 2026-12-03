@@ -214,11 +214,11 @@ async function twoWindows(world) {
     a.seam.store.update(note.id, "# Shared\nwritten in window A\n");
     b.seam.store.update(note.id, "# Shared\nwritten in window B\n");
     // Window A is in the middle of its save when window B starts its own.
-    const release = world.hold((op, p, id) => id === "a" && op === "write" && p.endsWith("/" + note.id + ".md"));
+    const release = world.hold((op, p, id) => id === "a" && op === "write" && p.endsWith(note.id + ".md"));
     const savedA = a.seam.store.flush(); await world.settle();
     const savedB = b.seam.store.flush(); await world.settle();
     release(); await savedA; await savedB; await world.settle();
-    const text = world.disk.get(DIR + "/" + note.id + ".md");
+    const text = world.disk.get(DIR + "/Shared." + note.id + ".md"); // the note's file is named after its title and its id
     assert.match(text, /written in window B/, "the later save is the file");
     assert.ok(conflicts.includes("b"), "the later writer noticed the save that happened in between");
     const kept = onDisk(world, "written in window A").filter((p) => p.startsWith("backup/"));
@@ -235,7 +235,7 @@ async function twoWindows(world) {
     b.seam.store.onRemoteMessage(JSON.stringify({ origin: "a-window", id: note.id }));
     await world.settle();
     a.seam.store.update(note.id, "# Stuck\nnever lands\n");
-    world.hold((op, p, id) => id === "a" && op === "write" && p.endsWith("/" + note.id + ".md")); // never released
+    world.hold((op, p, id) => id === "a" && op === "write" && p.endsWith(note.id + ".md")); // never released
     a.seam.store.flush().catch(() => {});
     await world.settle();
     b.seam.store.update(note.id, "# Stuck\nfrom the window that is still alive\n");
@@ -245,7 +245,7 @@ async function twoWindows(world) {
     assert.equal(done, false, "it waits for the other window first");
     await world.advance(a.core.SHARED_TURN_WAIT_MS + 50);
     await saved;
-    assert.match(world.disk.get(DIR + "/" + note.id + ".md"), /still alive/, "then it saves on its own");
+    assert.match(world.disk.get(DIR + "/Stuck." + note.id + ".md"), /still alive/, "then it saves on its own");
     b.seam.store.update(note.id, "# Stuck\nsecond save\n");
     let again = false;
     b.seam.store.flush().then(() => { again = true; });
@@ -260,7 +260,7 @@ async function twoWindows(world) {
     const { a, b } = await twoWindows(world);
     const note = a.seam.store.create("# Alone\ntext\n");
     await a.seam.store.flush();
-    assert.match(world.disk.get(DIR + "/" + note.id + ".md"), /text/);
+    assert.match(world.disk.get(DIR + "/Alone." + note.id + ".md"), /text/);
     assert.ok(await a.seam.store.items.history.claimAlert(entry()), "a claim works without any shared object");
     assert.deepEqual(world.warnings, []);
     await a.close(); await b.close();

@@ -233,7 +233,7 @@ test("reminders: whole-minute granularity (Cycle F #15) and persisted front matt
   assert.equal(store.setReminder(n.id, T0 + 3 * 60000), true);
   assert.equal(store.get(n.id).remind, T0 + 3 * 60000);
   await store.flush();
-  const text = io.files.get("/n/" + n.id + ".md").text;
+  const text = io.files.get(store.notePath(n.id)).text; // "call mum.<id>.md"
   assert.match(text, /\nremind: 2026-11-01T09:03:00\.000Z\n/);
   assert.doesNotMatch(text, /reminded:/);
   assert.equal(c.noteFromFile("x", text, 0).remind, T0 + 3 * 60000);

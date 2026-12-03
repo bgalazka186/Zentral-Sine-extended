@@ -239,7 +239,7 @@ const REAL_FOLDERS = ["Home/fhome00001/", "Work projects/fwork00001/blue"];
     assert.equal(editor.value.trim(), "# Two\ntext of Two", "the note used last");
     win.dom.state.activeElement = editor; editor.value += "\ntyped after loading"; editor.dispatchEvent(new win.Ev("input", { bubbles: true }));
     await w.advance(8000);
-    assert.match(w.disk.get(DIR + "/n2.md"), /typed after loading/, "and typing is saved");
+    assert.match(w.disk.get(DIR + "/Two.n2.md"), /typed after loading/, "and typing is saved"); // the file is named after the note's title and id
     assert.equal(w.noteFiles().length, filesBefore, "no stray note file");
     await win.close();
   });
@@ -449,10 +449,10 @@ const REAL_FOLDERS = ["Home/fhome00001/", "Work projects/fwork00001/blue"];
     assert.equal(w.observerTopics(win.id).filter((topic) => topic === "zentral-notes-changed").length, 1, "one listener for the saves of other windows, not one per attempt");
     // One change is one event and one write.
     const events = []; win.seam.store.on((e) => { if (e.type === "change" || e.type === "saved") events.push(e.type + ":" + e.id); });
-    const before = w.writes.filter((x) => x.path === DIR + "/n1.md").length;
+    const before = w.writes.filter((x) => x.path === DIR + "/One.n1.md").length;
     win.seam.store.update("n1", "# One\nedited after the late start\n");
     await win.seam.store.flush(); await w.advance(2000);
-    assert.equal(w.writes.filter((x) => x.path === DIR + "/n1.md").length - before, 1, "the note is written once");
+    assert.equal(w.writes.filter((x) => x.path === DIR + "/One.n1.md").length - before, 1, "the note is written once");
     assert.equal(events.filter((x) => x === "change:n1").length, 1, "and reported once");
     await win.close();
   });
@@ -476,7 +476,7 @@ const REAL_FOLDERS = ["Home/fhome00001/", "Work projects/fwork00001/blue"];
     b.seam.store.update("n1", b.seam.store.get("n1").body + "more from b\n");
     await b.seam.store.flush();
     assert.equal(conflicts.length, 0);
-    assert.match(w.disk.get(DIR + "/n1.md"), /changed in window a[\s\S]*more from b/);
+    assert.match(w.disk.get(DIR + "/One.n1.md"), /changed in window a[\s\S]*more from b/);
     await a.close(); await b.close();
   });
 
@@ -491,7 +491,7 @@ const REAL_FOLDERS = ["Home/fhome00001/", "Work projects/fwork00001/blue"];
     a.seam.store.update("n1", "# One\nfirst change\n");
     await a.seam.store.flush();
     // Window b reads n1.md once more when it has loaded. That read takes a moment, and window a saves n2.md meanwhile.
-    const again = w.hold((op, p, id) => id === "b" && op === "read" && p === DIR + "/n1.md");
+    const again = w.hold((op, p, id) => id === "b" && op === "read" && p === DIR + "/One.n1.md");
     release(); await w.settle();
     a.seam.store.update("n2", "# Two\nsecond change\n");
     await a.seam.store.flush();

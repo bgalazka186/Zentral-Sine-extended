@@ -31,6 +31,13 @@ function fakeIO({ moveTree = true, makeDir = true, failBackupWrite = false } = {
     restrict: async () => {},
   };
   if (makeDir) io.makeDir = async () => {};
+  // A file rename, as the real storage has it (IOUtils.move with noOverwrite): a note's file follows its title.
+  io.move = async (from, to) => {
+    if (!files.has(from)) throw new Error("nf " + from);
+    if (files.has(to)) throw new Error("exists " + to);
+    files.set(to, files.get(from));
+    files.delete(from);
+  };
   if (moveTree) io.moveTree = async (from, to) => {
     if ([...files.keys()].some((k) => k.startsWith(to + "/"))) throw new Error("target exists");
     for (const k of [...files.keys()]) if (k.startsWith(from + "/")) { files.set(to + k.slice(from.length), files.get(k)); files.delete(k); }
@@ -77,7 +84,7 @@ const keys = (io, part) => [...io.files.keys()].filter((k) => k.includes(part));
     s.trash(n.id); await s.flush();
     await s.deleteForever(n.id);
     assert.equal(s.get(n.id), null);
-    assert.equal(keys(io, "/n/" + n.id + ".md").length, 0, "the live file is gone");
+    assert.equal(io.files.has("/n/Plan." + n.id + ".md"), false, "the live file is gone");
     const list = await s.listBackups();
     assert.equal(list.length, 1);
     assert.equal(list[0].title, "Plan");
@@ -88,7 +95,7 @@ const keys = (io, part) => [...io.files.keys()].filter((k) => k.includes(part));
     assert.equal(id, n.id);
     assert.equal(s.get(id).body, "# Plan\nbody text");
     assert.equal(s.get(id).trashed, 0, "restored notes are not in the Trash");
-    assert.ok(io.files.has("/n/" + id + ".md"), "file written back");
+    assert.ok(io.files.has("/n/Plan." + id + ".md"), "file written back under the note's title and id");
     assert.equal((await s.listBackups()).length, 0, "the entry is consumed");
     assert.equal(keys(io, "/backup/").length, 0);
   });
@@ -174,7 +181,7 @@ const keys = (io, part) => [...io.files.keys()].filter((k) => k.includes(part));
     const n = s.create("will go"); await s.flush();
     await s.deleteForever(n.id);
     assert.equal(s.get(n.id), null);
-    assert.equal(keys(io, "/n/" + n.id + ".md").length, 0, "still deleted");
+    assert.equal(io.files.has("/n/will go." + n.id + ".md"), false, "still deleted");
     const plain = fakeIO({ makeDir: false, moveTree: false }); const s2 = mk(plain); await s2.open();
     const m = s2.create("old io"); await s2.flush();
     await s2.deleteForever(m.id);

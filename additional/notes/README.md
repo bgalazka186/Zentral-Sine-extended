@@ -143,7 +143,8 @@ Dropped files are saved with the note they were dropped onto. If you switch note
 
 Not in preferences. Each note is one plain **Markdown file** in `zentral-notes/` inside your Firefox profile (or the folder you set), with a small header (id, dates, color, pinned, trashed). A short `meta.json` remembers the last note and sheet size.
 
-- Files are written atomically (temporary file, flush, replace). The previous version is kept once per session as `<id>.md.bak`, and a note whose file was emptied by a crash is restored from it.
+- Each note's file is named after the note: `Title.ID.md` (its first heading without the characters a file name cannot hold, then the note's id), so the folder can be read in a file manager. A note without a title keeps `<id>.md`. When the title changes the file is renamed and the links to it in your other notes are rewritten; files from earlier versions (`<id>.md`) are renamed once, at start-up, and old links keep working because the id is still the end of the name.
+- Files are written atomically (temporary file, flush, replace). The previous version is kept once per session as `Title.ID.md.bak`, and a note whose file was emptied by a crash is restored from it.
 - On Linux and macOS the files and folder are owner-only (0600 / 0700). Nothing is uploaded or logged anywhere, and note text never goes into the Logger.
 - Because they are ordinary `.md` files you can open the folder in Obsidian, sync it with Syncthing, or drop in your own `.md` files; edits made outside Zen are picked up the next time the sheet opens.
 

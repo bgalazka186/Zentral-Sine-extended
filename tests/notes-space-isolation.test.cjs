@@ -36,6 +36,16 @@ async function settle(turns = 6) {
 
 const root = (space, attr) => space.querySelector(`zen-folder[${attr}]`);
 
+// A note's file is named after its title and its id ("Shared Handbook.<id>.md"), so a test looks it up by the id alone.
+// Only direct children of `dir` count: assets, backups and history live in sub-folders.
+function noteFile(files, dir, id) {
+  return [...files.keys()].find((p) => {
+    if (!p.startsWith(dir + "/")) return false;
+    const rel = p.slice(dir.length + 1);
+    return !rel.includes("/") && (rel === id + ".md" || rel.endsWith("." + id + ".md"));
+  });
+}
+
 async function testPureSpaceCore() {
   const h = createFakeZen();
   try {
@@ -159,7 +169,7 @@ async function testIsolationRenameRemovedAndReversibleMode() {
     x: { src: "manual", kind: "reminder" },
   }));
   await h.seam.store.flush();
-  assert.ok(files.has(`${BASE_DIR}/${sharedNote.id}.md`), "shared note stored in base dir");
+  assert.ok(noteFile(files, BASE_DIR, sharedNote.id), "shared note stored in base dir");
 
   // Switch to space-local mode: existing shared data must stay intact and NOT leak into Space A.
   h.setPref(SPACE_MODE, "space");
@@ -187,7 +197,7 @@ async function testIsolationRenameRemovedAndReversibleMode() {
   }));
   await h.seam.store.flush();
   const dirKeyA = h.window.__zentralNotesTestSeam.core.workspaceDirKey(spaceAId);
-  assert.ok(files.has(`${BASE_DIR}/spaces/${dirKeyA}/${noteA.id}.md`), "Space A note written in Space A partition");
+  assert.ok(noteFile(files, `${BASE_DIR}/spaces/${dirKeyA}`, noteA.id), "Space A note written in Space A partition");
   assert.ok(files.has(`${BASE_DIR}/spaces/${dirKeyA}/${assetA.rel}`), "Space A asset written in Space A partition");
 
   h.seam.zen.runNow();
@@ -240,7 +250,7 @@ async function testIsolationRenameRemovedAndReversibleMode() {
   await settle(10);
   await h.seam.store.switchSpaceContext();
   assert.equal(h.seam.store.get(noteB.id), null, "recreated space with same name gets a fresh partition");
-  assert.ok(files.has(`${BASE_DIR}/spaces/${dirKeyB}/${noteB.id}.md`), "removed space files are never deleted");
+  assert.ok(noteFile(files, `${BASE_DIR}/spaces/${dirKeyB}`, noteB.id), "removed space files are never deleted");
   const spacesList = h.seam.store.listSpaces();
   assert.equal(spacesList.find((s) => s.uuid === "space-b")?.removed, true, "removed space remains listed as archived/removed");
 
@@ -264,7 +274,7 @@ async function testIsolationRenameRemovedAndReversibleMode() {
       restarted.seam.store.items.list().some((i) => i.id === "rem-a-only" || i.x?.historyId === "rem-a-only"),
       "restart retains Space A reminder",
     );
-    assert.ok(files.has(`${BASE_DIR}/${sharedNote.id}.md`), "shared dataset remains preserved on disk across restart");
+    assert.ok(noteFile(files, BASE_DIR, sharedNote.id), "shared dataset remains preserved on disk across restart");
   } finally {
     await restarted.destroy();
   }
@@ -337,10 +347,12 @@ async function testSelectiveNoteSharingAndLinkedRecords() {
     h.seam.store.update(note.id, mounted.body + "\nAdded from Space B", "edit");
     await h.seam.store.flush();
     const dirKeyA = h.window.__zentralNotesTestSeam.core.workspaceDirKey(spaceAId);
-    const canonicalText = files.get(`${BASE_DIR}/spaces/${dirKeyA}/${note.id}.md`) || "";
+    const canonicalPath = noteFile(files, `${BASE_DIR}/spaces/${dirKeyA}`, note.id);
+    assert.ok(canonicalPath, "the shared note has its one canonical file in Space A");
+    const canonicalText = files.get(canonicalPath) || "";
     assert.ok(canonicalText.includes("Added from Space B"), "edit in Space B writes to canonical Space A file");
     assert.ok(canonicalText.includes("folder: " + fid), "edit in Space B preserves owner's folder metadata");
-    assert.equal(files.has(`${BASE_DIR}/spaces/${dirKeyB}/${note.id}.md`), false, "shared note is NOT duplicated into Space B");
+    assert.equal(noteFile(files, `${BASE_DIR}/spaces/${dirKeyB}`, note.id), undefined, "shared note is NOT duplicated into Space B");
 
     // Marking linked reminder Done in Space B writes to canonical Space A reminder-history.json!
     const doneRes = h.seam.store.runAgendaCommand(linkedInB, "mark-done");
@@ -555,7 +567,7 @@ async function testCorruptSharesConflictFailureAndUnload() {
     assert.equal(files.get(`${BASE_DIR}/spaces/shares.json`), "{not valid json", "original corrupt shares.json untouched");
     await h.seam.store.flush();
     const dirKeyA = h.window.__zentralNotesTestSeam.core.workspaceDirKey(spaceAId);
-    assert.ok(files.has(`${BASE_DIR}/spaces/${dirKeyA}/${n.id}.md`), "local note save still succeeds safely");
+    assert.ok(noteFile(files, `${BASE_DIR}/spaces/${dirKeyA}`, n.id), "local note save still succeeds safely");
   } finally {
     await h.destroy();
   }

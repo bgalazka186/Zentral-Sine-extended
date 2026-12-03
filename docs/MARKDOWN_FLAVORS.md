@@ -150,7 +150,7 @@ These are the only places where a mixed mode cannot just say yes to everything.
 
 ## C. Note links, embeds, tags (Obsidian)
 
-Our `[[` is an editor shorthand today: `[[Title]]` and `[[Title|alias]]` are looked up by note title, drawn as note links and written out as a normal `[alias](id.md)` link.
+Our `[[` is an editor shorthand today: `[[Title]]` and `[[Title|alias]]` are looked up by note title, drawn as note links and written out as a normal `[alias](Title.ID.md)` link (the file name of the note it points at: its title and its id).
 
 | ID | Feature | Symbols you can paste | GitHub | Obsidian | Reddit | Notes today | Mixed | GUI in Notes | Note |
 |---|---|---|:-:|:-:|:-:|:-:|:-:|---|---|

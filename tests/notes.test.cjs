@@ -76,6 +76,12 @@ function makeFs(clock) {
       writes.push({ p, opts });
     },
     async makeDir() {},
+    // A rename, as the real storage has it (IOUtils.move): the note's file follows its title.
+    async move(from, to) {
+      if (!files.has(from)) throw new Error("NotFound " + from);
+      files.set(to, files.get(from));
+      files.delete(from);
+    },
     async remove(p) {
       files.delete(p);
     },
@@ -165,7 +171,8 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     assert.equal(s.state.save, "dirty");
     await clock.advance(900);
     assert.equal(s.state.save, "saved");
-    const file = "/notes/" + n.id + ".md";
+    const file = s.notePath(n.id);
+    assert.equal(file, "/notes/Hello." + n.id + ".md", "the file is named after the title and the id");
     assert.equal(fsys.writes.length, 1);
     assert.equal(fsys.writes[0].opts.tmpPath, file + ".tmp");
     assert.equal(fsys.writes[0].opts.flush, true);
@@ -190,11 +197,11 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     a.update(n.id, "First note edited", {});
     await a.flush();
     fsys.files.set("/notes/stray.txt", { text: "x", mtime: 1 });
-    fsys.files.set("/notes/" + n.id + ".md.tmp", { text: "half", mtime: 1 });
+    fsys.files.set(a.notePath(n.id) + ".tmp", { text: "half", mtime: 1 });
     const b = await newStore({ clock, fsys, id: "w2" });
     assert.equal(b.list().length, 1);
     assert.equal(b.get(n.id).color, "green");
-    fsys.files.set("/notes/" + n.id + ".md", { text: "", mtime: 2 }); // crash left an empty file
+    fsys.files.set(a.notePath(n.id), { text: "", mtime: 2 }); // crash left an empty file
     const d = await newStore({ clock, fsys, id: "w3" });
     assert.equal(d.get(n.id)?.body, "First note", "restored from the .bak copy");
   });
@@ -208,10 +215,10 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     await s.flush();
     assert.equal(s.state.save, "error");
     assert.match(s.state.error, /disk full/);
-    assert.equal(fsys.files.has("/notes/" + n.id + ".md"), false);
+    assert.equal(fsys.files.has("/notes/data." + n.id + ".md"), false);
     await clock.advance(11000);
     assert.equal(s.state.save, "saved");
-    assert.equal(fsys.files.has("/notes/" + n.id + ".md"), true);
+    assert.equal(fsys.files.has("/notes/data." + n.id + ".md"), true);
   });
 
   await test("store: an edit made while a write is in flight is saved afterwards", async () => {
@@ -231,7 +238,7 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     await s.flush();
     assert.equal(s.state.save, "dirty", "still dirty: v2 is not on disk yet");
     await clock.advance(1000);
-    assert.ok(fsys.files.get("/notes/" + n.id + ".md").text.endsWith("v2"));
+    assert.ok(fsys.files.get(s.notePath(n.id)).text.endsWith("v2"));
     assert.equal(s.state.save, "saved");
   });
 
@@ -256,7 +263,7 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     assert.equal(b.get(n.id).body, "B is typing", "unsaved local text wins until saved");
     await b.flush();
     await settle();
-    assert.ok(fsys.files.get("/notes/" + n.id + ".md").text.endsWith("B is typing"));
+    assert.ok(fsys.files.get(b.notePath(n.id)).text.endsWith("B is typing"));
     await a.deleteForever(n.id);
     await settle();
     assert.equal(b.get(n.id), null, "deletion propagated");
@@ -280,8 +287,8 @@ async function newStore({ clock, fsys, bus, id = "w1", maxSec = 5, trashDays, ge
     const later = await newStore({ clock, fsys, id: "w9" });
     assert.equal(later.get(gone.id), null, "purged");
     assert.equal(later.get(keep.id)?.body, "keep");
-    assert.equal(fsys.files.has("/notes/" + gone.id + ".md"), false);
-    assert.equal(fsys.files.has("/notes/" + gone.id + ".md.bak"), false);
+    assert.equal(fsys.files.has("/notes/gone." + gone.id + ".md"), false);
+    assert.equal(fsys.files.has("/notes/gone." + gone.id + ".md.bak"), false);
   });
 
   await test("trash auto-empty (#30): retention follows getTrashDays; 0 keeps everything; an unknown value falls back to 30", async () => {

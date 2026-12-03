@@ -136,22 +136,23 @@ async function world() {
     const { io, store, events, notified } = await world();
     const a = store.create("# A\ntext");
     await store.flush(); await tick();
-    io.files.set("/notes/" + a.id + ".md.bak", { text: "older", mtime: 1 });
+    const file = "/notes/A." + a.id + ".md"; // the note's file is named after its title and its id
+    io.files.set(file + ".bak", { text: "older", mtime: 1 });
     await io.makeDir("/notes/assets/" + a.id);
     await io.writeBytes("/notes/assets/" + a.id + "/pic.png", Uint8Array.from([1]));
     await io.makeDir("/notes/history/" + a.id);
     await io.writeBytes("/notes/history/" + a.id + "/20260101T000000Z.md", Uint8Array.from([2]));
-    assert.equal(store.notePath(a.id), "/notes/" + a.id + ".md");
+    assert.equal(store.notePath(a.id), file);
     events.length = 0; notified.length = 0; // only what the action itself announces
     let handed = null;
     const res = await store.trashToSystem(a.id, async (paths) => { handed = paths; io.discard(paths); return { ok: true, paths }; });
-    assert.deepEqual(plain(handed), ["/notes/" + a.id + ".md", "/notes/" + a.id + ".md.bak", "/notes/assets/" + a.id, "/notes/history/" + a.id]);
+    assert.deepEqual(plain(handed), [file, file + ".bak", "/notes/assets/" + a.id, "/notes/history/" + a.id]);
     assert.deepEqual(plain(res), { ok: true, paths: plain(handed) });
     assert.equal(store.get(a.id), null);
     assert.equal(store.list().length, 0);
     assert.deepEqual(events.map((e) => [e.type, e.id]), [["remove", a.id]]);
     assert.deepEqual(notified.map((n) => [n.kind, n.id, n.dir]), [["deleted", a.id, "/notes"]]);
-    assert.equal(await io.exists("/notes/" + a.id + ".md"), false);
+    assert.equal(await io.exists(file), false);
   });
 
   await test("a refusal leaves the note, its files and an unsaved edit exactly as they were", async () => {
@@ -163,12 +164,12 @@ async function world() {
     const refused = await store.trashToSystem(a.id, async () => ({ ok: false, reason: "inUse", code: 32 }));
     assert.deepEqual(plain(refused), { ok: false, reason: "inUse", code: 32 });
     assert.equal(store.get(a.id).body, "# A\nedited but not saved");
-    assert.equal(await io.exists("/notes/" + a.id + ".md"), true);
+    assert.equal(await io.exists("/notes/A." + a.id + ".md"), true);
     assert.deepEqual(events, []);
     assert.deepEqual(notified, []);
     // The edit was not dropped from the save set: it is still written.
     await store.flush(); await tick();
-    assert.equal((await io.readUTF8("/notes/" + a.id + ".md")).includes("edited but not saved"), true);
+    assert.equal((await io.readUTF8("/notes/A." + a.id + ".md")).includes("edited but not saved"), true);
     // A shell that throws is a failure too, not a delete.
     assert.deepEqual(plain(await store.trashToSystem(a.id, async () => { throw new Error("shell gone"); })), { ok: false, reason: "failed" });
     assert.ok(store.get(a.id));
@@ -183,7 +184,7 @@ async function world() {
     await io.writeBytes("/notes/assets/" + a.id + "/pic.png", Uint8Array.from([1]));
     let handed = null;
     await store.trashToSystem(a.id, async (paths) => { handed = paths; io.discard(paths); return { ok: true, paths }; });
-    assert.equal(handed[0], "/notes/" + a.id + ".md");
+    assert.equal(handed[0], "/notes/A." + a.id + ".md");
     assert.equal(handed.includes("/notes/assets/" + a.id), false, "pictures another note still shows are not trashed");
     assert.equal(await io.exists("/notes/assets/" + a.id + "/pic.png"), true);
     assert.ok(store.get(b.id));

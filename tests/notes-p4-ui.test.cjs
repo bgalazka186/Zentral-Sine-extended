@@ -256,7 +256,7 @@ const n = (id, body, extra = {}) => ({ id, body, updated: 1000, trashed: 0, ...e
     assert.ok(head, "a heading button exists beside Guide");
     click(head);
     click(q(".zn-noteset").querySelectorAll("button").find((b) => b.textContent === "## Usage"));
-    assert.equal(ta.value, `go [Guide](${t.id}.md#usage)`);
+    assert.equal(ta.value, `go [Guide](Guide.${t.id}.md#usage)`, "the link is written with the file name of the note it points at");
   });
 
   await test("More menu: Notes by date opens/creates today's note in the Daily folder, once; Journal mode keeps one note", async () => {

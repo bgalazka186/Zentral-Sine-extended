@@ -240,7 +240,7 @@ async function run(name, fn) {
     assert.ok(overview.body.startsWith("# Overview\n\nIntro without H1 heading."), "prepends H1 on Overview which lacked heading");
 
     // Check link, embed, asset and protection conversions
-    assert.ok(overview.body.includes("Markdown link: [Sprint Plan](" + sprint.id + ".md) and [Risks](" + sprint.id + ".md#risk-register)."), "relative .md links convert to canonical note links with heading slug");
+    assert.ok(overview.body.includes("Markdown link: [Sprint Plan](Sprint%20Plan." + sprint.id + ".md) and [Risks](Sprint%20Plan." + sprint.id + ".md#risk-register)."), "relative .md links convert to note links that carry the file name the imported note will have, with heading slug");
     assert.ok(overview.body.includes("Wikilink: [[Sprint Plan#Risk Register|Check risks]], [[Sprint Plan#^risk1|R1]], [[Ghost Page]]."), "wikilinks preserved intact");
     assert.ok(overview.body.includes("![[Sprint Plan#Risk Register]]"), "note transclusion preserved");
     assert.ok(overview.body.includes("![Diagram](assets/" + overview.id + "/diag.png#w=420)"), "image embed with alt+width converts to Zentral asset image");
