@@ -47790,15 +47790,17 @@ __zentralShim.register = function (def) {
           try { if (typeof ctypes === "object") CT = ctypes; } catch (_) {}
           if (!CT) CT = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs")?.ctypes || null;
           if (!CT) return null;
+          // Windows wchar_t is 16 bits wide and js-ctypes has no wchar_t (js/src/ctypes/typedefs.h), so every
+          // LPCWSTR below is char16_t.ptr. A first version asked for a wchar_t type and always failed in Zen 1.25b.
           const SHFILEOPSTRUCTW = CT.StructType("SHFILEOPSTRUCTW", [
             { hWnd: CT.voidptr_t },
             { wFunc: CT.uint32_t },
-            { pFrom: CT.wchar_t.ptr },
-            { pTo: CT.wchar_t.ptr },
+            { pFrom: CT.char16_t.ptr },
+            { pTo: CT.char16_t.ptr },
             { fFlags: CT.uint16_t },
             { fAnyOperationsAborted: CT.int32_t },
             { hNameMappings: CT.voidptr_t },
-            { lpszProgressTitle: CT.wchar_t.ptr },
+            { lpszProgressTitle: CT.char16_t.ptr },
           ]);
           const SHQUERYRBINFO = CT.StructType("SHQUERYRBINFO", [
             { cbSize: CT.uint32_t },
@@ -47807,9 +47809,9 @@ __zentralShim.register = function (def) {
           ]);
           const lib = CT.open("shell32.dll");
           const SHFileOperationW = lib.declare("SHFileOperationW", CT.winapi_abi, CT.int, SHFILEOPSTRUCTW.ptr);
-          const SHQueryRecycleBinW = lib.declare("SHQueryRecycleBinW", CT.winapi_abi, CT.int32_t, CT.wchar_t.ptr, SHQUERYRBINFO.ptr);
+          const SHQueryRecycleBinW = lib.declare("SHQueryRecycleBinW", CT.winapi_abi, CT.int32_t, CT.char16_t.ptr, SHQUERYRBINFO.ptr);
           const wstr = (s, extra = 0) => {
-            const a = CT.wchar_t.array(s.length + extra)();
+            const a = CT.char16_t.array(s.length + extra)();
             for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
             for (let i = s.length; i < s.length + extra; i++) a[i] = 0;
             return a;

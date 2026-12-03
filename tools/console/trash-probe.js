@@ -34,17 +34,19 @@
 
   // ---- the two shell calls Notes needs -------------------------------------------------------------------
   // SHFILEOPSTRUCTW (shellapi.h): HWND, UINT, LPCWSTR, LPCWSTR, FILEOP_FLAGS(WORD), BOOL, LPVOID, LPCWSTR.
+  // Windows wchar_t is 16 bits wide and js-ctypes has no wchar_t at all (js/src/ctypes/typedefs.h), so every LPCWSTR
+  // is char16_t.ptr. (The first probe asked for a wchar_t type; Zen 1.25b has none: "wchar_t is undefined".)
   const FO_DELETE = 0x3, FOF_ALLOWUNDO = 0x40, FOF_NOCONFIRMATION = 0x10, FOF_SILENT = 0x4, FOF_NOERRORUI = 0x400;
   const build = (K) => {
     const SHFILEOPSTRUCTW = K.StructType("SHFILEOPSTRUCTW", [
       { hWnd: K.voidptr_t },
       { wFunc: K.uint32_t },
-      { pFrom: K.wchar_t.ptr },
-      { pTo: K.wchar_t.ptr },
+      { pFrom: K.char16_t.ptr },
+      { pTo: K.char16_t.ptr },
       { fFlags: K.uint16_t },
       { fAnyOperationsAborted: K.int32_t },
       { hNameMappings: K.voidptr_t },
-      { lpszProgressTitle: K.wchar_t.ptr },
+      { lpszProgressTitle: K.char16_t.ptr },
     ]);
     const SHQUERYRBINFO = K.StructType("SHQUERYRBINFO", [
       { cbSize: K.uint32_t },
@@ -55,12 +57,12 @@
     return {
       SHFILEOPSTRUCTW, SHQUERYRBINFO, shell32,
       SHFileOperationW: shell32.declare("SHFileOperationW", K.winapi_abi, K.int, SHFILEOPSTRUCTW.ptr),
-      SHQueryRecycleBinW: shell32.declare("SHQueryRecycleBinW", K.winapi_abi, K.int32_t, K.wchar_t.ptr, SHQUERYRBINFO.ptr),
+      SHQueryRecycleBinW: shell32.declare("SHQueryRecycleBinW", K.winapi_abi, K.int32_t, K.char16_t.ptr, SHQUERYRBINFO.ptr),
     };
   };
   // A NUL-terminated wide string; pFrom needs a second NUL, so callers pass +2.
   const wstr = (K, s, extra = 1) => {
-    const a = K.wchar_t.array(s.length + extra)();
+    const a = K.char16_t.array(s.length + extra)();
     for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
     for (let i = s.length; i < s.length + extra; i++) a[i] = 0;
     return a;
