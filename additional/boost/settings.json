@@ -111,7 +111,7 @@
     {
       "property": "zen.workspace.zentral.boost.game_mode",
       "label": "Game Mode: pause everything else while I play",
-      "description": "Level 3 of Memory Boost. Runs ONE plan-driven unload pass through the panel sleep door, then a light clean after the settle and one late clean about 30 s later. Pauses repeating timers (widgets, video discovery, RSS, Notes) and stops painting tabs you are not looking at. Audible tabs, the video preview source, sharing/PiP/private/add-on host tabs and configured keep-hosts stay loaded. Unloaded tabs lose unsaved page state and need a short reload when you return; Restore is available. Off when the browser restarts.",
+      "description": "Level 3 of Memory Boost. Runs ONE plan-driven unload pass through the panel sleep door, then a light clean after the settle and one late clean about 30 s later. Pauses repeating timers (widgets, video discovery, RSS, Notes) and stops painting tabs you are not looking at. Audible tabs, the video preview source, sharing/PiP/private/add-on host tabs and configured keep-hosts stay loaded. Unloaded tabs lose unsaved page state and need a short reload when you return; Restore is available. Also takes Hardcore level 2 (effects, paused timers, background modules) for as long as the game lasts, live and without a restart; your own Hardcore level is never changed and comes back when the game ends. Off when the browser restarts.",
       "type": "checkbox",
       "defaultValue": false
     },

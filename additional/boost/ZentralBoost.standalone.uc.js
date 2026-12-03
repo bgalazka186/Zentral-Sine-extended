@@ -3215,8 +3215,8 @@ __zentralShim.register = function (def) {
       "card.restore": "Restore",
       "card.lightHint": "Light: GC/CC + memory minimize. No tabs touched.",
       "card.deepHint": "Deep: Light clean first, then eligible tabs sleep. Restore available.",
-      "card.gameHint": "Game Mode: pauses repeating features and idles non-essential browsers.",
-      "card.gameHintOn": "Game Mode on — timers paused, background tabs idle",
+      "card.gameHint": "Game Mode: Hardcore 2, paused repeating features and idle non-essential browsers.",
+      "card.gameHintOn": "Game Mode on — Hardcore 2, timers paused, background tabs idle",
       "card.deepSoon": "Needs the shared tab policy",
       "card.restoreHint": "Restore: reloads what was unloaded — panels as panels, tabs as tabs.",
       "card.nothingRestore": "Nothing to restore yet",
@@ -3227,7 +3227,7 @@ __zentralShim.register = function (def) {
       "card.skipped": "Last deep pass kept: {reasons}",
       "card.loaded": "Loaded tabs: {pinned} pinned, {unpinned} unpinned",
       "card.deepResult": "Put {tabs} tab(s) and {panels} panel(s) to sleep, freed {mb} MB",
-      "card.gameOn": "Game Mode on — timers paused, background tabs idle",
+      "card.gameOn": "Game Mode on — Hardcore 2, timers paused, background tabs idle",
       "card.gameOff": "Game Mode off — everything back to normal",
       "card.restoreDone": "Restoring {panels} apps and {tabs} tabs",
       "card.restored": "Woke {count} panel(s)",
@@ -3254,8 +3254,8 @@ __zentralShim.register = function (def) {
       "card.restore": "Przywr\u00f3\u0107",
       "card.lightHint": "Lekko: GC/CC i minimalizacja pami\u0119ci. Karty nie s\u0105 ruszane.",
       "card.deepHint": "Głęboko: najpierw lekkie czyszczenie, potem usypianie kart. Dostępne Przywróć.",
-      "card.gameHint": "Tryb gry: wstrzymuje cykliczne funkcje i wygasza niepotrzebne karty.",
-      "card.gameHintOn": "Tryb gry włączony — liczniki wstrzymane, karty w tle bezczynne",
+      "card.gameHint": "Tryb gry: Hardcore 2, wstrzymane cykliczne funkcje i wygaszone niepotrzebne karty.",
+      "card.gameHintOn": "Tryb gry włączony — Hardcore 2, liczniki wstrzymane, karty w tle bezczynne",
       "card.deepSoon": "Wymaga wsp\u00f3lnej polityki kart",
       "card.restoreHint": "Przywróć: wczytuje to, co zostało uśpione — panele jako panele, karty jako karty.",
       "card.nothingRestore": "Nie ma jeszcze czego przywraca\u0107",
@@ -3266,7 +3266,7 @@ __zentralShim.register = function (def) {
       "card.skipped": "Ostatnie głębokie czyszczenie zostawiło: {reasons}",
       "card.loaded": "Wczytane karty: {pinned} przypiętych, {unpinned} nieprzypiętych",
       "card.deepResult": "Uśpiono {tabs} kart i {panels} paneli, zwolniono {mb} MB",
-      "card.gameOn": "Tryb gry włączony — liczniki wstrzymane, karty w tle bezczynne",
+      "card.gameOn": "Tryb gry włączony — Hardcore 2, liczniki wstrzymane, karty w tle bezczynne",
       "card.gameOff": "Tryb gry wyłączony — wszystko wraca do normy",
       "card.restoreDone": "Przywracanie {panels} aplikacji i {tabs} kart",
       "card.restored": "Obudzono {count} paneli",
@@ -5547,6 +5547,27 @@ __zentralShim.register = function (def) {
       // what that function said.
       const performanceSwitch = () => window.ZentralRuntime?.performance || null;
 
+      // G12: Game Mode also takes Hardcore level 2 for as long as it lasts — the effects sheet, the pause hold and the
+      // four background modules — and gives it back on exit. That is a named MINIMUM on the mode, never a write to
+      // `hardcore_level`: the person's saved level is still theirs after the game, a window that started inert (level
+      // 3) is left alone, and a pack without the mode installed has nothing to take.
+      const HARDCORE_OWNER = "game-mode";
+      const hardcoreMode = () => window.ZentralHardcore || null;
+      function holdHardcoreLevel(on) {
+        const mode = hardcoreMode();
+        if (typeof mode?.setMinimum !== "function") return "unavailable";
+        try {
+          if (on) mode.setMinimum(HARDCORE_OWNER, 2);
+          else mode.releaseMinimum(HARDCORE_OWNER);
+          return on ? "held" : "released";
+        } catch (error) {
+          console.warn("[Zentral] Game Mode could not hand Hardcore its level", error);
+          return "unavailable";
+        }
+      }
+      // A teardown that runs without an exit (a window closing in a game) must not leave the mount point dirty either.
+      window.addEventListener("unload", () => holdHardcoreLevel(false), { once: true });
+
       // Which of these may be deactivated. `exempt` is the podcast (an audible tab) and the video preview's source tab:
       // the plan's own exception list, and the owner gate is exactly that a podcast keeps playing.
       //
@@ -5628,6 +5649,8 @@ __zentralShim.register = function (def) {
       // guessing; `woke` is what a Stronger-saver pass put to sleep, so Restore can bring it back.
       const gameMode = {
         on: false, saved: new Map(), woke: [], pausedBy: false, run: 0,
+        // G12: "held" while Hardcore level 2 is standing in for this game, "released" after the exit.
+        hardcore: "released",
         lastActed: 0, lastResult: null, lastPlan: null,
         // G8: the final memory report and the one-shot cleanup chain belong to the current Game Mode run only.
         beforeMB: null, afterMB: null, finalMB: null, freedMB: null, finalFreedMB: null,
@@ -5982,6 +6005,9 @@ __zentralShim.register = function (def) {
             switchApi.setPaused(true);
             gameMode.pausedBy = true;
           }
+          // G12: the hardcore half of the game (effects sheet, pause hold, background modules) is held by name,
+          // so the person's own level is never written and comes back by itself on exit.
+          gameMode.hardcore = holdHardcoreLevel(true);
           // G2/G4/G8: one dry run decides what may sleep and whether the selected tab is parked. `parkSelected`
           // creates ONE ephemeral tab now and defers the selection/unload. The G8 pass waits for that same door,
           // then unloads exactly the planned tabs and panel records through G1's sleepPanelRecord helper. No
@@ -6024,6 +6050,8 @@ __zentralShim.register = function (def) {
           switchApi.setPaused(false);
           gameMode.pausedBy = false;
         }
+        // G12: hand Hardcore back the saved level; Game Mode never leaves level 2 latched in the window.
+        gameMode.hardcore = holdHardcoreLevel(false);
         syncPanelActivity();
         // G8: an enabled limiter takes its normal one-shot cadence back on exit, never during the game.
         armLimiter();
@@ -6038,6 +6066,9 @@ __zentralShim.register = function (def) {
         return {
           on: gameMode.on,
           paused: Boolean(performanceSwitch()?.isPaused?.()),
+          // G12: Game Mode's own hardcore level, and the level actually in force (a saved level 3 wins).
+          hardcore: gameMode.hardcore,
+          hardcoreLevel: hardcoreMode()?.level?.() ?? null,
           stronger: prefBool(PREF.STRONGER_SAVER, false),
           saved: gameMode.saved.size,
           woke: gameMode.woke.length,
@@ -6260,6 +6291,8 @@ __zentralShim.register = function (def) {
         // G8: cancel the Game Mode settle/late chain before any cleanup can observe the disposed flag; its
         // generation guard and owned timers are removed here, never left to fire after the window goes away.
         cancelGameModeWork("destroy");
+        // G12: a window torn down during a game hands Hardcore back before the mode is disposed.
+        if (gameMode.hardcore === "held") holdHardcoreLevel(false);
         disposed = true;
         // G5: cancel the restore chain and remove every owned load listener/timeout before the window goes away.
         cancelRestore("destroy");

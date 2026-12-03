@@ -458,7 +458,7 @@ test("OW-121 keeps the readable action grid, short Restore badge, tooltips and s
   assert.match(CSS, /\.zbw-action[\s\S]{0,500}height:\s*24px\s*!important/);
   assert.match(h.action("free-light").getAttribute("title"), /Light: GC\/CC \+ memory minimize\. No tabs touched\./);
   assert.match(h.action("free-deep").getAttribute("title"), /Restore available\./);
-  assert.match(h.action("game-mode").getAttribute("title"), /pauses repeating features/);
+  assert.match(h.action("game-mode").getAttribute("title"), /Hardcore 2.*paused repeating features/);
   assert.match(h.action("restore").getAttribute("title"), /Restore \(1 apps, 2 tabs\)/);
   assert.match(h.action("restore").getAttribute("title"), /panels as panels, tabs as tabs/);
   assert.equal(h.action("restore").getAttribute("aria-label"), "Restore (1 apps, 2 tabs)");

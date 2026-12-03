@@ -316,7 +316,9 @@ test("destroy() during Game Mode resets the game_mode pref so restarts start unp
   assert.equal(h.store.get("zen.workspace.zentral.boost.game_mode"), true);
   h.api.destroy();
   assert.equal(h.store.get("zen.workspace.zentral.boost.game_mode"), false, "pref is cleared on teardown so next start is off");
-  assert.equal(h.listeners.get("unload")?.size || 0, 0, "unload listener is removed on destroy");
+  // G12: Boost adds one `window` unload listener of its own (it gives a game's Hardcore level back if the window goes
+  // away). Everything else it bound is gone; the count names the one exception instead of pretending it is zero.
+  assert.equal(h.listeners.get("unload")?.size || 0, 1, "only the G12 level-release listener is left");
 });
 
 test("destroy() resolves pending runLevel1() and runLevel2() settle promises instead of hanging", async () => {

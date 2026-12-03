@@ -360,7 +360,7 @@ test("level 0 (the default) touches nothing: no sheet, no hold, no module, no at
   assert.deepEqual(world.suspended, []);
   assert.equal(world.root.hasAttribute("zentral-hardcore-level"), false);
   assert.equal(world.button(), null);
-  assert.deepEqual(world.status(), { level: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 0, saved: 0, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
   assert.equal(world.observers.length, 1, "one preference observer, for the level");
   assert.equal(world.observers[0].key, PREF);
 });
@@ -376,7 +376,7 @@ test("level 1 loads the effects sheet as a user sheet and takes a named hold on 
   assert.equal(world.root.getAttribute("zentral-hardcore-level"), "1");
   assert.deepEqual(world.suspended, []);
   assert.equal(world.button(), null);
-  assert.deepEqual(world.status(), { level: 1, startedInert: false, effects: true, paused: true, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 1, saved: 1, minimum: 0, startedInert: false, effects: true, paused: true, suspended: [], button: false });
 });
 
 test("level 2 also suspends exactly the background modules, once", () => {
@@ -404,7 +404,7 @@ test("lowering the level gives everything back in the same window", () => {
   assert.equal(world.switch.isHeld("hardcore"), false);
   assert.equal(world.switch.isPaused(), false);
   assert.equal(world.root.hasAttribute("zentral-hardcore-level"), false);
-  assert.deepEqual(world.status(), { level: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
+  assert.deepEqual(world.status(), { level: 0, saved: 0, minimum: 0, startedInert: false, effects: false, paused: false, suspended: [], button: false });
 });
 
 test("level 3 in a running window is level 2 plus a restart button, and the button's panel can turn the mode off", () => {
@@ -455,7 +455,7 @@ test("an inert window loads no sheet, takes no hold, suspends nothing, and still
   assert.deepEqual(world.suspended, []);
   assert.equal(world.root.getAttribute("zentral-hardcore-level"), "3");
   assert.equal(world.button().textContent, "Hardcore 3 · Zentral off");
-  assert.deepEqual(world.status(), { level: 3, startedInert: true, effects: false, paused: false, suspended: [], button: true });
+  assert.deepEqual(world.status(), { level: 3, saved: 3, minimum: 0, startedInert: true, effects: false, paused: false, suspended: [], button: true });
   world.button().dispatch("click");
   assert.equal(world.panelText(), "Zentral is switched off in this window. Turn the mode off and restart to bring it back.");
   assert.deepEqual(world.actions(), ["Turn off", "Restart now", "Close"]);
@@ -610,7 +610,7 @@ test("the diagnostic reporter and status() describe the live state", () => {
   world.start();
   const report = world.reporters.get("hardcore");
   assert.equal(typeof report, "function");
-  assert.deepEqual(plain(report()), { level: 2, startedInert: false, effects: true, paused: true, suspended: BACKGROUND, button: false });
+  assert.deepEqual(plain(report()), { level: 2, saved: 2, minimum: 0, startedInert: false, effects: true, paused: true, suspended: BACKGROUND, button: false });
   assert.equal(world.win.ZentralHardcore.level(), 2);
 });
 

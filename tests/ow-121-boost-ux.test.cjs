@@ -71,7 +71,7 @@ test("Boost-owned menu data has three levels, compact labels and deterministic E
   }
   assert.equal(byId["free-light"].description, "Light: GC/CC + memory minimize. No tabs touched.");
   assert.match(byId["free-deep"].description, /Light clean first.*Restore available/);
-  assert.match(byId["game-mode"].description, /pauses repeating features/);
+  assert.match(byId["game-mode"].description, /Hardcore 2.*paused repeating features/);
   assert.equal(byId.restore.label, "Restore (1 apps, 2 tabs)");
   const pl = c.menu({
     language: "pl", running: false, canDeep: true, canGameMode: true, canRestore: true,

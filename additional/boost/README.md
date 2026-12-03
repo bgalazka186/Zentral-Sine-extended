@@ -199,7 +199,8 @@ manual `runLevel2()` while Game Mode is on returns `gameModeState()` instead of 
 ## Game Mode cleanup and report (G8)
 
 While Game Mode is on, the RAM limiter does not run, the one-shot post-startup trim is skipped and manual Level 2 does
-not start a second pass. `gameModeState()` reports `freedMB` / `finalFreedMB` from the FINAL reading, `beforeMB`,
+not start a second pass. `gameModeState()` reports `hardcore` (`held` / `released` / `unavailable`) and `hardcoreLevel` (the level actually in
+force) beside `freedMB` / `finalFreedMB` from the FINAL reading, `beforeMB`,
 `afterMB` / `finalMB`, `processesBefore` / `processesAfter`, `unloaded: { tabs, panels }`, bounded `kept` reasons and
 a `cleanup` object with the first/second/late clean counts and timer state. The owner can read it with
 `Services.wm.getMostRecentWindow("navigator:browser").ZentralBoost.gameModeState()`. The settle and late cleans are
@@ -224,7 +225,11 @@ path.
 
 ## Game Mode guide, exemptions and kill switches (G9)
 
-**What it does.** Game Mode takes a dry-run plan of the live tabs and Essential-panel records, parks the selected tab
+**What it does.** Game Mode also takes **Hardcore level 2** for as long as it lasts — the effects sheet, the pause
+hold and the four background modules, live and without a restart — by asking the mode for a named minimum
+(`ZentralHardcore.setMinimum("game-mode", 2)`). It never writes `hardcore_level`: the level you saved stays
+yours, a saved level 3 is never lowered, and the exit gives the saved level back in the same window. It takes a
+dry-run plan of the live tabs and Essential-panel records, parks the selected tab
 when allowed, closes each planned panel's own app browser through `Zentral.Apps.closeApp(appId)`, unloads the planned
 strip tabs with `gBrowser.explicitUnloadTabs`, pauses repeating Zentral work and deactivates background browsers. It
 asks Gecko to minimize memory once before the pass, again after the existing 3 s settle and once more about 30 s later
@@ -235,8 +240,9 @@ Restore uses the G5 engine.
 **What it does not do.** It never closes a tab that refuses `beforeunload`, never force-selects a page, never persists
 the Game Mode pref across a restart, never unloads or modifies extensions/add-ons/other Sine mods, never changes the
 existing `unload_pinned`, `stronger_saver` or limiter defaults, never removes features/UI/settings, and never polls or
-adds `setInterval`. Game Mode does not depend on `stronger_saver`: that pref only opens every panel mode to a manual
-Level 2 pass OUTSIDE Game Mode. While Game Mode is on, the limiter, startup trim and manual Level 2 do not start a
+adds `setInterval`. It never writes the Hardcore preference and never leaves level 2 latched after the exit. Game
+Mode does not depend on `stronger_saver`: that pref only opens every panel mode to a manual Level 2 pass
+OUTSIDE Game Mode. While Game Mode is on, the limiter, startup trim and manual Level 2 do not start a
 parallel pass.
 
 **Exemptions.** The shared tab policy's NEVER rules still win: audible tabs, the video-preview source, screen/camera/
