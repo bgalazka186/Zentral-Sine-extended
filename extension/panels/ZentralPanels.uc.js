@@ -2412,6 +2412,22 @@
         if (getPref(BGALAZKA_EXT_PREFS.AUDIO_INDICATOR, true))
           refreshPanelAudio();
       }
+      // The owner's per-feature probe found this the hard way: when the coordinator is resumed, `panels.init()` can run
+      // before the `panel-toolbar` part has published its getters, and `ctx.periodicFallbackPollingEnabled` was then
+      // undefined — one throw, and the whole panels feature was left `failed` (`resume` ran `init`, the throw escaped,
+      // and nothing re-armed the fallback poll afterwards). A shared API is read only if it is there, which is exactly
+      // what every other ctx binding here already does.
+      function fallbackPollingAllowed() {
+        const api = ctx.periodicFallbackPollingEnabled;
+        if (typeof api !== "function") return false;
+        try {
+          return api() !== false;
+        } catch (error) {
+          console.warn("[Zentral/panels] fallback polling setting unavailable", error);
+          return false;
+        }
+      }
+
       function syncPanelFallbackPolling() {
         const raw = Number(
           getPref("zen.workspace.bgalazka.panel_fallback_interval_ms", 10000),
@@ -2420,7 +2436,7 @@
           ? Math.max(1000, Math.min(300000, raw))
           : 10000;
         const active =
-          ctx.periodicFallbackPollingEnabled() &&
+          fallbackPollingAllowed() &&
           !extensionDisposed &&
           // OW-94 (plan B7.1): no fallback poll while Game Mode holds every timer. `syncPanelFallbackPolling` is also
           // called from the pause subscription below, so ending a game re-arms it immediately rather than at the next

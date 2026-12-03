@@ -375,6 +375,35 @@ test("resume respects the module switch and the activation stage", () => {
   assert.deepEqual(beforeReady.events, ["styles:notes", "emit"]);
 });
 
+test("retry recovers a feature whose init threw, and touches nothing else", () => {
+  // The owner's console log: `panels.init()` threw (`ctx.periodicFallbackPollingEnabled is not a function`), the row
+  // went `failed`, and `resume` refuses a row that is not suspended, so the feature stayed dead until a restart.
+  const records = new Map([
+    ["panels", feature("panels", "failed", { error: "ctx.periodicFallbackPollingEnabled is not a function" })],
+    ["notes", feature("notes", "active")],
+    ["rss", feature("rss", "suspended")],
+    ["part", feature("part", "failed", { part: true })],
+  ]);
+  const availability = new Map([["panels", true]]);
+  const { registry, events } = makeRegistry({ records, availability });
+  assert.equal(registry.retry("panels"), true);
+  assert.equal(records.get("panels").state, "registered", "a failed row is re-armed for the activation pass");
+  assert.equal(records.get("panels").error, undefined, "the old error is not left on the row");
+  assert.deepEqual(events, ["styles:panels", "activate", "emit"]);
+  for (const id of ["notes", "rss", "part"]) assert.equal(registry.retry(id), false, id + " is not failed, so it is left alone");
+  assert.equal(records.get("notes").state, "active");
+  assert.equal(records.get("rss").state, "suspended");
+  assert.equal(registry.retry("unknown"), false);
+});
+
+test("retry respects the activation stage, like resume", () => {
+  const records = new Map([["panels", feature("panels", "failed")]]);
+  const early = makeRegistry({ records, activationReady: false });
+  assert.equal(early.registry.retry("panels"), true);
+  assert.equal(records.get("panels").state, "registered");
+  assert.deepEqual(early.events, ["styles:panels", "emit"], "nothing is activated before the activation stage");
+});
+
 test("setAvailable keeps its meaning next to suspend and resume", () => {
   const records = new Map([["notes", feature("notes", "active")], ["rss", feature("rss", "active")]]);
   const availability = new Map();

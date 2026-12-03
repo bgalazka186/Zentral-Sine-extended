@@ -786,6 +786,8 @@ test("ZentralPanels fallback maintenance is disarmed by pause/Game Mode and re-a
     "getPref", "BGALAZKA_EXT_PREFS", "ctx", "extensionDisposed", "panelMaintenanceVisible",
     "runPanelFallbackMaintenance", "clearInterval", "setInterval", "automaticWakeBlocked",
     `let panelStatusTimer = null;
+     // The guard that syncPanelFallbackPolling reads is part of the cut: a shared ctx getter is optional.
+     function fallbackPollingAllowed() { ${methodBody("fallbackPollingAllowed", PANELS)} }
      function syncPanelFallbackPolling() { ${methodBody("syncPanelFallbackPolling", PANELS)} }
      return { syncPanelFallbackPolling, getTimer: () => panelStatusTimer };`,
   );
@@ -801,6 +803,43 @@ test("ZentralPanels fallback maintenance is disarmed by pause/Game Mode and re-a
   api.syncPanelFallbackPolling();
   assert.equal(metrics.clears, 1, "a late pause clears the owned interval, it does not add a second one");
   assert.equal(metrics.intervals, 1, "no new interval was created while paused");
+});
+
+test("the fallback poll survives a coordinator that was resumed before its panel parts published their getters", () => {
+  // The owner's console log: `panels.init()` ran on resume while `ctx.periodicFallbackPollingEnabled` was still
+  // undefined, the call threw, and the feature stayed `failed` for the rest of the session (no fallback poll either).
+  // A missing or throwing shared getter must mean "no poll", never an exception escaping `init`.
+  const metrics = { intervals: 0, warns: 0 };
+  let panelStatusTimer = null;
+  const world = (ctx) =>
+    new Function(
+      "getPref", "BGALAZKA_EXT_PREFS", "ctx", "extensionDisposed", "panelMaintenanceVisible",
+      "runPanelFallbackMaintenance", "clearInterval", "setInterval", "automaticWakeBlocked", "console",
+      `let panelStatusTimer = null;
+       function fallbackPollingAllowed() { ${methodBody("fallbackPollingAllowed", PANELS)} }
+       function syncPanelFallbackPolling() { ${methodBody("syncPanelFallbackPolling", PANELS)} }
+       return { syncPanelFallbackPolling, getTimer: () => panelStatusTimer };`,
+    )(
+      () => 10000, {}, ctx, false, () => true, () => {},
+      () => { metrics.intervals = 0; panelStatusTimer = null; },
+      (fn, delay) => { metrics.intervals++; panelStatusTimer = { fn, delay }; return panelStatusTimer; },
+      () => false, { warn: () => metrics.warns++ },
+    );
+  const missing = world({});
+  missing.syncPanelFallbackPolling();
+  assert.equal(metrics.intervals, 0, "an absent getter arms nothing instead of throwing");
+  assert.equal(metrics.warns, 0, "a getter that is simply not there yet is not a warning");
+  const throwing = world({ periodicFallbackPollingEnabled: () => { throw new Error("not published"); } });
+  throwing.syncPanelFallbackPolling();
+  assert.equal(metrics.intervals, 0, "a getter that throws arms nothing");
+  assert.equal(metrics.warns, 1, "but the throw is reported once");
+  const disabled = world({ periodicFallbackPollingEnabled: () => false });
+  disabled.syncPanelFallbackPolling();
+  assert.equal(metrics.intervals, 0, "the existing switch still wins when it says no");
+  const published = world({ periodicFallbackPollingEnabled: () => true });
+  published.syncPanelFallbackPolling();
+  assert.equal(metrics.intervals, 1, "and a published getter arms the one fallback poll");
+  assert.ok(published.getTimer());
 });
 
 test("Startup wake, pump and scan stay silent during runtime pause or Game Mode, then resume", async () => {

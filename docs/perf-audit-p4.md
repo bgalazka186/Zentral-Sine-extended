@@ -61,7 +61,10 @@ node tests/run-all.cjs                          # everything, a few minutes (ZEN
 
 `tests/run-all.cjs` discovers every `tests/*.test.cjs`, runs four at a time, and prints a per-file line plus a
 `N/N passed; 0 failed` total; a single `node tests/<name>.test.cjs` runs one file and prints one `ok - <name>` per
-case. The three checks that keep generated files honest are separate one-shots:
+case. It is not silent while it works: a full run prints one `[run-all] x/y` line per finished file with the elapsed
+time (and the failing line and its location for a red one), and a `.` every five seconds from the file that is still
+running, so a slow run never looks like a hung one. The three checks that keep generated files honest are separate
+one-shots:
 
 #### The steps, if this is new (Windows, by hand)
 
@@ -83,7 +86,8 @@ The prebuilt archive ships without `tests/` and `tools/`, so use a **git clone**
    ```
    Each case prints `ok - <what it pins>`; the last line is `N/N ... passed`. A failure prints `AssertionError`
    and exits with code 1.
-5. Run everything: `node tests/run-all.cjs` (a few minutes). The end line is the verdict:
+5. Run everything: `node tests/run-all.cjs` (a few minutes). Progress is live — `[run-all] 42/357 ok tests/...`
+   after each file, dots every few seconds while one is still running — and the end line is the verdict:
    `Test files: 352/355 passed; 3 failed`. On this branch the three failures are `colorful-folders`,
    `colorful-folders-tree` and `ow-119-compact-tabs-look-regression`, and they fail the same way on the base
    commit, so they are not caused by Game Mode or Hardcore.
@@ -274,6 +278,69 @@ no level set); then, if anything is left, the same treatment for the other alway
 (`panels` reports `failed` in the owner's window, `panel-enhancements` is `blocked` — both need a look before they can
 even be measured).
 
+### A `failed` feature is no longer dead for the whole session (the console log, 2026-12-03)
+
+The owner's console log from the same run carried one line that explained the two skipped rows:
+
+```
+ZentralPanels.uc.js:2423 TypeError: ctx.periodicFallbackPollingEnabled is not a function
+```
+
+`panels.init()` runs again when the feature is resumed, and on that path it can run before the `panel-toolbar` part
+has published its lazy getters. `syncPanelFallbackPolling()` read the missing getter as a function, threw, and the
+runtime did the honest thing with a throwing `init`: the row went `failed`, and `resume` refuses a row that is not
+`suspended`. One throw cost the owner `panels` **and** its fallback poll until the next restart, and it is why the
+probe reported `panels skipped: refused (failed)` in every later pass. This is not a widgets problem and it is not
+panels being broken; it is a shared API read that was assumed to exist.
+
+**Fix 1 — the read is optional, as every other binding in that file already is.** `fallbackPollingAllowed()` returns
+`false` for a getter that is absent or throws (one `console.warn` for the throw, none for "not published yet"), so a
+coordinator activated out of order arms no poll instead of taking the feature down. `tests/g6-automatic-wake-guards`
+runs the real `syncPanelFallbackPolling` body against four `ctx` shapes: absent, throwing, `false`, `true`.
+
+**Fix 2 — a failed row can be re-armed.** `ZentralRuntime.retry(id)` acts only on `state === "failed"`, and only on a
+whole feature (a panel part belongs to its coordinator, exactly as in `suspend`): it clears the error, puts the row
+back to `registered`, re-syncs its sheets and lets the normal activation pass try again — behind the same activation
+gate as `resume`, so a retry before the activation stage only re-arms the record. A healthy row cannot be restarted
+behind its own back. `tests/hardcore-startup-gate` covers the recovery, the refusals (active / suspended / part /
+unknown) and the activation stage.
+
+**Fix 3 — the probe uses it.** A row whose resume leaves the feature `failed` is retried once and reported as
+`resumed (retried after a failed init)` instead of being dropped silently for the remaining passes, so one defect in
+one feature no longer shortens the series for all the others.
+
+### Three-pass feature series, read as a whole (2026-12-03)
+
+Baseline in that run: **266.2 % of a core, 44.4 % of the machine, 96.5 % main thread, 36.2 paints/s, 76.7 mutations/s**.
+Every row is the median of its passes, one feature suspended at a time:
+
+| row | % of a core | % of baseline | paints/s | mutations/s | reading |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| baseline | 266.2 | 100 % | 36.2 | 76.7 | the resting window |
+| **widgets off** | **5.6** | **2 %** | 3.8 | — | the tray pass is the cost, at 98 % |
+| **boost off** | **4.9** | **2 %** | **0** | **0** | its three metric writes per change drive every paint |
+| notes off | 249 | 94 % | — | — | nothing measurable when closed |
+| rss off | 256 | 96 % | — | **119.2** | suspending it *raises* mutations (see below) |
+| video off | 262 | 98 % | — | — | nothing while the preview is idle |
+| panels / panel-enhancements | — | — | — | — | `failed` / `blocked` before the fixes above |
+
+Two of those need saying plainly, because both look like a win and neither is one:
+
+- **`boost off` reports 0 paints and 0 mutations**, so its 98 % "share" is mostly the absence of the metric writes
+  (`@data-zbw-level`, `@data-zbw-value`, `@aria-label`, 12 each per row) that repaint the whole toolbar. Boost's own
+  timers are cheap. Do not read the number as "Boost costs a core".
+- **`rss off` *raises* mutations to 119/s, with `@bgalazka-fc-layers`, `@bgalazka-folder-colors`, `@aria-posinset`
+  and `@aria-setsize`.** None of those attributes is written by Zentral: `@bgalazka-fc-*` is **colourful-folders**
+  (another extension) doing its own tree work, and when the RSS pass is not there to re-read the tree it runs more,
+  not less. Same for the `@badge` / `@badgeStyle` / `@style` writes seen under `#checkerplusforgmail` — that is
+  **Checker Plus for Gmail**, not Zentral. Neither is ours to "fix".
+
+And one number that is only partly ours: `#TabsToolbar-customization-target` reports **704–972 `childList` records per
+12 s in every row, including the `widgets off` rows (660–860)**. The pass fix removed what Zentral re-inserted there,
+but a floor of roughly 650 survives with widgets suspended, so some of that churn was never ours. This is exactly why
+`tools/console/measure-idle.js` now prints `added:` / `removed:` for each `childList` record: the next run names the
+node, and only then can it be attributed.
+
 ### The owner's level probe after the write fix (pre-patch run, 2026-12-03)
 
 Same machine, same site, one build before the pass fix:
@@ -327,14 +394,16 @@ window (`about:profiling`, *Web Developer* preset, nothing but the page open). T
 | :--- | :--- | :--- |
 | `tests/hardcore-mode.test.cjs` | 17 | the feature against fake preferences, runtime and the real pause switch |
 | `tests/g12-game-mode-hardcore.test.cjs` | 10 | Game Mode taking level 2 and giving it back: both real features in one window, the saved level untouched, level 3 never lowered, the inert window and the missing-mode pack |
-| `tests/hardcore-startup-gate.test.cjs` | 14 | the startup level reader, `enabled`, the stylesheet rule, `suspend`/`resume` and the boot wiring, cut out of the real runtime |
+| `tests/hardcore-startup-gate.test.cjs` | 16 | the startup level reader, `enabled`, the stylesheet rule, `suspend`/`resume`, `retry` (a failed row is re-armed, nothing else is touched, the activation gate holds) and the boot wiring, cut out of the real runtime |
 | `tests/hardcore-effects-sheet.test.cjs` | 11 | the level-1 policy table, the scanner and the committed sheet |
 | `tests/hardcore-settings.test.cjs` | 8 | the settings row, its category, the generated Sine preference, the Polish texts and both code fallbacks |
 | `tests/hardcore-pause-holds.test.cjs` | 10 | named holds on the real switch |
 | `tests/idle-timer-budget.test.cjs` | 6 | the interval list, the bounded self-rearming timers and the infinite animations |
 | `tests/idle-probe-snippet.test.cjs` | 11 | the Browser Console idle probe: the level series, the restore, the CPU arithmetic and the counters |
 | `tests/ow-134-widget-write-budget.test.cjs` | 5 | the widgets layout pass writes only what changed: 20 identical passes write nothing, a real change writes once, and the module's writers go through the guarded helpers |
-| `tests/feature-probe-snippet.test.cjs` | 13 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, stop/throw safety, Game Mode and pause hold handed back, no preference written |
+| `tests/feature-probe-snippet.test.cjs` | 13 | the per-feature probe: one feature per row, every one resumed, refused switches, a failed resume, the `cpuTime` unit (nanoseconds, so a share of a core and not millions of percent), stop/throw safety, Game Mode and pause hold handed back, no preference written |
+| `tests/g6-automatic-wake-guards.test.cjs` | 12 | the automatic-wake predicate, and the real `syncPanelFallbackPolling` body against a `ctx` whose shared getter is absent, throwing, `false` or `true` (the `panels` crash that left the feature `failed`) |
+| `tests/ow-134-widget-write-budget.test.cjs` | 7 | a tray removed by someone else is restored by an idle pass, on top of the write budget above |
 
 `tools/build-hardcore-css.cjs` generates the effects sheet; `--check` fails when it is stale. The level is a string
 enumeration and not a number, because every numeric setting of this project is a free text field with a range

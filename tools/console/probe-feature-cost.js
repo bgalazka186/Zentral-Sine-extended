@@ -62,6 +62,10 @@
   const now = () => w.performance.now();
   const r1 = (n) => Math.round(n * 10) / 10;
   const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+  // requestProcInfo reports `cpuTime` in NANOSECONDS: ns / 1e9 = seconds of CPU, over the row's wall time = a share of
+  // one core. (The first version divided by 1000 and printed millions of percent; docs/PLAN_DIAGNOSTICS.md is the
+  // reference for the unit.)
+  const nsToCoreShare = (ns, seconds) => (seconds > 0 && Number.isFinite(ns) ? pct(ns / 1e9, seconds) : 0);
   const top = (map, n) =>
     [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, count]) => key + " " + count).join(", ") || "(none)";
   const median = (values) => {
@@ -86,6 +90,7 @@
   // A sleep the probe can cut short: stop() wakes it.
   let wake = null;
   let cancelled = false;
+  let heartbeatTimer = null;
   let finish = null;
   const done = new Promise((resolve) => {
     finish = resolve;
@@ -93,6 +98,7 @@
   w.__featureProbe = {
     stop() {
       cancelled = true;
+      w.clearInterval(heartbeatTimer);
       wake?.();
     },
     done,
@@ -189,16 +195,16 @@
     for (const row of after) {
       const was = seen.get(row.pid);
       const used = was && Number.isFinite(row.cpuTime) && Number.isFinite(was.cpuTime) ? row.cpuTime - was.cpuTime : null;
-      const entry = { pid: row.pid, type: row.type, cpuMs: used, memoryMB: Number.isFinite(row.memory) ? Math.round(row.memory / 1e6) : null, threads: row.threads };
+      const entry = { pid: row.pid, type: row.type, cpuNs: used, memoryMB: Number.isFinite(row.memory) ? Math.round(row.memory / 1e6) : null, threads: row.threads };
       rows.push(entry);
       if (used == null) continue;
-      const sum = byType.get(entry.type) || { cpuMs: 0, memoryMB: 0, count: 0 };
-      sum.cpuMs += used;
+      const sum = byType.get(entry.type) || { cpuNs: 0, memoryMB: 0, count: 0 };
+      sum.cpuNs += used;
       sum.memoryMB += entry.memoryMB || 0;
       sum.count += 1;
       byType.set(entry.type, sum);
     }
-    return { byType: [...byType].map(([type, sum]) => ({ type, ...sum })).sort((a, b) => b.cpuMs - a.cpuMs), rows };
+    return { byType: [...byType].map(([type, sum]) => ({ type, ...sum })).sort((a, b) => b.cpuNs - a.cpuNs), rows };
   };
   const procTotalMB = (info) => {
     if (!info) return null;
@@ -367,24 +373,70 @@
     } catch (error) {
       console.warn("[feature probe] resume failed", id, error);
     }
+    // A resume that ran `init` and then threw leaves the feature `failed`, not `suspended`, and the runtime will not
+    // resume a row that is not suspended: one throw would cost the owner that feature until the next restart (that is
+    // how `panels` stayed failed for a whole session). One retry, and only for a row that is actually failed.
+    if (!ok && stateOf(id) === "failed" && typeof runtime.retry === "function") {
+      try {
+        ok = runtime.retry(id) === true;
+      } catch (error) {
+        console.warn("[feature probe] retry failed", id, error);
+      }
+      if (ok) return "resumed (retried after a failed init)";
+    }
     // A resume that failed keeps the feature on the list, so restore() tries again at the end and the report can say
     // how many are still suspended instead of claiming a clean hand-back.
     if (ok) sleepers.delete(id);
     return ok ? "resumed" : "refused (" + stateOf(id) + ")";
   };
 
+  /* ---------------------------------------------------------------- progress */
+  // A full run is `passes` × (2 baselines + every feature) rows at `seconds` each — 15+ minutes with the defaults.
+  // Silence that long reads as a hang, so every step prints `x/y` with a running clock before it starts waiting.
+  const steps = [];
+  for (let pass = 1; pass <= (Number(CONFIG.passes) || 1); pass++) {
+    if (CONFIG.baseline) steps.push({ pass, id: null, label: "baseline (all on)" });
+    for (const id of available) steps.push({ pass, id, label: id });
+    if (CONFIG.baseline) steps.push({ pass, id: null, label: "baseline (all on, after)" });
+  }
+  let step = 0;
+  const startedAt = now();
+  const clock = (ms) => {
+    const left = Math.max(0, Math.round(ms / 1000));
+    return (left >= 90 ? Math.floor(left / 60) + " min " + (left % 60) + " s" : left + " s");
+  };
+  const eta = () => {
+    const done = step > 0 ? (now() - startedAt) / step : 0;
+    return done > 0 ? clock(done * (steps.length - step)) : "?";
+  };
+  const progress = (what) => {
+    step++;
+    console.log(`[feature probe] ${step}/${steps.length}  pass ${steps[step - 1]?.pass || 1}/${passes}  ${what}  (left ~${eta()})`);
+  };
+  // A 12 s row is the longest the console can stay quiet: a heartbeat every 3 s says the probe is inside one.
+  let quiet = 0;
+  heartbeatTimer = w.setInterval(() => {
+    quiet++;
+    if (quiet % 3 === 0) console.log(`[feature probe] still measuring ${steps[Math.max(0, step - 1)]?.label || ""} (${Math.round(CONFIG.seconds)} s row, ${quiet / 3 * 3} s in)`);
+  }, 1000);
+
   /* ---------------------------------------------------------------- the series */
   const rows = [];
   const measureBaseline = async (pass, where) => {
+    progress("baseline (" + where + ")");
+    quiet = 0;
     const row = await measure("baseline (" + where + ", pass " + pass + ")");
     row.kind = "baseline";
     row.pass = pass;
     rows.push(row);
   };
   const measureFeature = async (id, pass) => {
+    progress("suspending " + id);
+    quiet = 0;
     const applied = turnOff(id);
     // A refused switch measures nothing: say so instead of spending a window on a row that changed no state.
     if (applied !== "suspended" && applied !== "paused") {
+      console.log(`[feature probe]       ${id}: ${applied}, no measurement spent`);
       rows.push({ kind: "skipped", feature: id, pass, skipped: applied, seconds: 0 });
       return;
     }
@@ -400,6 +452,10 @@
     row.back = back;
     row.stateAfter = stateOf(id);
     rows.push(row);
+    console.log(
+      `[feature probe]       ${id}: ${row.cpu ? r1(row.cpu.process) + "% of a core" : "n/a"}` +
+      ` · ${row.mutations.total} mutations · ${row.paints} paints · ${back}`,
+    );
   };
   const passes = Math.max(1, Number(CONFIG.passes) || 1);
   for (let pass = 1; pass <= passes && !cancelled; pass++) {
@@ -419,6 +475,8 @@
   }
   // Resuming a feature is a change of its own: let the window settle before the state is read and handed back.
   await sleep(Math.min(CONFIG.settleMs, 1000));
+  w.clearInterval(heartbeatTimer);
+  console.log(`[feature probe] measuring done in ${clock(now() - startedAt)}; putting ${sleepers.size} feature(s) back`);
   restore();
   cpu?.close();
   const totalMB = procTotalMB(await procInfo());
@@ -435,7 +493,7 @@
       : "n/a";
   const procLine = (row) => {
     if (!row.procs) return "processes: n/a";
-    const parts = row.procs.byType.map((entry) => `${entry.type} ${r1((entry.cpuMs / 1000 / row.seconds) * 100)}% of a core (${entry.count}×, ${entry.memoryMB} MB)`);
+    const parts = row.procs.byType.map((entry) => `${entry.type} ${r1(nsToCoreShare(entry.cpuNs, row.seconds))}% of a core (${entry.count}×, ${entry.memoryMB} MB)`);
     return "processes: " + (parts.join(" · ") || "(none)");
   };
   const frameLine = (row) =>
@@ -498,7 +556,7 @@
       thread: med(key, (row) => row.cpu?.thread ?? null),
       content: med(key, (row) => {
         const content = row.procs?.byType.find((entry) => /content|web|privilegedabout|privilegedmoz/.test(entry.type));
-        return content ? (content.cpuMs / 1000 / row.seconds) * 100 : null;
+        return content ? nsToCoreShare(content.cpuNs, row.seconds) : null;
       }),
       paints: med(key, (row) => row.paints / row.seconds),
       over50: med(key, (row) => row.frames?.over50 ?? null),

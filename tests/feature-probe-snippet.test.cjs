@@ -23,6 +23,8 @@ const fast = src
   .replace("passes: 3,", "passes: 1,")
   // The replay list: the four level-2 modules plus the two always-on ones, cut down to two rows.
   .replace(/features: \[[\s\S]*?\],\n  \};/, 'features: ["widgets", "notes"],\n  };');
+// The same replay, but each row lasts 3.2 s, which is long enough for the 3 s heartbeat to fire.
+const slow = fast.replace("seconds: 0.1,", "seconds: 3.2,");
 const count = (text, pattern) => (text.match(pattern) || []).length;
 
 let passed = 0;
@@ -49,10 +51,11 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
   let gameActive = gameOn;
   const gameCalls = [];
 
-  // A made-up parent + two children per measurement: the fake reports cpuTime that grows while a row runs.
+  // A made-up parent + two children per measurement. `cpuTime` is NANOSECONDS, as the browser reports it: the fake
+  // advances the clock by a fixed amount per reading so the arithmetic is decidable.
   let procClock = 0;
   const procs = () => {
-    procClock += 40;
+    procClock += 250_000_000; // 250 ms of CPU per reading
     return {
       pid: 1, type: "parent", cpuTime: procClock, memory: 900e6, threads: 60,
       children: [
@@ -204,7 +207,10 @@ function world({ gameOn = false, hold = false, refuse = [], savedLevel = "off" }
 async function run(options = {}, source = fast) {
   const w = world(options);
   const message = await vm.runInNewContext(source, w.sandbox);
-  return { ...w, message, report: w.logs.length ? w.logs[0] : "" };
+  // The report is the long block, not the first line any more: the probe now prints one `[feature probe] x/y` line per
+  // row before it waits, and those come first.
+  const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE")) || "";
+  return { ...w, message, report, logs: w.logs };
 }
 
 (async () => {
@@ -215,6 +221,29 @@ async function run(options = {}, source = fast) {
     assert.match(src, /passes: 3, *\/\/ whole runs over the list/);
     assert.match(src, /Paste this whole file into the Browser Console/);
     assert.match(src, /runtime\.suspend\?\.\(id\)/, "a row uses the same door level 2 uses");
+  });
+
+  await test("every row announces itself as x/y with a clock, so a long run cannot look stuck", async () => {
+    const { logs } = await run();
+    const steps = logs.filter((line) => /^\[feature probe\] \d+\/\d+ {2}pass \d+\/\d+/.test(line));
+    // Two baselines + two features, one pass, is four steps, and they are numbered without gaps.
+    assert.equal(steps.length, 4, "one line per step: " + JSON.stringify(steps));
+    assert.deepEqual(steps.map((line) => line.split(" ")[2]), ["1/4", "2/4", "3/4", "4/4"]);
+    for (const line of steps) assert.match(line, /\(left ~(?:\d+ s|\d+ min \d+ s|\?)\)$/, "each line ends with the time left");
+    assert.match(steps[1], /suspending widgets/);
+    // And what the row found, while it is still fresh.
+    assert.ok(logs.some((line) => /^\[feature probe\] {7}widgets: .* mutations .* paints .*resumed/.test(line)), "the row's own result is printed");
+    assert.ok(logs.some((line) => /measuring done in \d+ s/.test(line)), "and so is the total");
+  });
+
+  await test("the heartbeat says it is still measuring, and stops when the report starts", async () => {
+    const { logs } = await run({ seconds: 3.2 }, slow);
+    const beats = logs.filter((line) => /^\[feature probe\] still measuring /.test(line));
+    assert.ok(beats.length >= 1, "a row longer than 3 s prints a heartbeat: " + JSON.stringify(logs.slice(0, 6)));
+    assert.match(beats[0], /still measuring (baseline \(all on\)|widgets|notes|baseline \(all on, after\))/);
+    const reportIndex = logs.findIndex((line) => line.includes("ZENTRAL FEATURE PROBE"));
+    const lastBeat = logs.map((line) => /still measuring /.test(line)).lastIndexOf(true);
+    assert.ok(lastBeat < reportIndex, "no heartbeat after the report was printed");
   });
 
   await test("one feature is switched off per row and every one of them is resumed", async () => {
@@ -248,7 +277,17 @@ async function run(options = {}, source = fast) {
     assert.match(report, /browser memory at the end: 1360 MB across every process/);
     assert.match(report, /cpu: process 50% of one core \(8\.3% of the machine\) · main thread 25% of one core \(4\.2% of the machine\)/);
     assert.match(report, /\| content % of a core \|/);
-    assert.match(report, /^baseline \| 50 \| 8\.3 \| 25 \| \d+(?:\.\d+)? \|/m, "the web child's own cpuTime is a column of its own");
+    // The content column exists and is filled from that same dtype. The exact percentages depend on how long the row
+    // really took (a loaded machine stretches a 0.1 s row), so the summary row is checked for shape, not for values.
+    assert.match(report, /^baseline \| [\d.]+ \| [\d.]+ \| [\d.]+ \| [\d.]+ \|/m, "the web child's own cpuTime is a column of its own");
+    // Nanoseconds, not milliseconds: the fake advances 250 ms of CPU per reading and its web child twice as fast, so
+    // the two shares keep a 2:1 ratio and both stay in the hundreds of percent however slow the row ran — never
+    // millions, which is what dividing nanoseconds by 1000 printed.
+    const web = Number(report.match(/processes: web ([\d.]+)% of a core \(1×, 400 MB\)/)?.[1]);
+    const parent = Number(report.match(/· parent ([\d.]+)% of a core \(1×, 900 MB\)/)?.[1]);
+    assert.ok(Number.isFinite(web) && Number.isFinite(parent), "both processes are reported");
+    assert.ok(web < 20000 && parent < 20000, `a share of a core, not millions: web ${web}, parent ${parent}`);
+    assert.ok(Math.abs(web - parent * 2) <= Math.max(2, parent * 0.1), `the web child's cpuTime is twice the parent's (web ${web}, parent ${parent})`);
     assert.match(report, /SUMMARY \(median of each row's passes\) {2}what \| process % of a core/);
   });
 
@@ -300,8 +339,9 @@ async function run(options = {}, source = fast) {
     const message = await vm.runInNewContext(fast, w.sandbox);
     assert.match(message, /Feature probe done/);
     assert.ok(w.warns.some((line) => /resume failed/.test(line)), "the failure is reported");
-    assert.match(w.logs[0], /switched: suspended → refused \(suspended\)/, "the row says the switch back failed");
-    assert.match(w.logs[0], /2 feature\(s\) still suspended/, "and the report does not pretend it was handed back");
+    const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
+    assert.match(report, /switched: suspended → refused \(suspended\)/, "the row says the switch back failed");
+    assert.match(report, /2 feature\(s\) still suspended/, "and the report does not pretend it was handed back");
   });
 
   await test("pauseWhile measures the pause hold itself, once, and releases it at the end", async () => {
@@ -323,14 +363,16 @@ async function run(options = {}, source = fast) {
     w.win.ZentralRuntime.suspend = () => true;
     w.win.ZentralRuntime.snapshot = () => ({ features: realSnapshot().features.map((f) => ({ ...f, state: "active" })) });
     await vm.runInNewContext(fast, w.sandbox);
-    const report = w.logs[0];
+    const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
     assert.equal(count(report, /WARNING: the feature was active again/g), 2, "both rows said so");
     assert.match(report, /state while measured: active/);
   });
 
   await test("the report is printed once, copied once, and reads like a table", async () => {
     const { report, clipboard, logs } = await run();
-    assert.equal(logs.length, 1);
+    // The report is one entry; the progress lines are separate entries and come first.
+    assert.equal(logs.filter((line) => line.includes("ZENTRAL FEATURE PROBE")).length, 1, "printed once");
+    assert.equal(logs.filter((line) => /^\[feature probe\] \d+\/\d+/.test(line)).length, 4, "with one progress line per step");
     assert.equal(clipboard.length, 1);
     assert.equal(clipboard[0], report);
     assert.match(report, /ZENTRAL FEATURE PROBE {2}seconds\/row=0\.1 {2}passes=1/);

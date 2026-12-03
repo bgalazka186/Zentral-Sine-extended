@@ -40,6 +40,31 @@ function todoNames(output, file) {
   return found;
 }
 
+/* Live progress. A full run is ~15 minutes of wall time across 350+ files, and the runner used to print nothing until
+ * every child had finished, so a slow run and a hung run looked the same. One line per finished file now (`x/y`), and
+ * a `.` every few seconds from the one child that is still going, so the console always shows something moving. */
+const startedAt = Date.now();
+let finished = 0;
+let total = 0;
+const label = file => path.relative(ROOT, file) || path.basename(file);
+const elapsed = () => {
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  return seconds >= 90 ? Math.floor(seconds / 60) + "m " + String(seconds % 60).padStart(2, "0") + "s" : seconds + "s";
+};
+const progress = message => process.stdout.write("[run-all] " + finished + "/" + total + "  " + elapsed() + "  " + message + "\n");
+function noteFinished(result) {
+  finished++;
+  const seconds = (result.durationMs / 1000).toFixed(1);
+  if (result.code === 0) progress("ok    " + label(result.file) + "  (" + seconds + " s)");
+  else {
+    const detail = failureDetails(result);
+    progress("FAIL  " + label(result.file) + "  (" + seconds + " s)");
+    // The first line of the failure, while it is still fresh: the summary at the end repeats it in full.
+    if (detail.message) process.stdout.write("[run-all]       " + detail.message.slice(0, 200) + "\n");
+    if (detail.location) process.stdout.write("[run-all]       at " + detail.location.file + ":" + detail.location.line + "\n");
+  }
+}
+
 function runFile(file, perf = false, envOverrides = {}) {
   return new Promise(resolve => {
     const started = process.hrtime.bigint();
@@ -52,6 +77,8 @@ function runFile(file, perf = false, envOverrides = {}) {
     });
     let stdout = "", stderr = "", spawnError = null, timedOut = false;
     const watchdog = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, FILE_TIMEOUT_MS);
+    const beat = setInterval(() => process.stdout.write("."), 5000);
+    child.on("close", () => clearInterval(beat));
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", chunk => { stdout += chunk; });
@@ -78,7 +105,7 @@ function runFile(file, perf = false, envOverrides = {}) {
   });
 }
 
-async function runParallel(files, limit, envOverrides = {}) {
+async function runParallel(files, limit, envOverrides = {}, onDone = null) {
   const results = new Array(files.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, files.length) }, async () => {
@@ -86,6 +113,7 @@ async function runParallel(files, limit, envOverrides = {}) {
       const index = next++;
       if (index >= files.length) return;
       results[index] = await runFile(files[index], false, envOverrides);
+      onDone?.(results[index]);
     }
   });
   await Promise.all(workers);
@@ -251,11 +279,15 @@ async function main() {
   const perf = files.filter(isPerf);
   const regular = files.filter(file => !isPerf(file));
   const results = [];
+  total = files.length;
   process.stdout.write("Performance calibration: " + calibration.elapsedMs.toFixed(2) + " ms / " + calibration.referenceMs.toFixed(2) + " ms; budget scale x" + calibration.scale.toFixed(2) + "\\n");
+  process.stdout.write("[run-all] " + total + " test files, " + WORKERS + " at a time; " +
+    (WORKERS < total ? "the first results arrive as files finish\n" : "\n"));
 
   // Keep performance measurements out of the concurrent batch. Ordinary tests
   // use four workers to shorten feedback without starting the whole suite at once.
-  const parallelResults = await runParallel(regular, WORKERS);
+  const parallelResults = await runParallel(regular, WORKERS, {}, noteFinished);
+  process.stdout.write("\n");
   for (const result of parallelResults) { printResult(result); results.push(result); }
   for (const file of perf) {
     let result = await runFile(file, true);
@@ -271,6 +303,7 @@ async function main() {
         printResult(retry);
       }
     } else printResult(result);
+    noteFinished(result);
     results.push(result);
   }
 

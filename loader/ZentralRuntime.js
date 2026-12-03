@@ -1286,6 +1286,26 @@
       emit();
       return true;
     },
+    // A feature whose `init` threw is left `failed` for the rest of the window, which is honest but was not always the
+    // whole story: the owner's probe found `panels` failing because a shared panel API was not published yet when the
+    // coordinator was re-activated, not because panels is broken. `retry(id)` re-runs activation for a failed feature
+    // once the caller has reason to believe the cause is gone (the probe does it after a failed resume; the Developer
+    // settings call it a "retry"). It never touches a feature that is not failed, so a healthy row cannot be restarted
+    // behind its own back.
+    retry(id) {
+      const row = records.get(id);
+      // A panel part is owned by its coordinator's cleanup list, like in `suspend`: it is restarted by the coordinator,
+      // never on its own.
+      if (!row || row.part || row.state !== "failed") return false;
+      row.state = "registered";
+      row.error = undefined;
+      row.reason = "Retried";
+      syncOwnerStyles(id);
+      // Same gate as `resume`: before the activation stage a retry only re-arms the record, it does not start it.
+      if (activationReady) activateReady();
+      emit();
+      return records.get(id)?.state === "active" || records.get(id)?.state === "registered";
+    },
     setAvailable(id, value) {
       availability.set(id, !!value);
       const row = records.get(id);
