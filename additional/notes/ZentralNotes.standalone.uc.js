@@ -31680,9 +31680,23 @@ __zentralShim.register = function (def) {
       });
       return button;
     }
+    // A player is a top-level web document inside a remote content browser, not an
+    // iframe in browser chrome. Never navigate this surface to a full watch page.
+    function mountProviderPlayer(card, title, src, provider, watchUrl, env) {
+      const fallback = providerLink(provider, watchUrl, env);
+      if (!document.createXULElement) {
+        card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
+        return;
+      }
+      const browser = document.createXULElement("browser");
+      browser.setAttribute("type", "content");
+      browser.setAttribute("remote", "true");
+      browser.setAttribute("class", "zn-video-frame");
+      browser.setAttribute("aria-label", title);
+      browser.setAttribute("src", src);
+      card.replaceChildren(browser, fallback);
+    }
     function renderTwitchPoster(parent, embed, label, width, env) {
-      // Notes has no HTTPS parent domain to give Twitch. Load the actual channel or VOD
-      // in a remote content browser instead of claiming twitch.tv is the embedding site.
       const path = embed?.kind === "channel" && /^[A-Za-z0-9_]{1,25}$/.test(embed.channel || "") ? embed.channel
         : embed?.kind === "video" && /^\d{1,20}$/.test(embed.video || "") ? "videos/" + embed.video : null;
       if (!path) return;
@@ -31695,19 +31709,14 @@ __zentralShim.register = function (def) {
       poster.addEventListener("click", event => {
         event.preventDefault();
         event.stopPropagation();
-        if (!document.createXULElement) return env.openLink(url);
-        const browser = document.createXULElement("browser");
-        browser.setAttribute("type", "content");
-        browser.setAttribute("remote", "true");
-        browser.setAttribute("class", "zn-video-frame");
-        browser.setAttribute("src", url);
-        card.replaceChildren(browser, providerLink("Twitch", url, env));
+        const query = embed.kind === "channel" ? "channel=" + embed.channel : "video=v" + embed.video;
+        mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&autoplay=true", "Twitch", url, env);
       });
       card.append(poster);
       parent.append(card);
     }
     // YouTube is never contacted while rendering a note. The accessible poster is local chrome;
-    // only an explicit click creates the youtube-nocookie iframe.
+    // only an explicit click loads the youtube-nocookie player.
     function renderYouTubePoster(parent, videoId, label, width, env) {
       if (!/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) return;
       const title = String(label || "YouTube video").slice(0, 160);
@@ -31722,22 +31731,8 @@ __zentralShim.register = function (def) {
       poster.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        const frame = h("iframe", {
-          class: "zn-video-frame",
-          title,
-          src: "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1",
-          type: "content",
-          loading: "eager",
-          referrerpolicy: "strict-origin-when-cross-origin",
-          sandbox: "allow-scripts allow-same-origin allow-presentation",
-          allow: "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share",
-          allowfullscreen: true,
-        });
-        frame.style.width = "100%";
-        frame.style.aspectRatio = "16 / 9";
-        frame.style.border = "0";
-        card.replaceChildren(frame, providerLink("YouTube", "https://www.youtube.com/watch?v=" + videoId, env));
-        card.dataset.state = "loaded";
+        mountProviderPlayer(card, title, "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1",
+          "YouTube", "https://www.youtube.com/watch?v=" + videoId, env);
       });
       card.append(poster);
       parent.append(card);
