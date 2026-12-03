@@ -225,8 +225,10 @@ test("the injected stylesheets are inputs too, and the mode's own button sheet a
 });
 
 test("only `transition: all` is turned off; every other transition is left to run", () => {
+  // The tree no longer holds a single `transition: all` (the last three were replaced by explicit properties), so the
+  // committed sheet carries no transition override. The rule itself is still pinned, above, against `neutralize()`.
   const transitions = entries.flatMap((entry) => entry.overrides.filter((o) => o.prop.startsWith("transition")).map((o) => o.from));
-  assert.equal(transitions.length, 3);
+  assert.equal(transitions.length, 0);
   for (const value of transitions) assert.match(value, /^all\b/);
   // Independently: the number of `transition: all…` declarations in the sources is the number of overrides.
   let all = 0;

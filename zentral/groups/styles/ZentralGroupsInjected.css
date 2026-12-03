@@ -280,7 +280,12 @@ panel#zentral-group-color-picker,
   border-radius: 8px !important;
   font-size: 11px !important;
   font-weight: 500 !important;
-  transition: all 0.15s ease !important;
+  /* Only the three properties the hover/active rules change are transitioned. `all` would also transition
+     layout-affecting properties, which costs a style recalc on every hover for no visual gain. */
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease !important;
   outline: none !important;
 }
 
@@ -303,7 +308,9 @@ panel#zentral-group-color-picker,
   border: 1px solid color-mix(in srgb, currentColor 14%, transparent) !important;
   text-align: center !important;
   outline: none !important;
-  transition: all 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .zentral-tg-input:focus {

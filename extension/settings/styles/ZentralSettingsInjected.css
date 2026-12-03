@@ -1325,7 +1325,9 @@
   border-radius: 10px;
   margin-top: -4px;
   margin-bottom: 2px;
-  transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Only opacity: this group is shown or hidden, and the whole-property form also animated display, padding,
+   * border and background, which is a layout pass on properties nobody asked for (display cannot animate at all). */
+  transition: opacity 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .zs-modules-subgroup[data-hidden="true"] {

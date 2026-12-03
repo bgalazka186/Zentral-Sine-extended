@@ -984,24 +984,37 @@
           // Make the primary toolbar's Triple View controls appear immediately;
           // the 1s poll is only a navigation fallback, not a UI lifecycle hook.
           ctx.updateWebToolbarState();
-          const balance = (clientY) => {
+          // Everything balance() measures is fixed for the length of one drag: a pointer is captured, nothing lays
+          // out again between two pointer events. Measured once when the drag starts, never per event.
+          const dragMetrics = () => {
             const panel = slider();
             const rect = panel.getBoundingClientRect();
             const toolbarHeight =
               document.getElementById("zen-app-panel-toolbar")?.offsetHeight ||
               0;
-            const usable =
-              rect.height -
-              toolbarHeight -
-              bar.offsetHeight -
-              divider.offsetHeight -
-              notesGap();
+            return {
+              top: rect.top,
+              clientTop: panel.clientTop,
+              usable:
+                rect.height -
+                toolbarHeight -
+                bar.offsetHeight -
+                divider.offsetHeight -
+                notesGap(),
+              toolbarHeight,
+            };
+          };
+          let metrics = null;
+          const balance = (clientY) => {
+            metrics ||= dragMetrics();
+            const usable = metrics.usable;
             if (usable <= 0) return;
             // The divider sits BELOW the Notes gap, so its top is the upper panel's height plus the gap.
             state.share = tripleShareFor({
               usable,
               gap: notesGap(),
-              topPx: clientY - rect.top - toolbarHeight - panel.clientTop - notesGap(),
+              topPx:
+                clientY - metrics.top - metrics.toolbarHeight - metrics.clientTop - notesGap(),
               up: notesGapUp(),
             });
             fitSecondaryBrowsers();
@@ -1052,13 +1065,20 @@
           let grabOffset = 0;
           let pointerId = null;
           let captureTarget = null;
+          let resizeFrame = 0;
+          let resizeAt = 0;
           const endResize = (event) => {
             if (event?.pointerId != null && event.pointerId !== pointerId)
               return;
+            if (resizeFrame) cancelAnimationFrame(resizeFrame);
+            resizeFrame = 0;
             document.removeEventListener("pointermove", moveResize, true);
             document.removeEventListener("pointerup", endResize, true);
             document.removeEventListener("pointercancel", endResize, true);
             window.removeEventListener("blur", endResize);
+            // The last move of the gesture is applied rather than dropped with its frame: a drag ends where the
+            // pointer stopped, not where the last painted frame put the divider.
+            if (pointerId !== null && shield) balance(resizeAt);
             const target = captureTarget;
             const id = pointerId;
             captureTarget = null;
@@ -1069,16 +1089,26 @@
             shield = null;
             if (state.pair && state.second) rememberPair();
           };
+          // One balance per frame: the panel's size is written per event otherwise, and each write lays the whole
+          // panel out again while the pointer is still moving.
           const moveResize = (event) => {
-            if (shield && event.pointerId === pointerId)
-              balance(event.clientY - grabOffset);
+            if (!shield || event.pointerId !== pointerId) return;
+            resizeAt = event.clientY - grabOffset;
+            if (resizeFrame) return;
+            resizeFrame = requestAnimationFrame(() => {
+              resizeFrame = 0;
+              if (shield && pointerId !== null) balance(resizeAt);
+            });
           };
           const startResize = (event) => {
             if (event.button !== 0) return;
             event.preventDefault();
             event.stopPropagation();
             endResize();
+            // A new gesture: measure the panel again, before the first event writes anything.
+            metrics = null;
             grabOffset = event.clientY - divider.getBoundingClientRect().top;
+            resizeAt = event.clientY - grabOffset;
             pointerId = event.pointerId;
             captureTarget = event.currentTarget;
             shield = document.createElement("div");

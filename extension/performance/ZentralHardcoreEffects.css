@@ -160,9 +160,6 @@
   box-shadow: none !important;
   animation: none !important;
 }
-.zs-modules-subgroup {
-  transition: none !important;
-}
 
 /* ---- zentral/apps/styles/ZentralAppsInjected.css ---- */
 .zentral-apps-utility-content {
@@ -238,10 +235,4 @@
 }
 .zentral-tg-cp-box {
   box-shadow: none !important;
-}
-.zentral-tg-btn {
-  transition: none !important;
-}
-.zentral-tg-input {
-  transition: none !important;
 }

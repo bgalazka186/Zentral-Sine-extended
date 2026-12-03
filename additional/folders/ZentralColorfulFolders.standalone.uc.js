@@ -3205,16 +3205,31 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       const onPointerDown = (event) => {
         if (event.button !== 0 || event.target?.closest?.("button,input")) return;
         const rect = element.getBoundingClientRect();
-        drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, id: event.pointerId };
+        // The editor's size is one read for the whole gesture: reading offsetWidth/offsetHeight per pointer event
+        // forces a reflow for every move, and the size cannot change while a pointer is captured on the header.
+        drag = {
+          x: event.clientX,
+          y: event.clientY,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width || element.offsetWidth,
+          id: event.pointerId,
+          frame: 0,
+          at: null,
+        };
         try { header.setPointerCapture(event.pointerId); } catch (_) {}
         event.preventDefault();
       };
-      const onPointerMove = (event) => {
-        if (!drag || event.pointerId !== drag.id) return;
-        const maxLeft = Math.max(8, (window.innerWidth || 1200) - element.offsetWidth - 8);
+      // The last pointer position is applied on the next frame, so a fast pointer does not write the position (and
+      // lay the editor out) several times between two paints.
+      const applyDragFrame = () => {
+        if (!drag) return;
+        drag.frame = 0;
+        if (!drag.at) return;
+        const maxLeft = Math.max(8, (window.innerWidth || 1200) - drag.width - 8);
         const maxTop = Math.max(8, (window.innerHeight || 800) - 40);
-        const left = Math.max(8, Math.min(maxLeft, drag.left + event.clientX - drag.x));
-        const top = Math.max(8, Math.min(maxTop, drag.top + event.clientY - drag.y));
+        const left = Math.max(8, Math.min(maxLeft, drag.left + drag.at.x - drag.x));
+        const top = Math.max(8, Math.min(maxTop, drag.top + drag.at.y - drag.y));
         if (editorHost?.moveTo) {
           const screenX = Number(window.mozInnerScreenX ?? window.screenX ?? 0);
           const screenY = Number(window.mozInnerScreenY ?? window.screenY ?? 0);
@@ -3224,8 +3239,17 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           element.style.top = top + "px";
         }
       };
+      const onPointerMove = (event) => {
+        if (!drag || event.pointerId !== drag.id) return;
+        drag.at = { x: event.clientX, y: event.clientY };
+        if (!drag.frame) drag.frame = requestAnimationFrame(applyDragFrame);
+      };
       const onPointerUp = (event) => {
-        if (drag && event.pointerId === drag.id) drag = null;
+        if (!drag || event.pointerId !== drag.id) return;
+        // The gesture ends where the pointer stopped: apply the pending position instead of dropping its frame.
+        if (drag.frame) cancelAnimationFrame(drag.frame);
+        applyDragFrame();
+        drag = null;
       };
       header.addEventListener("pointerdown", onPointerDown);
       header.addEventListener("pointermove", onPointerMove);

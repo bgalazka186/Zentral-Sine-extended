@@ -74,10 +74,18 @@ function makeWorld({ withPill = true, withHoverZone = true } = {}) {
     setPref: (name, value) => prefs.set(name, value),
     registerCleanup: (fn) => cleanups.push(fn),
   };
+  // A frame queue the test drives: the gesture writes the pill once per frame, with the last pointer position.
+  const frames = [];
+  const requestAnimationFrame = (fn) => frames.push(fn) - 1;
+  const cancelAnimationFrame = (id) => {
+    if (id >= 0 && id < frames.length) frames[id] = null;
+  };
   const sandbox = {
     window,
     document,
     ctx,
+    requestAnimationFrame,
+    cancelAnimationFrame,
     PILL_POSITION_PREF: "zen.workspace.bgalazka.pill_position",
     PILL_POSITION_MIN: -50,
     PILL_POSITION_MAX: 50,
@@ -103,7 +111,16 @@ function makeWorld({ withPill = true, withHoverZone = true } = {}) {
     windowListeners,
     move(y) {
       for (const entry of [...documentListeners]) if (entry.type === "mousemove") entry.fn({ clientY: y });
+      this.paint();
     },
+    // Runs whatever frame the gesture queued (one per frame, not one per event).
+    paint() {
+      while (frames.length) {
+        const fn = frames.shift();
+        if (fn) fn();
+      }
+    },
+    queued: () => frames.filter(Boolean).length,
     rootWrites: () => [...rootStyle.props.keys()].filter((name) => name === VAR).length,
   };
 }
@@ -170,9 +187,11 @@ test("a move without a gesture, and a panel with no height, change nothing", () 
   w.api.startPillPositionDrag({ clientY: 200 }, 200, 0);
   w.move(260);
   assert.equal(w.pill.style.getPropertyValue(VAR), "15%");
+  // The height is measured once, when the gesture starts: a panel that is somehow reported as having no height
+  // afterwards does not move the pill, because nothing measures it again during the drag.
   w.panelRoot.getBoundingClientRect = () => ({ height: 0 });
   w.move(300);
-  assert.equal(w.pill.style.getPropertyValue(VAR), "15%", "the last good value stays");
+  assert.equal(w.pill.style.getPropertyValue(VAR), "25%", "the height of the gesture is the one it started with");
 });
 
 test("cleanup ends a gesture in progress", () => {

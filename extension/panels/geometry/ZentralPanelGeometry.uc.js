@@ -502,10 +502,15 @@
     function startPillPositionDrag(e, startY, startPosition) {
       const panelRoot = document.getElementById("zen-app-panel-root");
       if (!panelRoot) return;
+      // The panel's height is one read for the whole gesture: it cannot change while a pointer is captured on the
+      // pill, and reading it per mousemove forced a reflow per event.
+      const panelHeight = panelRoot.getBoundingClientRect().height || 0;
       pillPosDragState = {
         startY,
         startPosition: clampPillPosition(startPosition),
         livePosition: clampPillPosition(startPosition),
+        panelHeight,
+        frame: 0,
       };
       document.documentElement.setAttribute(
         "bgalazka-pill-pos-dragging",
@@ -514,23 +519,32 @@
       document.addEventListener("mousemove", onPillPositionDrag);
       document.addEventListener("mouseup", stopPillPositionDrag);
       window.addEventListener("blur", stopPillPositionDrag);
-      onPillPositionDrag(e);
+      // The pill is put where it was grabbed at once: the first move is a frame away, and a pill that waits for it
+      // would jump when the pointer moves.
+      applyPillPosition(pillPosDragState.livePosition);
     }
 
     function onPillPositionDrag(e) {
-      if (!pillPosDragState) return;
-      const panelRoot = document.getElementById("zen-app-panel-root");
-      const panelHeight = panelRoot?.getBoundingClientRect().height || 0;
-      if (panelHeight <= 0) return;
-      const next = clampPillPosition(
-        pillPosDragState.startPosition +
-          ((e.clientY - pillPosDragState.startY) / panelHeight) * 100,
+      const state = pillPosDragState;
+      if (!state) return;
+      const panelHeight = state.panelHeight;
+      if (!(panelHeight > 0)) return;
+      state.livePosition = clampPillPosition(
+        state.startPosition + ((e.clientY - state.startY) / panelHeight) * 100,
       );
-      pillPosDragState.livePosition = next;
-      applyPillPosition(next);
+      // Pointer events can arrive faster than paints; the pill is written once per frame with the last position.
+      if (!state.frame)
+        state.frame = requestAnimationFrame(() => {
+          if (!pillPosDragState) return;
+          pillPosDragState.frame = 0;
+          applyPillPosition(pillPosDragState.livePosition);
+        });
     }
 
     function stopPillPositionDrag() {
+      // A frame still queued belongs to the gesture that is ending: it must not write after the saved value is
+      // applied below, or the pill would jump back to the last pointer position.
+      if (pillPosDragState?.frame) cancelAnimationFrame(pillPosDragState.frame);
       document.removeEventListener("mousemove", onPillPositionDrag);
       document.removeEventListener("mouseup", stopPillPositionDrag);
       window.removeEventListener("blur", stopPillPositionDrag);
