@@ -4517,7 +4517,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         if (typeof ResizeObserver === "function") {
           try {
             resizeObserver = new ResizeObserver(() => {
-              scheduleMeasure();
+              scheduleMeasure({ force: true });
             });
             resizeObserver.observe(host);
             syncVideoResizeTarget();
@@ -4562,7 +4562,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
               }
               if (relevant) {
                 syncVideoResizeTarget();
-                scheduleMeasure();
+                scheduleMeasure({ force: true });
               }
             });
             hostMutationObserver.observe(host, {
@@ -4787,6 +4787,47 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         } catch (_) {}
       }
 
+      /* ---------------------------------------------------------- OW-134: stop a pass that cannot have changed anything */
+      // The tray was in place, the geometry was unchanged and the tray was not even visible, and the pass still ran about
+      // eighteen times a second: each run re-chose the mount target (which reads `getBoundingClientRect()` of the tab
+      // strip, a forced layout) and each read let the observers arm the next pass. A pass now starts with a cheap read of
+      // its inputs and returns before any layout, unless one of them differs, a pref changed, or a caller asked for a
+      // forced pass (a resize, a reveal, a person's action).
+      let forceMeasure = false;
+      let areaKey = "";
+      let lastInputs = "";
+      function widgetAreaKey(area) {
+        return [
+          area.visible ? 1 : 0,
+          area.paused ? 1 : 0,
+          area.reason,
+          area.density,
+          area.sidebarWidth,
+          area.sidebarHeight,
+          area.otherChromeHeight,
+          area.tabsContentHeight,
+          area.maxTrayHeight,
+          area.rawFreeHeight,
+          area.usableFreeHeight,
+          area.videoPlayerVisible ? 1 : 0,
+          area.videoPlayerHeight,
+          tray?.parentNode?.id || "",
+          tray?.hidden ? 1 : 0,
+        ].join("|");
+      }
+      function pendingLayoutInputs(config, enabledDefs) {
+        return [
+          config.enabled ? 1 : 0,
+          enabledDefs.map((d) => d.id).join(","),
+          getString(WIDGET_PREFS.SPACE_PRIORITY, DEFAULTS.SPACE_PRIORITY),
+          getString(WIDGET_PREFS.SPACE_SCROLL, DEFAULTS.SPACE_SCROLL),
+          getString(WIDGET_PREFS.ORDER, DEFAULTS.ORDER),
+          getString(WIDGET_PREFS.APPEARANCE_BG, DEFAULTS.APPEARANCE_BG),
+          getString(WIDGET_PREFS.APPEARANCE_TEXT, DEFAULTS.APPEARANCE_TEXT),
+          document.getElementById?.(TRAY_ID) ? 1 : 0,
+        ].join("|");
+      }
+
       /* ---------------------------------------------------------- OW-134: write only what changed */
       // The owner's idle probe caught the layout pass re-arming itself about fourteen times a second: every pass wrote
       // eight attributes per card (`data-zw-space`, the inline `order`, `data-zw-space-mode`,
@@ -4829,13 +4870,20 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         return chosen.length ? orderedByIds(byDefault, chosen) : byDefault;
       }
 
-      function syncWidgetsAndLayout() {
+      function syncWidgetsAndLayout({ force = false } = {}) {
         if (disposed) return lastArea;
         const config = readConfig();
         const defs = sortedDefinitions();
         const enabledDefs = config.enabled
           ? defs.filter((d) => isWidgetEnabled(d, config))
           : [];
+
+        // Nothing this pass would read has changed: return before choosing a mount target, measuring the sidebar or
+        // writing anything. `lastArea` is what the last real pass decided, which is still the truth.
+        const inputs = pendingLayoutInputs(config, enabledDefs) + "|" + (areaKey || "");
+        if (!force && !forceMeasure && lastArea && inputs === lastInputs) return lastArea;
+        lastInputs = inputs;
+        forceMeasure = false;
 
         if (config.enabled) {
           ensureTray();
@@ -4860,6 +4908,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           activeWidgetCount: enabledDefs.length,
         });
         lastArea = area;
+        areaKey = widgetAreaKey(area);
 
         // OW-127: decide which enabled widgets keep their place BEFORE mounting.
         // The tray already scrolls; this only prevents never-accessible cards
@@ -5004,8 +5053,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         return area;
       }
 
-      function scheduleMeasure() {
+      // `force` is for the caller that already knows something moved (an observer, a resize, a reveal): the cheap key
+      // above cannot see geometry, so those callers say so instead of being optimised away.
+      function scheduleMeasure({ force = false } = {}) {
         if (disposed) return;
+        if (force) forceMeasure = true;
         if (rafMeasure !== null) return;
         const raf =
           typeof window.requestAnimationFrame === "function"
@@ -5013,7 +5065,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             : (fn) => window.setTimeout(fn, 16);
         rafMeasure = raf(() => {
           rafMeasure = null;
-          if (!disposed) syncWidgetsAndLayout();
+          if (!disposed) syncWidgetsAndLayout({ force: forceMeasure });
         });
       }
 
@@ -6647,7 +6699,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         });
       }
 
-      const onVisibilityOrResize = () => scheduleMeasure();
+      const onVisibilityOrResize = () => scheduleMeasure({ force: true });
       const listen = (target, type, fn, opts) => {
         if (!target || typeof target.addEventListener !== "function") return;
         target.addEventListener(type, fn, opts);
@@ -6679,7 +6731,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
 
       if (typeof MutationObserver === "function" && document.documentElement) {
         try {
-          rootAttrObserver = new MutationObserver(() => scheduleMeasure());
+          rootAttrObserver = new MutationObserver(() => scheduleMeasure({ force: true }));
           rootAttrObserver.observe(document.documentElement, {
             attributes: true,
             attributeFilter: [
@@ -6793,7 +6845,10 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         // OW-94: whether Game Mode is holding this scheduler, for a live check.
         isHeld: () => scheduler.isHeld(),
         activeTimerCount: () => scheduler.activeTimerCount(),
-        remeasure: () => syncWidgetsAndLayout(),
+        remeasure: () => syncWidgetsAndLayout({ force: true }),
+        // OW-134: the pass the observers and timers run. It returns before any layout when nothing it reads has changed;
+        // `remeasure()` above is the forced variant for a person's action or a caller that knows better.
+        measureIfIdle: () => syncWidgetsAndLayout(),
         resolveWeatherPlace: () => resolveWeatherPlaceFromName(),
         destroy() {
           if (disposed) return;

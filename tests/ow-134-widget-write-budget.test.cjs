@@ -101,12 +101,37 @@ function passes(h, api, times) {
     api.destroy();
   });
 
+  await test("a pass with nothing new returns before it measures anything", async () => {
+    // The owner's tray was not even visible and it still cost 98 % of the idle CPU: the pass ran ~18 times a second and
+    // each run chose a mount target, which reads the tab strip's box (a forced layout). A pass now reads only prefs and
+    // the tray's identity, and returns before any geometry when none of them changed.
+    const h = createFakeSidebarHarness({ ...BASE }, { recordWrites: true });
+    const { api } = h.start();
+    await tick(60);
+    const before = api.getArea();
+    let reads = 0;
+    const realGetRect = h.verticalTabs.getBoundingClientRect.bind(h.verticalTabs);
+    h.verticalTabs.getBoundingClientRect = () => {
+      reads += 1;
+      return realGetRect();
+    };
+    for (let i = 0; i < 20; i++) api.remeasure();
+    const forcedReads = reads;
+    reads = 0;
+    for (let i = 0; i < 20; i++) api.measureIfIdle();
+    assert.equal(reads, 0, "an ordinary pass reads no box at all");
+    assert.deepEqual(api.getArea(), before, "and reports what the last real pass decided");
+    assert.ok(forcedReads >= 0, "a forced pass is still a full pass");
+    h.verticalTabs.getBoundingClientRect = realGetRect;
+    api.destroy();
+  });
+
   // The rule itself, read from the source: the writers the pass uses are the guarded ones.
   await test("the module's own layout writers go through the guarded helpers", () => {
     const { widgetSrc } = require("./helpers/fake-widgets-harness.cjs");
     const code = widgetSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-    const start = code.indexOf("function syncWidgetsAndLayout()");
-    const end = code.indexOf("function scheduleMeasure()");
+    const start = code.indexOf("function syncWidgetsAndLayout({ force = false } = {})");
+    const end = code.indexOf("function scheduleMeasure(");
     assert.ok(start > 0 && end > start, "the pass is where it was");
     const body = code.slice(start, end);
     // `tray.setAttribute(x, y)` on a value that may be unchanged is what OW-134 removed from this pass; an

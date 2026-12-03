@@ -256,9 +256,23 @@ Two bugs in the probe itself came out of the same report, both fixed: `ChromeUti
 while it was measured" warning read the feature's state *after* the resume, which is why all seven honest rows carried
 it. The state is now read before the resume and printed as `state while measured:`.
 
-What is left to measure, in this order: the same two probes on the fixed build (the baseline should drop on its own,
-with no level set); then the *trigger* of those 14 passes a second — the tray still re-measures more often than its
-geometry changes, and the next step is to find which observer fires and rate-limit the pass to a real change.
+The owner then reported the decisive detail: **the tray was not even visible** during that run. So the cost was not
+painting cards — it was the pass. `ensureTray()` ran before the early-out, and it calls `chooseWidgetMountTarget()`,
+which reads `getBoundingClientRect()` of the tab strip: one forced layout per pass, on a window where the pass could
+not have changed anything. Each read also lets the sidebar observers arm the next pass, which is the ~18 Hz loop.
+
+**Second half of the fix.** A pass now starts with a cheap key — the enabled widget ids, the space-policy, order and
+appearance prefs, whether the tray is in the document, and the identity of the area the last pass produced — and
+returns `lastArea` before choosing a mount target or measuring anything when the key is unchanged. Real events (a
+resize, a sidebar reveal, a workspace switch, the sidebar and root observers, and `api.remeasure()` when a person acts)
+force the full pass, so the geometry can never be missed because the cheap key could not see it; the observer path uses
+`api.measureIfIdle()`, which is the guarded one. `tests/ow-134` now also fails on a forced `getBoundingClientRect()`
+call count of 20 idle passes: zero.
+
+What is left to measure, in this order: the same two probes on this build (the baseline should drop on its own, with
+no level set); then, if anything is left, the same treatment for the other always-on features the probe can suspend
+(`panels` reports `failed` in the owner's window, `panel-enhancements` is `blocked` — both need a look before they can
+even be measured).
 
 ## The bisect (owner, about two minutes)
 
