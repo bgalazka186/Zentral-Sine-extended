@@ -329,6 +329,28 @@ Two neighbouring bugs found on the way: `runPart()` checked `optional` *after* t
 dead code for an optional part whose source is not in the pack; and a row measured in only 1 of 3 passes was shown in
 the summary as if it were a median — it now says `[1/3 passes — not a median, read with care]`.
 
+### The loop is gone: the owner's idle probe after `860cbc7` (2026-12-03)
+
+| level | process % of a core | main thread % | paints/s | frames over 50 ms | mean frame | mutations/s |
+| --- | --- | --- | --- | --- | --- | --- |
+| `off` before | 232.9 (38.8 % of machine) | 96.6 | 13.5 | **158 / 168** | 71.1 ms | 62.9 |
+| `off` after | **6.9 (1.2 %)** | **4.6** | 1.1 | **0 / 2155** | **5.6 ms** | 8.9 |
+| `1` before | 234.5 (39.1 %) | 97.5 | 13.4 | 161 / 172 | 69.6 ms | 61.6 |
+| `1` after | **9.1 (1.5 %)** | **3.3** | 1.0 | **0 / 2158** | 5.6 ms | 9.1 |
+| `2` before | 15.5 (2.6 %) | 3.9 | 1.0 | 1 / 2145 | 5.6 ms | 5.8 |
+| `2` after | 4.8 (0.8 %) | 3.6 | 1.0 | 0 / 2160 | 5.6 ms | 4.9 |
+
+`zw-tray` and `zbw-card` no longer appear in `added`/`removed` at all, and level `off` is now indistinguishable from
+level 2 — which is the goal: **the off level should cost what the off level costs**, and suspension should never be
+needed to reach it. Frame time at `off` is 5.6 ms, the 60 Hz budget, with zero frames over 50 ms.
+
+What is left at `off` is bounded work, not a loop: `#text 27 added / 27 removed`, `@data-zbw-level 12`,
+`@data-zbw-value 12`, `@aria-label 12`, `span.zw-weather-outlook-line 2` in **12 s** — the Boost card's once-a-second
+metric repaint plus the weather line, both writing *identical* values. `paintValue` wrote `textContent` and four
+attributes unconditionally on every tick; `textContent = x` replaces the text node even when `x` is the same string, so
+each repaint was two DOM records for every observer in the window. It now compares first
+(`tests/boost-widget-look.test.cjs`, case 12). That is the difference between ~27 records per 12 s and zero.
+
 ### CORRECTION (twice over): the tray was moved, every frame, by a wrong bitmask — and by its own anchor
 
 **The previous section is wrong and is kept only to show the reasoning that failed.** It claimed the tray was

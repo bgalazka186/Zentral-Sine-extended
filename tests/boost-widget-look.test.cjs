@@ -214,6 +214,45 @@ test("low contrast switches to the luminance-matched forced palette and good con
   assert.match(CSS, /data-zbw-contrast="forced"[^{}]*\.zbw-value\[data-zbw-level="low"\][^{}]*\{\s*color:\s*inherit/);
 });
 
+test("repainting the same numbers writes nothing: no text-node churn, no attribute rewrites", () => {
+  // After the placement fix the owner's idle probe still counted `#text 27 added / 27 removed`, `@data-zbw-level 12`,
+  // `@data-zbw-value 12`, `@aria-label 12` in 12 s — the card repainting once a second with nothing new to say.
+  // `textContent = x` replaces the text node even when x is the same string: two DOM records per repaint.
+  const paintValue = WIDGET.slice(WIDGET.indexOf("function paintValue()"), WIDGET.indexOf("function computePreviewLine()"));
+  // Unguarded = not preceded by a comparison on the same line.
+  const unguarded = paintValue
+    .split("\n")
+    .filter((line) => !line.includes("!=="))
+    .join("\n");
+  assert.doesNotMatch(unguarded, /valueEl\.textContent\s*=/, "no unguarded text write is left in the paint path");
+  assert.doesNotMatch(unguarded, /(?:root|valueEl)\.setAttribute\(/, "no unguarded attribute write either");
+  assert.match(paintValue, /valueEl\.textContent !== valueText/, "the comparison that makes it safe is present");
+  // Run the guard exactly as the paint path defines it.
+  const source = paintValue.slice(paintValue.indexOf("const write ="));
+  // Up to the closing brace of the arrow: the body has no blank line to cut on.
+  const end = source.indexOf("\n    };\n");
+  assert.ok(end > 0, "the guard's body is still a one-statement arrow");
+  const write = new Function(source.slice(0, end + "\n    };".length) + "\nreturn write;")();
+  const writes = [];
+  const attrs = new Map([["data-zbw-level", "high"], ["data-zbw-value", "1.2"], ["aria-label", "1.2 GB \u00b7 Boost"]]);
+  const el = {
+    getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
+    setAttribute(name, value) { writes.push(name + "=" + value); attrs.set(name, value); },
+  };
+  // Nothing changed: three identical writes, no records.
+  write(el, "data-zbw-level", "high");
+  write(el, "data-zbw-value", "1.2");
+  write(el, "aria-label", "1.2 GB \u00b7 Boost");
+  assert.deepEqual(writes, [], "identical values wrote: " + JSON.stringify(writes));
+  // A real change lands once, and repeating it is silent again.
+  write(el, "data-zbw-value", "2.4");
+  write(el, "data-zbw-value", "2.4");
+  assert.deepEqual(writes, ["data-zbw-value=2.4"]);
+  // A value that clears (null-ish) still writes.
+  write(el, "aria-label", "");
+  assert.equal(writes.length, 2, "a change to empty is a change");
+});
+
 test("contrast safety runs on mount, value/menu/toast paints, workspace changes and color-scheme changes", () => {
   const paintValue = WIDGET.slice(WIDGET.indexOf("function paintValue()"), WIDGET.indexOf("function computePreviewLine()"));
   const paintMenu = WIDGET.slice(WIDGET.indexOf("function paintMenu()"), WIDGET.indexOf("function handleGameModeEvent"));

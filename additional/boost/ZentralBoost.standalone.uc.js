@@ -1708,10 +1708,20 @@ function createCard({ root, mode }) {
       try { mb = typeof api?.memoryMB === "function" ? api.memoryMB() : null; } catch (_) {}
     }
     const parts = valueParts(mb);
-    valueEl.textContent = parts ? parts.text : "\u2014";
-    valueEl.setAttribute("data-zbw-level", parts ? parts.level : "muted");
-    root.setAttribute("data-zbw-value", parts ? String(parts.mb) : "");
-    root.setAttribute("aria-label", parts
+    // Writing the same value is not free: `textContent = x` replaces the text node even when x is unchanged, which is
+    // a remove plus an add in every observer in the window, and a same-value attribute write still invalidates style.
+    // After the placement fix the owner's idle probe still counted `#text 27 added / 27 removed`, `@data-zbw-level 12`,
+    // `@data-zbw-value 12` and `@aria-label 12` in 12 s: the card repainting once a second with nothing new to say.
+    const write = (el, name, value) => {
+      try {
+        if (el && el.getAttribute?.(name) !== value) el.setAttribute(name, value);
+      } catch (_) {}
+    };
+    const valueText = parts ? parts.text : "\u2014";
+    if (valueEl && valueEl.textContent !== valueText) valueEl.textContent = valueText;
+    write(valueEl, "data-zbw-level", parts ? parts.level : "muted");
+    write(root, "data-zbw-value", parts ? String(parts.mb) : "");
+    write(root, "aria-label", parts
       ? parts.text + " \u00b7 " + text("card.title")
       : text("card.unknown"));
     updateContrast();
