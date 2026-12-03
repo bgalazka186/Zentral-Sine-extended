@@ -360,6 +360,82 @@ test("1. Full pack: enabled Widgets tray and Boost own one card in deterministic
   }
 });
 
+// The two "am I in place?" rules, cut from the shipped sources and run against a plain sibling list.
+//
+// This is the decidable half of the owner's bug: `#zentral-sidebar-widgets` and `#zentral-boost-widget` were each
+// removed and re-inserted 166 times in 12 s (13.8 Hz, his frame rate) because the tray demanded "I am exactly the node
+// before the anchor" and the tile demanded "I am exactly the node after the tray" — two hard rules on one slot, so each
+// insertion displaced the other. A fake MutationObserver does not re-fire on a childList change, so no DOM-level test
+// can see the loop; the rules themselves can be asked, in every order, whether they both accept a settled sibling list.
+function cutPredicates() {
+  const widgets = fs.readFileSync(path.join(ROOT, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
+  const boost = fs.readFileSync(path.join(ROOT, "additional/boost/ZentralBoostWidget.js"), "utf8");
+  const from = widgets.indexOf("  function trayPlacementOk(");
+  const to = widgets.indexOf("  function safeStyle(el, win) {", from);
+  assert.ok(from >= 0 && to > from, "the tray placement rule is still in ZentralWidgets.uc.js");
+  const trayPlacementOk = new Function(
+    "VIDEO_PLAYER_ID",
+    "return (function(){" + widgets.slice(from, to) + "\nreturn trayPlacementOk;})()",
+  )("zentral-video-preview");
+  // The tile rule as `positionFlowTile` states it (one line, and the whole of it).
+  assert.match(
+    boost,
+    /const alreadyInPlace = flowTile\.parentNode === target\.parent &&\s*\n\s*\(before === flowTile \|\| flowTile\.nextSibling === before\);/,
+    "the tile rule is still the strict 'immediately before my anchor' one",
+  );
+  const tilePlacementOk = (tile, host, anchor) =>
+    tile.parentNode === host && (anchor === tile || tile.nextSibling === anchor);
+  return { trayPlacementOk, tilePlacementOk };
+}
+
+function siblingList(order) {
+  const host = { id: "navigator-toolbox" };
+  const node = (id) => ({ id, className: "", nodeType: 1, parentNode: host });
+  const named = {
+    tray: node("zentral-sidebar-widgets"),
+    tile: node("zentral-boost-widget"),
+    bottom: node("zen-sidebar-bottom-buttons"),
+    tabs: node("tabbrowser-tabs"),
+    media: node("zen-media-controls-toolbar"),
+  };
+  const children = order.map((key) => named[key]);
+  children.forEach((child, index) => {
+    Object.defineProperty(child, "nextSibling", { get: () => children[index + 1] || null });
+    Object.defineProperty(child, "previousSibling", { get: () => children[index - 1] || null });
+  });
+  named.bottom.parentNode = host;
+  return { host, named, children };
+}
+
+test("1b. The tray and the Boost tile accept the same settled order, so neither can displace the other", () => {
+  const { trayPlacementOk, tilePlacementOk } = cutPredicates();
+  // Order 1: the pack's documented order, tray then tile, both before the bottom chrome.
+  const a = siblingList(["tabs", "tray", "tile", "bottom"]);
+  assert.equal(trayPlacementOk(a.named.tray, { parent: a.host, before: a.named.bottom }), true,
+    "the tray is in place with the Boost tile between it and the chrome");
+  assert.equal(tilePlacementOk(a.named.tile, a.host, a.named.bottom), true, "and so is the tile");
+  // Order 2: the tile seated first, the tray after it. The old tray rule rejected this outright, which is what made the
+  // two features chase each other; the new one accepts it, and the tile is still exactly before its anchor.
+  const b = siblingList(["tabs", "tile", "tray", "bottom"]);
+  assert.equal(trayPlacementOk(b.named.tray, { parent: b.host, before: b.named.bottom }), true,
+    "a neighbour between the tray and its anchor is not a reason to move");
+  assert.equal(tilePlacementOk(b.named.tile, b.host, b.named.bottom), false,
+    "and in that order the tile is the one that re-seats, once, after the tray");
+  const settled = siblingList(["tabs", "tray", "tile", "bottom"]);
+  assert.equal(trayPlacementOk(settled.named.tray, { parent: settled.host, before: settled.named.bottom }), true);
+  assert.equal(tilePlacementOk(settled.named.tile, settled.host, settled.named.bottom), true);
+});
+
+test("1c. A tray that really was moved is still put back", () => {
+  const { trayPlacementOk } = cutPredicates();
+  const moved = siblingList(["tabs", "tile", "bottom", "tray"]);
+  assert.equal(trayPlacementOk(moved.named.tray, { parent: moved.host, before: moved.named.bottom }), false,
+    "after the anchor is not in place");
+  const beforeOthers = siblingList(["tray", "tabs", "tile", "bottom"]);
+  assert.equal(trayPlacementOk(beforeOthers.named.tray, { parent: beforeOthers.host, before: beforeOthers.named.bottom }),
+    false, "a tray above the tabs it belongs under is not in place either");
+});
+
 test("2. Boost standalone: in-flow card, no errors, and no Widgets dependency", async () => {
   const { h, sidebar, logs } = standaloneFixture();
   try {

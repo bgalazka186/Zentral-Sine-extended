@@ -329,6 +329,47 @@ Two neighbouring bugs found on the way: `runPart()` checked `optional` *after* t
 dead code for an optional part whose source is not in the pack; and a row measured in only 1 of 3 passes was shown in
 the summary as if it were a median — it now says `[1/3 passes — not a median, read with care]`.
 
+### The answer: the tray and the Boost tile moved each other 166 times in 12 s (2026-12-03)
+
+The idle probe on a window with the sidebar visible, the tray on screen and video playing produced the line that ends
+the search:
+
+```
+== level off ==
+  frames: n=176 mean=68ms p95=83.4ms over50=165
+  added:   #zentral-boost-widget 166, #zentral-sidebar-widgets 166, #text 36
+  removed: #zentral-boost-widget 166, #zentral-sidebar-widgets 166, #text 36
+```
+
+**166 detach/re-attach pairs in 12 s is 13.8 Hz, and 1 / 68 ms is 14.7 Hz.** The two nodes were not being written to,
+they were being removed and re-inserted, once per frame, and every one of those insertions is a `childList` mutation
+that wakes the other owner's observer. That is the whole idle cost: a forced layout on each of those inserts, which is
+why the frame time is 68 ms, why the 100 ms timer is 60+ ms late, and why suspending *either* feature fixes everything
+(28.1 % and 25.8 % of a core, 0 frames over 50 ms, 90 paints/s).
+
+The mechanism is a pair of hard rules on one slot. The widgets tray asked
+
+```js
+tray.nextSibling === (target.before || null)      // "I am exactly the node before the bottom chrome"
+```
+
+and the Boost card asked for its own place as `flowTile.nextSibling === before` (in `positionFlowTile`), having first
+re-aimed itself at `tray.nextSibling` in `safeFlowMountTarget`. With the bottom chrome as the anchor both cannot be
+true: the tray inserts before the chrome, which leaves the tile no longer exactly before the chrome, so the tile
+re-seats before the chrome, which puts it between the tray and the chrome, so the tray is no longer exactly before the
+chrome — forever. Reading the code does not show it; the pair of predicates, evaluated in both sibling orders, does.
+
+**The fix states the same invariant on one side only.** The tray's rule is now positional (`trayPlacementOk`): it must
+be on the correct side of its anchor, and another Zentral card between the tray and the anchor is not a reason to move.
+The gap is checked against the sidebar's known chrome (media toolbar, bottom buttons, tabs, essentials, the video
+player) so a tray that really was moved is still put back, and the module still never names another package — it is a
+standalone build and `tests/boost-widget-coexistence` case 3 enforces that. The Boost tile keeps its strict rule and
+its own anchor, and its `tray.nextSibling` re-aim is gone.
+
+Also fixed on the same hunt: `applyContrastSafety` in the Boost card removed both contrast attributes and re-set them
+on every call, which is two style invalidations and two records per paint for a value that does not change; it now
+writes only on a difference, the same rule the widgets pass follows.
+
 ### Two things in that run that need saying plainly
 
 The run proves the per-feature method works, and it also shows two rows that must not be read as savings:

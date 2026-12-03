@@ -2510,6 +2510,48 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     return null;
   }
 
+  // Where the tray belongs, stated RELATIVE to the node it was placed against.
+  //
+  // This used to be the hard form `tray.nextSibling === anchor`, and another sidebar card owner states its own place
+  // the same hard way ("I am exactly the node before my anchor"). Two nodes cannot both be that node: with the bottom
+  // chrome as the anchor, the tray and the other card displaced each other on every pass — 166 moves of each in 12 s
+  // in the owner's idle probe, at exactly the frame rate, because each insertion is a DOM mutation that wakes the
+  // other's observer. The tray only has to be on the right side of its anchor; a neighbour that belongs between them
+  // is not a reason to move.
+  function trayPlacementOk(tray, target) {
+    if (!tray || !target?.parent) return false;
+    if (tray.parentNode !== target.parent) return false;
+    if (!target.before) return tray === target.parent.lastElementChild || tray.nextSibling === null;
+    if (tray === target.before) return false;
+    const position = target.before.compareDocumentPosition?.(tray);
+    // DOCUMENT_POSITION_FOLLOWING (4): the anchor comes after the tray, which is where it belongs.
+    if (typeof position === "number" && position > 0) return (position & 4) === 4;
+    // No compareDocumentPosition (a minimal fake): accept "immediately before, or before with our own kind between".
+    for (let node = target.before.previousSibling; node; node = node.previousSibling) {
+      if (node === tray) return true;
+      if (!isTrayPlacementNeighbour(node)) return false;
+    }
+    return false;
+  }
+
+  // The sidebar's own chrome: the nodes that mean "the tray was really moved" when one of them ends up between the tray
+  // and its anchor. Anything else in the gap is another feature's node, which is not this module's business — and it
+  // must not be, because this module is a standalone package that may not even mention the other one.
+  const SIDEBAR_CHROME_IDS = new Set([
+    "zen-media-controls-toolbar",
+    "zen-sidebar-bottom-buttons",
+    "tabbrowser-tabs",
+    "vertical-tabs",
+    "zen-essentials",
+    "zen-essentials-container",
+    VIDEO_PLAYER_ID,
+  ]);
+
+  function isTrayPlacementNeighbour(node) {
+    if (!node || node.nodeType !== 1) return false;
+    return !SIDEBAR_CHROME_IDS.has(String(node.id || ""));
+  }
+
   function safeStyle(el, win) {
     if (!el || typeof win?.getComputedStyle !== "function") return null;
     try {
@@ -4460,9 +4502,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         if (!target?.parent) return tray;
         // Never move into or touch #zentral-video-preview.
         if (isVideoPlayerElement(target.parent)) return tray;
-        const alreadyInPlace =
-          tray.parentNode === target.parent &&
-          tray.nextSibling === (target.before || null);
+        const alreadyInPlace = trayPlacementOk(tray, target);
         if (!alreadyInPlace) {
           try {
             if (target.before && target.before.parentNode === target.parent) {

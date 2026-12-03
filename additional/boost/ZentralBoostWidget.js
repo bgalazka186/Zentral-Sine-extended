@@ -135,10 +135,8 @@
       return { forced: false, ratio: null, surface: null, background: null };
     const wasForced = element.getAttribute?.("data-zbw-contrast") === "forced";
     const oldSurface = element.getAttribute?.("data-zbw-contrast-surface");
-    if (wasForced) {
-      element.removeAttribute?.("data-zbw-contrast");
-      element.removeAttribute?.("data-zbw-contrast-surface");
-    }
+    // No prologue that strips the attributes: the measurement below reads computed styles, not our own attributes, so
+    // clearing them first only produced two writes per call and then put them back.
 
     const view = element.ownerDocument?.defaultView || targetWindow;
     const background = effectiveBackground(element);
@@ -178,11 +176,19 @@
 
     const forced = ratio < CONTRAST_THRESHOLD;
     const surface = relativeLuminance(bgColor) < 0.5 ? "dark" : "light";
-    if (forced) {
-      element.setAttribute("data-zbw-contrast", "forced");
-      element.setAttribute("data-zbw-contrast-surface", surface);
-    } else {
+    // The two writes only happen on a difference. This runs on every paint and on every appearance sync, and it used to
+    // remove and re-set both attributes each time: two style invalidations and two MutationRecords per paint for a
+    // value that almost never changes (the owner's idle probe shows the `#text` and `@` rows that come with it).
+    const nextContrast = forced ? "forced" : null;
+    const nextSurface = forced ? surface : null;
+    if (nextContrast) {
+      if (element.getAttribute?.("data-zbw-contrast") !== nextContrast) element.setAttribute("data-zbw-contrast", nextContrast);
+    } else if (element.getAttribute?.("data-zbw-contrast") != null) {
       element.removeAttribute("data-zbw-contrast");
+    }
+    if (nextSurface) {
+      if (element.getAttribute?.("data-zbw-contrast-surface") !== nextSurface) element.setAttribute("data-zbw-contrast-surface", nextSurface);
+    } else if (element.getAttribute?.("data-zbw-contrast-surface") != null) {
       element.removeAttribute("data-zbw-contrast-surface");
     }
     return { forced, ratio, surface: forced ? surface : null, background };
@@ -997,8 +1003,14 @@ function safeFlowMountTarget() {
     };
   }
 
+  // The tile used to be re-aimed at `tray.nextSibling` here, to stay directly after the widgets tray. That is a hard
+  // rule on the same slot the tray places itself before, so the two features displaced each other on every pass
+  // (166 moves each in 12 s in the owner's idle probe). The card must stay BELOW the tray — the tray's own rule is
+  // written against the node after it — so a `before` that is still the tray is moved one step down, once. This is the
+  // initial seating and an anchor change, not a per-pass re-aim: when the tile is already after the tray,
+  // `positionFlowTile` says it is in place and nothing moves.
   const tray = doc?.getElementById?.(TRAY_ID);
-  if (tray?.parentNode === target.parent && tray !== flowTile) {
+  if (tray?.parentNode === target.parent && target.before === tray) {
     target = {
       ...target,
       before: tray.nextSibling || null,
@@ -1006,7 +1018,7 @@ function safeFlowMountTarget() {
     };
   }
 
-  // The tray adjustment can put the video player back in `before` (tray -> video).
+  // The above can put the video player back in `before` (tray -> video).
   // Re-apply the adjacency guard so the tile stays after the player, never between them.
   if (target.before?.id === VIDEO_PLAYER_ID) {
     const previous = target.before.previousSibling;
