@@ -1,0 +1,18 @@
+/* Native Zen Library: the panel's background, painted on the chrome document root.
+ *
+ * Zen 1.23 Library renders into the browser document. Paint its full panel once and keep its host and columns
+ * transparent so native surfaces neither hide nor double the color. Every rule is scoped to the root attribute, so
+ * removing it restores Zen exactly.
+ *
+ * The colour itself is a custom property the script writes on the root (__BG_VAR__); this sheet does not decide it.
+ * It used to be a template literal in ZentralLibraryResize.uc.js, where no scanner read it and Hardcore's level-1
+ * sheet could not see it.
+ */
+:root[__BG_ATTR__] #zen-library-panel {
+  background: var(__BG_VAR__) !important;
+}
+:root[__BG_ATTR__] zen-library,
+:root[__BG_ATTR__] #zen-library-side,
+:root[__BG_ATTR__] #zen-library-content {
+  background: transparent !important;
+}

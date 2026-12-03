@@ -40,6 +40,15 @@
   // only when Arc's color pref exists; otherwise Zen's own background stays.
   // Arc stores color and alpha together (rgba/8-digit hex), so its value is used
   // as-is; opacity on the element would also fade text and icons.
+  // A sheet that ships next to this module, answered by whichever loader this install has: the module loader in the
+  // full pack, the private loader embedded in the standalone bundle. The standalone build renames every
+  // `window.ZentralModuleLoader` in this file to the private name, so one call covers both.
+  function librarySheet(name) {
+    const path = "additional/library/" + name;
+    const loader = window.ZentralModuleLoader;
+    if (typeof loader?.readText !== "function") throw new Error("Library sheet unavailable: " + path);
+    return loader.readText(path, "library");
+  }
   function resolveLibraryBackground(input, supportsColor) {
     const valid = (value) =>
       typeof value === "string" &&
@@ -117,19 +126,11 @@
       if (!style) {
         style = document.createElement("style");
         style.id = BG_STYLE_ID;
-        // Zen 1.23 Library renders into the browser document. Paint its full
-        // panel once and keep its host and columns transparent so native
-        // surfaces neither hide nor double the color. Every rule is scoped to
-        // the root attribute, so removing it restores Zen exactly.
-        style.textContent = `
-          :root[${BG_ATTR}] #zen-library-panel {
-            background: var(${BG_VAR}) !important;
-          }
-          :root[${BG_ATTR}] zen-library,
-          :root[${BG_ATTR}] #zen-library-side,
-          :root[${BG_ATTR}] #zen-library-content {
-            background: transparent !important;
-          }`;
+        // The rules are a stylesheet (additional/library/ZentralLibraryResizeBackground.css), so a scanner can read
+        // them: the paint rules for the panel and the transparent host were a template literal before.
+        style.textContent = librarySheet("ZentralLibraryResizeBackground.css")
+          .split("__BG_ATTR__").join(BG_ATTR)
+          .split("__BG_VAR__").join(BG_VAR);
         root.appendChild(style);
       }
       if (root.getAttribute(BG_ATTR) !== result.source)
@@ -531,27 +532,16 @@
         discovery = new MutationObserver(schedule);
         style = document.createElement("style");
         style.id = "zentral-library-resize-style";
-        style.textContent = `
-          :root[${ATTR}] #zen-appcontent-wrapper,
-          :root[${ATTR}] #zen-toast-container { transform: none !important; }
-          :root[${ATTR}][zentral-library-sidebar-visible] #navigator-toolbox {
-            transform: none !important; opacity: 1 !important;
-          }
-          :root[${ATTR}] zen-library {
-            top: var(${VARS[4]}, 0px) !important;
-            bottom: 0 !important; height: auto !important;
-            left: var(${VARS[5]}, 0px) !important; right: auto !important;
-            min-width: 0 !important;
-            max-width: calc(100% - var(${VARS[5]}, 0px)) !important;
-          }
-          :root[${ATTR}]:is([zentral-native-sidebar-side="right"], [zen-right-side]:not([zen-right-side="false"]), [zen-sidebar-right]:not([zen-sidebar-right="false"])) zen-library {
-            right: var(${VARS[5]}, 0px) !important; left: auto !important;
-          }
-          :root[${ATTR}] #tabbrowser-tabbox {
-            box-sizing: border-box !important; min-width: 0 !important;
-            padding-left: calc(var(${VARS[2]}, 0px) + var(${VARS[0]}, 0px)) !important;
-            padding-right: calc(var(${VARS[3]}, 0px) + var(${VARS[1]}, 0px)) !important;
-          }`;
+        // The rules are a stylesheet (additional/library/ZentralLibraryResizeLayout.css); the six geometry names are
+        // tokens filled in here, once per enable.
+        style.textContent = librarySheet("ZentralLibraryResizeLayout.css")
+          .split("__ATTR__").join(ATTR)
+          .split("__SPACE_LEFT__").join(VARS[0])
+          .split("__SPACE_RIGHT__").join(VARS[1])
+          .split("__PADDING_LEFT__").join(VARS[2])
+          .split("__PADDING_RIGHT__").join(VARS[3])
+          .split("__SPACE_TOP__").join(VARS[4])
+          .split("__SPACE_SIDE_INSET__").join(VARS[5]);
         root.appendChild(style);
         // Rebind lazy/replaced Library chrome on lifecycle or its actual open
         // command. Observe shallow native parents, never the document subtree.

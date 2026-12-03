@@ -6,6 +6,11 @@
   "version": "3.4.3",
   "entry": "ZentralLibraryResize.uc.js",
   "output": "ZentralLibraryResize.standalone.uc.js",
+  "loader": "__zentralLibraryLoader",
+  "texts": [
+    "ZentralLibraryResizeBackground.css",
+    "ZentralLibraryResizeLayout.css"
+  ],
   "settings": "settings.json",
   "tags": [
     "library",

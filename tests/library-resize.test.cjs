@@ -51,9 +51,18 @@ function boot(prefs = {}, { supportsColor = () => true } = {}) {
       prefHasUserValue: (k) => prefsStore.has(k),
     },
   };
+  // The module's two sheets are files now, read through the module loader exactly as the full pack does. The fake
+  // answers `readText` from disk so the test sees the real rules; a path that does not exist is a failure, not a
+  // silent empty sheet.
+  const readText = (resource, owner) => {
+    assert.match(resource, /^additional\/library\/[A-Za-z]+\.css$/, "the module reads a stylesheet in its own folder");
+    assert.equal(owner, "library");
+    return fs.readFileSync(path.join(__dirname, "..", resource), "utf8");
+  };
   const window = {
     CSS: { supports: (prop, value) => (prop === "color" ? supportsColor(value) : true) },
     ZentralRuntime: { register: (def) => registrations.push(def) },
+    ZentralModuleLoader: { readText },
   };
   const sandbox = {
     window,
@@ -168,6 +177,9 @@ test("the background follows the prefs and a teardown restores the root", () => 
     CSS: { supports: () => true },
     document: doc,
     ZentralRuntime: { register: (def) => { if (def.id === "library-resize") stopped = def.init(); } },
+    ZentralModuleLoader: {
+      readText: (resource) => fs.readFileSync(path.join(__dirname, "..", resource), "utf8"),
+    },
     addEventListener: () => {},
     removeEventListener: () => {},
   };
@@ -196,6 +208,25 @@ test("the background follows the prefs and a teardown restores the root", () => 
   assert.equal(vars.has("--zentral-library-background"), false, "and the custom property");
   assert.ok(styleNode.removed, "and the style sheet");
   assert.equal(observers.length, 0, "no observer is left behind");
+});
+
+test("both of the module's sheets are files the scanners can read, not strings", () => {
+  // They were two template literals inside the module, invisible to `tools/audit-idle.cjs` and to the generator of
+  // Hardcore's level-1 sheet. A literal that happens to render the same would still be invisible, so the source must
+  // read them through the loader, and the files must carry the rules with their tokens, not the resolved values.
+  // `SRC` is the module this whole file runs, so this assertion follows whatever version is under test.
+  assert.equal((SRC.match(/librarySheet\("ZentralLibraryResize[A-Za-z]+\.css"\)/g) || []).length, 2, "both sheets are read from files");
+  assert.equal(/style\.textContent = `/.test(SRC), false, "a sheet literal came back into the module");
+  const layout = fs.readFileSync(path.join(__dirname, "..", "additional/library/ZentralLibraryResizeLayout.css"), "utf8");
+  const background = fs.readFileSync(path.join(__dirname, "..", "additional/library/ZentralLibraryResizeBackground.css"), "utf8");
+  for (const [name, text, tokens] of [
+    ["layout", layout, ["__ATTR__", "__SPACE_LEFT__", "__SPACE_TOP__", "__SPACE_SIDE_INSET__", "__PADDING_RIGHT__"]],
+    ["background", background, ["__BG_ATTR__", "__BG_VAR__"]],
+  ]) {
+    for (const token of tokens) assert.ok(text.includes(token), `${name} lost its ${token} token`);
+    // A root `:has()` is the most expensive selector shape in the tree; these sheets are geometry and colour only.
+    assert.equal(/:has\(/.test(text.replace(/\/\*[\s\S]*?\*\//g, "")), false, `${name} carries a :has()`);
+  }
 });
 
 console.log("\nPASS library-resize (" + passed + " tests)");

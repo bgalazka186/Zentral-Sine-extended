@@ -1,0 +1,39 @@
+/* Native Zen Library: the experimental layout, activated by the root attribute.
+ *
+ * Library is moved into the space the sidebar leaves, and the page and toast containers stop translating while it is
+ * open. All six geometry values are custom properties the script keeps on the root (__SPACE_LEFT__ and friends); the
+ * sheet only reads them, with a 0px fallback so a first frame before the script writes them is still correct.
+ *
+ * It used to be a template literal in ZentralLibraryResize.uc.js, where no scanner read it and Hardcore's level-1
+ * sheet could not see it. Keep it free of `:has()` on the root (tools/audit-idle.cjs ranks that as the most
+ * expensive selector shape in this tree).
+ */
+:root[__ATTR__] #zen-appcontent-wrapper,
+:root[__ATTR__] #zen-toast-container {
+  transform: none !important;
+}
+:root[__ATTR__][zentral-library-sidebar-visible] #navigator-toolbox {
+  transform: none !important;
+  opacity: 1 !important;
+}
+:root[__ATTR__] zen-library {
+  top: var(__SPACE_TOP__, 0px) !important;
+  bottom: 0 !important;
+  height: auto !important;
+  left: var(__SPACE_SIDE_INSET__, 0px) !important;
+  right: auto !important;
+  min-width: 0 !important;
+  max-width: calc(100% - var(__SPACE_SIDE_INSET__, 0px)) !important;
+}
+:root[__ATTR__]:is([zentral-native-sidebar-side="right"],
+    [zen-right-side]:not([zen-right-side="false"]),
+    [zen-sidebar-right]:not([zen-sidebar-right="false"])) zen-library {
+  right: var(__SPACE_SIDE_INSET__, 0px) !important;
+  left: auto !important;
+}
+:root[__ATTR__] #tabbrowser-tabbox {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  padding-left: calc(var(__PADDING_LEFT__, 0px) + var(__SPACE_LEFT__, 0px)) !important;
+  padding-right: calc(var(__PADDING_RIGHT__, 0px) + var(__SPACE_RIGHT__, 0px)) !important;
+}

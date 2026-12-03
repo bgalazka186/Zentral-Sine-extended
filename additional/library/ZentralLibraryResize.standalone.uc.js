@@ -8,6 +8,7 @@
   "use strict";
   // The full pack, when installed, owns this feature.
   if (window.ZentralRuntime) return;
+  // Resolve the install folder before anything else runs.
 /* Zentral standalone shim - TEMPLATE. Never loaded by the full pack.
  * tools/build-standalone.cjs prepends this to a module to produce a bundle that
  * Sine can install on its own (…/additional/<module> folder URL).
@@ -1184,6 +1185,199 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
   return shim;
 })();
 
+const __BUNDLE_URL__ = Components.stack.filename; // install folder, resolved synchronously
+/* Zentral standalone embedded loader - TEMPLATE. Never loaded by the full pack.
+ * tools/build-standalone.cjs inserts it into bundles whose manifest sets
+ * "loader" (multi-file modules such as video).
+ *
+ * It implements the part of the full pack's window.ZentralModuleLoader contract
+ * that those modules use: define, load, create, require, has, readText, rootURI,
+ * sources, report, destroy. Differences, all deliberate:
+ * - Sources are not read from disk. The build embeds each controller as a
+ *   function and each content helper as a string, keyed by its repo path, so the
+ *   paths the module already uses keep working. (eval/new Function are blocked
+ *   in privileged windows, so sources are real code, not strings.)
+ * - The loader is published under a PRIVATE global (__zentralLibraryLoader). The full
+ *   pack's loader/Zentral.uc.js refuses to start when window.ZentralModuleLoader
+ *   exists, so a standalone loader must never occupy that name.
+ * - rootURI is the folder of the bundle script (where Sine put the package), so
+ *   files that Gecko must read itself (the window actor) stay real files.
+ */
+const __zentralEmbeddedLoader = (function () {
+  const sources = {
+
+};
+  const texts = {
+"additional/library/ZentralLibraryResizeBackground.css": "/* Native Zen Library: the panel's background, painted on the chrome document root.\n *\n * Zen 1.23 Library renders into the browser document. Paint its full panel once and keep its host and columns\n * transparent so native surfaces neither hide nor double the color. Every rule is scoped to the root attribute, so\n * removing it restores Zen exactly.\n *\n * The colour itself is a custom property the script writes on the root (__BG_VAR__); this sheet does not decide it.\n * It used to be a template literal in ZentralLibraryResize.uc.js, where no scanner read it and Hardcore's level-1\n * sheet could not see it.\n */\n:root[__BG_ATTR__] #zen-library-panel {\n  background: var(__BG_VAR__) !important;\n}\n:root[__BG_ATTR__] zen-library,\n:root[__BG_ATTR__] #zen-library-side,\n:root[__BG_ATTR__] #zen-library-content {\n  background: transparent !important;\n}\n",
+"additional/library/ZentralLibraryResizeLayout.css": "/* Native Zen Library: the experimental layout, activated by the root attribute.\n *\n * Library is moved into the space the sidebar leaves, and the page and toast containers stop translating while it is\n * open. All six geometry values are custom properties the script keeps on the root (__SPACE_LEFT__ and friends); the\n * sheet only reads them, with a 0px fallback so a first frame before the script writes them is still correct.\n *\n * It used to be a template literal in ZentralLibraryResize.uc.js, where no scanner read it and Hardcore's level-1\n * sheet could not see it. Keep it free of `:has()` on the root (tools/audit-idle.cjs ranks that as the most\n * expensive selector shape in this tree).\n */\n:root[__ATTR__] #zen-appcontent-wrapper,\n:root[__ATTR__] #zen-toast-container {\n  transform: none !important;\n}\n:root[__ATTR__][zentral-library-sidebar-visible] #navigator-toolbox {\n  transform: none !important;\n  opacity: 1 !important;\n}\n:root[__ATTR__] zen-library {\n  top: var(__SPACE_TOP__, 0px) !important;\n  bottom: 0 !important;\n  height: auto !important;\n  left: var(__SPACE_SIDE_INSET__, 0px) !important;\n  right: auto !important;\n  min-width: 0 !important;\n  max-width: calc(100% - var(__SPACE_SIDE_INSET__, 0px)) !important;\n}\n:root[__ATTR__]:is([zentral-native-sidebar-side=\"right\"],\n    [zen-right-side]:not([zen-right-side=\"false\"]),\n    [zen-sidebar-right]:not([zen-sidebar-right=\"false\"])) zen-library {\n  right: var(__SPACE_SIDE_INSET__, 0px) !important;\n  left: auto !important;\n}\n:root[__ATTR__] #tabbrowser-tabbox {\n  box-sizing: border-box !important;\n  min-width: 0 !important;\n  padding-left: calc(var(__PADDING_LEFT__, 0px) + var(__SPACE_LEFT__, 0px)) !important;\n  padding-right: calc(var(__PADDING_RIGHT__, 0px) + var(__SPACE_RIGHT__, 0px)) !important;\n}\n",
+};
+  const definitions = new Map(),
+    files = new Map(),
+    sourceById = new Map(),
+    components = new Map();
+  let loadingSource = null,
+    destroyed = false;
+  // Same shape of check as the full loader: only embedded repo paths resolve.
+  const safePath = (path) =>
+    /^(?:additional)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*(?:\.uc|\.sys)?\.(?:js|mjs|css|json)$/.test(
+      path,
+    );
+  const rootURI = (() => {
+    try {
+      return Services.io.newURI("./", null, Services.io.newURI(__BUNDLE_URL__))
+        .spec;
+    } catch (error) {
+      console.error("[Zentral standalone] cannot resolve install folder", error);
+      return "";
+    }
+  })();
+  const loader = {
+    standalone: true,
+    rootURI,
+    define(id, factory) {
+      if (definitions.has(id)) throw new Error("Duplicate component: " + id);
+      definitions.set(id, factory);
+      sourceById.set(id, loadingSource);
+    },
+    load(path, { optional = false, owner = "core" } = {}) {
+      if (destroyed) throw new Error("Loader destroyed: " + path);
+      if (!safePath(path) || !/\.(?:js|mjs)$/.test(path))
+        throw new Error("Unsafe module path: " + path);
+      const existing = files.get(path);
+      if (existing?.state === "loaded") return true;
+      if (existing?.state === "failed") {
+        if (optional) return false;
+        throw new Error(
+          "Required source unavailable: " + path + ": " + existing.error,
+        );
+      }
+      const run = sources[path];
+      if (typeof run !== "function") {
+        // Not part of this package (for example the Zentral settings UI).
+        const error = "not included in the standalone package";
+        files.set(path, { file: path, owner, phase: "load", state: "failed", error });
+        if (optional) return false;
+        throw new Error("Required source unavailable: " + path + ": " + error);
+      }
+      const row = { file: path, owner, phase: "load", state: "loading" };
+      files.set(path, row);
+      const previousSource = loadingSource;
+      loadingSource = path;
+      const priorDefinitions = new Set(definitions.keys());
+      try {
+        run(window);
+        row.state = "loaded";
+        return true;
+      } catch (error) {
+        for (const id of definitions.keys())
+          if (!priorDefinitions.has(id) && sourceById.get(id) === path) {
+            definitions.delete(id);
+            sourceById.delete(id);
+          }
+        row.state = "failed";
+        row.error = String(error) + (error?.stack ? "\n" + error.stack : "");
+        console.error("[Zentral source]", path, error);
+        if (!optional) throw error;
+        return false;
+      } finally {
+        loadingSource = previousSource;
+      }
+    },
+    readText(path, owner = "core") {
+      if (!safePath(path)) throw new Error("Unsafe resource path: " + path);
+      if (typeof texts[path] !== "string" || !texts[path])
+        throw new Error("Resource unavailable: " + path);
+      files.set(path, { file: path, owner, phase: "resource", state: "loaded" });
+      return texts[path];
+    },
+    create(id, args, { optional = false } = {}) {
+      const file = sourceById.get(id);
+      try {
+        const factory = this.require(id);
+        if (typeof factory !== "function")
+          throw new Error("Invalid factory: " + id);
+        const value = factory(args);
+        const component = components.get(id) || { id, file, constructions: 0 };
+        component.state = "initialized";
+        component.constructions++;
+        delete component.error;
+        components.set(id, component);
+        return value;
+      } catch (error) {
+        components.set(id, { id, file, state: "failed", error: String(error) });
+        const row = file && files.get(file);
+        if (row) {
+          row.state = "failed";
+          row.phase = "factory";
+          row.component = id;
+          row.error = String(error) + (error?.stack ? "\n" + error.stack : "");
+        }
+        console.error("[Zentral component]", file || id, error);
+        if (!optional) throw error;
+        return null;
+      }
+    },
+    require(id) {
+      if (
+        !definitions.has(id) ||
+        files.get(sourceById.get(id))?.state === "failed"
+      )
+        throw new Error("Component did not register: " + id);
+      return definitions.get(id);
+    },
+    has: (id) =>
+      definitions.has(id) && files.get(sourceById.get(id))?.state !== "failed",
+    sources: () => [...files.values()].map((row) => ({ ...row })),
+    report() {
+      return {
+        standalone: true,
+        sources: this.sources(),
+        components: [...components.values()].map((row) => ({ ...row })),
+      };
+    },
+    destroy() {
+      destroyed = true;
+      definitions.clear();
+      components.clear();
+      files.clear();
+      sourceById.clear();
+      if (window.__zentralLibraryLoader === loader) delete window.__zentralLibraryLoader;
+    },
+  };
+  return loader;
+})();
+
+window.__zentralLibraryLoader?.destroy?.(); // live re-run replaces the old instance
+window.__zentralLibraryLoader = __zentralEmbeddedLoader;
+const __zentralExtras = [
+
+];
+const __zentralRegister = __zentralShim.register;
+__zentralShim.register = function (def) {
+  return __zentralRegister({
+    ...def,
+    init(args) {
+      const stops = [];
+      const stopAll = () => {
+        for (const stop of stops.splice(0).reverse()) {
+          try { stop(); } catch (error) { console.warn("[Zentral standalone] cleanup", error); }
+        }
+        __zentralEmbeddedLoader.destroy();
+      };
+      try {
+        for (const start of __zentralExtras) {
+          const stop = start(window, args.runtime, args.lifecycle);
+          if (typeof stop === "function") stops.push(stop);
+        }        const base = def.init(args);
+        stops.push(typeof base === "function" ? base : () => base?.destroy?.());
+      } catch (error) {
+        stopAll();
+        throw error;
+      }
+      return stopAll;
+    },
+  });
+};
 /* Native Zen Library: experimental layout plus background color.
  * Layout: activated by the shared native startup barrier; no private Zen
  * imports, prototype patches or polling. Disabled: only our preference observer
@@ -1226,6 +1420,15 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
   // only when Arc's color pref exists; otherwise Zen's own background stays.
   // Arc stores color and alpha together (rgba/8-digit hex), so its value is used
   // as-is; opacity on the element would also fade text and icons.
+  // A sheet that ships next to this module, answered by whichever loader this install has: the module loader in the
+  // full pack, the private loader embedded in the standalone bundle. The standalone build renames every
+  // `window.__zentralLibraryLoader` in this file to the private name, so one call covers both.
+  function librarySheet(name) {
+    const path = "additional/library/" + name;
+    const loader = window.__zentralLibraryLoader;
+    if (typeof loader?.readText !== "function") throw new Error("Library sheet unavailable: " + path);
+    return loader.readText(path, "library");
+  }
   function resolveLibraryBackground(input, supportsColor) {
     const valid = (value) =>
       typeof value === "string" &&
@@ -1303,19 +1506,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       if (!style) {
         style = document.createElement("style");
         style.id = BG_STYLE_ID;
-        // Zen 1.23 Library renders into the browser document. Paint its full
-        // panel once and keep its host and columns transparent so native
-        // surfaces neither hide nor double the color. Every rule is scoped to
-        // the root attribute, so removing it restores Zen exactly.
-        style.textContent = `
-          :root[${BG_ATTR}] #zen-library-panel {
-            background: var(${BG_VAR}) !important;
-          }
-          :root[${BG_ATTR}] zen-library,
-          :root[${BG_ATTR}] #zen-library-side,
-          :root[${BG_ATTR}] #zen-library-content {
-            background: transparent !important;
-          }`;
+        // The rules are a stylesheet (additional/library/ZentralLibraryResizeBackground.css), so a scanner can read
+        // them: the paint rules for the panel and the transparent host were a template literal before.
+        style.textContent = librarySheet("ZentralLibraryResizeBackground.css")
+          .split("__BG_ATTR__").join(BG_ATTR)
+          .split("__BG_VAR__").join(BG_VAR);
         root.appendChild(style);
       }
       if (root.getAttribute(BG_ATTR) !== result.source)
@@ -1717,27 +1912,16 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         discovery = new MutationObserver(schedule);
         style = document.createElement("style");
         style.id = "zentral-library-resize-style";
-        style.textContent = `
-          :root[${ATTR}] #zen-appcontent-wrapper,
-          :root[${ATTR}] #zen-toast-container { transform: none !important; }
-          :root[${ATTR}][zentral-library-sidebar-visible] #navigator-toolbox {
-            transform: none !important; opacity: 1 !important;
-          }
-          :root[${ATTR}] zen-library {
-            top: var(${VARS[4]}, 0px) !important;
-            bottom: 0 !important; height: auto !important;
-            left: var(${VARS[5]}, 0px) !important; right: auto !important;
-            min-width: 0 !important;
-            max-width: calc(100% - var(${VARS[5]}, 0px)) !important;
-          }
-          :root[${ATTR}]:is([zentral-native-sidebar-side="right"], [zen-right-side]:not([zen-right-side="false"]), [zen-sidebar-right]:not([zen-sidebar-right="false"])) zen-library {
-            right: var(${VARS[5]}, 0px) !important; left: auto !important;
-          }
-          :root[${ATTR}] #tabbrowser-tabbox {
-            box-sizing: border-box !important; min-width: 0 !important;
-            padding-left: calc(var(${VARS[2]}, 0px) + var(${VARS[0]}, 0px)) !important;
-            padding-right: calc(var(${VARS[3]}, 0px) + var(${VARS[1]}, 0px)) !important;
-          }`;
+        // The rules are a stylesheet (additional/library/ZentralLibraryResizeLayout.css); the six geometry names are
+        // tokens filled in here, once per enable.
+        style.textContent = librarySheet("ZentralLibraryResizeLayout.css")
+          .split("__ATTR__").join(ATTR)
+          .split("__SPACE_LEFT__").join(VARS[0])
+          .split("__SPACE_RIGHT__").join(VARS[1])
+          .split("__PADDING_LEFT__").join(VARS[2])
+          .split("__PADDING_RIGHT__").join(VARS[3])
+          .split("__SPACE_TOP__").join(VARS[4])
+          .split("__SPACE_SIDE_INSET__").join(VARS[5]);
         root.appendChild(style);
         // Rebind lazy/replaced Library chrome on lifecycle or its actual open
         // command. Observe shallow native parents, never the document subtree.

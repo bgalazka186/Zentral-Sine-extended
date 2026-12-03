@@ -385,6 +385,11 @@ const baseline = (env) => {
       // Full pack path: the unmodified source registers with the real runtime.
       let def;
       env.window.ZentralRuntime = { register: (d) => (def = d) };
+      // In the full pack the module loader is there; this source reads its own sheets through it. The fake must
+      // answer the same call the real one does, from the same files the browser would read.
+      env.window.ZentralModuleLoader = {
+        readText: (resource) => fs.readFileSync(path.join(__dirname, "..", resource), "utf8"),
+      };
       run(env, fs.readFileSync(path.join(libMod.dir, libMod.m.entry), "utf8"));
       env.fullDispose = def.init({ lifecycle: {} });
     }
