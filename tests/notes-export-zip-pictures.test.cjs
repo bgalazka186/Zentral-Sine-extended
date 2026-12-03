@@ -246,5 +246,53 @@ const reader = (files) => async (rel) => (files[rel] ? { bytes: files[rel], mime
     assert.equal(got.pictures, 0);
   }
 
-  console.log("ok 11 - export zip carries pictures (round trip, missing, huge, none, collisions) + single-file page");
+  // ---- 12. print / save as PDF: the pictures go into the page, and a refused one becomes a placeholder ----------
+  {
+    const expected = "data:image/png;base64," + c.bytesToBase64(PNG);
+    const body = "# T\n\n![photo](assets/a1/pic.png)\n";
+    const printed = await c.printPageHtml(body, { flavor: "mixed" },
+      { readAsset: reader({ "assets/a1/pic.png": PNG }), fileName: "T.a1.md" });
+    // The whole point: the print page lives in the temp folder, so a relative asset path can never resolve there.
+    // Everything it needs must be inside the file.
+    assert.ok(printed.html.includes(expected), "the picture is embedded in the print page");
+    assert.ok(!printed.html.includes('src="assets/a1/pic.png"'), "and no relative asset path is left to fail in the temp folder");
+    assert.equal(Array.from(printed.missing).length, 0);
+    // The dialog script is still there, exactly once, and inside the document.
+    assert.equal(printed.html.split("addEventListener('load'").length - 1, 1, "one print script");
+    assert.match(printed.html, /<\/script>\n<\/body>/);
+    assert.ok(printed.html.startsWith("<!DOCTYPE html>"));
+
+    // A picture the store refuses must NOT become a dead reference: in a temp page that prints as a broken image.
+    const refused = await c.printPageHtml(body, { flavor: "mixed" },
+      { readAsset: async () => null, fileName: "T.a1.md" });
+    assert.deepEqual(Array.from(refused.missing), ["assets/a1/pic.png"], "the failure is still reported");
+    assert.ok(!refused.html.includes('src="assets/a1/pic.png"'), "no dead img src survives");
+    assert.ok(!/<img src="assets/.test(refused.html), "no bare <img> pointing at an unreadable file");
+    assert.ok(refused.html.includes("[picture: pic.png]"), "it prints as the labelled placeholder the HTML export uses");
+    // ...and the whole tag is replaced, so no `alt="…">` tail is left over from the original element.
+    assert.ok(!refused.html.includes('alt="photo">'), "the replaced tag leaves no dangling attributes");
+    assert.ok(refused.html.includes("addEventListener('load'"), "a page with a missing picture still prints");
+
+    // No reader at all: the plain HTML export with the dialog, i.e. the old behaviour is reachable unchanged.
+    const plain = await c.printPageHtml(body, { flavor: "mixed" });
+    assert.ok(!plain.html.includes(expected));
+    assert.ok(plain.html.includes("[picture: photo]"), "without a reader nothing is invented");
+    assert.ok(plain.html.includes("addEventListener('load'"), "and the dialog still opens");
+
+    // A note without pictures prints exactly as before: the marker of a regression here would be extra markup.
+    const empty = await c.printPageHtml("# Only words\n", { flavor: "mixed" },
+      { readAsset: reader({}), fileName: "T.md" });
+    assert.equal(Array.from(empty.missing).length, 0);
+    assert.ok(!/<img/.test(empty.html), "nothing is added to a note without pictures");
+  }
+
+  // ---- 13. the placeholder names the file, the way the ordinary HTML export does -------------------------------
+  {
+    const html = c.pagePlaceholder("assets/a1/holiday.png");
+    assert.ok(html.includes("[picture: holiday.png]"));
+    assert.ok(html.startsWith('<span class="zn-picture">'), "the same element the HTML export uses, so print CSS applies");
+    assert.ok(c.pagePlaceholder("assets/a1/../../etc/x.png").includes("[picture: x.png]"), "only the file name is shown, never a path");
+  }
+
+  console.log("ok 13 - export/print carries pictures (round trip, missing, huge, none, collisions, single file, print)");
 })().catch((error) => { console.error(error); process.exit(1); });

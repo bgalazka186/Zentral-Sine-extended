@@ -5017,7 +5017,7 @@
         label: "PDF (print)",
         ext: "html",
         loses:
-          "The note opens as a page in a tab and your browser\u2019s print dialog appears: choose \u201cSave as PDF\u201d. Page breaks are decided by the browser, images load from the web, YouTube, local videos and attached files are non-playing placeholders, checkboxes are read-only, and the note\u2019s color, pin and dates are not included.",
+          "The note opens as a page in a tab and your browser\u2019s print dialog appears: choose \u201cSave as PDF\u201d. The note\u2019s own pictures are printed (embedded at full quality, so a note with several photos opens its preview more slowly), pictures from web addresses load from the web, YouTube, local videos and attached files are non-playing placeholders, a picture that cannot be read prints as a labelled placeholder, checkboxes are read-only, and the note\u2019s color, pin and dates are not included.",
       },
       "html-inline": {
         label: "Single HTML file (pictures built in)",
@@ -5063,7 +5063,15 @@
     // and deliberately skips code) would find nothing here. Every candidate is still put through the asset parsers
     // first, so a hand-written src that is not a picture in a note's own folder is never read and never inlined.
     const PAGE_ASSET_SRC_RE = /(?:src|href)="(assets\/[^"]+)"/g;
-    async function inlinePagePictures(html, readAsset) {
+    // `missingAs` decides what an unreadable picture becomes. The single-file export keeps its plain reference (the
+    // page may still be moved next to the assets). The print page lives in a temp folder where that reference can
+    // never resolve, so the caller replaces it with the labelled placeholder the ordinary HTML export uses — the same
+    // text, so a note that loses a picture prints the same way it exports.
+    // The whole <img ...> tag for one asset reference, so a refused picture is replaced by its placeholder rather
+    // than left with the rest of its attributes dangling.
+    const pageImgTagRe = (rel) => new RegExp('<img src="' + String(rel).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"[^>]*>', "g");
+    const pagePlaceholder = (rel) => '<span class="zn-picture">[picture: ' + escHtml(String(rel).split("/").pop() || "image") + "]</span>";
+    async function inlinePagePictures(html, readAsset, { missingAs = null } = {}) {
       let out = String(html || "");
       const missing = [];
       const seen = new Set();
@@ -5082,6 +5090,8 @@
         const uri = got && got.bytes ? dataUri(got.bytes, got.mime) : "";
         if (!uri) {
           missing.push(rel);
+          if (missingAs) out = out.replace(pageImgTagRe(rel), String(missingAs(rel)));
+          PAGE_ASSET_SRC_RE.lastIndex = 0;
           continue;
         }
         out = out.split('"' + rel + '"').join('"' + uri + '"');
@@ -5089,11 +5099,24 @@
       }
       return { html: out, missing };
     }
+    // The print page: the same self-contained page, plus the script that opens the print dialog once it has loaded.
+    // It must be self-contained for a reason that does not apply to the other exports — it is written to the temp
+    // folder, so a relative `assets/<id>/<file>` can never resolve there. A picture the store refuses prints as the
+    // labelled placeholder instead of a dead reference, so the PDF never shows a broken-image icon.
+    async function printPageHtml(body, opts = {}, { readAsset = null, fileName = "" } = {}) {
+      const page = await selfContainedHtml(body, opts, { readAsset, fileName, placeholderPictures: Boolean(readAsset) });
+      const script = "<script>addEventListener('load',function(){setTimeout(function(){print()},300)})</script>\n";
+      const html = readAsset ? page.html : exportHtml(body, opts, { fileName, print: true });
+      return {
+        html: readAsset ? page.html.replace(/<\/body>/, script + "</body>") : html,
+        missing: page.missing,
+      };
+    }
     // The page itself: the ordinary HTML export, with the pictures inlined and the title kept.
-    async function selfContainedHtml(body, opts = {}, { readAsset = null, fileName = "" } = {}) {
+    async function selfContainedHtml(body, opts = {}, { readAsset = null, fileName = "", placeholderPictures = false } = {}) {
       const html = exportHtml(body, opts, { fileName, assetPictures: Boolean(readAsset) });
       if (!readAsset) return { html, missing: [] };
-      return inlinePagePictures(html, readAsset);
+      return inlinePagePictures(html, readAsset, { missingAs: placeholderPictures ? pagePlaceholder : null });
     }
 
     const escHtml = (t) =>
@@ -17250,7 +17273,7 @@
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
-        bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml,
+        bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
         projectNotesFolder, diffProjection, planCleanup, dropDecision, urlNoteBody, NOTES_ATTR, exportBody, noteLinkTarget, buildNoteLink, insertNoteLink, safeNoteTitle, noteFileBase, noteIdFromFileName, noteLinkFile, noteLinkCandidates, encodeNoteFile, MADE_ID_RE, NOTE_FILE_RE, NOTE_FILE_NAME_RE, noteIdKnown, noteFileBaseOf, expandWikiLinks, parseWikiTarget, folderLabels, folderPathMatchesNote, resolveWikiTarget, wikiResolver, rewriteNoteLinks, findBacklinks, noteLinksIn, resolveNoteTitle, mapOutsideCode,
         FOLDER_ZEN_SIDEBAR_VALUES, cleanFolderZenSidebar, resolveFolderZenSidebar, folderZenSidebarMenuAction,
         BIRTHDAY_CATEGORY, BIRTHDAY_FOLDER_ID, resolveNoteZenSidebar, parseBirthdayDate, cleanBirthdayTime, formatBirthdayLine, buildBirthdayNoteBody, appendBirthdayEntry,
@@ -33550,6 +33573,17 @@
       }
       // PDF: the note is written as a page to a temporary file and opened in a tab; the page opens
       // the print dialog itself. The temporary folder is emptied of older files on every print.
+      //
+      // The note's own pictures are carried inside the page as data: URIs. That is not a convenience: the page lives
+      // in the temp folder, so the `assets/<note id>/<file>` reference the editor uses cannot resolve there. Without
+      // this, a note's pictures printed as the "[picture: …]" placeholder (the HTML export's documented behaviour,
+      // correct for a page that may sit beside the assets but wrong for one that never can).
+      //
+      // The originals are embedded, byte for byte: Firefox puts the JPEG/PNG data into the PDF instead of re-encoding
+      // it, so the print quality is the file's own and no picture is thrown away by a resize. The cost is size —
+      // base64 is +33 %, so a 5 MB picture (the per-picture cap) makes the temp page ~6.7 MB and a note with several
+      // photos makes the print preview slower to open. Quality first; downscaling would need a canvas pass and would
+      // re-encode, which is exactly what a PDF must not do to a photo.
       async function printNote(n) {
         try {
           const dir = PathUtils.join(PathUtils.tempDir, "zentral-notes-print");
@@ -33557,7 +33591,15 @@
           for (const old of await IOUtils.getChildren(dir).catch(() => [])) await IOUtils.remove(old, { ignoreAbsent: true }).catch(() => {});
           const path = PathUtils.join(dir, safeFileName(titleOf(n.body), "note") + ".html");
           const noteReadOpts = { ...readOpts(), flavor: n?.flavor || readOpts().flavor };
-          await IOUtils.writeUTF8(path, exportHtml(exportBody(n, allNotesForExport(), new Map(), store.meta.folders, noteReadOpts), noteReadOpts, { print: true }));
+          const body = exportBody(n, allNotesForExport(), new Map(), store.meta.folders, noteReadOpts);
+          const page = await printPageHtml(body, noteReadOpts, {
+            readAsset: (rel) => store.readAsset(rel),
+            fileName: safeFileName(titleOf(n.body), "note") + ".md",
+          });
+          // A picture that could not be read is reported once, in the console, so a silent placeholder in the PDF has
+          // an explanation somewhere; the export itself still succeeds.
+          if (page.missing.length) warn("print: picture not included - " + page.missing.join(", "));
+          await IOUtils.writeUTF8(path, page.html);
           window.gBrowser.addTab(PathUtils.toFileURI(path), {
             triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
           });

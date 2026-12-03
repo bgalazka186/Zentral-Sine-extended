@@ -101,6 +101,11 @@ test("exports replace interactive media players with clear non-fetching placehol
   assert.match(c.EXPORT_FORMATS.html.loses, /YouTube, local videos and attached files become non-playing placeholders/);
   assert.match(c.EXPORT_FORMATS.html.loses, /local asset files are not bundled/);
   assert.match(c.EXPORT_FORMATS.pdf.loses, /YouTube, local videos and attached files are non-playing placeholders/);
+  // The notice has to say what print actually does now: the note's own pictures are embedded, and a picture the store
+  // refuses prints as a placeholder — not silently missing, and not promised as printed.
+  assert.match(c.EXPORT_FORMATS.pdf.loses, /own pictures are printed/);
+  assert.match(c.EXPORT_FORMATS.pdf.loses, /cannot be read prints as a labelled placeholder/);
+  assert.doesNotMatch(c.EXPORT_FORMATS.pdf.loses, /images load from the web\b(?!.*own pictures)/, "the old blanket claim is gone");
 });
 
 test("video MIME sniffing checks container signatures instead of trusting file extensions", () => {

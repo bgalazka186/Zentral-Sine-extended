@@ -230,8 +230,16 @@ page really does not carry the picture.
 Why `.html` and not one `.md` with `data:` images: Obsidian and GitHub do not render `data:` images in Markdown, so that file would be huge and still show nothing.
 The page keeps the note's own width and alignment on each picture, refuses any type other than PNG/JPEG/GIF/WebP (never SVG — it can carry script), and a picture that
 cannot be read stays as its plain reference and is reported rather than becoming a silent hole. Videos and attached files stay labelled placeholders, as before.
-Tests: the same file, 11 cases (base64 against the RFC vectors, inlining, twice-referenced picture read once, refused/too-large picture, code fences, the page-mode zip
-storing no duplicate assets). Verified to fail if the inlining is removed.
+Tests: the same file, 13 cases (base64 against the RFC vectors, inlining, twice-referenced picture read once, refused/too-large picture, code fences, the page-mode zip
+storing no duplicate assets, and print).
+
+**Print / Save as PDF now prints the pictures too (2026-12-03).** It was the same oversight as the zip: `printNote` wrote the plain HTML export, which shows
+`[picture: …]`, so a note's own pictures disappeared from the PDF. Here the pictures *must* be embedded rather than linked — the print page is written to the temp
+folder, where `assets/<note id>/<file>` can never resolve — so the page is built the same way as the single-file export. Originals are embedded byte for byte (no
+re-encoding, no resize): Firefox puts the JPEG/PNG data into the PDF at the file's own quality. The cost is size, measured: base64 is +33 %, so a 5 MB picture (the
+per-picture cap) makes a ~6.7 MB temp page and a note with several photos opens its print preview more slowly. A picture that cannot be read prints as the labelled
+placeholder - never a dead `src`, which in a temp page would print as a broken-image icon - and is reported in the console. The PDF notice in the export dialog was
+corrected to say this.
 
 ### 3.2 What zen-notes does (github.com/rudrachavda/zen-notes, read 2026-11-30) and what we could learn
 
