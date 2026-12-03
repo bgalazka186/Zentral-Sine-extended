@@ -404,7 +404,23 @@ function cssRules(text) {
 const gestureHint = /drag|handle|pill|divider|grip|slider|resiz|grab|cursor/i;
 
 function cssCosts(rel, text, findings) {
-  for (const rule of cssRules(text)) {
+  const all = cssRules(text);
+  // Which ancestors are taken out of the rendering tree, and which are only made transparent? `display: none` on an
+  // ancestor (a closed sheet) stops every animation below it. `visibility: hidden` and `opacity: 0` do not: the
+  // animation keeps running and keeps painting, so those are the cases worth reporting. An element that the script
+  // hides and shows by name (`hidden = true`) cannot be decided from the stylesheet at all: it is reported, and the
+  // reader checks whether the element exists while nothing happens.
+  const names = (selector) => [...selector.matchAll(/\.([\w-]+)|#([\w-]+)|\[([\w-]+)\s*=/g)].map((match) => match[1] || match[2] || match[3]);
+  const hides = (rule) => /(?:^|;)\s*display\s*:\s*none/.test(rule.body);
+  const removes = all.filter(hides).flatMap((rule) => names(rule.selector));
+  const transparent = all
+    .filter((rule) => /(?:^|;)\s*(?:visibility\s*:\s*hidden|opacity\s*:\s*0\s*(?:!important)?\s*;?$)/.test(rule.body))
+    .flatMap((rule) => names(rule.selector));
+  const ancestry = (selector) => names(selector).slice(0, -1);
+  const hiddenByDisplay = (selector) => ancestry(selector).some((name) => removes.includes(name));
+  const onlyTransparent = (selector) => ancestry(selector).some((name) => transparent.includes(name));
+
+  for (const rule of all) {
     const selector = oneLine(rule.selector);
     // A :has() *applied to the root element* is re-evaluated for the whole tree on any change below it. A :has()
     // further down (on a folder, a tab) is cheap by comparison and is not this finding.
@@ -458,12 +474,15 @@ function cssCosts(rel, text, findings) {
       });
     }
     if (/(?:^|[;{])\s*animation(?:-name)?\s*:[^;{}]*\binfinite\b/.test(rule.body)) {
+      if (hiddenByDisplay(selector)) continue;
       findings.push({
         kind: "infinite-animation",
         file: rel,
         severity: 3,
         what: selector.slice(0, 120),
-        why: "an infinite animation paints for ever; it must be off at rest or switched off by the level-1 sheet",
+        why: onlyTransparent(selector)
+        ? "an infinite animation on an element that is only made transparent: it keeps painting while invisible, so it is still paid for at rest"
+        : "an infinite animation paints for ever; it must be off at rest or switched off by the level-1 sheet",
         excerpt: oneLine(rule.body).slice(0, 160),
       });
     }

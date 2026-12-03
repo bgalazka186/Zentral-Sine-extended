@@ -92,6 +92,25 @@ test("every detector still fires on a source built to trip it, at the right line
     assert.equal(at(kind).length, 1, `the audit no longer reports ${kind}: its detector is broken`);
 });
 
+test("an animation under a display: none ancestor is not a resting cost; one under visibility: hidden is", () => {
+  const found = runOn({
+    "additional/sheet.css": [
+      ".sheet[hidden] { display: none !important; }",
+      ".sheet .live-dot { animation: pulse 1s infinite; }",
+      ".ghost { visibility: hidden; }",
+      ".ghost .live-dot { animation: pulse 1s infinite; }",
+      ".arm { animation: pulse 1s infinite; }",
+    ].join("\n"),
+  });
+  const rows = found.filter((finding) => finding.kind === "infinite-animation");
+  assert.deepEqual(
+    rows.map((finding) => finding.what).sort(),
+    [".arm", ".ghost .live-dot"],
+    "an animation inside a closed (display: none) sheet was reported as idle work",
+  );
+  assert.match(rows.find((finding) => /ghost/.test(finding.what)).why, /transparent/, "the visibility case says why");
+});
+
 test("a layer hint on a drag handle ranks below one on a container that never moves", () => {
   // Both are worth reading, but only one of them is a candidate for "the layer is created when the gesture starts".
   const found = runOn({
