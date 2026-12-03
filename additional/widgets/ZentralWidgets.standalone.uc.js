@@ -2522,10 +2522,30 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     if (!tray || !target?.parent) return false;
     if (tray.parentNode !== target.parent) return false;
     if (!target.before) return tray === target.parent.lastElementChild || tray.nextSibling === null;
-    if (tray === target.before) return false;
+    // The tabs branch of `chooseBottomMount` states its target as `before: tabs.nextSibling`, so once the tray is
+    // seated there the next pass computes `before === tray`: the tray is its own anchor, and that is the most settled
+    // it can be. Answering `false` here re-inserted it on every pass — a move per frame, and each move un-seated the
+    // card beside it, which re-seated itself and un-settled the tray. Second mover behind 161 moves in 12 s.
+    if (tray === target.before) return true;
     const position = target.before.compareDocumentPosition?.(tray);
-    // DOCUMENT_POSITION_FOLLOWING (4): the anchor comes after the tray, which is where it belongs.
-    if (typeof position === "number" && position > 0) return (position & 4) === 4;
+    // The tray belongs BEFORE its anchor, so the answer we want is DOCUMENT_POSITION_PRECEDING (2): the anchor
+    // precedes... no — read the spec carefully: `a.compareDocumentPosition(b)` describes where B sits relative to A.
+    // Asking the anchor about the tray therefore returns PRECEDING (2) for a correctly placed tray, and FOLLOWING (4)
+    // for one that is below its anchor. This used to accept only 4, i.e. "the tray comes after the anchor it should
+    // come before", so a settled tray was judged out of place and moved again on every pass — and each move un-seated
+    // the card beside it, which re-seated itself and un-settled the tray. 161 moves of each in 12 s, once per frame,
+    // no input. Accept the side the tray belongs on; PRECEDING also covers another feature's node in the gap, which is
+    // intended (see `isTrayPlacementNeighbour`) and is why the sibling walk below accepts the same thing.
+    if (typeof position === "number" && position > 0) {
+      // DOCUMENT_POSITION_DISCONNECTED (1): not comparable, so no claim either way.
+      if ((position & 1) === 1) return false;
+      // The tray belongs BEFORE this anchor, so the answer we want is PRECEDING (2). This used to require FOLLOWING
+      // (4) — the opposite side — so a correctly placed tray was judged out of place and moved again on every pass.
+      // Each move un-seated the card beside it, which re-seated itself and un-settled the tray: 161 moves of each,
+      // once per frame, with no input. The side is all the bitmask is used for; the gap itself is checked below, by
+      // the same walk the fakes use, so a real DOM and a minimal fake cannot disagree about it.
+      if ((position & 2) !== 2) return false;
+    }
     // No compareDocumentPosition (a minimal fake): accept "immediately before, or before with our own kind between".
     for (let node = target.before.previousSibling; node; node = node.previousSibling) {
       if (node === tray) return true;

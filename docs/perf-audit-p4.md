@@ -329,6 +329,59 @@ Two neighbouring bugs found on the way: `runPart()` checked `optional` *after* t
 dead code for an optional part whose source is not in the pack; and a row measured in only 1 of 3 passes was shown in
 the summary as if it were a median — it now says `[1/3 passes — not a median, read with care]`.
 
+### CORRECTION (twice over): the tray was moved, every frame, by a wrong bitmask — and by its own anchor
+
+**The previous section is wrong and is kept only to show the reasoning that failed.** It claimed the tray was
+re-created rather than moved, because the probe printed `div#zentral-sidebar-widgets.zw-tray`. It does not mean that:
+`measure-idle.js`'s `nameOf` reads `el.className` **when the record is reported**, not when the node was added, so a
+*moved* tray prints its class too. `added 161 / removed 161` of the same name is a move. `ensureTray()` cannot build a
+second tray in an idle window — its `tray` variable is only cleared in `destroy()` — and the fake harness confirms one
+node survives twenty passes. The `__zwOwner` instrumentation stays (it is the cheap proof), but the cause was never
+re-creation.
+
+**The actual cause: `trayPlacementOk` asked the wrong side, then rejected its own anchor.**
+
+```js
+const position = target.before.compareDocumentPosition?.(tray);
+if (typeof position === "number" && position > 0) return (position & 4) === 4;   // was
+if (typeof position === "number" && position > 0) { ... if ((position & 2) !== 2) return false; }  // now
+```
+
+`a.compareDocumentPosition(b)` says where **b** sits relative to **a**. Asking the *anchor* about the *tray* returns
+`PRECEDING (2)` for a tray correctly placed **before** it — the side the tray belongs on — and `FOLLOWING (4)` for a
+tray below its anchor. The rule accepted only `4`, i.e. "the tray is on the wrong side". So in a real browser every
+pass judged the tray misplaced and re-inserted it, one insertion per frame.
+
+Second, independent mover: the tabs branch of `chooseBottomMount` states its target as `before: tabs.nextSibling`, so
+once the tray is seated there the next pass computes `before === tray` — the tray is its own anchor. The rule answered
+`false` to that and moved again, forever.
+
+Each tray move un-seated the Boost tile, which re-seated itself and un-settled the tray. Both were moved
+**161–162 times in 12 s** (13.4/s, exactly the frame rate), `#TabsToolbar-customization-target` taking 644 childList
+records = 161 passes × 2 nodes × an add and a remove. That is the 65 ms mean frame and the 96 % main thread.
+
+**Why every existing test passed:** none of the fakes implemented `compareDocumentPosition` or produced
+`before === tray`. The tests took the sibling-walk fallback, which was correct, and never exercised the branch a real
+browser takes. `tests/boost-widget-coexistence.test.cjs` cases 1a and 1a2 now run a spec-accurate bitmask and the
+self-anchor case; both failed before the fix.
+
+### Why `panels` was `blocked` — a dependency deadlock, in the runtime
+
+The probe's `retry: still blocked — geometry=stopped, corner-panels=stopped, …` names it. A *source* of `panels` is a
+**part of the coordinator itself**: `ZentralPanels.uc.js:168` calls `prepareParts`, and parts become active only when
+`runPart` is called from inside the coordinator. The activation gate demanded `active` for a source, so the only thing
+that could make the parts active was the feature that the parts were holding back. Every real start has those parts
+`stopped`, so `panels` could never start, and `panel-enhancements` (which requires `panels`) was parked behind it.
+
+Compounding it: on a failed `panels.init` the loader marked the parts `stopped` — a terminal state — and left their
+half-run iterators in `parts`, so a retry would have skipped them in `prepareParts` and resumed a dead generator.
+
+Fixes: `unmetDependencies` is now **one** predicate shared by the activation loop and the reporting sweep (they
+previously disagreed — the loop accepted `registered/active/blocked`, the sweep demanded `active`, which is why a row
+was reported blocked while the loop was willing to start it). A part in any of `registered/active/blocked/stopped` is
+startable by its coordinator; a part that is `failed` or absent still blocks it and is named with its error. Recovery
+now returns the parts to `registered` and clears their iterators.
+
 ### Correction: the tray is re-created, not moved (owner's second idle run, 2026-12-03)
 
 The idle probe did not move: `frames n=206 mean=58.1ms over50=145`, and this time the node names were specific:

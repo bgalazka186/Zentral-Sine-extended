@@ -477,15 +477,19 @@ test("an optional part with no source is blocked, never thrown, and an active on
 
 test("a blocked row names its unmet dependency, and the failure behind it", () => {
   const SWEEP = cut("      for (const r of records.values())\n        if (r.state === \"registered\" || r.state === \"blocked\") {", "\n    } finally {");
+  // The rule itself lives in one predicate now, shared with the activation loop, so the test runs the real one
+  // instead of a second copy that can drift from it.
+  const PREDICATE = cut("  const STARTABLE_SOURCE_STATES = ", "  function activateReady() {");
   const sweep = (rows) => {
     const records = new Map(rows.map((row) => [row.id, row]));
-    new Function("records", "return (() => {" + SWEEP + "})();")(records);
+    const MANIFEST = rows.filter((row) => row.part).map((row) => ({ id: row.id, part: true }));
+    new Function("records", "MANIFEST", "return (() => {" + PREDICATE + "\n" + SWEEP + "})();")(records, MANIFEST);
     return records;
   };
   const blocked = sweep([
     { id: "panels", state: "failed", error: "TypeError: ctx.periodicFallbackPollingEnabled is not a function\n  at init" },
     { id: "panel-enhancements", state: "registered", requires: ["panels"] },
-    { id: "geometry", state: "active" },
+    { id: "geometry", part: true, state: "active" },
   ]);
   const reason = blocked.get("panel-enhancements").reason;
   assert.match(reason, /^panels=failed/, "the unmet dependency is named first, with its own state");
@@ -493,12 +497,48 @@ test("a blocked row names its unmet dependency, and the failure behind it", () =
   // The owner's `panels` row listed all six sources and named nothing: each one now carries its state.
   const panels = sweep([
     { id: "panels", state: "blocked", sources: ["geometry", "panel-toolbar", "panel-styles"] },
-    { id: "geometry", state: "active" },
-    { id: "panel-toolbar", state: "blocked" },
+    // (panel-styles has no row at all: that is the only kind of source that can stop a coordinator.)
+    { id: "geometry", part: true, state: "active" },
+    { id: "panel-toolbar", part: true, state: "blocked" },
   ]);
-  assert.equal(panels.get("panels").reason, "panel-toolbar=blocked, panel-styles=missing",
-    "only the sources that are not active are listed, each with its state");
+  // A `blocked` part is startable (its coordinator resumes it), so only the one with no source at all is named.
+  assert.equal(panels.get("panels").reason, "panel-styles=missing",
+    "only the sources that cannot start are listed, each with its state");
   assert.doesNotMatch(reason, /\n/, "the stack is not pasted into the reason");
+  // THE DEADLOCK (owner's run, 2026-12-03): `panels` was blocked in every pass with all six of its sources
+  // `stopped`, and `panel-enhancements` was parked behind it. A source is a part of the coordinator itself, armed by
+  // `panels.init()` via `runPart`, so demanding it `active` first blocks the only thing that can activate it — and
+  // every real start begins with those parts `stopped`. The gate is `unmetDependencies`, run here for real.
+  const gate = (rows, id) => {
+    const records = new Map(rows.map((row) => [row.id, row]));
+    const MANIFEST = rows.filter((row) => row.part).map((row) => ({ id: row.id, part: true }));
+    return new Function("records", "MANIFEST", "return (() => {" + PREDICATE + "\nreturn unmetDependencies;})();")(
+      records,
+      MANIFEST,
+    )(records.get(id) || { requires: [id] });
+  };
+  const parts = ["geometry", "corner-panels", "panel-toolbar", "extension-settings", "browser-integrations", "panel-styles"];
+  const fresh = [
+    { id: "panels", state: "registered", requires: ["apps", "base-bridge"], sources: parts },
+    { id: "apps", state: "active" },
+    { id: "base-bridge", state: "active" },
+    ...parts.map((id) => ({ id, part: true, state: "stopped" })),
+  ];
+  assert.deepEqual(gate(fresh, "panels"), [],
+    "a coordinator is never held back by parts that only it can activate");
+  // A dead or absent part is a different matter: that is a real fault, and it is named.
+  const dead = fresh.map((row) => (row.id === "geometry" ? { id: "geometry", part: true, state: "failed" } : row))
+    .filter((row) => row.id !== "panel-styles");
+  assert.deepEqual(gate(dead, "panels"), ["geometry", "panel-styles"], "a failed part and a missing one both count");
+  const swept = sweep([
+    { id: "panels", state: "registered", requires: ["apps"], sources: ["geometry"] },
+    { id: "apps", state: "active" },
+    { id: "geometry", part: true, state: "failed", error: "TypeError: boom\n at geometry" },
+    { id: "panel-enhancements", state: "registered", requires: ["panels"] },
+  ]);
+  assert.equal(swept.get("panels").reason, "geometry=failed — geometry failed: TypeError: boom",
+    "and the report behind it names the part and its error");
+  assert.equal(swept.get("panel-enhancements").reason, "panels=blocked", "what requires it says so precisely");
   const cycle = sweep([{ id: "a", state: "registered", requires: [] }]);
   assert.equal(cycle.get("a").reason, "Dependency cycle", "a row with no unmet dependency keeps the old wording");
 });

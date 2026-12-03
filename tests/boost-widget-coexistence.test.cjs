@@ -407,6 +407,72 @@ function siblingList(order) {
   return { host, named, children };
 }
 
+test("1a. In a real DOM the tray accepts the settled order — compareDocumentPosition says PRECEDING (2), not 4", () => {
+  // The owner's idle probe moves the tray and the tile 161-162 times in 12 s, once per frame. The rule below is why:
+  // `trayPlacementOk` asks `anchor.compareDocumentPosition(tray)` and accepts only DOCUMENT_POSITION_FOLLOWING (4),
+  // which means "the tray comes after its anchor" — the wrong side. A tray correctly placed BEFORE its anchor gets
+  // PRECEDING (2), is judged out of place, and is moved again on every pass; each move un-seats the tile, so the two
+  // swap once per frame. Every fake in this file lacks compareDocumentPosition, so the old tests took the sibling-walk
+  // branch and never saw it. This fake implements the real bitmask.
+  const { trayPlacementOk } = cutPredicates();
+  const PRECEDING = 2, FOLLOWING = 4, DISCONNECTED = 1;
+  const makeHost = (order) => {
+    const host = { id: "navigator-toolbox", nodeType: 1 };
+    const named = {
+      tray: { id: "zentral-sidebar-widgets", className: "zw-tray", nodeType: 1, parentNode: host },
+      tile: { id: "zentral-boost-widget", className: "zbw-card", nodeType: 1, parentNode: host },
+      bottom: { id: "zen-sidebar-bottom-buttons", nodeType: 1, parentNode: host },
+      tabs: { id: "tabbrowser-tabs", nodeType: 1, parentNode: host },
+    };
+    const children = order.map((key) => named[key]);
+    children.forEach((child, index) => {
+      Object.defineProperty(child, "nextSibling", { get: () => children[index + 1] || null });
+      Object.defineProperty(child, "previousSibling", { get: () => children[index - 1] || null });
+      // Spec bitmask relative to the RECEIVER: the argument precedes the receiver -> 2, follows it -> 4.
+      child.compareDocumentPosition = (other) => {
+        const a = children.indexOf(child), b = children.indexOf(other);
+        if (a < 0 || b < 0) return DISCONNECTED;
+        return b < a ? PRECEDING : b > a ? FOLLOWING : 0;
+      };
+    });
+    return { named, target: { parent: host, before: named.bottom } };
+  };
+  // Settled order from the predicate proof: the tray, then the tile between the tray and the anchor, then the anchor.
+  const settled = makeHost(["tabs", "tray", "tile", "bottom"]);
+  assert.equal(
+    trayPlacementOk(settled.named.tray, settled.target),
+    true,
+    "the tray sits before its anchor with another feature's node between: that is the settled order, not a move",
+  );
+  // And a tray that really is on the wrong side is still moved.
+  const wrong = makeHost(["tabs", "bottom", "tile", "tray"]);
+  assert.equal(trayPlacementOk(wrong.named.tray, wrong.target), false, "a tray after its anchor is out of place");
+  // Sidebar chrome between the tray and the anchor is still a move.
+  const chrome = makeHost(["tray", "tabs", "bottom"]);
+  assert.equal(trayPlacementOk(chrome.named.tray, chrome.target), false, "sidebar chrome in the gap means the tray really moved");
+});
+
+test("1a2. When the anchor is the tabs host the tray becomes its own `before`, and that is settled, not a move", () => {
+  // `chooseBottomMount` derives the target for the tabs branch as `before: tabs.nextSibling`. Seat the tray there and
+  // the next pass computes `before === tray`: the tray is its own anchor. The rule used to answer `false` to that, so
+  // it re-inserted itself on every single pass — a move per frame — and each move un-seated the Boost tile. This is
+  // the second, independent mover behind the owner's 161 moves in 12 s.
+  const { trayPlacementOk } = cutPredicates();
+  const host = { id: "navigator-toolbox", nodeType: 1 };
+  const tabs = { id: "tabbrowser-tabs", nodeType: 1, parentNode: host };
+  const tray = { id: "zentral-sidebar-widgets", className: "zw-tray", nodeType: 1, parentNode: host };
+  const children = [tabs, tray];
+  children.forEach((child, index) => {
+    Object.defineProperty(child, "nextSibling", { get: () => children[index + 1] || null });
+    Object.defineProperty(child, "previousSibling", { get: () => children[index - 1] || null });
+  });
+  assert.equal(tray.nextSibling, null);
+  // Exactly what the mount chooser produces on the following pass.
+  const target = { parent: host, before: tabs.nextSibling, anchorId: "tabbrowser-tabs" };
+  assert.equal(target.before, tray, "the chooser returns the tray itself as its own anchor");
+  assert.equal(trayPlacementOk(tray, target), true, "the tray is exactly where that target puts it — no move");
+});
+
 test("1b. The tray and the Boost tile accept the same settled order, so neither can displace the other", () => {
   const { trayPlacementOk, tilePlacementOk } = cutPredicates();
   // Order 1: the pack's documented order, tray then tile, both before the bottom chrome.

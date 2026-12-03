@@ -3888,6 +3888,22 @@
     }
   }
 
+  // The one rule for "may this row start", shared by the activation loop and the sweep that reports blocked rows.
+  // These used to be two copies that disagreed: the activation loop accepted a source that was `registered`, `active`
+  // or `blocked`, while the sweep demanded `active`, so a row was reported `blocked — geometry=stopped, ...` while the
+  // loop below was perfectly willing to start it. A `source` is a part of the coordinator itself; a part that is not
+  // running is exactly what the coordinator starts, so `stopped` is startable too (and unused parts start that way).
+  const STARTABLE_SOURCE_STATES = ["registered", "active", "blocked", "stopped"];
+  const unmetDependencies = (r) => {
+    const partsById = new Map(MANIFEST.filter((m) => m.part).map((m) => [m.id, m]));
+    return [...(r.requires || []), ...(r.sources || [])].filter((id) => {
+      const state = records.get(id)?.state;
+      const part = partsById.get(id);
+      if (part) return !part.optional && !STARTABLE_SOURCE_STATES.includes(state);
+      return state !== "active";
+    });
+  };
+
   function activateReady() {
     if (!activationReady || stopped) return;
     if (activating) {
@@ -3908,16 +3924,7 @@
           const deps = m.requires || [],
             sourceDeps = m.sources || [];
           if (deps.some((id) => records.get(id)?.state !== "active")) continue;
-          if (
-            sourceDeps.some(
-              (id) =>
-                !MANIFEST.find((part) => part.id === id)?.optional &&
-                !["registered", "active", "blocked"].includes(
-                  records.get(id)?.state,
-                ),
-            )
-          )
-            continue;
+          if (sourceDeps.some((id) => unmetDependencies({ sources: [id] }).length)) continue;
           // The full pack owns every feature. A separately installed standalone
           // copy (additional/<module> via Sine) must release its hooks first so
           // native Library/tab code is never hooked twice.
@@ -3999,7 +4006,14 @@
               window.BgalazkaExtensionInitialized = false;
               for (const p of MANIFEST.filter((x) => x.part)) {
                 const pr = records.get(p.id);
-                if (pr.state === "active") pr.state = "stopped";
+                // Not `stopped`: that is terminal for a part — only the coordinator's `runPart` moves it on, and the
+                // coordinator is the thing that just failed. Leaving them `stopped` made `panels` unstartable for the
+                // rest of the session (the owner's run: blocked in all three passes, `retry: still blocked`), because
+                // the activation gate only accepts registered/active/blocked for a source. Reset the iterator too, or
+                // `prepareParts` skips the part as already prepared and `runPart` resumes a half-run generator.
+                if (pr.state !== "disabled") pr.state = "registered";
+                const prepared = parts.get(p.id);
+                if (prepared) prepared.iterator = null;
               }
             }
           }
@@ -4011,9 +4025,7 @@
       for (const r of records.values())
         if (r.state === "registered" || r.state === "blocked") {
           r.state = "blocked";
-          const unmet = [...(r.requires || []), ...(r.sources || [])].filter(
-            (id) => records.get(id)?.state !== "active",
-          );
+          const unmet = unmetDependencies(r);
           // The owner's run reported `panels  refused (blocked) — geometry, corner-panels, panel-toolbar,
           // extension-settings, browser-integrations, panel-styles`: every source at once, which names nothing. A
           // source is only "unmet" if it is not active; say which state each one is in, so the one that actually
