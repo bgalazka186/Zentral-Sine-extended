@@ -38,7 +38,30 @@ function passes(h, api, times) {
 }
 
 (async () => {
-  await test("a repeated layout pass over a still window writes nothing", async () => {
+  await test("the tray is one node for the life of the window: idle passes never re-create it", async () => {
+  // The owner's idle probe counts `div#zentral-sidebar-widgets.zw-tray` added ~145 times in 12 s. `ensureTray()` only
+  // builds a tray when its `tray` variable is null, and that is only ever set in `destroy()`, so a fresh node in the
+  // document means either a second module instance or a tray taken away under us. Neither can be seen by counting
+  // children; node identity can.
+  const h = createFakeSidebarHarness({ ...BASE }, { recordWrites: true });
+  const { api } = h.start();
+  await tick(60);
+  const tray = h.document.getElementById("zentral-sidebar-widgets");
+  assert.ok(tray, "the tray is mounted");
+  assert.match(String(tray.__zwOwner), /^instance:\d+$/, "the tray carries the id of the instance that built it");
+  for (let pass = 0; pass < 20; pass++) {
+    api.remeasure();
+    h.flushRaf();
+    assert.equal(
+      h.document.getElementById("zentral-sidebar-widgets"),
+      tray,
+      "pass " + pass + " kept the same tray node",
+    );
+  }
+  api.destroy();
+});
+
+test("a repeated layout pass over a still window writes nothing", async () => {
     const h = createFakeSidebarHarness({ ...BASE }, { recordWrites: true });
     const { api } = h.start();
     await tick(60);

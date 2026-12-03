@@ -4014,9 +4014,14 @@
           const unmet = [...(r.requires || []), ...(r.sources || [])].filter(
             (id) => records.get(id)?.state !== "active",
           );
+          // The owner's run reported `panels  refused (blocked) — geometry, corner-panels, panel-toolbar,
+          // extension-settings, browser-integrations, panel-styles`: every source at once, which names nothing. A
+          // source is only "unmet" if it is not active; say which state each one is in, so the one that actually
+          // failed is visible instead of a list of six.
           r.reason = r.part
             ? "Panel coordinator did not start"
-            : unmet.join(", ") || "Dependency cycle";
+            : unmet.map((id) => id + "=" + (records.get(id)?.state || "missing")).join(", ") ||
+              "Dependency cycle";
           // Name the cause, not only the dependency: `panel-enhancements` blocked on `panels` says nothing about why
           // panels is gone (the owner's run reported `blocked` for three passes with no clue in it).
           const broken = unmet.find((id) => records.get(id)?.state === "failed");

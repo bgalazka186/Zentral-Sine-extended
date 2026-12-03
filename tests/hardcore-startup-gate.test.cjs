@@ -488,8 +488,16 @@ test("a blocked row names its unmet dependency, and the failure behind it", () =
     { id: "geometry", state: "active" },
   ]);
   const reason = blocked.get("panel-enhancements").reason;
-  assert.match(reason, /^panels/, "the unmet dependency is named first");
+  assert.match(reason, /^panels=failed/, "the unmet dependency is named first, with its own state");
   assert.match(reason, /panels failed: TypeError: ctx\.periodicFallbackPollingEnabled is not a function/, "and the first line of the error behind it");
+  // The owner's `panels` row listed all six sources and named nothing: each one now carries its state.
+  const panels = sweep([
+    { id: "panels", state: "blocked", sources: ["geometry", "panel-toolbar", "panel-styles"] },
+    { id: "geometry", state: "active" },
+    { id: "panel-toolbar", state: "blocked" },
+  ]);
+  assert.equal(panels.get("panels").reason, "panel-toolbar=blocked, panel-styles=missing",
+    "only the sources that are not active are listed, each with its state");
   assert.doesNotMatch(reason, /\n/, "the stack is not pasted into the reason");
   const cycle = sweep([{ id: "a", state: "registered", requires: [] }]);
   assert.equal(cycle.get("a").reason, "Dependency cycle", "a row with no unmet dependency keeps the old wording");

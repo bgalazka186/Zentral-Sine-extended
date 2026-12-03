@@ -310,7 +310,10 @@ async function run(options = {}, source = fast) {
     const w = world({ refuse: ["notes"] });
     w.reasons.set("notes", "Owner feature failed: boom");
     await vm.runInNewContext(fast, w.sandbox);
-    assert.ok(w.logs.some((line) => /notes: refused \(active\), no measurement spent — Owner feature failed: boom/.test(line)), "the console says why");
+    assert.ok(
+      w.logs.some((line) => /notes: refused \(active\), no measurement spent; retry: unchanged — Owner feature failed: boom/.test(line)),
+      "the console says why: " + JSON.stringify(w.logs.filter((line) => line.includes("notes"))),
+    );
     const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
     assert.match(report, /NOT MEASURED/);
     assert.match(report, /notes {2,}refused \(active\) — Owner feature failed: boom/);

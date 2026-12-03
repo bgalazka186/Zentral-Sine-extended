@@ -3078,6 +3078,10 @@
       ) || null;
 
       let tray = null;
+      // A module-level counter: two different ids in one window mean the module was evaluated twice (the classic
+      // "userscript loaded twice" or "standalone copy plus the full pack"), not that one instance re-mounted.
+      let instanceId = (window.__zwInstanceSeq || 0) + 1;
+      window.__zwInstanceSeq = instanceId;
       let observedHost = null;
       let observedVideo = null;
       let resizeObserver = null;
@@ -3178,6 +3182,14 @@
         if (disposed) return null;
         if (!tray) {
           const existing = document.getElementById?.(TRAY_ID);
+          // The owner's idle probe counts a fresh `div#zentral-sidebar-widgets.zw-tray` added ~145 times in 12 s, which
+          // can only come from this branch: either a new module instance is mounting over an old tray, or the tray was
+          // taken out of the document under us. One line says which, and only when it is not the first mount of a
+          // fresh window (a normal start has no existing tray and stays silent).
+          if (existing) {
+            const owner = existing.__zwOwner || "not ours";
+            console.warn("[ZentralWidgets] tray re-created; the node already in the document was", owner);
+          }
           if (existing) existing.remove();
           tray = document.createElement("div");
           tray.id = TRAY_ID;
@@ -3185,6 +3197,9 @@
           tray.hidden = true;
           tray.setAttribute("role", "region");
           tray.setAttribute("aria-label", tw("tray.label"));
+          try {
+            tray.__zwOwner = "instance:" + (instanceId++);
+          } catch (_) {}
         }
         const rt = getRuntime();
         const fallbackSidebar =

@@ -454,8 +454,24 @@
     const applied = turnOff(id);
     // A refused switch measures nothing: say so instead of spending a window on a row that changed no state.
     if (applied !== "suspended" && applied !== "paused") {
-      console.log(`[feature probe]       ${id}: ${applied}, no measurement spent` + (whyOf(id) ? " — " + whyOf(id) : ""));
-      rows.push({ kind: "skipped", feature: id, pass, skipped: applied, seconds: 0 });
+      // ...but a refused row that is `failed` or `blocked` is exactly the row `retry()` can bring back. The owner's
+      // run reported `panels  refused (blocked)` in all three passes with no recovery attempt at all, because the
+      // retry only lived on the switch-back path, and a row that was never switched has no switch-back.
+      const broken = stateOf(id);
+      let recovered = "unchanged";
+      if (["failed", "blocked"].includes(broken) && typeof runtime.retry === "function") {
+        let ok = false;
+        try {
+          ok = runtime.retry(id) === true;
+        } catch (error) {
+          console.warn("[feature probe] retry failed", id, error);
+        }
+        recovered = ok && !["failed", "blocked"].includes(stateOf(id))
+          ? "recovered (" + broken + " → " + stateOf(id) + ")"
+          : "still " + stateOf(id);
+      }
+      console.log(`[feature probe]       ${id}: ${applied}, no measurement spent; retry: ${recovered}` + (whyOf(id) ? " — " + whyOf(id) : ""));
+      rows.push({ kind: "skipped", feature: id, pass, skipped: applied, recovered, seconds: 0 });
       return;
     }
     await sleep(CONFIG.settleMs);
@@ -615,7 +631,10 @@
   const skipped = rows.filter((row) => row.kind === "skipped");
   if (skipped.length) {
     const byFeature = new Map();
-    for (const row of skipped) byFeature.set(row.feature, row.skipped + (whyOf(row.feature) ? " — " + whyOf(row.feature) : ""));
+    for (const row of skipped) {
+      const note = [row.recovered && row.recovered !== "unchanged" ? "retry: " + row.recovered : "", whyOf(row.feature)].filter(Boolean).join(" — ");
+      byFeature.set(row.feature, row.skipped + (note ? " — " + note : ""));
+    }
     lines.push("", "NOT MEASURED");
     for (const [feature, why] of byFeature) lines.push(`  ${String(feature).padEnd(20)} ${why}`);
   }

@@ -329,6 +329,49 @@ Two neighbouring bugs found on the way: `runPart()` checked `optional` *after* t
 dead code for an optional part whose source is not in the pack; and a row measured in only 1 of 3 passes was shown in
 the summary as if it were a median — it now says `[1/3 passes — not a median, read with care]`.
 
+### Correction: the tray is re-created, not moved (owner's second idle run, 2026-12-03)
+
+The idle probe did not move: `frames n=206 mean=58.1ms over50=145`, and this time the node names were specific:
+
+```
+added:   div#zentral-sidebar-widgets.zw-tray 145, div#zentral-boost-widget.zbw-card 143, #text 87
+removed: div#zentral-sidebar-widgets.zw-tray 145, div#zentral-boost-widget.zbw-card 143, #text 87
+```
+
+`div#…zw-tray` is the node **with its class**, which is only ever produced by `ensureTray()`'s create branch. A moved
+tray would be `#zentral-sidebar-widgets` with no class shown, because the name is taken from a live node. So the tray
+is not being re-ordered — a **new one is being built and the old one removed**, ~145 times in 12 s, and the sibling
+order fix above was aimed at the wrong mechanism (the numbers are unchanged: 166 before it, 145 after). That
+correction is the honest state of this: the placement rules were a real defect in their own right and are fixed, but
+they were not this loop.
+
+What can build a second tray: `ensureTray()` only constructs one when its own `tray` variable is null, and that
+variable is only set to null in `destroy()`. So either a second module instance is mounting in the same window, or the
+tray is being taken out of the document under it. Both are now observable instead of inferred:
+
+- the tray carries `__zwOwner = instance:<n>`, from a module-level counter shared on `window.__zwInstanceSeq`: two
+  different numbers in one window mean the module was evaluated twice (a standalone copy beside the full pack, or a
+  double userscript load), not one instance re-mounting;
+- `ensureTray()` logs one line when it finds a tray already in the document, and says whether that node was ours and
+  from which instance. A normal start has no existing tray and stays silent.
+- `tests/ow-134` case 8 asserts **node identity** across 20 idle passes: the same object, not just the same child index.
+
+### Why `panels` is `blocked` in that same run
+
+The probe's skip line is the whole diagnosis, and it is unusable as written:
+
+```
+panels  refused (blocked) — geometry, corner-panels, panel-toolbar, extension-settings, browser-integrations,
+                            panel-styles
+```
+
+That is the activation sweep listing every source that is not `active`, which is every source whenever the coordinator
+itself has stopped. It names six things and identifies none. The sweep now prints each unmet source **with its state**
+(`panel-toolbar=blocked, panel-styles=missing`), so the one that actually failed is visible. The probe also now
+requests one `retry()` for a row it refused to switch: it previously only retried on the switch-back path, and a row
+that was never switched has no switch-back — which is why `panels` reported `refused (blocked)` in all three passes
+with no recovery attempt at all.
+
 ### The answer: the tray and the Boost tile moved each other 166 times in 12 s (2026-12-03)
 
 The idle probe on a window with the sidebar visible, the tray on screen and video playing produced the line that ends
