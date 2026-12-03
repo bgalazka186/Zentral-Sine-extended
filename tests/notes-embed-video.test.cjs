@@ -157,20 +157,6 @@ test("the action can never be silent: every way it can do nothing says something
   assert.match(action, /" player added · " \+ mediaEmbedLine\(href\)/);
 });
 
-test("the frame is built only on a click, with a parent the player accepts, and it is sandboxed", () => {
-  const render = source.slice(source.indexOf("function renderTwitchPoster("), source.indexOf("function renderYouTubePoster("));
-  assert.ok(render.length > 200, "renderTwitchPoster is where this test cuts it");
-  assert.match(render, /poster\.addEventListener\("click"/, "the frame is created by the click handler");
-  assert.match(render, /src: embed\.src \+ "&parent=twitch\.tv&autoplay=true"/, "a documented `parent`, added only here");
-  assert.match(render, /sandbox: "allow-scripts allow-same-origin allow-presentation"/);
-  assert.match(render, /referrerpolicy: "strict-origin-when-cross-origin"/);
-  // Nothing runs before the click: the poster itself has no address, no iframe, no network call.
-  const beforeClick = render.slice(0, render.indexOf("poster.addEventListener"));
-  assert.doesNotMatch(beforeClick, /"iframe"|src:|fetch\(/, "rendering a note contacts nobody");
-  // And the reader picks the provider from the node, not from a URL it re-parses.
-  assert.match(source, /if \(n\.twitch\) renderTwitchPoster\(parent, n\.twitch, n\.alt, n\.width\);/);
-});
-
 test("export keeps the address as text, with its provider named", () => {
   const html = source.slice(source.indexOf('else if (n.t === "youtube") out += \'<span class="zn-video-placeholder">'));
   assert.match(source, /n\.twitch \? "Twitch: " \+ escHtml/, "the HTML export names Twitch");

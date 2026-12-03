@@ -31671,42 +31671,44 @@ __zentralShim.register = function (def) {
     // (the player only checks the value against the embedding site's host, and this is the host the person came from).
     // The frame is same-origin-isolated from the note by `sandbox` and `referrerpolicy`, so the note still learns
     // nothing about the page.
-    function renderTwitchPoster(parent, embed, label = "", width = 0) {
-      if (!embed || !/^(?:[A-Za-z0-9_]{1,25}|\d{1,20})$/.test(String(embed.id || ""))) return;
-      const title = String(label || embed.label || "Twitch").slice(0, 160);
-      const card = h("div", { class: "zn-video-embed zn-video-twitch" });
-      if (Number.isInteger(width) && width > 0) card.style.width = width + "px";
-      const poster = h("button", { type: "button", class: "zn-video-poster", title: "Load Twitch stream", "aria-label": "Load Twitch: " + title });
-      poster.append(
-        h("span", { class: "zn-video-play", "aria-hidden": "true" }, "\u25b6"),
-        h("span", { class: "zn-video-poster-title" }, title),
-        h("span", { class: "zn-video-poster-hint" }, "Click to load from Twitch"),
-      );
-      poster.addEventListener("click", (event) => {
+    function providerLink(provider, url, env) {
+      const button = h("button", { type: "button", class: "zn-btn" }, "Open on " + provider);
+      button.addEventListener("click", event => {
         event.preventDefault();
         event.stopPropagation();
-        const frame = h("iframe", {
-          class: "zn-video-frame",
-          title,
-          src: embed.src + "&parent=twitch.tv&autoplay=true",
-          loading: "lazy",
-          referrerpolicy: "strict-origin-when-cross-origin",
-          sandbox: "allow-scripts allow-same-origin allow-presentation",
-          allow: "autoplay; fullscreen; encrypted-media; picture-in-picture",
-          allowfullscreen: true,
-        });
-        frame.style.width = "100%";
-        frame.style.aspectRatio = "16 / 9";
-        frame.style.border = "0";
-        card.replaceChildren(frame);
-        card.dataset.state = "loaded";
+        env.openLink(url);
+      });
+      return button;
+    }
+    function renderTwitchPoster(parent, embed, label, width, env) {
+      // Notes has no HTTPS parent domain to give Twitch. Load the actual channel or VOD
+      // in a remote content browser instead of claiming twitch.tv is the embedding site.
+      const path = embed?.kind === "channel" && /^[A-Za-z0-9_]{1,25}$/.test(embed.channel || "") ? embed.channel
+        : embed?.kind === "video" && /^\d{1,20}$/.test(embed.video || "") ? "videos/" + embed.video : null;
+      if (!path) return;
+      const url = "https://www.twitch.tv/" + path;
+      const card = h("div", { class: "zn-video-embed zn-video-twitch" });
+      if (Number.isInteger(width) && width > 0) card.style.width = width + "px";
+      const poster = h("button", { type: "button", class: "zn-video-poster" },
+        h("span", { class: "zn-video-poster-title" }, label || embed.label),
+        h("span", { class: "zn-video-poster-hint" }, "Click to load from Twitch"));
+      poster.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!document.createXULElement) return env.openLink(url);
+        const browser = document.createXULElement("browser");
+        browser.setAttribute("type", "content");
+        browser.setAttribute("remote", "true");
+        browser.setAttribute("class", "zn-video-frame");
+        browser.setAttribute("src", url);
+        card.replaceChildren(browser, providerLink("Twitch", url, env));
       });
       card.append(poster);
       parent.append(card);
     }
     // YouTube is never contacted while rendering a note. The accessible poster is local chrome;
     // only an explicit click creates the youtube-nocookie iframe.
-    function renderYouTubePoster(parent, videoId, label = "", width = 0) {
+    function renderYouTubePoster(parent, videoId, label, width, env) {
       if (!/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) return;
       const title = String(label || "YouTube video").slice(0, 160);
       const card = h("div", { class: "zn-video-embed" });
@@ -31724,7 +31726,8 @@ __zentralShim.register = function (def) {
           class: "zn-video-frame",
           title,
           src: "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1",
-          loading: "lazy",
+          type: "content",
+          loading: "eager",
           referrerpolicy: "strict-origin-when-cross-origin",
           sandbox: "allow-scripts allow-same-origin allow-presentation",
           allow: "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share",
@@ -31733,7 +31736,7 @@ __zentralShim.register = function (def) {
         frame.style.width = "100%";
         frame.style.aspectRatio = "16 / 9";
         frame.style.border = "0";
-        card.replaceChildren(frame);
+        card.replaceChildren(frame, providerLink("YouTube", "https://www.youtube.com/watch?v=" + videoId, env));
         card.dataset.state = "loaded";
       });
       card.append(poster);
@@ -31855,8 +31858,8 @@ __zentralShim.register = function (def) {
           parent.append(sup);
         } else if (n.t === "youtube") {
           // 2.3: the same node carries either provider; `twitch` is set only by the Twitch parser.
-          if (n.twitch) renderTwitchPoster(parent, n.twitch, n.alt, n.width);
-          else renderYouTubePoster(parent, n.videoId, n.alt, n.width);
+          if (n.twitch) renderTwitchPoster(parent, n.twitch, n.alt, n.width, env);
+          else renderYouTubePoster(parent, n.videoId, n.alt, n.width, env);
         } else if (n.t === "video" && n.asset) {
           renderLocalVideo(parent, n.asset, n.alt, n.width, env);
         } else if (n.t === "file" && n.asset) {
@@ -34122,13 +34125,13 @@ __zentralShim.register = function (def) {
         if (spec.youtube) {
           parent.classList.add("zn-embed-video");
           parent.dataset.state = "ready";
-          renderYouTubePoster(parent, spec.youtube.id, "YouTube video", spec.width);
+          renderYouTubePoster(parent, spec.youtube.id, "YouTube video", spec.width, env);
           return;
         }
         if (spec.twitch) {
           parent.classList.add("zn-embed-video");
           parent.dataset.state = "ready";
-          renderTwitchPoster(parent, spec.twitch, spec.twitch.label, spec.width);
+          renderTwitchPoster(parent, spec.twitch, spec.twitch.label, spec.width, env);
           return;
         }
         if (spec.videoAsset) {

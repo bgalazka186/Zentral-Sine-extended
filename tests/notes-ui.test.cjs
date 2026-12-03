@@ -251,10 +251,21 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     const frame = read.all().find((e) => e.tag === "iframe");
     assert.ok(frame);
     assert.equal(frame.getAttribute("src"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
-    assert.equal(frame.getAttribute("loading"), "lazy");
+    assert.equal(frame.getAttribute("loading"), "eager");
     assert.equal(frame.getAttribute("referrerpolicy"), "strict-origin-when-cross-origin");
     assert.match(frame.getAttribute("sandbox"), /allow-scripts/);
     assert.equal(frame.getAttribute("allowfullscreen"), "");
+    const fallback = read.all().find(e => e.tag === "button" && e.textContent === "Open on YouTube");
+    fallback.click();
+    assert.deepEqual(envCalls.at(-1), ["link", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
+    type(ta, "![](https://www.twitch.tv/some_channel)");
+    await new Promise(r => setTimeout(r, 400)); await flushRaf();
+    const twitch = read.querySelector(".zn-video-poster");
+    assert.match(twitch.textContent, /Click to load from Twitch/);
+    twitch.click();
+    const browser = read.all().find(e => e.tag === "browser");
+    if (browser) assert.equal(browser.getAttribute("src"), "https://www.twitch.tv/some_channel");
+    else assert.deepEqual(envCalls.at(-1), ["link", "https://www.twitch.tv/some_channel"]);
   });
 
   await test("local video transclusion creates a native player from the note assets folder", async () => {
