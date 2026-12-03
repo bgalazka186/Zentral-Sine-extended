@@ -53,6 +53,37 @@ the current Zentral source, not a claim about a shipped Twilight build.
   link from another app; confirm no Zentral panel/widget is duplicated or
   stretched.
 
+## Little Zen: resolved against the real 1.25b tree (2026-12-03)
+
+The readiness audit above deferred the Little Zen question because no tagged build carried it: *"the exact Little Zen
+window type, DOM, toolbox, sidebar and settings entry points are not available in a tagged build."* It is tagged now
+(`v1.25b`, published 2026-11-29), and the answer is the worse of the two branches it guessed at.
+
+`src/zen/little-window/ZenLittleWindow.sys.mjs` opens the window with `BrowserWindowTracker.openWindow`, so it is the
+**same `browser.xhtml` chrome** as a normal window — and `ZenLittleWindow.sys.mjs` sizes it to
+`LITTLE_WINDOW_BAR_WIDTH`/`LITTLE_WINDOW_BAR_HEIGHT` when it has no URL. The technical window gate (toolbar visible,
+`chromehidden` without `toolbar`, `windowtype === "navigator:browser"`) therefore found nothing wrong with it and the
+whole mod would have loaded: tray, panels, Notes projections, Boost card and every timer, into a window with no sidebar
+column to draw any of it in.
+
+The marker to gate on is in `ZenLittleWindowChrome.mjs`: `URLBAR_ONLY_ATTRIBUTE = "zen-little-window-urlbar-only"`, set
+on the document element in the URL-bar-only mode. The gate now reads that attribute, and the `zen-little-window-` class
+prefix as well (the attribute is only set in that one mode). Both `loader/Zentral.uc.js` and the standalone shim
+(`loader/standalone/ZentralStandaloneShim.js`, which every bundle carries a copy of) say:
+
+```
+return "a Little Zen window (1.25b: URL-bar-sized, no sidebar)";
+```
+
+`tests/window-gate.test.cjs` covers the attribute, the class, and that a normal window is still loaded — and it checks
+the bundle's own copy of the gate, not only the shim's, because a standalone mod runs without the full pack.
+
+**Not changed, and why:** the enumerators `Services.wm.getEnumerator("navigator:browser")` in Notes, video scheduling and
+the standalone Notes bundle will still *see* a Little Zen window. Skipping it is the right answer for the gate, but an
+enumerator that iterates one is only reading it; a mod that draws into it is what the gate prevents. Whether links from
+other apps should open Zentral panels inside Little Zen stays an owner product decision — the default is now "no", which
+is also what the release notes imply (a link-only window).
+
 ## Actions / OWNER GATE
 
 No code change is made from the release-notes text alone: the exact Little Zen

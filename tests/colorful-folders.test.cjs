@@ -10,6 +10,8 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "additional/folders/ZentralColorfulFolders.uc.js"), "utf8");
+// The rules moved to a real file in 5a2e346; a rule assertion has to read the sheet, not the script that loads it.
+const sheet = fs.readFileSync(path.join(root, "additional/folders/ZentralColorfulFolders.css"), "utf8");
 let registration;
 const window = {
   ZentralRuntime: {
@@ -214,9 +216,9 @@ test("opacity is applied per layer and accent, tint and hover now reach plain pr
   assert.match(r.properties["--zen-folder-behind-bgcolor"], /40%, transparent\)/);
   assert.match(r.properties["--bgalazka-fc-hover"], /0%, transparent\)/, "0% is a real value");
   for (const p of ["--bgalazka-fc-accent", "--bgalazka-fc-tint", "--bgalazka-fc-hover"]) assert.ok(r.properties[p], p);
-  assert.match(source, /box-shadow: inset 2px 0 0 0 var\(--bgalazka-fc-accent\)/);
-  assert.match(source, /\.tab-group-line[\s\S]{0,180}background-color: var\(--bgalazka-fc-accent\)/);
-  assert.match(source, /zen-folder\[\$\{LAYERS_ATTR\}~="hover"\] > \.tab-group-label-container:hover/);
+  assert.match(sheet, /box-shadow: inset 2px 0 0 0 var\(--bgalazka-fc-accent\)/);
+  assert.match(sheet, /\.tab-group-line[\s\S]{0,180}background-color: var\(--bgalazka-fc-accent\)/);
+  assert.match(sheet, /zen-folder\[__FC_LAYERS_ATTR__~="hover"\] > \.tab-group-label-container:hover/);
 });
 test("ignore-label option removes only our label color", () => {
   const on = F.resolve({ b: "#336699", d: {}, o: {} }, 1, env({ ignoreLabel: true }));

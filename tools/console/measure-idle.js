@@ -201,15 +201,24 @@
     const pause = w.ZentralRuntime?.performance?.snapshot?.() ?? null;
     const before = cpu ? cpu.sample() : null;
     const t0 = now();
-    await sleep(CONFIG.seconds * 1000);
-    const t1 = now();
-    const after = cpu ? cpu.sample() : null;
-    stopped = true;
-    w.cancelAnimationFrame(raf);
-    w.clearInterval(heartbeat);
-    w.removeEventListener("MozAfterPaint", onPaint, true);
-    mo.disconnect();
-    try { observer?.disconnect(); } catch (_) {}
+    let t1 = t0;
+    let after = before;
+    // The listeners, the rAF loop and the two observers are released on the way out of the row, whatever happened in
+    // it. Before, they were released after the await on the happy path only: a throw in between (a getter that is gone
+    // after a hot reload, a sample that fails) left a rAF loop and a document observer running in the window, which is
+    // exactly the cost the probe exists to measure.
+    try {
+      await sleep(CONFIG.seconds * 1000);
+      t1 = now();
+      after = cpu ? cpu.sample() : null;
+    } finally {
+      stopped = true;
+      w.cancelAnimationFrame(raf);
+      w.clearInterval(heartbeat);
+      w.removeEventListener("MozAfterPaint", onPaint, true);
+      mo.disconnect();
+      try { observer?.disconnect(); } catch (_) {}
+    }
     const wall = t1 - t0;
     return {
       level, seconds: wall / 1000, status, pause, paints,

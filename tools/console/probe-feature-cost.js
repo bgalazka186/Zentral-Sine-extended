@@ -320,16 +320,25 @@
     const procsBefore = flattenProcs(await procInfo());
     const before = cpu ? cpu.sample() : null;
     const t0 = now();
-    await sleep(CONFIG.seconds * 1000);
-    const t1 = now();
-    const after = cpu ? cpu.sample() : null;
-    const procsAfter = flattenProcs(await procInfo());
-    stopped = true;
-    w.cancelAnimationFrame(raf);
-    w.clearInterval(heartbeat);
-    w.removeEventListener("MozAfterPaint", onPaint, true);
-    mo.disconnect();
-    try { observer?.disconnect(); } catch (_) {}
+    let t1 = t0;
+    let after = before;
+    let procsAfter = procsBefore;
+    // Released on the way out of the row, whatever happened in it. `procInfo()` awaits a chrome promise and the sleep
+    // can be interrupted; before this, a rejection in between left a rAF loop, a 100 ms timer and two document
+    // observers running in the window — a probe that costs the window it is measuring.
+    try {
+      await sleep(CONFIG.seconds * 1000);
+      t1 = now();
+      after = cpu ? cpu.sample() : null;
+      procsAfter = flattenProcs(await procInfo());
+    } finally {
+      stopped = true;
+      w.cancelAnimationFrame(raf);
+      w.clearInterval(heartbeat);
+      w.removeEventListener("MozAfterPaint", onPaint, true);
+      mo.disconnect();
+      try { observer?.disconnect(); } catch (_) {}
+    }
     const wall = t1 - t0;
     return {
       label, seconds: wall / 1000, status, pause: pauseState, paints,

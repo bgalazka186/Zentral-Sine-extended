@@ -13,7 +13,13 @@ const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 
 const win = (attrs = {}, { toolbarVisible, throws = false } = {}) => ({
   toolbar: toolbarVisible === undefined ? { visible: true } : { visible: toolbarVisible },
-  document: { documentElement: { getAttribute: (n) => { if (throws) throw new Error("x"); return attrs[n] ?? null; } } },
+  document: {
+    documentElement: {
+      getAttribute: (n) => { if (throws) throw new Error("x"); return attrs[n] ?? null; },
+      // A real documentElement always has this; Little Zen's marker is read through it.
+      hasAttribute: (n) => { if (throws) throw new Error("x"); return attrs[n] != null; },
+    },
+  },
 });
 const a = src.indexOf("  function zentralWindowSkipReason("), b = src.indexOf("  {\n    let reason = \"\";", a);
 assert.ok(a > 0 && b > a, "gate found");
@@ -102,7 +108,7 @@ function bundle(file, popup) {
   const logs = [];
   const bundleSrc = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   const w = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, setTimeout: () => 0, clearTimeout() {},
-    document: { documentElement: { getAttribute: () => null, hasAttribute: () => false }, addEventListener() {}, getElementById: () => null, querySelector: () => null, readyState: "loading" },
+    document: { documentElement: { getAttribute: (name) => (popup && name === "zen-little-window-urlbar-only" ? "true" : null), hasAttribute: (name) => Boolean(popup && name === "zen-little-window-urlbar-only") }, addEventListener() {}, getElementById: () => null, querySelector: () => null, readyState: "loading" },
     toolbar: { visible: !popup } };
   w.window = w;
   const Services = { prefs: { getPrefType: () => 0, getStringPref: (k, d) => d, getBoolPref: (k, d) => d, getIntPref: (k, d) => d, addObserver() {}, removeObserver() {}, prefHasUserValue: () => false },
@@ -121,8 +127,23 @@ test("a built standalone mod starts in a normal window and not in a popup", () =
     assert.equal(normal.skipped, undefined);
     const popup = bundle(file, true);
     assert.deepEqual(popup.features, [], file + " must not start in a popup");
-    assert.match(popup.skipped, /popup window/);
+    assert.match(popup.skipped, /popup window|Little Zen/);
     assert.equal(popup.logs.length, 1);
   }
 });
+test("Little Zen (Twilight 1.25t) is skipped: it is browser.xhtml with no room for a sidebar", () => {
+  // The 1.25t readiness audit deferred this: "the exact Little Zen window type, DOM, toolbox, sidebar ... are not
+  // available in a tagged build". They are now. `src/zen/little-window/ZenLittleWindow.sys.mjs` opens the window with
+  // `BrowserWindowTracker.openWindow`, so it is the SAME browser.xhtml chrome as a normal window — the technical gate
+  // below (toolbar, chromehidden, windowtype) sees nothing wrong with it, and the whole mod would load into a window
+  // that has no sidebar to draw in. `ZenLittleWindowChrome.mjs` marks its document element with
+  // `zen-little-window-urlbar-only`; that is the marker to gate on, and the class prefix is checked too because the
+  // attribute is only set in the URL-bar-only mode.
+  const reason = (attrs) => gate(win(attrs), "all", []);
+  assert.match(reason({ "zen-little-window-urlbar-only": "true" }), /Little Zen/, "the marked window is named");
+  assert.match(reason({ class: "zen-little-window-download-close" }), /Little Zen/, "and so is the class-marked one");
+  assert.equal(reason({}), "", "a normal window still loads");
+  assert.equal(reason({ windowtype: "navigator:browser" }), "", "a normal navigator:browser window still loads");
+});
+
 console.log(`\n${passed} passed`);

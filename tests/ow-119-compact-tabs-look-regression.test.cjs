@@ -22,16 +22,19 @@ const NOTES_CSS = "additional/notes/ZentralNotes.css";
 // 04be3bae patch. The three generated standalone version markers are normalized so
 // repo-wide Sine update bumps do not look like compact-tabs code changes. Any other
 // compact-tabs change must update this guard on purpose.
+// Re-pins, each with its reason (the snapshot exists to catch an accidental change, not a deliberate one):
+//   2026-12-03  the repair sheet moved to a file (0b7dd94) — both files; and the Little Zen window gate (1.25b)
+//               landed in the shared standalone shim, which every bundle carries. Behaviour unchanged, both green.
 const COMPACT_SNAPSHOT = {
   "additional/tabs/ZentralTabDensity.css": "5b5fb92e063fe783e150427ff03e0e0cdf5e763a60be8a571be38327d2904092",
-  "additional/tabs/compact-hover/ZentralCompactHover.uc.js": "18c4950fb8ba45d318c1b9d71fad79f580059942d86ae36128a3cc192dc4c089",
+  "additional/tabs/compact-hover/ZentralCompactHover.uc.js": "2611b3a269323958a238e6a2e69cfd57def9fdf5687345106a0b6a03bbc87b88",
   // Updated on purpose 2026-11-29: the standalone bundle starts with the shared shim, which gained the popup-window gate
   // (loader/standalone/ZentralStandaloneShim.js). ZentralCompactHover.uc.js above (the module itself) is unchanged.
   // Updated on purpose 2026-12-03: the same shared shim copies nativeSidebarRect and nativeSidebarSide from the runtime,
   // and those two now take the sidebar element a caller has already resolved (performance P2, the cheap layout pass).
   // Updated on purpose 2026-12-03: the same shared shim copies the runtime's feature scope, which gained counts()
   // (the measurement harness reads what a scope holds). ZentralCompactHover.uc.js above (the module itself) is unchanged.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "0af80bc9353db2a3912b156d764f1466895eb4e84cc8a69480aba86c2c4f66ed",
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "267ed73c89a7eb4e2575b992a28258602b56151a8218213b647c6fd0665358e1",
 };
 
 const sha256 = (rel) => {

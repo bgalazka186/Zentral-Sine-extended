@@ -8,6 +8,20 @@ const makeFakeDom = require("./helpers/fake-dom.cjs");
 
 const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "additional/folders/ZentralColorfulFolders.uc.js"), "utf8");
+// The rules moved out of the script into a real file (5a2e346: "six sheets no scanner could see"), and the file uses
+// __FC_*__ tokens where the template literal had ${...}. A selector assertion must read the sheet, with the tokens
+// resolved the way the module resolves them, or it is testing a string that no longer exists.
+const sheet = fs
+  .readFileSync(path.join(root, "additional/folders/ZentralColorfulFolders.css"), "utf8")
+  .split("__FC_MARK__").join("[bgalazka-fc]")
+  .split("__FC_LAYERS_ATTR__").join("bgalazka-fc-layers")
+  .split("__FC_LINE_HOT_ATTR__").join("bgalazka-fc-line-hot")
+  .split("__FC_HIT_WIDTH__").join("10px");
+// What the old template spoke, spoken again over the real sheet, so the assertions below stay literal.
+const css = sheet
+  .split("[bgalazka-fc]").join("${MARK}")
+  .split("bgalazka-fc-layers").join("${LAYERS_ATTR}")
+  .split("bgalazka-fc-line-hot").join("${LINE_HOT_ATTR}");
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -110,9 +124,9 @@ test("the accent line reuses the native 2px inset and group-line styling without
   assert.equal(ctx.inner.c.children.length, beforeInner, "nested folders keep their native child structure");
   assert.equal(ctx.outer.c.children.some((node) => node.classList.contains("zcf-tree-connector")), false);
   assert.equal(ctx.outer.f.hasAttribute("bgalazka-fc-connector"), false);
-  assert.match(source, /box-shadow:\s*inset 2px 0 0 0 var\(--bgalazka-fc-accent\)/);
-  assert.match(source, /\.tab-group-line[\s\S]{0,180}background-color: var\(--bgalazka-fc-accent\)/);
-  assert.doesNotMatch(source, /zcf-tree-connector|zcf-connector-visible|zcf-connector-hit|CONNECTOR_BRANCH_RADIUS|createElementNS\(["']http:\/\/www\.w3\.org\/2000\/svg/);
+  assert.match(sheet, /box-shadow:\s*inset 2px 0 0 0 var\(--bgalazka-fc-accent\)/);
+  assert.match(sheet, /\.tab-group-line[\s\S]{0,180}background-color: var\(--bgalazka-fc-accent\)/);
+  assert.doesNotMatch(sheet + source, /zcf-tree-connector|zcf-connector-visible|zcf-connector-hit|CONNECTOR_BRANCH_RADIUS|createElementNS\(["']http:\/\/www\.w3\.org\/2000\/svg/);
 });
 
 test("clicking the inset accent hit strip collapses only the folder that owns that container", () => {
@@ -207,14 +221,14 @@ test("line hover survives inner mouseout and clears only when the pointer exits 
 });
 
 test("hover changes only the native connector color and preserves its curved geometry", () => {
-  const hotRule = source.match(/:root:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container \{([\s\S]*?)\}/);
+  const hotRule = css.match(/:root:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container \{([\s\S]*?)\}/);
   assert.ok(hotRule, "a dedicated per-folder hot-state rule targets the active accent container");
   assert.match(hotRule[1], /inset 2px 0 0 0 var\(--bgalazka-fc-accent-hover, var\(--bgalazka-fc-accent\)\)/, "the original 2px spine only changes color");
   assert.doesNotMatch(hotRule[1], /inset 4px|inset 8px|background:/, "hover adds no widened stripe, glow or rectangular fill");
   assert.match(hotRule[1], /cursor:\s*pointer\s*!important/, "the clickable stripe advertises its action");
-  assert.match(source, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line \{\s*background-color: var\(--bgalazka-fc-accent-hover, var\(--bgalazka-fc-accent\)\) !important;/, "the native curved line changes to the derived hover color");
-  assert.doesNotMatch(source, /filter:\s*brightness\(1\.7\)|drop-shadow\(0 0 3px var\(--bgalazka-fc-accent\)\)/, "no harsh brightness filter or glow remains");
-  assert.doesNotMatch(source, /\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container::before \{[\s\S]*?(?:background|box-shadow):/, "the transparent hit area never becomes a colored rectangle on hover");
+  assert.match(css, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line \{\s*background-color: var\(--bgalazka-fc-accent-hover, var\(--bgalazka-fc-accent\)\) !important;/, "the native curved line changes to the derived hover color");
+  assert.doesNotMatch(css, /filter:\s*brightness\(1\.7\)|drop-shadow\(0 0 3px var\(--bgalazka-fc-accent\)\)/, "no harsh brightness filter or glow remains");
+  assert.doesNotMatch(css, /\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container::before \{[\s\S]*?(?:background|box-shadow):/, "the transparent hit area never becomes a colored rectangle on hover");
 });
 
 test("hover accent is derived in the opposite brightness direction and preserves accent opacity", () => {
@@ -258,23 +272,23 @@ test("a native group line works when Zen places it beside, rather than inside, t
 });
 
 test("native :hover fallback recolors the curved connector even when delegated XUL hover events are missed", () => {
-  assert.match(source, /:root\[bgalazka-fc-line-hover\]:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\] \.tab-group-line:hover\s*\{[^}]*background-color: var\(--bgalazka-fc-accent-hover/);
-  assert.match(source, /zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container\s*\{/);
-  assert.doesNotMatch(source, /::before:hover/, "pseudo-elements are not followed by invalid :hover selectors");
+  assert.match(css, /:root\[bgalazka-fc-line-hover\]:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\] \.tab-group-line:hover\s*\{[^}]*background-color: var\(--bgalazka-fc-accent-hover/);
+  assert.match(css, /zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container\s*\{/);
+  assert.doesNotMatch(css, /::before:hover/, "pseudo-elements are not followed by invalid :hover selectors");
 });
 
 test("the native accent hit strip stays transparent while hover feedback changes connector color only", () => {
-  assert.match(source, /\.tab-group-container::before\s*\{[\s\S]*?pointer-events:\s*none/);
-  assert.match(source, /inset-inline-start:\s*0/);
-  assert.match(source, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line[\s\S]*?background-color:\s*var\(--bgalazka-fc-accent-hover/);
-  assert.doesNotMatch(source, /\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container::before\s*\{[\s\S]*?background:/);
-  assert.match(source, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line/);
+  assert.match(css, /\.tab-group-container::before\s*\{[\s\S]*?pointer-events:\s*none/);
+  assert.match(css, /inset-inline-start:\s*0/);
+  assert.match(css, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line[\s\S]*?background-color:\s*var\(--bgalazka-fc-accent-hover/);
+  assert.doesNotMatch(css, /\[\$\{LINE_HOT_ATTR\}\] > \.tab-group-container::before\s*\{[\s\S]*?background:/);
+  assert.match(css, /\[\$\{LINE_HOT_ATTR\}\] \.tab-group-line/);
 });
 
 test("the transparent gutter remains a pointer target when hover is enabled without click", () => {
-  assert.match(source, /\[bgalazka-fc-line-hover\][\s\S]{0,220}pointer-events:\s*auto/);
-  assert.match(source, /\[bgalazka-fc-line-click\][\s\S]{0,220}pointer-events:\s*auto/);
-  assert.match(source, /:root:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\]/);
+  assert.match(css, /\[bgalazka-fc-line-hover\][\s\S]{0,220}pointer-events:\s*auto/);
+  assert.match(css, /\[bgalazka-fc-line-click\][\s\S]{0,220}pointer-events:\s*auto/);
+  assert.match(css, /:root:not\(\[bgalazka-fc-no-accent\]\) zen-folder\[\$\{LAYERS_ATTR\}~="accent"\]\[\$\{LINE_HOT_ATTR\}\]/);
 });
 
 test("accent hit testing mirrors to the right edge in RTL sidebars", () => {
@@ -495,9 +509,9 @@ test("the detailed folder style has seven color layers and no duplicate connecto
 });
 
 test("the editor is twice as wide and its opacity slider has room", () => {
-  assert.match(source, /\.zcf-panel \{[^}]*width: 760px/);
+  assert.match(css, /\.zcf-panel \{[^}]*width: 760px/);
   assert.match(source, /placePanel\(rect, Math\.min\(760, width - 16\)/);
-  assert.match(source, /\.zcf-opacity \{[^}]*min-width:240px/);
+  assert.match(css, /\.zcf-opacity \{[^}]*min-width:240px/);
 });
 
 test("the Folder Color selector mirrors all eight global folder behavior switches", () => {

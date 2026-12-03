@@ -64,6 +64,15 @@ const __zentralShim = (function () {
         if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
         const type = root.getAttribute("windowtype");
         if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+        // Little Zen (Zen 1.25b, `src/zen/little-window/`): a small, link-only window opened with
+        // `BrowserWindowTracker.openWindow`, so it is the SAME browser.xhtml chrome and passes every check above.
+        // Nothing in it is a sidebar: there is no toolbox column to draw the tray in, no panel anchor, and the window
+        // is sized to a URL bar. Loading the whole mod there is memory and timers for a surface that cannot show it.
+        // `ZenLittleWindowChrome.mjs` marks the document element with `zen-little-window-urlbar-only`; the class prefix
+        // is checked as well because that attribute is set only in the URL-bar-only mode.
+        if (root.hasAttribute?.("zen-little-window-urlbar-only") ||
+            /(?:^|\s)zen-little-window-/.test(root.getAttribute("class") || ""))
+          return "a Little Zen window (1.25b: URL-bar-sized, no sidebar)";
       } catch (_) {}
       return "";
     };
@@ -2693,18 +2702,39 @@ __zentralShim.register = function (def) {
     // The stylesheet is a file (additional/folders/ZentralColorfulFolders.css), not a template literal: a scanner can
     // read a file, and 122 lines of selectors, transitions and hover rules that no scanner could read is exactly the
     // kind of cost that grows unnoticed. Its four run-time values are tokens; they are filled in here, once per load.
-    const css = window.__zentralFoldersLoader
-      .readText("additional/folders/ZentralColorfulFolders.css", "folders")
-      .split("__FC_MARK__").join("[" + MARK + "]")
-      .split("__FC_LAYERS_ATTR__").join(LAYERS_ATTR)
-      .split("__FC_LINE_HOT_ATTR__").join(LINE_HOT_ATTR)
-      .split("__FC_HIT_WIDTH__").join(LINE_HIT_WIDTH + "px");
-    // A sheet whose tokens were never filled in would style nothing and fail silently; say so once, in the log.
-    if (/__FC_[A-Z_]+__/.test(css)) console.error("[Zentral Folders] the stylesheet still carries its run-time tokens");
-    const style = createElement("style", { id: "zentral-colorful-folders-style" });
-    style.textContent = css;
-    lifecycle.own(() => style.remove());
-    document.documentElement.appendChild(style);
+    // The stylesheet is a file (additional/folders/ZentralColorfulFolders.css), not a template literal: a scanner can
+    // read a file, and 122 lines of selectors, transitions and hover rules that no scanner could read is exactly the
+    // kind of cost that grows unnoticed. Its four run-time values are tokens; they are filled in here, once per load.
+    // Installed by a function because a missing reader must not take the module down: chained on the loader it was a
+    // TypeError — in a window booted from a partial pack, and in every harness that stubs `window` without one. A sheet
+    // that cannot be read means "no accent line", not "no colours", so the rest of init is never gated on it.
+    const installStylesheet = () => {
+      let css = "";
+      try {
+        css = String(
+          window.__zentralFoldersLoader?.readText("additional/folders/ZentralColorfulFolders.css", "folders") || "",
+        );
+      } catch (error) {
+        console.warn("[Zentral Folders] the stylesheet could not be read", error);
+      }
+      if (!css) {
+        console.warn("[Zentral Folders] no stylesheet was loaded; colours still apply, the accent line does not");
+        return null;
+      }
+      css = css
+        .split("__FC_MARK__").join("[" + MARK + "]")
+        .split("__FC_LAYERS_ATTR__").join(LAYERS_ATTR)
+        .split("__FC_LINE_HOT_ATTR__").join(LINE_HOT_ATTR)
+        .split("__FC_HIT_WIDTH__").join(LINE_HIT_WIDTH + "px");
+      // A sheet whose tokens were never filled in would style nothing and fail silently; say so once, in the log.
+      if (/__FC_[A-Z_]+__/.test(css)) console.error("[Zentral Folders] the stylesheet still carries its run-time tokens");
+      const style = createElement("style", { id: "zentral-colorful-folders-style" });
+      style.textContent = css;
+      lifecycle.own(() => style.remove());
+      document.documentElement.appendChild(style);
+      return style;
+    };
+    installStylesheet();
 
     const previewBackground = (record) => {
       const parts = resolveStyle(record || null).parts;

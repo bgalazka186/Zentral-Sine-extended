@@ -63,6 +63,15 @@ const __zentralShim = (function () {
         if (/\btoolbar\b/.test(root.getAttribute("chromehidden") || "")) return "a popup window (toolbar hidden)";
         const type = root.getAttribute("windowtype");
         if (type && type !== "navigator:browser") return "not a browser window (" + type + ")";
+        // Little Zen (Zen 1.25b, `src/zen/little-window/`): a small, link-only window opened with
+        // `BrowserWindowTracker.openWindow`, so it is the SAME browser.xhtml chrome and passes every check above.
+        // Nothing in it is a sidebar: there is no toolbox column to draw the tray in, no panel anchor, and the window
+        // is sized to a URL bar. Loading the whole mod there is memory and timers for a surface that cannot show it.
+        // `ZenLittleWindowChrome.mjs` marks the document element with `zen-little-window-urlbar-only`; the class prefix
+        // is checked as well because that attribute is set only in the URL-bar-only mode.
+        if (root.hasAttribute?.("zen-little-window-urlbar-only") ||
+            /(?:^|\s)zen-little-window-/.test(root.getAttribute("class") || ""))
+          return "a Little Zen window (1.25b: URL-bar-sized, no sidebar)";
       } catch (_) {}
       return "";
     };

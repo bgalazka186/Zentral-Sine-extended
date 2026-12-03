@@ -1151,6 +1151,49 @@ afterwards; confirm the folder-style and note-colour pickers still look right in
 
 State: **3.4.3**. FOLLOW-UP 5 (C1) authorized **3.4.2** so Sine could deliver the Boost/Widgets split; OW-121's initial readability release advanced the shared version to **3.4.3**. The owner then reported the card was too white and roughly three times too tall: this correction uses the normal Widgets tertiary surface and neutral buttons, mirrors its existing background/text overrides, and places all four 24 px actions on one row at a 170 px sidebar (2×2 below 150 px of card content). Headless Chromium confirms that a 146 px host provides 130 px of card content, and an exact 146 px content width also uses the readable 2×2 fallback. The Boost standalone manifest borrows the two existing Widgets appearance settings. The prescribed build was inadvertently run with `--bump`, briefly advancing to 3.4.4 without owner authorization; that bump was corrected to 3.4.3 using `sync-version.cjs --set 3.4.3` and the standalone build with `--keep-version`. Generated bundles/locks, preferences and z-map are current, and all version markers are 3.4.3. The translated title, action IDs, Restore details, Game Mode state, toast, seating and no-Widgets-API ownership remain unchanged. `docs/boost-widget-preview.html` covers six widths/four themes and a custom override sample; the 146 px boundary has a headless Chromium layout check, not real-sidebar evidence. The broader 170 px preview and real-sidebar checks remain OWNER GATES, as do earlier W1–W7 and Notes/Restore checks. No live Zen/Sine visual or performance result is claimed. The pill pin button's click/hold behavior and standalone Notes card gesture remain unchanged.
 **`OW-134` — the widgets tray is the idle cost (owner's per-feature probe, 2026-12-03, this chunk).** The owner ran `tools/console/probe-feature-cost.js` (Zen 1.25b, 6 cores, 3 passes, 12 s/row). Baseline 263.9 % of a core; **widgets off = 4.4 %** (98 % of the baseline, all three passes); notes 252.5 % (4 %), rss 263.8 % (0 %), video 259.4 % (2 %); `boost` also read 3.5 %, so Boost's own timers behave like the tray's. The same row carried the mechanism: 169 `data-zw-space` writes per 12 s — one per card per pass, ~14 passes/s — with `data-zw-position`/`data-can-move`/`data-zw-look`/`data-zw-space-mode`/`data-zw-space-pressure`/`hidden` beside it. `syncWidgetsAndLayout()` rewrote every one of those attributes on the tray and on every card on every pass, whether or not the value had changed, and `--zw-card-bg` was removed and re-added each time. A layout pass is not a change: three guarded writers (`setAttr`, `removeAttr`, `setVar`) now compare first and touch the DOM only on a difference, so a still window produces no writes at all. `tests/ow-134-widget-write-budget.test.cjs` (5) drives the real pass through `api.remeasure()` with the harness's new opt-in write ledger; twenty identical passes write nothing, a real change writes once, and the old module fails it with exactly the probe's writes. `tests/ow-127` was moved onto the guarded writer. The probe itself had two bugs the owner's run exposed and both are fixed: `ChromeUtils.requestProcInfo()` returns a **Promise**, so every per-process column was empty (`processes: (none)`, `0 MB`); and the "feature was active again" warning read the state *after* the resume, so every honest row carried it. `panels` (`failed`) and `panel-enhancements` (`blocked`) cannot be suspended and are reported as skipped rows. Playback of the fixed probe has 13 cases. The owner then reported that **the tray was not visible** during that run, so the cost was the pass, not the painting: `ensureTray()` chose a mount target on every pass, which reads `getBoundingClientRect()` of the tab strip (a forced layout) and lets the observers arm the next pass. A pass now returns before any layout when its cheap key (enabled ids, space/order/appearance prefs, tray presence, last area identity) is unchanged; observers, resizes, reveals and `api.remeasure()` force the full pass, and `api.measureIfIdle()` is the guarded door the timers use. `tests/ow-134` (6) fails on a forced `getBoundingClientRect()` count of 20 idle passes: zero. OWNER GATE: re-run the level probe and the feature probe on this build — the widgets row should stay cheap, the baseline should fall (widgets fix alone removes most of the idle cost, i.e. level 3 of the tray problem), and the per-process columns and warnings should now be populated and quiet.
+**`OW-142` — the suite is green, and a saved expectation now says WHAT changed (2026-12-03, this chunk).** The three
+files the automatic run called red were all ours, not pre-existing, and each had a different cause: `colorful-folders`
+and `colorful-folders-tree` asserted CSS out of `ZentralColorfulFolders.uc.js` after `5a2e346` moved the rules into
+`ZentralColorfulFolders.css` (the assertions now read the sheet and resolve its `__FC_*__` tokens the way the module
+does); and `ow-119` pinned a sha256 of `ZentralCompactHover.uc.js` that `0b7dd94` had deliberately changed. The same
+work found a real defect those tests were accidentally hiding: `ZentralColorfulFolders.uc.js` chained
+`window.ZentralModuleLoader.readText(...)`, so a window without that loader threw a `TypeError` out of the module. The
+sheet install is now a guarded local function, a missing sheet degrades to "no accent line" and never gates the rest of
+`init`, and a test pins it. **New tool: `tools/tests-baseline.cjs`** — `--save` records every test file's pass/fail,
+its own assertion count and the sha256 of the test file; a plain run then classifies each red as `BROKEN` (test
+unchanged, so the CODE moved under it) or `EDITED` (the test itself changed), and reports `FIXED`/`COUNT`/`REMOVED`.
+Record saved at `docs/TESTS_BASELINE.json`; the full suite is **358/358**. Its first real use caught the two regressions
+this chunk itself caused (`z-heights` stale map line numbers, `ow-119` bundle hash) — exactly the "you will know the
+change" the owner asked for.
+
+**`OW-143` — `tools/console/doctor.js`: a read-only state report for the live window (2026-12-03, this chunk).** The two
+probes answer "what does this cost" and must change state to do it; there was nothing to paste when the question is
+"what is the state". The doctor reports the window type and whether the gate skipped this window, every feature with
+its state and reason, the performance-mode snapshot, our nodes (count, parent, hidden, owner) and what follows the tray,
+our stylesheets, leftovers from an earlier load, and — when `panels` is not active — points at the reason the runtime now
+prints. It is **strictly read-only**: no preference, attribute, node or file write, no timer, interval, observer or rAF,
+and no global it leaves behind; `tests/ow-141` fails if any of that is added. The only side effect is its own clipboard
+report.
+
+**`OW-141` — nothing added for measuring runs in the background (2026-12-03, this chunk).** The owner asked for this
+directly. `tests/ow-141-nothing-runs-in-the-background.test.cjs` (6) proves: the measurement harness installs all three
+of its timers/rAF inside `measureRow` only and releases each in a `finally`; both console probes disconnect their
+observers and stop their timers on every exit; no shipped runtime file references a probe or the baseline tool; and the
+widgets module still installs no interval of its own. Writing it found two real leaks: `measure-idle.js` and
+`probe-feature-cost.js` both released their rAF loop, 100 ms timer and two document observers only on the happy path, so
+an error mid-row left the probe costing the window it was measuring. Both now release in `finally`.
+
+**`OW-125` — Little Zen: the deferred question, answered from the tagged 1.25b tree (2026-12-03, this chunk).** The 1.25t
+readiness audit explicitly deferred this ("the exact Little Zen window type … not available in a tagged build"). It is
+tagged now, and the answer is the branch the audit worried about: `ZenLittleWindow.sys.mjs` opens the window through
+`BrowserWindowTracker.openWindow`, so it is the **same `browser.xhtml` chrome**, sized to a URL bar — the technical gate
+was satisfied and the whole mod would have loaded into a window with no sidebar. The gate now skips
+`zen-little-window-urlbar-only` (the marker `ZenLittleWindowChrome.mjs` sets on the document element) and the
+`zen-little-window-` class prefix, in `loader/Zentral.uc.js` **and** in the standalone shim every bundle carries.
+`tests/window-gate.test.cjs` (11) covers the attribute, the class, a normal window, and the bundle's own copy.
+OWNER GATE: open Little Zen on 1.25b and confirm `window.ZentralSkippedWindow === "a Little Zen window (1.25b:
+URL-bar-sized, no sidebar)"` and no tray/panel appears in it — or paste `tools/console/doctor.js` while it is focused.
+
 **`OW-140` — CLOSED: the idle loop is gone, and off-level now costs what off-level should (2026-12-03, this chunk).** The
 owner's probe after `860cbc7` at level `off`: 6.9 % of a core (was 232.9 %), main thread 4.6 % (was 96.6 %), frames over
 50 ms **0 of 2155** (was 158 of 168), mean frame 5.6 ms (was 71.1), and `zw-tray` / `zbw-card` gone from

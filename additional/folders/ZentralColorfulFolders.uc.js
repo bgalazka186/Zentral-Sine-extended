@@ -1314,18 +1314,39 @@
     // The stylesheet is a file (additional/folders/ZentralColorfulFolders.css), not a template literal: a scanner can
     // read a file, and 122 lines of selectors, transitions and hover rules that no scanner could read is exactly the
     // kind of cost that grows unnoticed. Its four run-time values are tokens; they are filled in here, once per load.
-    const css = window.ZentralModuleLoader
-      .readText("additional/folders/ZentralColorfulFolders.css", "folders")
-      .split("__FC_MARK__").join("[" + MARK + "]")
-      .split("__FC_LAYERS_ATTR__").join(LAYERS_ATTR)
-      .split("__FC_LINE_HOT_ATTR__").join(LINE_HOT_ATTR)
-      .split("__FC_HIT_WIDTH__").join(LINE_HIT_WIDTH + "px");
-    // A sheet whose tokens were never filled in would style nothing and fail silently; say so once, in the log.
-    if (/__FC_[A-Z_]+__/.test(css)) console.error("[Zentral Folders] the stylesheet still carries its run-time tokens");
-    const style = createElement("style", { id: "zentral-colorful-folders-style" });
-    style.textContent = css;
-    lifecycle.own(() => style.remove());
-    document.documentElement.appendChild(style);
+    // The stylesheet is a file (additional/folders/ZentralColorfulFolders.css), not a template literal: a scanner can
+    // read a file, and 122 lines of selectors, transitions and hover rules that no scanner could read is exactly the
+    // kind of cost that grows unnoticed. Its four run-time values are tokens; they are filled in here, once per load.
+    // Installed by a function because a missing reader must not take the module down: chained on the loader it was a
+    // TypeError — in a window booted from a partial pack, and in every harness that stubs `window` without one. A sheet
+    // that cannot be read means "no accent line", not "no colours", so the rest of init is never gated on it.
+    const installStylesheet = () => {
+      let css = "";
+      try {
+        css = String(
+          window.ZentralModuleLoader?.readText("additional/folders/ZentralColorfulFolders.css", "folders") || "",
+        );
+      } catch (error) {
+        console.warn("[Zentral Folders] the stylesheet could not be read", error);
+      }
+      if (!css) {
+        console.warn("[Zentral Folders] no stylesheet was loaded; colours still apply, the accent line does not");
+        return null;
+      }
+      css = css
+        .split("__FC_MARK__").join("[" + MARK + "]")
+        .split("__FC_LAYERS_ATTR__").join(LAYERS_ATTR)
+        .split("__FC_LINE_HOT_ATTR__").join(LINE_HOT_ATTR)
+        .split("__FC_HIT_WIDTH__").join(LINE_HIT_WIDTH + "px");
+      // A sheet whose tokens were never filled in would style nothing and fail silently; say so once, in the log.
+      if (/__FC_[A-Z_]+__/.test(css)) console.error("[Zentral Folders] the stylesheet still carries its run-time tokens");
+      const style = createElement("style", { id: "zentral-colorful-folders-style" });
+      style.textContent = css;
+      lifecycle.own(() => style.remove());
+      document.documentElement.appendChild(style);
+      return style;
+    };
+    installStylesheet();
 
     const previewBackground = (record) => {
       const parts = resolveStyle(record || null).parts;
