@@ -1,0 +1,285 @@
+/* Zentral idle probe — what does a resting window cost, and which Hardcore level removes it?
+ *
+ * Paste this whole file into the Browser Console (Ctrl+Shift+J) and press Enter. Keep the window at rest for about
+ * a minute: no mouse movement, no typing, no tab switching. The probe measures the window once per Hardcore level
+ * (off, 1, 2 — the window changes three times, that is the point) and puts the level back the way it found it.
+ * Level 3 needs a restart, so it is not in the series: restart with level 3 and run the probe again for that row.
+ *
+ * Per level it reports:
+ *   - CPU time of the whole process and of the main thread (Windows, through js-ctypes: kernel32!GetProcessTimes
+ *     and GetThreadTimes; "n/a" on other systems). Both are given per core and per machine, so they can be read
+ *     next to Task Manager.
+ *   - paints per second (MozAfterPaint), the frame intervals of one requestAnimationFrame loop, and how late a
+ *     100 ms timer fires: three independent signs of a busy main thread.
+ *   - DOM mutations in the chrome document: what is being touched while nothing happens.
+ *   - long tasks, when the window has a PerformanceObserver for them.
+ *
+ * The probe reads only, except zen.workspace.zentral.hardcore_level, which it sets once per level and restores
+ * (also when the window closes or the probe is stopped). The report is copied to the clipboard and printed below;
+ * paste it back in the chat.
+ */
+(async () => {
+  const CONFIG = { seconds: 12, settleMs: 2500, levels: ["off", "1", "2"] };
+  const PREF = "zen.workspace.zentral.hardcore_level";
+  const w = Services.wm.getMostRecentWindow("navigator:browser");
+  if (!w) return "No browser window.";
+  // A probe that is still running is stopped and waited for, so the level it is about to restore is the real one.
+  try {
+    const previous = w.__idleProbe;
+    previous?.stop?.();
+    await previous?.done;
+  } catch (_) {}
+  const doc = w.document;
+  const now = () => w.performance.now();
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+  const top = (map, n) =>
+    [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, count]) => key + " " + count).join(", ") || "(none)";
+  const stats = (values) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+    return {
+      n: values.length,
+      mean: values.reduce((a, b) => a + b, 0) / values.length,
+      p95: at(0.95),
+      max: sorted[sorted.length - 1],
+      over50: values.filter((v) => v > 50).length,
+    };
+  };
+  // A sleep the probe can cut short: stop() wakes it.
+  let wake = null;
+  let cancelled = false;
+  let finish = null;
+  const done = new Promise((resolve) => {
+    finish = resolve;
+  });
+  w.__idleProbe = {
+    stop() {
+      cancelled = true;
+      wake?.();
+    },
+    done,
+  };
+  const sleep = (ms) =>
+    new Promise((resolve) => {
+      const id = w.setTimeout(resolve, ms);
+      wake = () => {
+        w.clearTimeout(id);
+        resolve();
+      };
+    });
+
+  // ---- CPU time of the process and of this (main) thread. A FILETIME is two 32-bit halves of 100 ns units. ----
+  const loadCtypes = () => {
+    try {
+      if (typeof ctypes === "object" && ctypes) return ctypes;
+    } catch (_) {}
+    try {
+      return ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs")?.ctypes || null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const makeCpu = () => {
+    if (Services.appinfo.OS !== "WINNT") return null;
+    const K = loadCtypes();
+    if (!K) return null;
+    let lib = null;
+    try {
+      const FILETIME = K.StructType("FILETIME", [{ low: K.uint32_t }, { high: K.uint32_t }]);
+      lib = K.open("kernel32.dll");
+      const getProcessTimes = lib.declare("GetProcessTimes", K.winapi_abi, K.bool, K.voidptr_t, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr);
+      const getThreadTimes = lib.declare("GetThreadTimes", K.winapi_abi, K.bool, K.voidptr_t, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr, FILETIME.ptr);
+      const currentProcess = lib.declare("GetCurrentProcess", K.winapi_abi, K.voidptr_t);
+      const currentThread = lib.declare("GetCurrentThread", K.winapi_abi, K.voidptr_t);
+      const units = (time) => time.high * 4294967296 + time.low;
+      const read = (call, handle) => {
+        const creation = new FILETIME(), exit = new FILETIME(), kernel = new FILETIME(), user = new FILETIME();
+        if (!call(handle, creation.address(), exit.address(), kernel.address(), user.address()))
+          throw new Error("GetProcessTimes / GetThreadTimes failed");
+        return units(kernel) + units(user);
+      };
+      return {
+        sample: () => ({ process: read(getProcessTimes, currentProcess()), thread: read(getThreadTimes, currentThread()) }),
+        close: () => { try { lib.close(); } catch (_) {} },
+      };
+    } catch (error) {
+      console.warn("[idle probe] CPU time is not available", error);
+      try { lib?.close(); } catch (_) {}
+      return null;
+    }
+  };
+  const cpu = makeCpu();
+  const cores = w.navigator?.hardwareConcurrency || 1;
+
+  // ---- the level the probe found, and how to put it back ----
+  const type = Services.prefs.getPrefType(PREF);
+  const hadUser = Services.prefs.prefHasUserValue(PREF);
+  const saved =
+    type === 32 ? Services.prefs.getStringPref(PREF) : type === 64 ? Services.prefs.getIntPref(PREF) : type === 128 ? Services.prefs.getBoolPref(PREF) : null;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    try { w.removeEventListener("unload", restore, true); } catch (_) {}
+    try {
+      if (!hadUser) Services.prefs.clearUserPref(PREF);
+      else if (type === 64) Services.prefs.setIntPref(PREF, saved);
+      else if (type === 128) Services.prefs.setBoolPref(PREF, saved);
+      else if (type === 32) Services.prefs.setStringPref(PREF, saved);
+    } catch (error) {
+      console.warn("[idle probe] could not put the level back", error);
+    }
+  };
+  w.addEventListener("unload", restore, true);
+
+  // ---- one measurement ----
+  const measure = async (level) => {
+    const frames = [], late = [];
+    const mutations = { total: 0, attributes: 0, childList: 0, characterData: 0 };
+    const attrNames = new Map(), targets = new Map();
+    let paints = 0, raf = 0, heartbeat = 0, stopped = false, longTasks = null, observer = null;
+    const mo = new w.MutationObserver((records) => {
+      for (const record of records) {
+        mutations.total++;
+        if (mutations[record.type] !== undefined) mutations[record.type]++;
+        const key = record.attributeName ? "@" + record.attributeName : record.type;
+        attrNames.set(key, (attrNames.get(key) || 0) + 1);
+        const node = record.target;
+        const label = node.id ? "#" + node.id : node.nodeName || "?";
+        if (targets.has(label) || targets.size < 300) targets.set(label, (targets.get(label) || 0) + 1);
+      }
+    });
+    mo.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+    const onPaint = () => { paints++; };
+    w.addEventListener("MozAfterPaint", onPaint, true);
+    try {
+      const types = w.PerformanceObserver?.supportedEntryTypes;
+      const kind = types?.includes("longtask") ? "longtask" : types?.includes("long-animation-frame") ? "long-animation-frame" : null;
+      if (kind) {
+        longTasks = { kind, count: 0, total: 0, max: 0 };
+        observer = new w.PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            longTasks.count++;
+            longTasks.total += entry.duration;
+            longTasks.max = Math.max(longTasks.max, entry.duration);
+          }
+        });
+        observer.observe({ type: kind, buffered: false });
+      }
+    } catch (_) {}
+    let last = null;
+    const tick = (timestamp) => {
+      if (stopped) return;
+      if (last !== null) frames.push(timestamp - last);
+      last = timestamp;
+      raf = w.requestAnimationFrame(tick);
+    };
+    raf = w.requestAnimationFrame(tick);
+    let expected = now() + 100;
+    heartbeat = w.setInterval(() => {
+      const at = now();
+      late.push(at - expected);
+      expected = at + 100;
+    }, 100);
+    const status = w.ZentralHardcore?.status?.() ?? null;
+    const pause = w.ZentralRuntime?.performance?.snapshot?.() ?? null;
+    const before = cpu ? cpu.sample() : null;
+    const t0 = now();
+    await sleep(CONFIG.seconds * 1000);
+    const t1 = now();
+    const after = cpu ? cpu.sample() : null;
+    stopped = true;
+    w.cancelAnimationFrame(raf);
+    w.clearInterval(heartbeat);
+    w.removeEventListener("MozAfterPaint", onPaint, true);
+    mo.disconnect();
+    try { observer?.disconnect(); } catch (_) {}
+    const wall = t1 - t0;
+    return {
+      level, seconds: wall / 1000, status, pause, paints,
+      // 100 ns units -> ms (/ 10000), then a share of the wall time.
+      cpu: cpu ? { process: pct((after.process - before.process) / 10000, wall), thread: pct((after.thread - before.thread) / 10000, wall) } : null,
+      frames: stats(frames), late: stats(late), mutations, attrNames, targets, longTasks,
+    };
+  };
+
+  // ---- the series ----
+  const rows = [];
+  for (const level of CONFIG.levels) {
+    if (cancelled) break;
+    try {
+      Services.prefs.setStringPref(PREF, level);
+    } catch (error) {
+      console.error("[idle probe] cannot set the level", error);
+      break;
+    }
+    await sleep(CONFIG.settleMs);
+    if (cancelled) break;
+    rows.push(await measure(level));
+  }
+  restore();
+  cpu?.close();
+
+  // ---- the report ----
+  const cpuLine = (row) =>
+    row.cpu
+      ? `process ${row.cpu.process}% of one core (${r1(row.cpu.process / cores)}% of the machine) · main thread ${row.cpu.thread}% of one core (${r1(row.cpu.thread / cores)}% of the machine)`
+      : "n/a";
+  // A window that was cut short (stop) has no meaningful rate.
+  const rate = (count, row) => (row.seconds >= 0.5 ? r1(count / row.seconds) : "n/a");
+  const perSecond = (count, row) => {
+    const value = rate(count, row);
+    return value === "n/a" ? value : value + "/s";
+  };
+  const frameLine = (row) =>
+    row.frames
+      ? `n=${row.frames.n} mean=${r1(row.frames.mean)}ms p95=${r1(row.frames.p95)}ms max=${r1(row.frames.max)}ms over50=${row.frames.over50}`
+      : "none";
+  const lateLine = (row) =>
+    row.late ? `n=${row.late.n} mean=${r1(row.late.mean)}ms max=${r1(row.late.max)}ms over50=${row.late.over50}` : "none";
+  const lines = [];
+  lines.push(`ZENTRAL IDLE PROBE  seconds/level=${CONFIG.seconds}  levels=${CONFIG.levels.join(",")}${cancelled ? "  (stopped early)" : ""}`);
+  lines.push(`zen=${Services.appinfo.version}  zentral=${w.ZentralRuntime?.version || "none"}  window=${w.innerWidth}x${w.innerHeight}  cores=${cores}  cpu=${cpu ? "kernel32 GetProcessTimes + GetThreadTimes" : "n/a"}`);
+  lines.push("the probe's own cost (one rAF loop, one 100 ms timer, one document observer) is inside every number");
+  lines.push("cpu is the parent process (the browser UI) and its main thread; web content runs in other processes and is not counted");
+  if (w.ZentralRuntime?.hardcore?.startupLevel === 3)
+    lines.push("this window started at level 3: Zentral is switched off in it, so the three rows are the same window");
+  for (const row of rows) {
+    lines.push("", `== level ${row.level} ==  (${r1(row.seconds)} s)`);
+    lines.push("  applied: " + JSON.stringify(row.status));
+    lines.push("  pause switch: " + JSON.stringify(row.pause));
+    lines.push("  cpu: " + cpuLine(row));
+    lines.push(`  paints: ${row.paints} (${perSecond(row.paints, row)})`);
+    lines.push("  frames: " + frameLine(row));
+    lines.push("  100 ms timer late by: " + lateLine(row));
+    lines.push(`  mutations: ${row.mutations.total} (${perSecond(row.mutations.total, row)})  attributes ${row.mutations.attributes}  childList ${row.mutations.childList}  characterData ${row.mutations.characterData}`);
+    lines.push("    by kind: " + top(row.attrNames, 8));
+    lines.push("    by target: " + top(row.targets, 8));
+    lines.push("  long tasks: " + (row.longTasks ? `${row.longTasks.kind} n=${row.longTasks.count} total=${r1(row.longTasks.total)}ms max=${r1(row.longTasks.max)}ms` : "n/a (no longtask / long-animation-frame entry type)"));
+  }
+  lines.push("", "SUMMARY  level | process % of machine | main thread % of machine | paints/s | frames over 50 ms | max frame ms | timer max late ms | mutations/s");
+  for (const row of rows) {
+    lines.push([
+      row.level,
+      row.cpu ? r1(row.cpu.process / cores) : "n/a",
+      row.cpu ? r1(row.cpu.thread / cores) : "n/a",
+      rate(row.paints, row),
+      row.frames ? row.frames.over50 : "n/a",
+      row.frames ? r1(row.frames.max) : "n/a",
+      row.late ? r1(row.late.max) : "n/a",
+      rate(row.mutations.total, row),
+    ].join(" | "));
+  }
+  const text = lines.join("\n");
+  try {
+    Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+  } catch (error) {
+    console.error("[idle probe] clipboard failed", error);
+  }
+  console.log(text);
+  w.__idleProbe = null;
+  finish();
+  return `Idle probe done: ${rows.length} level(s) measured, the level is back to ${hadUser ? String(saved) : "its default"}. The report is in the clipboard (${text.length} chars).`;
+})()

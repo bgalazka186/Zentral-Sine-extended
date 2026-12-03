@@ -33,9 +33,18 @@ and `loader/` (standalone bundles excluded).
 No shipped script runs a timer forever in a resting window. What is left that can keep a resting window busy is
 paint — the four infinite animations, blurs, large shadows — which level 1 removes, and whatever is not Zentral.
 
-## The bisect (owner, about five minutes)
+## The bisect (owner, about two minutes)
 
-With the same site open in the same window, watch the browser process in Task Manager while the window is at rest:
+Paste `tools/console/measure-idle.js` into the Browser Console (Ctrl+Shift+J), press Enter and keep the window at
+rest for about a minute. The probe measures the window at level off, level 1 and level 2, puts the level back the
+way it found it and copies a report to the clipboard: CPU of the parent process and of the main thread (per core
+and per machine, so they read next to Task Manager), paints per second, frame intervals, how late a 100 ms timer
+fires, and which elements the chrome document mutates while nothing happens. Level 3 needs a restart: restart with
+level 3 and run the probe again for that row. `tests/idle-probe-snippet.test.cjs` replays the probe against a fake
+window, fake preferences and a fake `kernel32`.
+
+By hand, with the same site open in the same window, watch the browser process in Task Manager while the window is
+at rest:
 
 1. **Level 3** (restart): Zentral is off in that window. If the load is gone, it is Zentral; if it is still there,
    it is not (Zen itself, the profile, the GPU process, an extension).
@@ -57,6 +66,7 @@ window (`about:profiling`, *Web Developer* preset, nothing but the page open). T
 | `tests/hardcore-settings.test.cjs` | 8 | the settings row, its category, the generated Sine preference, the Polish texts and both code fallbacks |
 | `tests/hardcore-pause-holds.test.cjs` | 10 | named holds on the real switch |
 | `tests/idle-timer-budget.test.cjs` | 6 | the interval list, the bounded self-rearming timers and the infinite animations |
+| `tests/idle-probe-snippet.test.cjs` | 11 | the Browser Console idle probe: the level series, the restore, the CPU arithmetic and the counters |
 
 `tools/build-hardcore-css.cjs` generates the effects sheet; `--check` fails when it is stale. The level is a string
 enumeration and not a number, because every numeric setting of this project is a free text field with a range
