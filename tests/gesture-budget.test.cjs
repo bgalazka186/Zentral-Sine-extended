@@ -509,7 +509,8 @@ function accentWorld({ accentLayer = "accent" } = {}) {
   const block = source.slice(start, end);
 
   const counters = { layoutReads: 0, styleReads: 0, attributeWrites: 0 };
-  const view = { getComputedStyle: () => { counters.styleReads++; return { direction: "ltr" }; } };
+  const ui = { direction: "ltr" };
+  const view = { getComputedStyle: () => { counters.styleReads++; return { direction: ui.direction }; } };
   const rect = { left: 0, right: 200, top: 0, bottom: 40, width: 200, height: 40 };
   const makeNode = (kind, parent = null, attrs = {}) => {
     const node = {
@@ -520,7 +521,7 @@ function accentWorld({ accentLayer = "accent" } = {}) {
       tagName: kind === "zen-folder" ? "ZEN-FOLDER" : kind.toUpperCase(),
       ownerDocument: { defaultView: view },
       classList: { contains: () => false },
-      getAttribute: (name) => attrs[name] ?? null,
+      getAttribute: (name) => (name === "dir" ? ui.dir || null : attrs[name] ?? null),
       hasAttribute: () => false,
       setAttribute: () => { counters.attributeWrites++; },
       removeAttribute: () => { counters.attributeWrites++; },
@@ -567,7 +568,7 @@ function accentWorld({ accentLayer = "accent" } = {}) {
     clientX,
     composedPath: () => path,
   });
-  return { api, counters, folder, container, row, labels, event, view };
+  return { api, counters, folder, container, row, labels, event, view, ui };
 }
 
 // A pointer moving over a folder's tab rows: the container is in the path, the pointer is nowhere near the stripe.
@@ -606,6 +607,24 @@ test("leaving the stripe for the rows keeps the remembered direction and stops a
   // Back on the stripe: still the same direction, no third read.
   assert.equal(w.api.accentHitFolder(w.event(w.container, 6, onStripe)), w.folder);
   assert.equal(w.counters.styleReads, 1);
+});
+
+test("in a right-to-left window the stripe is on the other edge, and the cache follows a direction change", () => {
+  // Zen runs on Gecko, where the UI direction is a real setting (intl.uidirection) and a document can carry its own
+  // `dir`. The stripe is on the inline-start edge, so in RTL it is the right-hand one. A cache that ignored the
+  // direction would highlight the wrong edge until the window was reopened.
+  const w = accentWorld();
+  w.ui.direction = "rtl";
+  w.ui.dir = "rtl";
+  const path = [w.container, w.folder];
+  assert.equal(w.api.accentHitFolder(w.event(w.container, 196, path)), w.folder, "in RTL the 8px stripe is at the right edge");
+  assert.equal(w.api.accentHitFolder(w.event(w.container, 4, path)), null, "the left edge is the wrong one in RTL");
+  assert.equal(w.counters.styleReads, 1, "the direction was read once for the RTL gesture");
+  // The UI direction is switched back; the attribute changes, so the answer must too.
+  w.ui.direction = "ltr";
+  w.ui.dir = "ltr";
+  assert.equal(w.api.accentHitFolder(w.event(w.container, 4, path)), w.folder, "after a direction change the left edge is the stripe");
+  assert.equal(w.counters.styleReads, 2, "the stale direction was reused after the attribute changed");
 });
 
 test("a pointer that never reaches the gutter never asks for a box", () => {

@@ -2598,14 +2598,21 @@ __zentralShim.register = function (def) {
     // expensive thing in this file, once per pointermove, over every folder the pointer crosses.
     const folderDirections = new WeakMap();
     function containerDirection(container) {
+      // The cache key is the `dir` attribute the direction comes from, read with getAttribute — a DOM read that
+      // forces no style — so a window whose UI direction is switched (intl.uidirection, a document with another
+      // `dir`) recomputes instead of highlighting the wrong edge for the rest of the session.
+      let key = "";
+      try {
+        key = String(container.getAttribute?.("dir") || container.ownerDocument?.documentElement?.getAttribute?.("dir") || "");
+      } catch (_) {}
       const cached = folderDirections.get(container);
-      if (cached) return cached;
+      if (cached && cached.key === key) return cached.direction;
       let direction = "ltr";
       try {
         const view = container.ownerDocument?.defaultView || window;
         direction = view.getComputedStyle?.(container)?.direction === "rtl" ? "rtl" : "ltr";
       } catch (_) {}
-      folderDirections.set(container, direction);
+      folderDirections.set(container, { key, direction });
       return direction;
     }
     // Where the pointer is inside the container, and whether that is within the 8 px ground of the accent stripe.
