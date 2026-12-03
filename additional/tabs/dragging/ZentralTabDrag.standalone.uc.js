@@ -244,8 +244,8 @@ const __zentralShim = (function () {
       }
       return null;
     }
-function nativeSidebarRect() {
-      const r = nativeSidebarElement()?.getBoundingClientRect();
+function nativeSidebarRect(native = nativeSidebarElement()) {
+      const r = native?.getBoundingClientRect();
       if (!r)
         return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
       const left = Math.max(0, Math.min(window.innerWidth, r.left));
@@ -261,13 +261,13 @@ function nativeSidebarRect() {
         height: bottom - top,
       };
     }
-function nativeSidebarSide() {
+function nativeSidebarSide(native = nativeSidebarElement()) {
       const ui = document.documentElement;
       for (const key of ["zen-right-side", "zen-sidebar-right"])
         if (ui.hasAttribute(key))
           return ui.getAttribute(key) === "false" ? "left" : "right";
       if (getPref("zen.tabs.vertical.right-side", false)) return "right";
-      const r = nativeSidebarRect();
+      const r = nativeSidebarRect(native);
       return r.width && r.left + r.width / 2 > window.innerWidth / 2
         ? "right"
         : "left";

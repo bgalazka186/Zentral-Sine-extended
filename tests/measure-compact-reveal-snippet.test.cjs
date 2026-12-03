@@ -44,7 +44,8 @@ function world({ withZentral = true } = {}) {
     cancelAnimationFrame: () => { rafQueue = []; },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
   };
-  if (withZentral) w.ZentralRuntime = { version: "3.4.3", diagnosticsReport: () => "x\n== Sidebar layout ==\n" + JSON.stringify({ passes: 27 + reportRuns * 10, throttled: 10 + reportRuns * 6, slowestMs: 7, lastMs: 6, compactMode: true, gapMs: 60 }) + "\n== next ==\n", };
+  // The "Sidebar layout" line carries the P2 counters (deferred, rootWrites, panelMoves, panelKept, quietMs, maxWaitMs) as well; the probe prints the line as it is.
+  if (withZentral) w.ZentralRuntime = { version: "3.4.3", diagnosticsReport: () => "x\n== Sidebar layout ==\n" + JSON.stringify({ passes: 27 + reportRuns * 10, throttled: 10 + reportRuns * 6, deferred: 4 + reportRuns * 3, rootWrites: 9 + reportRuns * 5, panelMoves: 2 + reportRuns, panelKept: 1, slowestMs: 7, lastMs: 6, compactMode: true, gapMs: 60, quietMs: 120, maxWaitMs: 1000 }) + "\n== next ==\n", };
   const prefs = { "zen.view.compact.hide-tabbar": true, "zen.view.sidebar-expanded": false, "zen.workspace.zentral.experimental.compact_window_entry_reveal": true, "zen.workspace.zentral.notes.language": "pl" };
   const Services = { wm: { getMostRecentWindow: () => w }, appinfo: { version: "1.25b" },
     prefs: { getChildList: () => Object.keys(prefs), getPrefType: (k) => (typeof prefs[k] === "boolean" ? 128 : 32), getBoolPref: (k) => prefs[k], getStringPref: (k) => prefs[k], getIntPref: (k) => prefs[k] } };
@@ -127,6 +128,7 @@ test("the report: versions, prefs, frame stats, attribute transitions, edge late
   assert.match(text, /^edge at 990ms -> 130 ms$/m);
   assert.match(text, /^edge at 2900ms -> 100 ms$/m);
   assert.match(text, /\{"passes":27,.*"throttled":10,.*\}\n\{"passes":37,.*"throttled":16,/, "counters before and after");
+  assert.match(text, /\{"passes":27,.*"deferred":4,"rootWrites":9,"panelMoves":2,"panelKept":1,.*"quietMs":120,"maxWaitMs":1000\}\n\{"passes":37,.*"deferred":7,"rootWrites":14,"panelMoves":3,"panelKept":1,.*"quietMs":120,"maxWaitMs":1000\}/, "the P2 counters travel with the line, so the owner's report shows them without a change to the probe");
   assert.match(text, /\d+ {2}window {2}cursor entered the window/);
   assert.match(text, /\d+ {2}window {2}cursor left the window/);
   assert.match(text, /\d+ {2}attr {2}html@zen-has-hover=true/);

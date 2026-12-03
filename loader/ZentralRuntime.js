@@ -1545,8 +1545,8 @@
       }
       return null;
     }
-    function nativeSidebarRect() {
-      const r = nativeSidebarElement()?.getBoundingClientRect();
+    function nativeSidebarRect(native = nativeSidebarElement()) {
+      const r = native?.getBoundingClientRect();
       if (!r)
         return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
       const left = Math.max(0, Math.min(window.innerWidth, r.left));
@@ -1562,28 +1562,32 @@
         height: bottom - top,
       };
     }
-    function nativeSidebarSide() {
+    function nativeSidebarSide(native = nativeSidebarElement()) {
       const ui = document.documentElement;
       for (const key of ["zen-right-side", "zen-sidebar-right"])
         if (ui.hasAttribute(key))
           return ui.getAttribute(key) === "false" ? "left" : "right";
       if (getPref("zen.tabs.vertical.right-side", false)) return "right";
-      const r = nativeSidebarRect();
+      const r = nativeSidebarRect(native);
       return r.width && r.left + r.width / 2 > window.innerWidth / 2
         ? "right"
         : "left";
     }
-    function sidebarSafeBounds() {
+    // The safe area between the native sidebar and whatever stands on the other side (the apps bar). A caller that
+    // has already resolved the sidebar and its side passes them in, so one pass looks at the sidebar once.
+    function sidebarSafeBounds(
+      side = nativeSidebarSide(),
+      native = nativeSidebarElement(),
+    ) {
       let left = 0,
         right = window.innerWidth;
-      const native = nativeSidebarElement();
       const nodes = new Set([
         native,
         document.getElementById("sidebar-box"),
         document.getElementById("zen-sidebar-splitter"),
       ]);
       const ui = document.documentElement,
-        onRight = nativeSidebarSide() === "right";
+        onRight = side === "right";
       if (
         ui.getAttribute("zen-compact-mode") === "true" &&
         ui.getAttribute("zen-compact-sidebar-visible") === "true"
@@ -1617,7 +1621,7 @@
       // Reserve space for the Zentral apps bar (second sidebar) so panels
       // never overlap it, no matter whether the bar is in autohide mode.
       // The bar sits on the side opposite the native sidebar.
-      const barIsOnRight = nativeSidebarSide() !== "right";
+      const barIsOnRight = side !== "right";
       const appsBar = document.getElementById("zentral-apps-vertical-bar");
       if (appsBar?.isConnected) {
         const barStyle = window.getComputedStyle(appsBar);
@@ -1644,9 +1648,11 @@
       right = Math.max(left, Math.min(right, window.innerWidth));
       return { left, right, top: 0, bottom: window.innerHeight };
     }
+    // Writes only when the value differs, and says whether it wrote.
     function setLayoutStyle(node, name, value) {
-      if (node.style.getPropertyValue(name) !== value)
-        node.style.setProperty(name, value);
+      if (node.style.getPropertyValue(name) === value) return false;
+      node.style.setProperty(name, value);
+      return true;
     }
     function constrainPanelToSidebar(panel) {
       if (!panel?.hasAttribute("open")) return;
@@ -1741,19 +1747,97 @@
       ...sidebarLayoutStats,
       compactMode: document.documentElement.getAttribute("zen-compact-mode") === "true",
       gapMs: SIDEBAR_LAYOUT_GAP_MS,
+      quietMs: SIDEBAR_LAYOUT_QUIET_MS,
+      maxWaitMs: SIDEBAR_LAYOUT_MAX_WAIT_MS,
     }));
     runtime.constrainPanelToSidebar = constrainPanelToSidebar;
-    // How long a sidebar layout pass has to wait. Zen reveals the compact sidebar on hover by rewriting the sidebar's
-    // inline style on every animation frame; each rewrite queued a full pass (several getComputedStyle and
-    // getBoundingClientRect reads, which force a reflow in the middle of Zen's animation, plus a write of
-    // --zentral-safe-left on the root, which restyles the whole window). Toggling the sidebar for good (Ctrl+S) does
-    // not animate that way, so it never lagged. In compact mode the passes are now at least SIDEBAR_LAYOUT_GAP_MS
-    // apart; the trailing pass still runs, so the final layout is exact. Outside compact mode nothing waits.
+    // When a sidebar layout pass may run. A pass reads the sidebar's geometry and, when the panel has to follow,
+    // places the panel; it also writes custom properties on the root, which restyles the whole window. Zen reveals
+    // the compact sidebar on hover with a transition of `translate` on the sidebar itself (other builds rewrite its
+    // inline style on every animation frame), so a pass that runs while the sidebar is moving forces a reflow in the
+    // middle of that animation and restyles the window for a position that is not final. In compact mode a pass
+    // therefore waits until the sidebar has been still for SIDEBAR_LAYOUT_QUIET_MS, or until the transition that
+    // moves it has ended, and then runs once, with the final geometry. It never waits longer than
+    // SIDEBAR_LAYOUT_MAX_WAIT_MS, and passes stay at least SIDEBAR_LAYOUT_GAP_MS apart. Outside compact mode nothing
+    // waits, and a deliberate change (the window is being resized, a caller asks for a pass) is not held back by
+    // the animation.
     const SIDEBAR_LAYOUT_GAP_MS = 60;
-    function sidebarLayoutDelay({ compact = false, now = 0, lastRun = 0, gap = SIDEBAR_LAYOUT_GAP_MS } = {}) {
-      return compact ? Math.max(0, lastRun + gap - now) : 0;
+    const SIDEBAR_LAYOUT_QUIET_MS = 120;
+    const SIDEBAR_LAYOUT_MAX_WAIT_MS = 1000;
+    function sidebarLayoutPlan({
+      compact = false,
+      now = 0,
+      lastRun = 0,
+      lastMotion = 0,
+      transitioning = false,
+      pendingSince = 0,
+      gap = SIDEBAR_LAYOUT_GAP_MS,
+      quiet = SIDEBAR_LAYOUT_QUIET_MS,
+      maxWait = SIDEBAR_LAYOUT_MAX_WAIT_MS,
+    } = {}) {
+      const gapWait = compact ? Math.max(0, lastRun + gap - now) : 0;
+      const moving =
+        compact &&
+        (transitioning || (lastMotion > 0 && now - lastMotion < quiet));
+      let motionWait = 0;
+      if (moving) {
+        // The next look is one quiet period after the last movement (or after a transition has ended, which the
+        // transition events ask for themselves), and never later than the maximum wait.
+        const since = pendingSince || now;
+        const capLeft = since + maxWait - now;
+        if (capLeft > 0)
+          motionWait = Math.max(
+            0,
+            Math.min(transitioning ? quiet : lastMotion + quiet - now, capLeft),
+          );
+      }
+      return {
+        wait: Math.max(gapWait, motionWait),
+        gapWait,
+        motionWait,
+        moving,
+      };
     }
-    const sidebarLayoutStats = { passes: 0, throttled: 0, slowestMs: 0, lastMs: 0 };
+    function sidebarLayoutDelay(options) {
+      return sidebarLayoutPlan(options).wait;
+    }
+    const sidebarLayoutStats = {
+      passes: 0,
+      throttled: 0,
+      deferred: 0,
+      rootWrites: 0,
+      panelMoves: 0,
+      panelKept: 0,
+      slowestMs: 0,
+      lastMs: 0,
+    };
+    // Everything positionPanel() places the panel from that the pass can see. The same key as the last time the
+    // panel was placed means the panel is already where this pass would put it.
+    function panelLayoutKey(bounds, side, native) {
+      if (!native) return null; // no sidebar to compare: the caller always places the panel
+      const r = native.getBoundingClientRect();
+      const ui = document.documentElement;
+      return [
+        side,
+        Math.round(bounds.left),
+        Math.round(bounds.right),
+        Math.round(r.left),
+        Math.round(r.right),
+        Math.round(r.width),
+        Math.round(r.height),
+        window.innerWidth,
+        window.innerHeight,
+        ui.getAttribute("zen-compact-mode"),
+        ui.getAttribute("zen-compact-sidebar-visible"),
+        ui.getAttribute("zen-sidebar-collapsed"),
+        ui.getAttribute("bgalazka-edge-attached-panels"),
+        ui.getAttribute("bgalazka-opposite-docking"),
+        ui.getAttribute("zentral-apps-autohide"),
+        getPref("zen.view.use-single-toolbar", true),
+        getPref("zen.view.sidebar-expanded", true),
+        getPref("zen.workspace.apps.sidebar.placement", "sidebar"),
+      ].join("|");
+    }
     function installSidebarLayoutTracking() {
       let frame = null,
         disposed = false;
@@ -1762,33 +1846,95 @@
       const geometry =
         /^(transform|translate|width|height|min-width|max-width|left|right|inset.*|margin.*|padding.*|flex-basis|opacity)$/;
       let lastRun = 0,
-        waitTimer = null;
-      const queue = () => {
-        if (disposed || frame != null || waitTimer != null) return;
-        const wait = sidebarLayoutDelay({
-          compact: document.documentElement.getAttribute("zen-compact-mode") === "true",
-          now: Date.now(),
-          lastRun,
-        });
-        if (wait > 0) {
-          sidebarLayoutStats.throttled++;
-          waitTimer = window.setTimeout(() => {
-            waitTimer = null;
-            if (!disposed && frame == null) frame = window.requestAnimationFrame(update);
-          }, wait);
-          return;
-        }
+        lastMotion = 0,
+        pendingSince = 0,
+        waitTimer = null,
+        forceNext = false,
+        native = null,
+        lastPanelKey;
+      const compactMode = () =>
+        document.documentElement.getAttribute("zen-compact-mode") === "true";
+      const requestFrame = (force) => {
+        forceNext = forceNext || force;
+        if (frame != null) return;
         frame = window.requestAnimationFrame(update);
       };
-      runtime.requestSidebarLayout = queue;
+      // The sidebar moved, or started to move: a pass now would read a position that is not final.
+      const noteMotion = () => {
+        lastMotion = Date.now();
+      };
+      // Is a transition that moves the sidebar still running? A transition whose end never arrives (a detached
+      // anchor) is dropped after its deadline, so it cannot hold the layout back for ever.
+      const sidebarTransitioning = () => {
+        const now = Date.now();
+        for (const [node, props] of transitions) {
+          for (const [name, deadline] of props)
+            if (!node.isConnected || now >= deadline) props.delete(name);
+          if (!props.size) transitions.delete(node);
+        }
+        return transitions.size > 0;
+      };
+      // queue()                          a pass when the sidebar allows it: spaced out, and in compact mode only
+      //                                  once the sidebar is still
+      // queue(true)                      a pass on the next frame whatever is going on (requestSidebarLayout)
+      // queue({ ignoreMotion: true })    a pass that does not wait for the sidebar to be still, because the change
+      //                                  is deliberate (the window is being resized, a preference changed)
+      const queue = (options) => {
+        if (disposed) return;
+        if (options === true || options?.force === true) {
+          if (waitTimer != null) {
+            window.clearTimeout(waitTimer);
+            waitTimer = null;
+          }
+          pendingSince = 0;
+          requestFrame(true);
+          return;
+        }
+        if (frame != null) return;
+        if (waitTimer != null) {
+          window.clearTimeout(waitTimer);
+          waitTimer = null;
+        }
+        const now = Date.now();
+        const waitForStill = options?.ignoreMotion !== true;
+        const plan = sidebarLayoutPlan({
+          compact: compactMode(),
+          now,
+          lastRun,
+          lastMotion: waitForStill ? lastMotion : 0,
+          transitioning: waitForStill && sidebarTransitioning(),
+          pendingSince,
+        });
+        if (plan.wait > 0) {
+          // One count per wait: the first request that has to wait, as before.
+          if (!pendingSince) {
+            pendingSince = now;
+            if (plan.motionWait > plan.gapWait) sidebarLayoutStats.deferred++;
+            else sidebarLayoutStats.throttled++;
+          }
+          waitTimer = window.setTimeout(() => {
+            waitTimer = null;
+            queue();
+          }, plan.wait);
+          return;
+        }
+        requestFrame(false);
+      };
+      runtime.requestSidebarLayout = () => queue(true);
       const rebind = () => {
         bind();
-        queue();
+        queue({ ignoreMotion: true });
       };
-      const resize = new ResizeObserver(queue);
-      const anchors = new MutationObserver(queue);
+      const resize = new ResizeObserver(() => queue());
+      const anchors = new MutationObserver((records) => {
+        // A reveal driven from script rewrites the sidebar's inline style on every animation frame.
+        for (const record of records)
+          if (record.attributeName === "style" && record.target === native)
+            noteMotion();
+        queue();
+      });
       const bind = () => {
-        const native = nativeSidebarElement();
+        native = nativeSidebarElement();
         for (const start of [
           native,
           window.gBrowser?.tabContainer,
@@ -1820,54 +1966,72 @@
       const update = () => {
         frame = null;
         if (disposed) return;
+        const forced = forceNext;
+        forceNext = false;
         const startedAt = Date.now();
         lastRun = startedAt;
+        pendingSince = 0;
         sidebarLayoutStats.passes++;
         try {
-          runLayoutPass();
+          runLayoutPass(forced);
         } finally {
           const took = Date.now() - startedAt;
           sidebarLayoutStats.lastMs = took;
-          if (took > sidebarLayoutStats.slowestMs) sidebarLayoutStats.slowestMs = took;
+          if (took > sidebarLayoutStats.slowestMs)
+            sidebarLayoutStats.slowestMs = took;
         }
       };
-      const runLayoutPass = () => {
-        const bounds = sidebarSafeBounds(),
-          ui = document.documentElement;
-        const side = nativeSidebarSide();
-        if (ui.getAttribute("zentral-native-sidebar-side") !== side)
-          ui.setAttribute("zentral-native-sidebar-side", side);
-        if (ui.getAttribute("zentral-safe-layout") !== "true")
-          ui.setAttribute("zentral-safe-layout", "true");
-        setLayoutStyle(
-          ui,
-          "--zentral-safe-left",
-          Math.ceil(bounds.left) + "px",
-        );
-        setLayoutStyle(
-          ui,
-          "--zentral-safe-right",
-          Math.ceil(window.innerWidth - bounds.right) + "px",
-        );
+      const runLayoutPass = (forced) => {
+        const ui = document.documentElement;
+        // One look at the sidebar per pass: its element, its side and the safe bounds come from the same read.
+        native = nativeSidebarElement();
+        const side = nativeSidebarSide(native);
+        const bounds = sidebarSafeBounds(side, native);
         const panel = document.getElementById("zen-app-panel-root");
         const panelVisible =
           panel?.hasAttribute("open") &&
           !panel.hasAttribute("closing") &&
           !ui.hasAttribute("bgalazka-hover-panel-hidden");
+        // Everything the pass itself reads is read before it writes anything.
+        const key = panelVisible ? panelLayoutKey(bounds, side, native) : null;
+        if (ui.getAttribute("zentral-native-sidebar-side") !== side)
+          ui.setAttribute("zentral-native-sidebar-side", side);
+        if (ui.getAttribute("zentral-safe-layout") !== "true")
+          ui.setAttribute("zentral-safe-layout", "true");
+        if (
+          setLayoutStyle(
+            ui,
+            "--zentral-safe-left",
+            Math.ceil(bounds.left) + "px",
+          )
+        )
+          sidebarLayoutStats.rootWrites++;
+        if (
+          setLayoutStyle(
+            ui,
+            "--zentral-safe-right",
+            Math.ceil(window.innerWidth - bounds.right) + "px",
+          )
+        )
+          sidebarLayoutStats.rootWrites++;
+        // The panel follows the sidebar. While nothing it is placed from has changed it is already where this pass
+        // would put it, so the pass does not place it again: that would read the panel and rewrite it right after
+        // the root writes above. The panel layer's own sync (reveal edge, push state, clamp) still runs.
         if (panelVisible) {
-          window.Zentral?.Apps?.positionPanel?.();
+          if (forced || !key || key !== lastPanelKey) {
+            window.Zentral?.Apps?.positionPanel?.();
+            sidebarLayoutStats.panelMoves++;
+          } else {
+            sidebarLayoutStats.panelKept++;
+          }
           runtime.panelContext?.syncSidebarLayout?.();
         }
+        lastPanelKey = panelVisible ? key : undefined;
         const superPanel = document.getElementById("bgalazka-super-panel");
-        if (
-          ui.getAttribute("bgalazka-super-pin") === "true" &&
-          runtime.panelContext?.floating?.owns(superPanel)
-        ) {
+        const superPinned = ui.getAttribute("bgalazka-super-pin") === "true";
+        if (superPinned && runtime.panelContext?.floating?.owns(superPanel)) {
           runtime.panelContext.floating.apply(superPanel);
-        } else if (
-          ui.getAttribute("bgalazka-super-pin") === "true" &&
-          superPanel
-        ) {
+        } else if (superPinned && superPanel) {
           const rect = superPanel.getBoundingClientRect();
           const width = Math.min(
             rect.width,
@@ -1886,16 +2050,9 @@
             ) + "px",
           );
         }
-        // Missing transitionend (e.g. a detached anchor) must not spin forever.
-        for (const [node, props] of transitions) {
-          for (const [name, deadline] of props)
-            if (!node.isConnected || Date.now() >= deadline) props.delete(name);
-          if (!props.size) transitions.delete(node);
-        }
-        if (
-          transitions.size &&
-          (panelVisible || ui.getAttribute("bgalazka-super-pin") === "true")
-        )
+        // Outside compact mode the panel keeps following the sidebar while it animates, as before. In compact mode
+        // the pass waits for the end of the animation instead (see sidebarLayoutPlan).
+        if (!compactMode() && sidebarTransitioning() && (panelVisible || superPinned))
           queue();
       };
       const launcherLayoutAttributes = new Set([
@@ -1942,6 +2099,7 @@
         ) {
           if (!props) transitions.set(event.target, (props = new Map()));
           props.set(event.propertyName, Date.now() + 5000);
+          noteMotion();
         } else {
           props?.delete(event.propertyName);
           if (!props?.size) transitions.delete(event.target);
@@ -1951,7 +2109,7 @@
       const prefs = {
         observe: () => {
           window.Zentral?.Apps?.scheduleRepositionGrid?.(0);
-          queue();
+          queue({ ignoreMotion: true });
         },
       };
       Services.prefs.addObserver("zen.view.", prefs);
@@ -1998,7 +2156,6 @@
         document.documentElement.removeAttribute("zentral-native-sidebar-side");
       });
     }
-
     return { installSidebarLayoutTracking };
   })({ runtime, getPref, disposers });
   moduleLoader.load("loader/ZentralCatalog.js");

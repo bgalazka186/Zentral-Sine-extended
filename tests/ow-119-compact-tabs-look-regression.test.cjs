@@ -27,7 +27,10 @@ const COMPACT_SNAPSHOT = {
   "additional/tabs/compact-hover/ZentralCompactHover.uc.js": "18c4950fb8ba45d318c1b9d71fad79f580059942d86ae36128a3cc192dc4c089",
   // Updated on purpose 2026-11-29: the standalone bundle starts with the shared shim, which gained the popup-window gate
   // (loader/standalone/ZentralStandaloneShim.js). ZentralCompactHover.uc.js above (the module itself) is unchanged.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "73baf8cc6c02c663ef6b9cb4e19c76d122446b7b68ef2c7814c08843d29c9df3",
+  // Updated on purpose 2026-12-03: the same shared shim copies nativeSidebarRect and nativeSidebarSide from the runtime,
+  // and those two now take the sidebar element a caller has already resolved (performance P2, the cheap layout pass).
+  // ZentralCompactHover.uc.js above (the module itself) is unchanged.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "9791acbd0726d53623c2e3abf3291a898be90bdd65dd43c75fc2c1652ef9b33c",
 };
 
 const sha256 = (rel) => {
