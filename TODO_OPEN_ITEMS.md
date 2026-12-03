@@ -222,8 +222,16 @@ reported instead of failing the export. Pictures referenced twice are stored onc
 Tests: `tests/notes-export-zip-pictures.test.cjs` (round trip, missing picture, huge picture, note without pictures, name collisions, pictures in code fences,
 trashed notes). Verified to fail if the picture packing is removed.
 
-**Still your choice:** whether a *single self-contained file* is also wanted (one `.html` with `data:` URIs, or one `.md` with `data:` images — the latter is large and
-unreadable). The zip above already satisfies "sent to someone and it works"; say if you want the single-file variant too and I will build it as an extra option.
+**Also landed: the single self-contained file (your choice, 2026-12-03).** A note can now be saved as **one `.html` with its pictures built in** as `data:` URIs, which
+opens in any browser with no folder beside it. It is an extra option, not a replacement: "Export as single HTML file…" in a note's menu, and "Export … as HTML pages
+(ZIP)" for all notes / the current folder (one page per note inside a zip). The ordinary "Export as HTML" is unchanged — it still prints `[picture: …]`, because that
+page really does not carry the picture.
+
+Why `.html` and not one `.md` with `data:` images: Obsidian and GitHub do not render `data:` images in Markdown, so that file would be huge and still show nothing.
+The page keeps the note's own width and alignment on each picture, refuses any type other than PNG/JPEG/GIF/WebP (never SVG — it can carry script), and a picture that
+cannot be read stays as its plain reference and is reported rather than becoming a silent hole. Videos and attached files stay labelled placeholders, as before.
+Tests: the same file, 11 cases (base64 against the RFC vectors, inlining, twice-referenced picture read once, refused/too-large picture, code fences, the page-mode zip
+storing no duplicate assets). Verified to fail if the inlining is removed.
 
 ### 3.2 What zen-notes does (github.com/rudrachavda/zen-notes, read 2026-11-30) and what we could learn
 

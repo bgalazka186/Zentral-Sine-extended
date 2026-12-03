@@ -86,7 +86,12 @@ const nested = { ...withMeta, body: '---\ntitle: Kept\ncustom: Value\n---\n# Con
 assert.ok(fileText(nested, [nested], new Map(), [], 'portable').endsWith(nested.body), 'existing body front matter stays byte-for-byte intact after the stored header');
 const moduleSource = readNotesSource();
 assert.match(moduleSource, /const markdownBody = \(note, all, names, mode, options\) => markdownExportFile\(/, 'all Markdown writers route through metadata-preserving output');
-assert.match(moduleSource, /format === "md" \? markdownBody\(n, allNotesForExport\(\), new Map\(\), markdownMode, markdownReadOpts\) : exportBody/, 'HTML and text retain their existing body-only formatting');
+// Formatted Markdown is built once, in its own variable, and only the Markdown format writes it; HTML, the single
+// self-contained page and plain text still render the body's own formatting (exportBody) instead.
+assert.match(moduleSource, /const markdown = markdownBody\(n, allNotesForExport\(\), new Map\(\), markdownMode, noteReadOpts\)/, 'the Markdown writer still goes through the metadata-preserving exporter');
+assert.match(moduleSource, /const body = format === "md" \? markdown : exportBody\(n, allNotesForExport\(\), new Map\(\), store\.meta\.folders, noteReadOpts\);/, 'HTML and text retain their existing body-only formatting');
+assert.match(moduleSource, /format === "html-inline"/, 'the single self-contained page has its own format');
+assert.match(moduleSource, /selfContainedHtml\(body, noteReadOpts, \{/, 'and it is produced by the same builder the tests exercise');
 const inlineTicks = '`do not touch `` ![[hidden target]] ` then ![[Other note]]';
 const inlineOut = convert({ id: 'note_a', body: inlineTicks }, [target], new Map(), []);
 assert.ok(inlineOut.startsWith('`do not touch `` ![[hidden target]] `'), 'longer internal backtick runs do not expose inline-code content');

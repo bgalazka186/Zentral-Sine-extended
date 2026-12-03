@@ -37,7 +37,7 @@ const reader = (files) => async (rel) => (files[rel] ? { bytes: files[rel], mime
     assert.deepEqual(Array.from(got.entries, (e) => e.path).sort(),
       ["A.md", "B.md", "assets/a1/pic.png", "assets/b2/other.jpg"]);
     assert.equal(got.pictures, 2);
-    assert.equal(got.missing.length, 0);
+    assert.equal(Array.from(got.missing).length, 0);
     const markdown = Buffer.from(got.entries[0].bytes).toString("utf8");
     assert.equal(markdown, noteA.body);
     // The archive path and the Markdown link are the same string, which is what makes the round trip work: unzip
@@ -93,7 +93,7 @@ const reader = (files) => async (rel) => (files[rel] ? { bytes: files[rel], mime
     assert.deepEqual(Array.from(got.entries, (e) => e.path), ["D.md"]);
     assert.equal(calls, 0, "a remote image is not an asset and is never read from disk");
     assert.equal(got.pictures, 0);
-    assert.equal(got.missing.length, 0);
+    assert.equal(Array.from(got.missing).length, 0);
   }
 
   // ---- 5. name collisions: two notes, one picture shared; plus notes with the same title -----------------------
@@ -159,5 +159,92 @@ const reader = (files) => async (rel) => (files[rel] ? { bytes: files[rel], mime
     assert.equal(off.pictures, 0);
   }
 
-  console.log("ok 7 - export zip carries pictures (round trip, missing, huge, none, collisions)");
+  // ---- 8. the single self-contained page: base64 is standard, and the four allowed types only -----------------
+  {
+    // Known vectors, not "looks like base64": RFC 4648 padding and a non-3-multiple length.
+    assert.equal(c.bytesToBase64(new Uint8Array([])), "");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("f")), "Zg==");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("fo")), "Zm8=");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("foo")), "Zm9v");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("foob")), "Zm9vYg==");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("fooba")), "Zm9vYmE=");
+    assert.equal(c.bytesToBase64(new TextEncoder().encode("foobar")), "Zm9vYmFy");
+    assert.equal(c.bytesToBase64([0, 0, 0]), "AAAA"); // zero bytes must not be trimmed away
+    assert.equal(c.bytesToBase64([255, 255, 255]), "////");
+    assert.equal(c.dataUri(PNG, "image/png").startsWith("data:image/png;base64,"), true);
+    assert.equal(c.dataUri(PNG, "image/svg+xml"), "", "SVG is never inlined: it can carry script");
+    assert.equal(c.dataUri(PNG, "text/html"), "", "an HTML payload cannot be smuggled in as a picture");
+    assert.equal(c.dataUri(new Uint8Array([]), "image/png"), "", "no bytes, no URI");
+  }
+
+  // ---- 9. a page with its pictures built in, and the placeholder when one cannot be read ---------------------
+  {
+    const page = c.exportHtml("# Title\n\n![one](assets/a1/pic.png)\n", { flavor: "mixed" });
+    // The ordinary HTML export says the picture was not bundled, which stays true for it: the file is not beside
+    // the page. That placeholder is exactly why the single-file page has to render a real <img> of its own.
+    assert.ok(page.includes("[picture: one]"), "the plain HTML export keeps its documented placeholder");
+    const selfPage = c.exportHtml("# Title\n\n![one](assets/a1/pic.png)\n", { flavor: "mixed" }, { assetPictures: true });
+    assert.ok(selfPage.includes('src="assets/a1/pic.png"'), "with asset pictures on, the page names the file it needs");
+    assert.ok(!selfPage.includes("[picture: one]"), "and draws it instead of a placeholder");
+    const expected = "data:image/png;base64," + c.bytesToBase64(PNG);
+    const inlined = await c.inlinePagePictures(selfPage, reader({ "assets/a1/pic.png": PNG }));
+    assert.equal(Array.from(inlined.missing).length, 0);
+    assert.ok(inlined.html.includes('src="' + expected + '"'), "the picture is inside the page");
+    assert.ok(!inlined.html.includes("assets/a1/pic.png"), "and no local path survives to be missing later");
+    assert.ok(inlined.html.startsWith("<!DOCTYPE html>"), "still one complete document");
+    // A picture the reader refuses: the page is still written, the hole is reported, nothing is invented.
+    const hole = await c.inlinePagePictures(selfPage, async () => null);
+    assert.deepEqual(Array.from(hole.missing), ["assets/a1/pic.png"]);
+    assert.ok(hole.html.includes('src="assets/a1/pic.png"'), "the unreadable picture keeps its plain reference");
+    // A reader that throws is the same outcome.
+    const thrown = await c.inlinePagePictures(selfPage, async () => { throw new Error("EACCES"); });
+    assert.deepEqual(Array.from(thrown.missing), ["assets/a1/pic.png"]);
+    // The same picture on the page twice is read once and replaced everywhere.
+    let reads = 0;
+    const twice = await c.inlinePagePictures(
+      c.exportHtml("# T\n\n![a](assets/a1/pic.png)\n\n![b](assets/a1/pic.png)\n", { flavor: "mixed" }, { assetPictures: true }),
+      async (rel) => { reads++; return { bytes: PNG, mime: "image/png" }; },
+    );
+    assert.equal(reads, 1, "read once");
+    assert.equal(twice.html.split(expected).length - 1, 2, "both occurrences are the data URI");
+    // Code is not a picture, so an example inside a fence is left alone.
+    const fenced = await c.inlinePagePictures(
+      c.exportHtml("# T\n\n```\n![x](assets/a1/pic.png)\n```\n", { flavor: "mixed" }, { assetPictures: true }),
+      async () => ({ bytes: PNG, mime: "image/png" }),
+    );
+    assert.equal(Array.from(fenced.missing).length, 0, "a fenced example is not a missing picture");
+  }
+
+  // ---- 10. selfContainedHtml is the one call the menu makes --------------------------------------------------
+  {
+    const expected = "data:image/png;base64," + c.bytesToBase64(PNG);
+    const got = await c.selfContainedHtml("# T\n\n![p](assets/a1/pic.png)\n", { flavor: "mixed" },
+      { readAsset: reader({ "assets/a1/pic.png": PNG }), fileName: "T.a1.md" });
+    assert.ok(got.html.includes(expected), "pictures are inlined through the menu's own entry point");
+    assert.ok(got.html.includes('name="zentral-export" content="T.a1.md"'), "the page says which note it is");
+    assert.equal(Array.from(got.missing).length, 0);
+    // Without a reader the page is the ordinary HTML export, so the old behaviour is reachable unchanged.
+    const plain = await c.selfContainedHtml("# T\n\n![p](assets/a1/pic.png)\n", { flavor: "mixed" });
+    assert.equal(plain.html, c.exportHtml("# T\n\n![p](assets/a1/pic.png)\n", { flavor: "mixed" }));
+  }
+
+  // ---- 11. the zip can carry pages instead of Markdown, and then pictures are not duplicated ------------------
+  {
+    // The page-mode planner call: pictures inside each page, none beside it.
+    const page = (await c.selfContainedHtml("# A\n\n![p](assets/a1/pic.png)\n", { flavor: "mixed" },
+      { readAsset: reader({ "assets/a1/pic.png": PNG }) })).html;
+    const got = await plan({
+      notes: [{ id: "a1", body: "# A\n\n![p](assets/a1/pic.png)\n" }],
+      names: ["A.html"],
+      bodyOf: () => page,
+      withPictures: false,
+      readAsset: reader({ "assets/a1/pic.png": PNG }),
+    });
+    assert.deepEqual(Array.from(got.entries, (e) => e.path), ["A.html"], "one page, no asset side files");
+    const text = Buffer.from(got.entries[0].bytes).toString("utf8");
+    assert.ok(text.includes(c.bytesToBase64(PNG)), "the picture travels inside the page instead");
+    assert.equal(got.pictures, 0);
+  }
+
+  console.log("ok 11 - export zip carries pictures (round trip, missing, huge, none, collisions) + single-file page");
 })().catch((error) => { console.error(error); process.exit(1); });

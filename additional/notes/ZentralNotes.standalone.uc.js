@@ -19093,12 +19093,83 @@ __zentralShim.register = function (def) {
         loses:
           "The note opens as a page in a tab and your browser\u2019s print dialog appears: choose \u201cSave as PDF\u201d. Page breaks are decided by the browser, images load from the web, YouTube, local videos and attached files are non-playing placeholders, checkboxes are read-only, and the note\u2019s color, pin and dates are not included.",
       },
+      "html-inline": {
+        label: "Single HTML file (pictures built in)",
+        ext: "html",
+        isHtml: true,
+        loses:
+          "One file that opens in any browser with no folder beside it: the note\u2019s own pictures are embedded, so it needs nothing else to read. Pictures from web addresses still load from the web. Local videos and attached files stay as labelled placeholders, code loses its syntax colors, checkboxes are read-only, and the note\u2019s color, pin and dates are not included. The file is larger than the same note as HTML (about a third bigger with pictures) and cannot be imported back into Notes as a note. A picture that cannot be read is left as a labelled placeholder.",
+      },
       zip: {
         label: "Zip of all notes",
         ext: "zip",
-        loses: "Each note becomes one .md file. Trashed notes are skipped. Note colors, pins and dates are not part of the files.",
+        loses: "Each note becomes one .md file, together with every picture it refers to (assets/<note id>/<file>), so the archive works after unzipping. Trashed notes are skipped. Note colors, pins and dates are not part of the files.",
       },
     });
+    // ---- §3.1 single self-contained page ----------------------------------------------------------------------
+    // One .html that opens in any browser with no unzip and no folder beside it. Pictures are inlined as data: URIs.
+    // Standard base64 (RFC 4648), written out here because the Notes core is also evaluated without a DOM, where
+    // btoa is not guaranteed; a picture that cannot be encoded shows a labelled placeholder instead of a broken img.
+    const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    function bytesToBase64(bytes) {
+      const b = bytes || [];
+      let out = "";
+      for (let i = 0; i < b.length; i += 3) {
+        const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0);
+        out += B64_ALPHABET[(n >> 18) & 63] + B64_ALPHABET[(n >> 12) & 63] +
+          (i + 1 < b.length ? B64_ALPHABET[(n >> 6) & 63] : "=") +
+          (i + 2 < b.length ? B64_ALPHABET[n & 63] : "=");
+      }
+      return out;
+    }
+    // Only the four formats the asset layer already accepts; a mime from anywhere else is refused here too, so a
+    // data: URI can never carry a type the reader would not have rendered.
+    const INLINE_MIME_OK = Object.freeze(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+    function dataUri(bytes, mime) {
+      const type = String(mime || "").toLowerCase();
+      if (!INLINE_MIME_OK.includes(type) || !bytes || !bytes.length) return "";
+      return "data:" + type + ";base64," + bytesToBase64(bytes);
+    }
+    // Replaces every picture the page names and collects what could not be inlined, so the caller can say so
+    // instead of shipping a page with silent holes. `readAsset` is the store's validated reader.
+    //
+    // The page is HTML, so the references are attribute values, not Markdown links: assetRefs() (which reads Markdown
+    // and deliberately skips code) would find nothing here. Every candidate is still put through the asset parsers
+    // first, so a hand-written src that is not a picture in a note's own folder is never read and never inlined.
+    const PAGE_ASSET_SRC_RE = /(?:src|href)="(assets\/[^"]+)"/g;
+    async function inlinePagePictures(html, readAsset) {
+      let out = String(html || "");
+      const missing = [];
+      const seen = new Set();
+      PAGE_ASSET_SRC_RE.lastIndex = 0;
+      for (let m = PAGE_ASSET_SRC_RE.exec(out); m; m = PAGE_ASSET_SRC_RE.exec(out)) {
+        const rel = String(m[1]).replace(/&amp;/g, "&");
+        if (seen.has(rel)) continue;
+        if (!parseAssetLink(rel)) continue; // pictures only: a video or an attached file is a placeholder by design
+        seen.add(rel);
+        let got = null;
+        try {
+          got = readAsset ? await readAsset(rel) : null; // the store's reader is async
+        } catch (_) {
+          got = null;
+        }
+        const uri = got && got.bytes ? dataUri(got.bytes, got.mime) : "";
+        if (!uri) {
+          missing.push(rel);
+          continue;
+        }
+        out = out.split('"' + rel + '"').join('"' + uri + '"');
+        PAGE_ASSET_SRC_RE.lastIndex = 0; // the replacement changes the text being scanned
+      }
+      return { html: out, missing };
+    }
+    // The page itself: the ordinary HTML export, with the pictures inlined and the title kept.
+    async function selfContainedHtml(body, opts = {}, { readAsset = null, fileName = "" } = {}) {
+      const html = exportHtml(body, opts, { fileName, assetPictures: Boolean(readAsset) });
+      if (!readAsset) return { html, missing: [] };
+      return inlinePagePictures(html, readAsset);
+    }
+
     const escHtml = (t) =>
       String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     function inlineHtml(nodes) {
@@ -19109,7 +19180,11 @@ __zentralShim.register = function (def) {
         else if (n.t === "task") out += '<input type="checkbox" disabled' + (n.on ? " checked" : "") + "> ";
         else if (n.t === "math") out += '<span class="math">' + inlineHtml(n.c) + "</span>";
         else if (n.t === "code") out += "<code>" + escHtml(n.s) + "</code>";
-        else if (n.t === "img") out += n.asset ? '<span class="zn-picture">[picture: ' + escHtml(n.alt || "image") + "]</span>" : '<img src="' + escHtml(n.href) + '" alt="' + escHtml(n.alt) + '">';
+        else if (n.t === "img") {
+          if (!n.asset) out += '<img src="' + escHtml(n.href) + '" alt="' + escHtml(n.alt) + '">';
+          else if (htmlAssetPictures) out += '<img src="' + escHtml(n.asset) + '" alt="' + escHtml(n.alt) + '"' + inlineSizeCss(n) + ">";
+          else out += '<span class="zn-picture">[picture: ' + escHtml(n.alt || "image") + "]</span>";
+        }
         else if (n.t === "youtube") out += '<span class="zn-video-placeholder">[YouTube video: ' + escHtml(n.alt || "video") + ']</span>';
         else if (n.t === "video") out += '<span class="zn-video-placeholder">[local video: ' + escHtml(n.alt || n.asset || "video") + ']</span>';
         else if (n.t === "file") out += '<span class="zn-file-placeholder">[file: ' + escHtml(n.file || "attachment") + ']</span>';
@@ -19140,7 +19215,9 @@ __zentralShim.register = function (def) {
       }
       return out;
     }
-    function listHtml(items) {
+    // Thin indirection so the inline renderer can be swapped for one that draws asset pictures (see exportHtml).
+    function listHtml(items) { return listHtmlWith(items, inlineHtml); }
+    function listHtmlWith(items, render) {
       let out = "";
       const stack = [];
       for (const it of items) {
@@ -19156,24 +19233,30 @@ __zentralShim.register = function (def) {
         out +=
           "<li" + (it.blockId ? ' data-block-id="' + escHtml(it.blockId) + '"' : "") + ">" +
           (it.checked === null ? "" : it.status ? '<span class="task-status" title="' + (TASK_STATUS_NAMES[it.status] || "") + '">' + (TASK_STATUS_MARKS[it.status] || it.status) + "</span> " : '<input type="checkbox" disabled' + (it.checked ? " checked" : "") + "> ") +
-          inlineHtml(it.c) +
-          (it.more || []).map((para) => (Array.isArray(para) ? "<p>" + inlineHtml(para) + "</p>" : "<pre><code>" + escHtml(para.text) + "</code></pre>")).join("");
+          render(it.c) +
+          (it.more || []).map((para) => (Array.isArray(para) ? "<p>" + render(para) + "</p>" : "<pre><code>" + escHtml(para.text) + "</code></pre>")).join("");
       }
       while (stack.length) out += "</li></" + stack.pop().tag + ">";
       return out;
     }
     let htmlSlugs = new Map(); // heading ids of the export being built, same unique slugs as headingsOf
+    // §3.1: assetsPictures makes the HTML renderer emit a real <img src="assets/<id>/<file>"> for a picture stored in
+    // the note's own asset folder instead of the "[picture: alt]" placeholder. Only the self-contained page turns it
+    // on, because only it can then replace every reference with a data: URI; the plain HTML export keeps saying that
+    // the file was not bundled, which is still true for it.
+    let htmlAssetPictures = false;
     function headingId(inline) {
       const base = headingSlug(inlineText(inline));
       const k = htmlSlugs.get(base) || 0;
       htmlSlugs.set(base, k + 1);
       return k ? base + "-" + k : base;
     }
-    function blocksHtml(blocks) {
+    function blocksHtml(blocks) { return blocksHtmlWith(blocks, inlineHtml); }
+    function blocksHtmlWith(blocks, render) {
       let out = "";
       for (const b of blocks) {
-        if (b.type === "h") out += "<h" + b.level + ' id="' + escHtml(headingId(b.c)) + '"' + (b.align ? ' style="text-align:' + b.align + '"' : "") + ">" + inlineHtml(b.c) + "</h" + b.level + ">\n";
-        else if (b.type === "box") out += "<div" + (b.align ? ' style="text-align:' + b.align + '"' : "") + ">\n" + blocksHtml(b.blocks) + "</div>\n";
+        if (b.type === "h") out += "<h" + b.level + ' id="' + escHtml(headingId(b.c)) + '"' + (b.align ? ' style="text-align:' + b.align + '"' : "") + ">" + render(b.c) + "</h" + b.level + ">\n";
+        else if (b.type === "box") out += "<div" + (b.align ? ' style="text-align:' + b.align + '"' : "") + ">\n" + blocksHtmlWith(b.blocks, render) + "</div>\n";
         else if (b.type === "htable") {
           const st = (o) => {
             const css = Object.entries(o || {}).map(([k, v]) => k + ":" + v).join(";");
@@ -19181,26 +19264,26 @@ __zentralShim.register = function (def) {
           };
           out +=
             "<table" + st(b.style) + ">\n" +
-            b.rows.map((r) => "<tr>" + r.map((c) => "<" + (c.th ? "th" : "td") + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : "") + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : "") + st(c.style) + ">" + inlineHtml(c.c) + "</" + (c.th ? "th" : "td") + ">").join("") + "</tr>\n").join("") +
+            b.rows.map((r) => "<tr>" + r.map((c) => "<" + (c.th ? "th" : "td") + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : "") + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : "") + st(c.style) + ">" + render(c.c) + "</" + (c.th ? "th" : "td") + ">").join("") + "</tr>\n").join("") +
             "</table>\n";
         }
-        else if (b.type === "p") out += "<p" + (b.blockId ? ' data-block-id="' + escHtml(b.blockId) + '"' : "") + ">" + inlineHtml(b.c) + "</p>\n";
+        else if (b.type === "p") out += "<p" + (b.blockId ? ' data-block-id="' + escHtml(b.blockId) + '"' : "") + ">" + render(b.c) + "</p>\n";
         else if (b.type === "hr") out += "<hr>\n";
-        else if (b.type === "math") out += '<p class="math-block">' + inlineHtml(b.c) + "</p>\n";
+        else if (b.type === "math") out += '<p class="math-block">' + render(b.c) + "</p>\n";
         else if (b.type === "details")
-          out += "<details" + (b.open ? " open" : "") + ">\n" + (b.summary.length ? "<summary>" + inlineHtml(b.summary) + "</summary>\n" : "") + blocksHtml(b.blocks) + "</details>\n";
+          out += "<details" + (b.open ? " open" : "") + ">\n" + (b.summary.length ? "<summary>" + render(b.summary) + "</summary>\n" : "") + blocksHtmlWith(b.blocks, render) + "</details>\n";
         else if (b.type === "code") out += "<pre><code>" + escHtml(b.text) + "</code></pre>\n";
         else if (b.type === "quote")
           out +=
             "<blockquote" + (b.callout ? ' class="callout" data-kind="' + b.callout.kind + '"' : "") + (b.blockId ? ' data-block-id="' + escHtml(b.blockId) + '"' : "") + ">\n" +
             (b.callout ? "<p><strong>" + escHtml(b.callout.title || b.callout.kind[0].toUpperCase() + b.callout.kind.slice(1)) + "</strong></p>\n" : "") +
-            blocksHtml(b.blocks) + "</blockquote>\n";
-        else if (b.type === "list") out += listHtml(b.items) + "\n";
+            blocksHtmlWith(b.blocks, render) + "</blockquote>\n";
+        else if (b.type === "list") out += listHtmlWith(b.items, render) + "\n";
         else if (b.type === "footnotes")
-          out += '<hr>\n<ol class="footnotes">\n' + b.items.map((it) => '<li id="fn-' + it.n + '">' + inlineHtml(it.c) + ' <a href="#fnref-' + it.n + '">\u21a9</a></li>\n').join("") + "</ol>\n";
+          out += '<hr>\n<ol class="footnotes">\n' + b.items.map((it) => '<li id="fn-' + it.n + '">' + render(it.c) + ' <a href="#fnref-' + it.n + '">\u21a9</a></li>\n').join("") + "</ol>\n";
         else if (b.type === "table") {
           const cell = (tag, c, i) =>
-            "<" + tag + (b.align[i] ? ' style="text-align:' + b.align[i] + '"' : "") + ">" + inlineHtml(c) + "</" + tag + ">";
+            "<" + tag + (b.align[i] ? ' style="text-align:' + b.align[i] + '"' : "") + ">" + render(c) + "</" + tag + ">";
           out +=
             "<table>\n<thead><tr>" + b.head.map((c, i) => cell("th", c, i)).join("") + "</tr></thead>\n<tbody>\n" +
             b.rows.map((r) => "<tr>" + r.map((c, i) => cell("td", c, i)).join("") + "</tr>\n").join("") +
@@ -19226,14 +19309,27 @@ __zentralShim.register = function (def) {
       'h1,h2,h3,h4,h5,h6{break-after:avoid}a{color:inherit;text-decoration:underline}' +
       'a[href^="http"]:not([data-bare])::after{content:" (" attr(href) ")";font-size:.85em;overflow-wrap:anywhere}' +
       'mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
-    function exportHtml(body, opts = {}, { print = false } = {}) {
+    // The note's own width and alignment are part of the picture, not of the paragraph around it.
+    function inlineSizeCss(n) {
+      let css = "";
+      if (n.width) css += "width:" + Math.max(16, Math.min(2000, Number(n.width) || 0)) + "px;max-width:100%;";
+      if (["left", "center", "right"].includes(n.align)) css += "display:block;margin-inline:" + (n.align === "center" ? "auto" : n.align === "right" ? "0 0 0 auto" : "0 auto 0 0") + ";";
+      return css ? ' style="' + css + '"' : "";
+    }
+    function exportHtml(body, opts = {}, { print = false, fileName = "", assetPictures = false } = {}) {
       const title = titleOf(body) || "Note";
-      return (
-        '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>' + escHtml(title) + "</title><style>" + EXPORT_CSS + "</style></head><body>\n" +
-        (htmlSlugs = new Map(), blocksHtml(parseBlocks(hideFrontMatter(body), false, opts))) +
-        (print ? "<script>addEventListener('load',function(){setTimeout(function(){print()},300)})</script>\n" : "") +
-        "</body></html>\n"
-      );
+      const previous = htmlAssetPictures;
+      htmlAssetPictures = assetPictures;
+      try {
+        return (
+          '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>' + escHtml(title) + "</title>" + (fileName ? '<meta name="zentral-export" content="' + escHtml(fileName) + '">' : "") + "<style>" + EXPORT_CSS + "</style></head><body>\n" +
+          (htmlSlugs = new Map(), blocksHtml(parseBlocks(hideFrontMatter(body), false, opts))) +
+          (print ? "<script>addEventListener('load',function(){setTimeout(function(){print()},300)})</script>\n" : "") +
+          "</body></html>\n"
+        );
+      } finally {
+        htmlAssetPictures = previous; // a throw must not leave the next export drawing pictures nobody inlines
+      }
     }
     function inlineText(nodes) {
       let out = "";
@@ -31228,6 +31324,7 @@ __zentralShim.register = function (def) {
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
+        bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml,
         projectNotesFolder, diffProjection, planCleanup, dropDecision, urlNoteBody, NOTES_ATTR, exportBody, noteLinkTarget, buildNoteLink, insertNoteLink, safeNoteTitle, noteFileBase, noteIdFromFileName, noteLinkFile, noteLinkCandidates, encodeNoteFile, MADE_ID_RE, NOTE_FILE_RE, NOTE_FILE_NAME_RE, noteIdKnown, noteFileBaseOf, expandWikiLinks, parseWikiTarget, folderLabels, folderPathMatchesNote, resolveWikiTarget, wikiResolver, rewriteNoteLinks, findBacklinks, noteLinksIn, resolveNoteTitle, mapOutsideCode,
         FOLDER_ZEN_SIDEBAR_VALUES, cleanFolderZenSidebar, resolveFolderZenSidebar, folderZenSidebarMenuAction,
         BIRTHDAY_CATEGORY, BIRTHDAY_FOLDER_ID, resolveNoteZenSidebar, parseBirthdayDate, cleanBirthdayTime, formatBirthdayLine, buildBirthdayNoteBody, appendBirthdayEntry,
@@ -39078,6 +39175,7 @@ __zentralShim.register = function (def) {
         showMenu(anchor, [
           { icon: "save", label: `Export ${snapshot.length} as Markdown files\u2026`, action: () => askMarkdownExport(snapshot, (options) => env.exportAll(snapshot, options)) },
           { icon: "save", label: `Export ${snapshot.length} as ZIP\u2026`, action: () => askMarkdownExport(snapshot, (options) => askExport("zip", async () => { const k = await env.exportZip(snapshot, options); if (k) flash(`Zipped ${k} notes`); })) },
+          { icon: "save", label: `Export ${snapshot.length} as HTML pages (ZIP)\u2026`, action: () => askMarkdownExport(snapshot, (options) => askExport("html", async () => { const k = await env.exportZip(snapshot, { ...options, format: "html" }); if (k) flash(`Saved ${k} HTML notes`); }), [], { htmlMode: true }) },
           { icon: "save", label: `Export ${snapshot.length} as Obsidian vault\u2026`, action: async () => { const r = await env.exportObsidianVault?.({ notes: res.effectiveNotes, readOptions: env.readOpts?.() || {} }); if (r?.ok) { const c = r.counts || {}; flash(`Exported ${c.notes || 0} notes${c.assets ? ` and ${c.assets} files` : ""} to Obsidian vault`); } else if (r && !r.cancelled) { flash(r.error || "Could not export Obsidian vault"); } } },
         ]);
       }
@@ -39135,6 +39233,7 @@ __zentralShim.register = function (def) {
           { icon: "save", label: `Export ${n} selected`, enabled: n > 0, group: [
             { icon: "save", label: "Export as Markdown files\u2026", action: () => { const snap = markdownExportSnapshot(res.effectiveNotes); askMarkdownExport(snap, (options) => env.exportAll(snap, options)); } },
             { icon: "save", label: "Export as ZIP\u2026", action: () => { const snap = markdownExportSnapshot(res.effectiveNotes); askMarkdownExport(snap, (options) => askExport("zip", async () => { const k = await env.exportZip(snap, options); if (k) flash(`Zipped ${k} notes`); })); } },
+            { icon: "save", label: "Export as HTML pages (ZIP)\u2026", action: () => { const snap = markdownExportSnapshot(res.effectiveNotes); askMarkdownExport(snap, (options) => askExport("html", async () => { const k = await env.exportZip(snap, { ...options, format: "html" }); if (k) flash(`Saved ${k} HTML notes`); }), [], { htmlMode: true }); } },
             { icon: "save", label: "Export as Obsidian vault\u2026", action: async () => { const r = await env.exportObsidianVault?.({ notes: res.effectiveNotes, readOptions: env.readOpts?.() || {} }); if (r?.ok) flash(`Exported ${r.counts?.notes || 0} notes to Obsidian vault`); } },
           ] },
           { sep: true },
@@ -41728,7 +41827,10 @@ __zentralShim.register = function (def) {
 
       // Markdown can carry Zentral-only syntax. Ask before changing it or
       // passing it through; no file picker is opened when the user cancels.
-      function askMarkdownExport(notes, run, extraWarnings = []) {
+      // The same compatibility card serves Markdown and the single self-contained page, so its heading, its wording
+      // and its buttons follow the format the person picked. `htmlMode` adds what HTML changes: pictures are inlined,
+      // and the text is converted to portable Markdown first and then rendered.
+      function askMarkdownExport(notes, run, extraWarnings = [], { htmlMode = false } = {}) {
         const warnings = new Set(extraWarnings);
         // Freeze the same reader settings used for review and file writing.
         const markdownReadOpts = { ...(env.readOpts?.() || {}) };
@@ -41739,8 +41841,11 @@ __zentralShim.register = function (def) {
         }
         if (!warnings.size) { Promise.resolve(run({ markdownReadOpts })).catch((error) => console.warn("[ZentralNotes] export failed", error)); return; }
         const cancel = chip("Cancel"), raw = chip("Keep raw syntax"), portable = chip("Convert to portable Markdown", true);
-        openCard("Markdown export compatibility",
-          h("p", {}, "This export contains: " + [...warnings].join(", ") + ". Portable conversion replaces callouts, media embeds and transclusions with ordinary Markdown links/text, strips image sizing hints, normalizes list shorthands and Reddit headings/links, and keeps hidden comments and calendar markers as HTML comments. Embedded note content becomes links; unknown targets stay literal. Extended task states become labelled unchecked tasks, highlights become bold, spoilers use HTML details, subscript/superscript use HTML tags, single-tilde strike uses double tildes, inline footnotes become numbered references when safe (otherwise literal text), math becomes literal code, block IDs become comments, and small print becomes ordinary text. Block-level links may not transfer; spoiler headings are omitted from the generated table of contents. Ignored, disabled or ambiguous syntax may remain as written. Sizing, formatting and reminder scheduling may not transfer. Folder exports flatten the folder structure; linked assets and notes outside the selection are not copied."),
+        const intro = htmlMode
+          ? "One HTML page with the pictures built in: it opens in any browser with no other file beside it, and it cannot be imported back into Notes. Pictures from the note are embedded, pictures from web addresses still load from the web, and local videos and attached files stay as labelled placeholders. This export contains: " + [...warnings].join(", ") + ". "
+          : "This export contains: " + [...warnings].join(", ") + ". ";
+        openCard(htmlMode ? "HTML page export" : "Markdown export compatibility",
+          h("p", {}, intro + "Portable conversion replaces callouts, media embeds and transclusions with ordinary Markdown links/text, strips image sizing hints, normalizes list shorthands and Reddit headings/links, and keeps hidden comments and calendar markers as HTML comments. Embedded note content becomes links; unknown targets stay literal. Extended task states become labelled unchecked tasks, highlights become bold, spoilers use HTML details, subscript/superscript use HTML tags, single-tilde strike uses double tildes, inline footnotes become numbered references when safe (otherwise literal text), math becomes literal code, block IDs become comments, and small print becomes ordinary text. Block-level links may not transfer; spoiler headings are omitted from the generated table of contents. Ignored, disabled or ambiguous syntax may remain as written. Sizing, formatting and reminder scheduling may not transfer. Folder exports flatten the folder structure; linked assets and notes outside the selection are not copied." + (htmlMode ? " A picture that cannot be read is left as a labelled placeholder and reported." : "")),
           h("div", { class: "zn-dialog-actions" }, cancel, raw, portable));
         const choose = (markdownMode) => { closeDialog(); Promise.resolve(run({ markdownMode, markdownReadOpts })).catch((error) => console.warn("[ZentralNotes] export failed", error)); };
         cancel.addEventListener("click", closeDialog);
@@ -43805,12 +43910,14 @@ __zentralShim.register = function (def) {
         const items = [
           { icon: "save", label: "Import & export", group: [
             { icon: "save", label: "Save as Markdown\u2026", action: () => { const [snapshot] = markdownExportSnapshot([n]); askMarkdownExport([snapshot], (options) => env.exportNote(snapshot, "md", options)); } },
+            { icon: "save", label: "Export as single HTML file\u2026", action: () => askExport("html-inline", () => env.exportNote(n, "html-inline")) },
             { icon: "save", label: "Export as HTML\u2026", action: () => askExport("html", () => env.exportNote(n, "html")) },
             { icon: "save", label: "Export as plain text\u2026", action: () => askExport("txt", () => env.exportNote(n, "txt")) },
             { icon: "save", label: "Print / save as PDF\u2026", action: () => askExport("pdf", () => env.printNote(n)) },
             { sep: true },
             { icon: "save", label: "Export all notes\u2026", action: () => { const list = markdownExportSnapshot(store.list()); askMarkdownExport(list, (options) => env.exportAll(list, options)); } },
             { icon: "save", label: "Export all as zip\u2026", action: () => { const list = markdownExportSnapshot(store.list()); askMarkdownExport(list, (options) => askExport("zip", async () => { const k = await env.exportZip(list, options); if (k) flash(`Zipped ${k} notes`); })); } },
+            { icon: "save", label: "Export all as HTML pages (zip)\u2026", action: () => { const list = markdownExportSnapshot(store.list()); askMarkdownExport(list, (options) => askExport("html", async () => { const k = await env.exportZip(list, { ...options, format: "html" }); if (k) flash(`Saved ${k} HTML notes`); }), [], { htmlMode: true }); } },
             { icon: "save", label: "Export as Obsidian vault\u2026", action: async () => { const res = await env.exportObsidianVault?.({ readOptions: env.readOpts?.() || {} }); if (res?.ok) { const c = res.counts || {}; flash(`Exported ${c.notes || 0} notes${c.assets ? ` and ${c.assets} files` : ""} to Obsidian vault${res.skipped ? ` (${res.skipped} existing skipped)` : ""}`); } else if (res && !res.cancelled) { flash(res.error || "Could not export Obsidian vault"); } } },
             { icon: "folder", label: "Import Obsidian vault\u2026", action: () => askImportObsidianVault() },
             { icon: "save", label: "Backup all (ZIP with assets)\u2026", action: async () => { const res = await env.exportBackupZip?.(); if (res?.ok) { const c = res.counts || {}; flash(`Backed up ${(c.notes || 0) + (c.trashed || 0)} notes and ${c.assets || 0} files`); } } },
@@ -47488,14 +47595,28 @@ __zentralShim.register = function (def) {
       const withNewline = (t) => (t.endsWith("\n") ? t : t + "\n");
       const allNotesForExport = () => store.list().concat(store.list({ trashed: true }));
       const markdownBody = (note, all, names, mode, options) => markdownExportFile(note, all, names, store.meta.folders, mode, options);
+      // Formats: "md", "html" (a page that links pictures where they are, as before), "html-inline" (the single
+      // self-contained page the owner asked for in §3.1: one file, pictures built in, opens anywhere) and "txt".
       async function exportNote(n, format = "md", { markdownMode = "", markdownReadOpts = readOpts() } = {}) {
         const info = EXPORT_FORMATS[format] || EXPORT_FORMATS.md;
-        const file = await pick(Ci.nsIFilePicker.modeSave, "Save note", safeFileName(titleOf(n.body), "note") + "." + info.ext, format);
+        const file = await pick(Ci.nsIFilePicker.modeSave, "Save note", safeFileName(titleOf(n.body), "note") + "." + info.ext, info.ext);
         if (!file) return;
         try {
           const noteReadOpts = { ...readOpts(), flavor: n?.flavor || readOpts().flavor };
-          const body = format === "md" ? markdownBody(n, allNotesForExport(), new Map(), markdownMode, markdownReadOpts) : exportBody(n, allNotesForExport(), new Map(), store.meta.folders, noteReadOpts);
-          const text = format === "html" ? exportHtml(body, noteReadOpts) : format === "txt" ? exportText(body, noteReadOpts) : withNewline(body);
+          // The page carries the Markdown name of the note, so a picture that cannot be inlined is still identifiable
+          // after the file leaves this machine; the Markdown itself is what HTML mode renders.
+          const markdown = markdownBody(n, allNotesForExport(), new Map(), markdownMode, noteReadOpts);
+          const body = format === "md" ? markdown : exportBody(n, allNotesForExport(), new Map(), store.meta.folders, noteReadOpts);
+          let text;
+          if (format === "html-inline") {
+            const page = await selfContainedHtml(body, noteReadOpts, {
+              readAsset: (rel) => store.readAsset(rel),
+              fileName: safeFileName(titleOf(n.body), "note") + ".md",
+            });
+            text = page.html;
+          } else if (format === "html") text = exportHtml(body, noteReadOpts);
+          else if (format === "txt") text = exportText(body, noteReadOpts);
+          else text = withNewline(body);
           await IOUtils.writeUTF8(file.path, text);
         } catch (error) {
           warn(error);
@@ -47769,21 +47890,31 @@ __zentralShim.register = function (def) {
       // does on disk. Nothing is inlined as `data:`: the archive stays readable and editable.
       //
       // The work itself is `exportZipEntries` in the pure core, so this action and the test run the same planner.
-      async function exportZip(list, { markdownMode = "", markdownReadOpts = readOpts(), withPictures = true } = {}) {
+      // `format: "html"` is the same archive with one self-contained page per note instead of Markdown: the person
+      // sending it needs nothing installed, and every picture travels inside the page. The pictures are therefore
+      // NOT added beside the pages in that mode (they would double the size for no benefit), which is why the
+      // planner is asked for text only there.
+      async function exportZip(list, { markdownMode = "", markdownReadOpts = readOpts(), withPictures = true, format = "md" } = {}) {
+        const html = format === "html";
         const live = list.filter((n) => !n.trashed);
         if (!live.length) return 0;
-        const file = await pick(Ci.nsIFilePicker.modeSave, "Save all notes as zip", "zentral-notes.zip", "zip");
+        const file = await pick(Ci.nsIFilePicker.modeSave, html ? "Save all notes as HTML pages" : "Save all notes as zip",
+          html ? "zentral-notes-html.zip" : "zentral-notes.zip", "zip");
         if (!file) return 0;
-        const names = uniqueFileNames(live);
-        const byId = new Map(live.map((x, i) => [x.id, names[i]]));
+        const bases = uniqueFileNames(live);
+        const names = html ? bases.map((name) => name.replace(/\.md$/i, "") + ".html") : bases;
+        const byId = new Map(live.map((x, i) => [x.id, bases[i]]));
         const everything = allNotesForExport();
+        const readAsset = (rel) => store.readAsset(rel);
         try {
           const plan = await exportZipEntries({
             notes: live,
             names,
-            withPictures,
-            bodyOf: (item) => withNewline(markdownBody(item, everything, byId, markdownMode, markdownReadOpts)),
-            readAsset: (rel) => store.readAsset(rel),
+            withPictures: withPictures && !html,
+            bodyOf: (item) => html
+              ? withNewline(selfContainedHtml(exportBody(item, everything, byId, store.meta.folders, markdownReadOpts), markdownReadOpts, { readAsset }).html)
+              : withNewline(markdownBody(item, everything, byId, markdownMode, markdownReadOpts)),
+            readAsset,
           });
           writeZipEntries(file, plan.entries);
           return plan.notes;

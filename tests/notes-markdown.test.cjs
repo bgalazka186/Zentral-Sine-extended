@@ -126,7 +126,7 @@ test("plain-text export drops formatting and keeps content", () => {
 });
 
 test("every export format has a visible \"what is lost\" notice", () => {
-  for (const k of ["md", "html", "txt", "pdf", "zip"]) {
+  for (const k of ["md", "html", "html-inline", "txt", "pdf", "zip"]) {
     const f = c.EXPORT_FORMATS[k];
     assert.ok(f && f.label && f.ext && f.loses.length > 40, k);
   }
