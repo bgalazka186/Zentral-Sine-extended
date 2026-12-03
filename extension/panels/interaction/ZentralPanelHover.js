@@ -344,6 +344,25 @@
         const edge = document.getElementById(hoverRevealId);
         const box = document.getElementById("tabbrowser-tabbox");
         if (!edge || !box) return;
+        // The strip is anchored to the window edge, so it must cover the height the panel actually occupies. When the
+        // panel was dragged far from the page (a small, floating card in a window that pushes its controls), the page
+        // box does not describe it: the strip then sat over a spot with no panel behind it and swallowed hovers. The
+        // strip follows the panel whenever the panel is docked to a window edge and does not overlap the page.
+        const panelForStrip = document.getElementById("zen-app-panel-root");
+        const panelBox = panelForStrip?.hasAttribute("open")
+          ? panelForStrip.getBoundingClientRect()
+          : null;
+        const panelAtEdge =
+          panelBox &&
+          panelBox.height > 0 &&
+          (panelBox.bottom <= box.getBoundingClientRect().top + 1 ||
+            panelBox.top >= box.getBoundingClientRect().bottom - 1 ||
+            panelBox.height >= window.innerHeight * 0.6);
+        if (panelAtEdge) {
+          edge.style.top = `${Math.max(0, panelBox.top)}px`;
+          edge.style.height = `${Math.max(0, Math.min(window.innerHeight, panelBox.bottom) - Math.max(0, panelBox.top))}px`;
+          return;
+        }
         if (edge.style.width !== width) edge.style.width = width;
         const rect = box.getBoundingClientRect();
         const apps = window.Zentral?.Apps;
