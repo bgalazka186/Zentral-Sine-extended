@@ -35818,9 +35818,12 @@
           if (hideTrashed && sourceTrashed) continue;
           const noteColor = note && !note.trashed ? note.color : "";
           const catColor = item.x?.category ? (store.items?.category?.(item.x.category)?.color || "") : "";
-          // ST7.8: the item's own colour comes first, then its note's, then its category's.
-          const resolvedColor = CALENDAR_PART?.resolveItemColor?.(item.x?.color || "", noteColor, catColor) || noteColor || catColor || "";
-          const color = colorHex(resolvedColor) || "";
+          // OW-148: `color` is deliberately NOT written here any more. It used to be the fully resolved colour, turned
+          // into a concrete hex with `colorHex()`, and stored in the item's OWN colour layer (`x.color`). That layer is
+          // the first one `resolveItemColor` consults, so the resolved value masked the note and the category for good:
+          // changing either one repainted the calendar (which resolves live) and left these pseudo-tabs on the old
+          // colour. Only the raw layers are stored now, and the projection asks the same live resolver the calendar
+          // uses (see `colorOf` on the agenda controller below).
           unique.set(item.id, {
             ...item,
             x: {
@@ -35830,7 +35833,6 @@
               sourceNoteTrashedTitle: sourceTrashed ? (titleOf(note.body) || "") : "",
               noteColor,
               categoryColor: catColor,
-              color,
             },
           });
         }
@@ -35842,6 +35844,22 @@
         getDays: agendaDays,
         getMaxItems: () => Math.max(1, Math.min(200, prefInt(PREF.AGENDA_MAX_ITEMS, 40))),
         getHiddenKeys: agendaClosedSet,
+        // OW-148: the same three layers the calendar paints with, resolved fresh for every projection — the item's own
+        // colour, else the linked note's, else the colour of its category as it is stored right now. Resolving here
+        // (instead of freezing a hex onto the item in `agendaItems`) is what keeps a pseudo-tab in step when a note or
+        // a category is recoloured.
+        colorOf: (item) => {
+          try {
+            const note = item?.x?.noteId ? store.get(item.x.noteId) : null;
+            const catName = String(item?.x?.category || "").trim();
+            const categoryColor = catName ? (store.items?.category?.(catName)?.color || "") : "";
+            const noteColor = note && !note.trashed ? note.color : "";
+            const resolved = CALENDAR_PART?.resolveItemColor?.(item?.x?.color || "", noteColor, categoryColor) || "";
+            return resolved;
+          } catch (_) {
+            return "";
+          }
+        },
         getLanguage: () => { try { return CALENDAR_PART.cleanNotesLanguage(notesLanguageRaw()); } catch (_) { return "en"; } },
         getOverdue: () => ({ enabled: prefBool(PREF.AGENDA_OVERDUE, true), days: Math.max(1, Math.min(31, prefInt(PREF.AGENDA_OVERDUE_DAYS, 7))), cap: Math.max(1, Math.min(100, prefInt(PREF.AGENDA_OVERDUE_CAP, 10))) }),
         getEnabled: agendaEnabled,

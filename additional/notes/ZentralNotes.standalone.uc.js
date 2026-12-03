@@ -9817,7 +9817,16 @@ const __zentralEmbeddedLoader = (function () {
   }
   // Projection for the virtual Zen Agenda folder. Keys are occurrence-scoped, not
   // display strings or formatted dates, so duplicate summaries remain independent.
-  function agendaZenItem(item, bucketKey, now, lang = DEFAULT_NOTES_LANGUAGE) {
+  // OW-148: the sidebar row's colour must be the calendar's colour.
+  //
+  // The calendar resolves a colour live, every paint: the item's own layer, else its linked note's (`store.get`), else
+  // the colour of its category looked up right now (`store.items.category`). The sidebar projection read the same three
+  // from `item.x`, which is a snapshot taken when the pseudo-tab was created — so changing a note's or a category's
+  // colour repainted the calendar and left the sidebar on the old colour. The two were desynced by construction.
+  //
+  // `options.colorOf` is that live resolver, supplied by the host (it owns the store). When it is absent the stored
+  // layers are used, which is what the standalone bundles and the tests do.
+  function agendaZenItem(item, bucketKey, now, lang = DEFAULT_NOTES_LANGUAGE, options = null) {
     const clock = (ms) => { const d = new Date(ms); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
     const [start, end] = itemRange(item);
     const summary = String(item.summary || "Untitled").replace(/[\r\n]+/g, " ").trim();
@@ -9844,7 +9853,13 @@ const __zentralEmbeddedLoader = (function () {
       allDay: isAllDay(item),
       reminder: isReminder(item),
       sourceNoteTrashed: !!item.x?.sourceNoteTrashed,
-      color: String(resolveItemColor(item.x?.color || "", item.x?.noteColor || "", item.x?.categoryColor || "") || ""),
+      // The live resolver when the host gave one; otherwise the layers stored with the item's snapshot. Never a value
+      // the projection itself computed — see the note on `options.colorOf` above.
+      color: String(
+        (typeof options?.colorOf === "function" ? options.colorOf(item) : "") ||
+          resolveItemColor(item.x?.color || "", item.x?.noteColor || "", item.x?.categoryColor || "") ||
+          "",
+      ),
       ended: !isReminder(item) && end > start && end <= Number(now),
     };
   }
@@ -9914,7 +9929,7 @@ const __zentralEmbeddedLoader = (function () {
     // the projected shape, and a second reader of the raw shape is a second rule (the fuzz test in
     // `tests/notes-agenda-incremental.test.cjs` is what found the difference).
     return buckets.map((bucket) => {
-      const items = bucket.items.map((item) => agendaZenItem(item, bucket.key, now, options?.lang));
+      const items = bucket.items.map((item) => agendaZenItem(item, bucket.key, now, options?.lang, options));
       return {
         key: "day:" + bucket.key,
         date: bucket.key,
@@ -9929,7 +9944,7 @@ const __zentralEmbeddedLoader = (function () {
   // SB6.10: Incremental Agenda projection.
   // Flat, allocation-light item version signature covering every field that affects
   // expansion, visibility policy, identity, or rendered Agenda presentation.
-  function agendaItemSignature(item, policy) {
+  function agendaItemSignature(item, policy, colorOf = null) {
     if (!item || typeof item !== "object") return "";
     const x = item.x && typeof item.x === "object" ? item.x : {};
     const rec = Array.isArray(item.recurrence) && item.recurrence.length ? item.recurrence.join("\u001e") : "";
@@ -9969,6 +9984,11 @@ const __zentralEmbeddedLoader = (function () {
       x.sourceNoteTrashedTitle || "",
       x.rId || "",
       pKey,
+      // OW-148: the LIVE colour, when the host supplies a resolver. The stored layers above cannot see a category that
+      // was recoloured (the item keeps pointing at the same category name), so without this the incremental projector
+      // considers a row unchanged and never repaints it. Empty when there is no resolver, so a host that has none
+      // produces exactly the signature it always did.
+      typeof colorOf === "function" ? String(colorOf(item) || "") : "",
     ].join("\u001f");
   }
   function createIncrementalAgendaProjector() {
@@ -10077,7 +10097,7 @@ const __zentralEmbeddedLoader = (function () {
         if (!isReminder(occ) && end > start) timedEnds.push(end);
         for (let offset = first; offset <= last && offset < n; offset++) {
           const dateKey = ctx.dayKeys[offset];
-          const zen = agendaZenItem(occ, dateKey, stamp, lang);
+          const zen = agendaZenItem(occ, dateKey, stamp, lang, { colorOf });
           let list = dayMap.get(offset);
           if (!list) { list = []; dayMap.set(offset, list); }
           list.push({ sourceId: source.id, sortStart: start, sortId: occ.id, zen });
@@ -10140,13 +10160,13 @@ const __zentralEmbeddedLoader = (function () {
           // Pathological missing or duplicate IDs: fall back to stateless full projection
           // and keep cache uninitialized so subsequent calls remain exact.
           reset();
-          const fallback = agendaZenProjection(sourceItems, stamp, n, isDone || (() => false), getWindow, policies, { lang });
+          const fallback = agendaZenProjection(sourceItems, stamp, n, isDone || (() => false), getWindow, policies, { lang, colorOf });
           lastStats = { full: true, changedIds: [], removedIds: [], affectedDays: Array.from({ length: n }, (_, k) => k) };
           return { projection: fallback, stats: lastStats };
         }
         const policy = preparedAgendaWindow(source, getWindow, policies);
         const policyKey = (policy.enabled ? "1" : "0") + ":" + (policy.leadDays || 0) + ":" + (policy.tailDays || 0);
-        const sig = agendaItemSignature(source, policy);
+        const sig = agendaItemSignature(source, policy, colorOf);
         const built = buildSingleItemProjection(source, policy, stamp, isDone, getWindow, policies);
         const histKey = reminderIdentity(source)?.itemId || "";
         addHistoryMapping(histKey, id);
@@ -10178,6 +10198,10 @@ const __zentralEmbeddedLoader = (function () {
       return { projection: dayBuckets.slice(), stats: lastStats };
     }
 
+    // OW-148: the host's live colour resolver, taken from each projection call. Held on the projector rather than passed
+    // through `fullRebuild`'s seven parameters (four call sites), because it is consulted in exactly two places and it is
+    // not part of the projection's shape.
+    let colorOf = null;
     function project(items, now, options = {}) {
       const sourceItems = items || [];
       const stamp = Number(now);
@@ -10189,6 +10213,7 @@ const __zentralEmbeddedLoader = (function () {
       const getWindow = options.getWindow || null;
       const policies = options.policies || null;
       const historyVersion = options.historyVersion;
+      colorOf = typeof options.colorOf === "function" ? options.colorOf : null;
 
       if (
         !ctx ||
@@ -10276,7 +10301,7 @@ const __zentralEmbeddedLoader = (function () {
           prev.stamp = runStamp;
           continue;
         }
-        const sig = agendaItemSignature(source, policy);
+        const sig = agendaItemSignature(source, policy, colorOf);
         if (prev && !isForced && prev.sig === sig) {
           prev.ref = source;
           prev.stamp = runStamp;
@@ -10386,7 +10411,7 @@ const __zentralEmbeddedLoader = (function () {
   }
   // Separate, occurrence-scoped overdue bucket. Civil-day look-back excludes
   // today even for a past time today; item visibility and lifecycle still apply.
-  function agendaOverdueProjection(items, now, { enabled = true, days = 7, cap = 10, isDone = () => false, getWindow = null, policies = null, lang = undefined } = {}) {
+  function agendaOverdueProjection(items, now, { enabled = true, days = 7, cap = 10, isDone = () => false, getWindow = null, policies = null, lang = undefined, colorOf = null } = {}) {
     if (!enabled || !Number.isFinite(Number(now))) return null;
     const countDays = Math.max(1, Math.min(31, Math.floor(Number(days)) || 7));
     const limit = Math.max(1, Math.min(100, Math.floor(Number(cap)) || 10));
@@ -10395,7 +10420,7 @@ const __zentralEmbeddedLoader = (function () {
     const overdue = expandRange(masters, from, today).filter((item) => !isDone(item));
     if (!overdue.length) return null;
     const shown = overdue.slice(0, limit).map((item) => {
-      const entry = agendaZenItem(item, "overdue", now, lang);
+      const entry = agendaZenItem(item, "overdue", now, lang, { colorOf });
       entry.openDate = localDateKey(itemRange(item)[0]);
       return entry;
     });
@@ -10592,7 +10617,7 @@ const __zentralEmbeddedLoader = (function () {
   }
   // Coalesced, store-change-driven controller for the virtual Zen Agenda folder. The host
   // supplies DOM/Zen operations through `api`; this controller owns no browser globals.
-  function createZenAgenda({ api, perf = null, getItems, getDays = () => 4, getMaxItems = () => 0, getEnabled = () => true, getReady = () => true, getPosition = () => "above", now = () => Date.now(), isDone = () => false, hasHistoryTracking = false, getWindow = null, getWindowIsMasterPolicy = false, getOverdue = () => ({ enabled: false }), getLanguage = () => undefined, getHiddenKeys = null, setTimer = setTimeout, clearTimer = clearTimeout, warn = () => {} } = {}) {
+  function createZenAgenda({ api, perf = null, getItems, getDays = () => 4, getMaxItems = () => 0, getEnabled = () => true, getReady = () => true, getPosition = () => "above", now = () => Date.now(), isDone = () => false, hasHistoryTracking = false, getWindow = null, getWindowIsMasterPolicy = false, getOverdue = () => ({ enabled: false }), getLanguage = () => undefined, getHiddenKeys = null, colorOf = null, setTimer = setTimeout, clearTimer = clearTimeout, warn = () => {} } = {}) {
     let dead = false, timer = null, timerAt = Infinity, last = [], lastMore = null, busy = false, consecutiveChanges = 0, blockedUntil = 0;
     const projector = createIncrementalAgendaProjector();
     let historyTracked = !!hasHistoryTracking, historyVersion = 0, pendingHistoryDirtyAll = false;
@@ -10656,12 +10681,15 @@ const __zentralEmbeddedLoader = (function () {
           getWindow,
           policies,
           lang,
+          // OW-148: the live colour resolver, so an agenda row is painted with the colour the calendar would paint and
+          // notices when a note or a category is recoloured.
+          colorOf,
           historyVersion: historyTracked ? historyVersion : undefined,
           dirtyIds,
         });
         fullProjection = projected.projection;
         lastProjectionStats = projected.stats;
-        overdue = agendaOverdueProjection(sourceItems, projNow, { ...getOverdue(), isDone, getWindow, policies, lang });
+        overdue = agendaOverdueProjection(sourceItems, projNow, { ...getOverdue(), isDone, getWindow, policies, lang, colorOf });
         const capped = applyAgendaItemCap(agendaVisibleDays(fullProjection), getMaxItems?.(), { lang });
         const hidden = getHiddenKeys?.() || null;
         const baseDays = [...(overdue ? [overdue] : []), ...capped.days];
@@ -49864,9 +49892,12 @@ __zentralShim.register = function (def) {
           if (hideTrashed && sourceTrashed) continue;
           const noteColor = note && !note.trashed ? note.color : "";
           const catColor = item.x?.category ? (store.items?.category?.(item.x.category)?.color || "") : "";
-          // ST7.8: the item's own colour comes first, then its note's, then its category's.
-          const resolvedColor = CALENDAR_PART?.resolveItemColor?.(item.x?.color || "", noteColor, catColor) || noteColor || catColor || "";
-          const color = colorHex(resolvedColor) || "";
+          // OW-148: `color` is deliberately NOT written here any more. It used to be the fully resolved colour, turned
+          // into a concrete hex with `colorHex()`, and stored in the item's OWN colour layer (`x.color`). That layer is
+          // the first one `resolveItemColor` consults, so the resolved value masked the note and the category for good:
+          // changing either one repainted the calendar (which resolves live) and left these pseudo-tabs on the old
+          // colour. Only the raw layers are stored now, and the projection asks the same live resolver the calendar
+          // uses (see `colorOf` on the agenda controller below).
           unique.set(item.id, {
             ...item,
             x: {
@@ -49876,7 +49907,6 @@ __zentralShim.register = function (def) {
               sourceNoteTrashedTitle: sourceTrashed ? (titleOf(note.body) || "") : "",
               noteColor,
               categoryColor: catColor,
-              color,
             },
           });
         }
@@ -49888,6 +49918,22 @@ __zentralShim.register = function (def) {
         getDays: agendaDays,
         getMaxItems: () => Math.max(1, Math.min(200, prefInt(PREF.AGENDA_MAX_ITEMS, 40))),
         getHiddenKeys: agendaClosedSet,
+        // OW-148: the same three layers the calendar paints with, resolved fresh for every projection — the item's own
+        // colour, else the linked note's, else the colour of its category as it is stored right now. Resolving here
+        // (instead of freezing a hex onto the item in `agendaItems`) is what keeps a pseudo-tab in step when a note or
+        // a category is recoloured.
+        colorOf: (item) => {
+          try {
+            const note = item?.x?.noteId ? store.get(item.x.noteId) : null;
+            const catName = String(item?.x?.category || "").trim();
+            const categoryColor = catName ? (store.items?.category?.(catName)?.color || "") : "";
+            const noteColor = note && !note.trashed ? note.color : "";
+            const resolved = CALENDAR_PART?.resolveItemColor?.(item?.x?.color || "", noteColor, categoryColor) || "";
+            return resolved;
+          } catch (_) {
+            return "";
+          }
+        },
         getLanguage: () => { try { return CALENDAR_PART.cleanNotesLanguage(notesLanguageRaw()); } catch (_) { return "en"; } },
         getOverdue: () => ({ enabled: prefBool(PREF.AGENDA_OVERDUE, true), days: Math.max(1, Math.min(31, prefInt(PREF.AGENDA_OVERDUE_DAYS, 7))), cap: Math.max(1, Math.min(100, prefInt(PREF.AGENDA_OVERDUE_CAP, 10))) }),
         getEnabled: agendaEnabled,
