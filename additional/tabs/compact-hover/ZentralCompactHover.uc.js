@@ -858,6 +858,19 @@
       restoreTimer = null,
       repairDone = false,
       restoreRepair = null;
+    // The repair's sheet, from the file that ships next to this module. The fallback never runs in a normal install;
+    // it exists so a missing resource cannot leave the sidebar at a width Zen already rejected.
+    const repairSheet = () => {
+      try {
+        return window.ZentralModuleLoader.readText(
+          "additional/tabs/compact-hover/ZentralCompactHoverRepair.css",
+          "compact-hover",
+        );
+      } catch (error) {
+        console.warn("[Zentral compact hover] repair sheet unavailable:", error);
+        return '[__MARKER__="active"] { width: __VALUE__ !important; max-width: __VALUE__ !important; --zen-sidebar-width: __VALUE__ !important; }';
+      }
+    };
     const repairStatus = (stage) => {
       ZentralRuntime.sidebarLayoutRepair = { stage };
     };
@@ -951,7 +964,11 @@
           "style",
         );
         const previousMarker = sidebar.getAttribute(marker);
-        style.textContent = `[${marker}="active"] { width:${value} !important; max-width:${value} !important; --zen-sidebar-width:${value} !important; }`;
+        // The rule is a stylesheet (ZentralCompactHoverRepair.css), so a scanner can read it; the marker and the one
+        // computed width are the only values that change per run.
+        style.textContent = repairSheet()
+          .split("__MARKER__").join(marker)
+          .split("__VALUE__").join(value);
         let expansionObserved = false;
         const notifyNativeResize = () => {
           sidebar.getBoundingClientRect();

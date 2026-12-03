@@ -1,0 +1,52 @@
+/* Tab Groups: the sheet each group's shadow root carries.
+ *
+ * Zen draws its own marker, icon and pseudo-element chrome inside the group element; Zentral draws the row itself, so
+ * every native piece is hidden here. One sheet per shadow root, because a shadow root cannot be styled from outside.
+ *
+ * It used to be a template literal in ZentralGroupsDom.js, where no scanner read it and Hardcore's level-1 sheet could
+ * not see it. No run-time values: the selectors are the same for every group.
+ */
+* {
+  border-radius: 6px !important;
+  outline: none !important;
+}
+.group-marker,
+.group-marker *,
+.tab-group-icon > image,
+.tab-group-icon > img,
+.tab-group-icon > svg:not(.zentral-chevron) {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  height: 0 !important;
+  opacity: 0 !important;
+  list-style-image: none !important;
+  background: none !important;
+}
+.tab-group-icon,
+.tab-group-icon * {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.tab-group-icon::before {
+  display: none !important;
+  content: none !important;
+}
+:host([collapsed]) .tab-group-icon,
+:host([collapsed]) .tab-group-icon * {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+:host([collapsed]) .tab-group-icon::before {
+  display: none !important;
+  content: none !important;
+}
+:host([collapsed]) .tab-group-container::after,
+:host([collapsed]) .tab-group-container::before {
+  display: none !important;
+  content: none !important;
+}

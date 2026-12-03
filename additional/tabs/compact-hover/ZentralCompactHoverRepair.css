@@ -1,0 +1,15 @@
+/* Compact Hover: the startup repair's transient sheet.
+ *
+ * Zen persists the sidebar width, and a cached width can be too narrow for the expanded column the person asked for.
+ * Rather than write a native persisted attribute, the repair pins the width while the marker attribute is `active`
+ * and removes this sheet when the expansion has been observed.
+ *
+ * Only the selectors live here. The width is a value the script computes for this run, so it arrives as __VALUE__ and
+ * the attribute name as __MARKER__; nothing else is dynamic. It used to be a template literal in
+ * ZentralCompactHover.uc.js, where no scanner read it.
+ */
+[__MARKER__="active"] {
+  width: __VALUE__ !important;
+  max-width: __VALUE__ !important;
+  --zen-sidebar-width: __VALUE__ !important;
+}

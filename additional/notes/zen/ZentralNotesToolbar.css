@@ -1,0 +1,15 @@
+/* Notes: the toolbar widget's icon.
+ *
+ * The icon is an SVG that takes its colours from the button (context-stroke), which only works when the element opts
+ * in with -moz-context-properties. One rule covers the toolbar button and the copy in the Customize palette alike —
+ * an inline style on one node did neither after a restart.
+ *
+ * __ID__ is the widget id and __ICON__ the data-URL icon; both are answered in the window that draws it. This was a
+ * template literal in ZentralNotes.uc.js, where no scanner read it.
+ */
+#__ID__ {
+  list-style-image: url("__ICON__");
+  -moz-context-properties: fill, stroke;
+  fill: none;
+  stroke: currentColor;
+}

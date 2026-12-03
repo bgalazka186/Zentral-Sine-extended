@@ -38528,7 +38528,12 @@
           if (!doc || doc.getElementById("zentral-notes-toolbar-style")) return;
           const st = doc.createElement("style");
           st.id = "zentral-notes-toolbar-style";
-          st.textContent = `#${TOOLBAR_WIDGET_ID}{list-style-image:url("${iconUrl()}");-moz-context-properties:fill,stroke;fill:none;stroke:currentColor}`;
+          // The selectors are a stylesheet (zen/ZentralNotesToolbar.css), so a scanner can read them; the widget
+          // id and the icon URL are the two values that change per window.
+          st.textContent = (window.ZentralModuleLoader?.readText("additional/notes/zen/ZentralNotesToolbar.css", "notes") ||
+            '#__ID__{list-style-image:url("__ICON__");-moz-context-properties:fill,stroke;fill:none;stroke:currentColor}')
+            .split("__ID__").join(TOOLBAR_WIDGET_ID)
+            .split("__ICON__").join(iconUrl());
           (doc.head || doc.documentElement).appendChild(st);
         } catch (_) {}
       }

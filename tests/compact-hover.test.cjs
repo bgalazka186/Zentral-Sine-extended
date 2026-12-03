@@ -118,4 +118,21 @@ test("the live handlers use the same rules, not a second copy", () => {
   assert.match(SRC, /keepHoverDelay = clampTune\(/, "and the native keep-hover delay that bounds the return timer");
 });
 
+test("the startup repair's rule is a file, and it still renders the same rule", () => {
+  // The repair pins the sidebar width with a transient sheet. It was a template literal, invisible to
+  // tools/audit-idle.cjs; the rule now comes from ZentralCompactHoverRepair.css with the marker and the one computed
+  // width as tokens. A literal that renders the same would still be invisible, so the source must read the file.
+  assert.match(SRC, /repairSheet\(\)\s*\n?\s*\.split\("__MARKER__"\)/, "the repair no longer reads its sheet from the file");
+  assert.equal(/style\.textContent = `\[\$\{marker\}/.test(SRC), false, "the repair's sheet literal came back");
+  const css = fs.readFileSync(path.join(root, "additional/tabs/compact-hover/ZentralCompactHoverRepair.css"), "utf8");
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rendered = rules.split("__MARKER__").join("m").split("__VALUE__").join("420px");
+  const strip = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean).join(" ").replace(/\s+/g, " ");
+  assert.match(strip(rendered), /^\[m="active"\] \{ width: 420px !important; max-width: 420px !important; --zen-sidebar-width: 420px !important; \}$/,
+    "the file renders the rule the literal did");
+  // The fallback exists for a missing resource, and it must carry the same rule, not a second copy that can drift.
+  const fallback = SRC.slice(SRC.indexOf("repair sheet unavailable"));
+  assert.match(fallback, /__MARKER__.*__VALUE__/, "the fallback renders the same tokens");
+});
+
 console.log("\nPASS compact-hover (" + passed + " tests)");

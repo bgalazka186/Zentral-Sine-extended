@@ -40,6 +40,8 @@
         requestAnimationFrame,
         MutationObserver,
       } = lifecycle;
+      // The shadow-root sheet, read once per module load: every group carries the same rules.
+      let shadowSheet = "";
       const {
         Constants,
         Core,
@@ -381,19 +383,14 @@
           ) {
             const style = document.createElement("style");
             style.className = "zentral-shadow-style";
-            style.textContent = `
-          * { border-radius: 6px !important; outline: none !important; }
-          .group-marker, .group-marker *, .tab-group-icon > image, .tab-group-icon > img, .tab-group-icon > svg:not(.zentral-chevron) {
-            display: none !important; visibility: hidden !important; width: 0 !important; height: 0 !important; opacity: 0 !important; list-style-image: none !important; background: none !important;
-          }
-          .tab-group-icon, .tab-group-icon * { border: none !important; outline: none !important; box-shadow: none !important; background: transparent !important; }
-          .tab-group-icon::before { display: none !important; content: none !important; }
-          :host([collapsed]) .tab-group-icon,
-          :host([collapsed]) .tab-group-icon * { border: none !important; outline: none !important; box-shadow: none !important; background: transparent !important; }
-          :host([collapsed]) .tab-group-icon::before { display: none !important; content: none !important; }
-          :host([collapsed]) .tab-group-container::after,
-          :host([collapsed]) .tab-group-container::before { display: none !important; content: none !important; }
-        `;
+            // The rules are a stylesheet (zentral/groups/styles/ZentralGroupsShadow.css), so a scanner can read them
+            // and the level-1 sheet can see them. Every group gets the same sheet, so it is read once.
+            style.textContent =
+              shadowSheet ||
+              (shadowSheet = window.ZentralModuleLoader.readText(
+                "zentral/groups/styles/ZentralGroupsShadow.css",
+                "groups",
+              ));
             group.shadowRoot.appendChild(style);
           }
           // Clear and hide any native children (like image.group-marker) inside .tab-group-icon

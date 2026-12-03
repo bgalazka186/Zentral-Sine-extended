@@ -6,6 +6,10 @@
   "version": "3.4.3",
   "entry": "ZentralCompactHover.uc.js",
   "output": "ZentralCompactHover.standalone.uc.js",
+  "loader": "__zentralCompactHoverLoader",
+  "texts": [
+    "ZentralCompactHoverRepair.css"
+  ],
   "settings": "settings.json",
   "tags": [
     "sidebar",

@@ -13866,7 +13866,7 @@ const __zentralEmbeddedLoader = (function () {
 },
 };
   const texts = {
-
+"additional/notes/zen/ZentralNotesToolbar.css": "/* Notes: the toolbar widget's icon.\n *\n * The icon is an SVG that takes its colours from the button (context-stroke), which only works when the element opts\n * in with -moz-context-properties. One rule covers the toolbar button and the copy in the Customize palette alike —\n * an inline style on one node did neither after a restart.\n *\n * __ID__ is the widget id and __ICON__ the data-URL icon; both are answered in the window that draws it. This was a\n * template literal in ZentralNotes.uc.js, where no scanner read it.\n */\n#__ID__ {\n  list-style-image: url(\"__ICON__\");\n  -moz-context-properties: fill, stroke;\n  fill: none;\n  stroke: currentColor;\n}\n",
 };
   const definitions = new Map(),
     files = new Map(),
@@ -52565,7 +52565,12 @@ __zentralShim.register = function (def) {
           if (!doc || doc.getElementById("zentral-notes-toolbar-style")) return;
           const st = doc.createElement("style");
           st.id = "zentral-notes-toolbar-style";
-          st.textContent = `#${TOOLBAR_WIDGET_ID}{list-style-image:url("${iconUrl()}");-moz-context-properties:fill,stroke;fill:none;stroke:currentColor}`;
+          // The selectors are a stylesheet (zen/ZentralNotesToolbar.css), so a scanner can read them; the widget
+          // id and the icon URL are the two values that change per window.
+          st.textContent = (window.__zentralNotesLoader?.readText("additional/notes/zen/ZentralNotesToolbar.css", "notes") ||
+            '#__ID__{list-style-image:url("__ICON__");-moz-context-properties:fill,stroke;fill:none;stroke:currentColor}')
+            .split("__ID__").join(TOOLBAR_WIDGET_ID)
+            .split("__ICON__").join(iconUrl());
           (doc.head || doc.documentElement).appendChild(st);
         } catch (_) {}
       }
