@@ -87,8 +87,8 @@ test("Boost owns the G8 diagnostic shape, an event door and no new setting", () 
   assert.match(BOOST_SRC, /onGameModeEvent,/);
   for (const action of ["on", "on-settle", "on-final", "off"])
     assert.match(BOOST_SRC, new RegExp('action: "' + action + '"'), "the module emits " + action);
-  assert.equal(ROOT_PREFS.filter((row) => row && row.property).length, 611,
-    "W4 removes the retired Widgets toggle; G7 adds no preference; the central language, Boost's own language, the folder-colors language and the Windows setting add four (611)");
+  assert.equal(ROOT_PREFS.filter((row) => row && row.property).length, 612,
+    "W4 removes the retired Widgets toggle; G7 adds no preference; the central language, Boost's own language, the folder-colors language and the Windows setting add four (611); P4 adds the one Hardcore performance level (612)");
   assert.equal(ROOT_PREFS.some((row) => row?.property === "zen.workspace.zentral.widgets.boost.enabled"), false,
     "the old Widgets preference is no longer declared");
 });

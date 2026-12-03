@@ -359,6 +359,19 @@
       ]
     },
     {
+      "id": "hardcore",
+      "label": "Hardcore performance",
+      "group": "Performance",
+      "owner": "hardcore",
+      "icon": "gauge",
+      "description": "Trades Zentral's looks and background work for frame time. Off by default, and reversible at any time: level 3 needs a restart, and a button in the corner brings Zentral back.",
+      "sections": [
+        {
+          "label": "Levels"
+        }
+      ]
+    },
+    {
       "id": "shortcuts",
       "label": "Keyboard & Mouse",
       "group": "Panels",
@@ -1183,6 +1196,12 @@
     "zen.workspace.zentral.boost.game_restore_recent_n",
     "zen.workspace.zentral.boost.game_restore_stagger_ms",
     "zen.workspace.zentral.boost.game_restore_on_exit",
+    {
+      "type": "text",
+      "label": "**Hardcore performance · Levels**",
+      "size": "16px"
+    },
+    "zen.workspace.zentral.hardcore_level",
     {
       "type": "text",
       "label": "**Panels**",

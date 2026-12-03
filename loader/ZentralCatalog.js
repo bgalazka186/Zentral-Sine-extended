@@ -34,7 +34,8 @@
  * extension/settings/styles/ZentralSettingsFoundation.css; additional/tabs/ZentralTabDensity.css;
  * additional/boost/ZentralBoost.uc.js; additional/tabs/startup/ZentralStartup.uc.js;
  * additional/tabs/unloading/ZentralTabUnload.uc.js;
- * additional/video/ZentralVideoPreview.css; additional/video/ZentralVideoPreview.uc.js
+ * additional/video/ZentralVideoPreview.css; additional/video/ZentralVideoPreview.uc.js;
+ * extension/performance/ZentralHardcore.css; extension/performance/ZentralHardcore.uc.js
  * Returned factory API: CSS_MANIFEST; MANIFEST
  *
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
@@ -282,6 +283,17 @@
         description:
           "Opt-in sidebar widget tray with automatic free-area sizing, video-player avoidance, pause-when-hidden, and cached values.",
       },
+      // P4 — Hardcore Performance Mode. LAST on purpose: it activates after every other feature, so the effects
+      // sheet it loads at level 1 is the last user sheet in the window. `alwaysOn` keeps it out of the startup
+      // gate (it owns the way out of level 3) and out of the module switches.
+      {
+        id: "hardcore",
+        name: "Hardcore performance mode",
+        file: "extension/performance/ZentralHardcore.uc.js",
+        alwaysOn: true,
+        description:
+          "Three levels that trade Zentral's looks and background work for frame time. Off by default; never changes a module switch.",
+      },
     ];
     const CSS_MANIFEST = [
       {
@@ -446,6 +458,13 @@
         id: "PanelBackground",
         file: "extension/panels/navigation/styles/ZentralPanelBackground.css",
         owners: ["panel-toolbar"],
+      },
+      // P4: the level-3 button. The effects sheet is NOT here: the mode loads and removes it itself, because it is
+      // only in the window while the level is 1 or 2.
+      {
+        id: "Hardcore",
+        file: "extension/performance/ZentralHardcore.css",
+        owners: ["hardcore"],
       },
     ];
 

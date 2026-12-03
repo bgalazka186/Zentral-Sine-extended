@@ -1,0 +1,396 @@
+"use strict";
+/* P4 — the runtime side of Hardcore Performance Mode.
+ *
+ * The runtime cannot boot in a test, so the pieces that decide what an inert window loads are cut out of the real
+ * loader/ZentralRuntime.js and run against small fakes (the same technique tests/sidebar-layout-budget.test.cjs uses):
+ *   - the startup level reader and the `enabled` gate;
+ *   - the stylesheet availability rule (`ownerStylesAvailable`, `loadCSS`, `syncOwnerStyles`);
+ *   - `suspend` / `resume` / `setAvailable` on the runtime object;
+ *   - the protected-module set and the boot wiring.
+ * The catalog is evaluated for real. A cut that no longer finds its markers fails loudly instead of testing nothing.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.resolve(__dirname, "..");
+const SOURCE = fs.readFileSync(path.join(ROOT, "loader/ZentralRuntime.js"), "utf8");
+const CATALOG = fs.readFileSync(path.join(ROOT, "loader/ZentralCatalog.js"), "utf8");
+const PREF = "zen.workspace.zentral.modules.";
+// The catalog is evaluated in its own vm realm: compare plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+let passed = 0;
+const test = (name, fn) => {
+  fn();
+  passed++;
+  console.log("ok -", name);
+};
+
+function cut(startMarker, endMarker) {
+  const from = SOURCE.indexOf(startMarker);
+  assert.ok(from >= 0, "the runtime no longer has: " + startMarker);
+  const to = SOURCE.indexOf(endMarker, from + startMarker.length);
+  assert.ok(to > from, "the runtime no longer has: " + endMarker);
+  return SOURCE.slice(from, to);
+}
+
+/* ------------------------------------------------------------------ startup level */
+const STARTUP_LEVEL = cut('  const HARDCORE_PREF = "', "\n  // Catalog entries that start whatever the level is");
+const readStartupLevel = (raw) =>
+  new Function("getPref", STARTUP_LEVEL + "\nreturn hardcoreStartupLevel;")(() => raw);
+
+test("the startup level is read once from the preference: 1-3 are levels, anything else is off", () => {
+  for (const [raw, expected] of [
+    [1, 1],
+    [2, 2],
+    [3, 3],
+    [0, 0],
+    [4, 0],
+    [-1, 0],
+    [2.5, 0],
+    ["2", 2],
+    ["3", 3],
+    ["", 0],
+    ["x", 0],
+    [true, 0],
+    [false, 0],
+    [null, 0],
+    [undefined, 0],
+    [NaN, 0],
+  ])
+    assert.equal(readStartupLevel(raw), expected, `preference ${JSON.stringify(raw)}`);
+  assert.match(STARTUP_LEVEL, /zen\.workspace\.zentral\.hardcore_level/);
+});
+
+/* ------------------------------------------------------------------ enabled */
+const ENABLED = cut("  const enabled = (id) =>", "\n  const emit = () =>");
+const makeEnabled = ({
+  alwaysOn = new Set(["hardcore"]),
+  startupInert = false,
+  settingsSupport = true,
+  protectedModules = new Set(["apps", "panels"]),
+  unsafe = false,
+  prefs = {},
+} = {}) =>
+  new Function(
+    "alwaysOn",
+    "startupInert",
+    "settingsSupport",
+    "protectedModules",
+    "unsafeCoreDisabled",
+    "getPref",
+    "PREF",
+    ENABLED + "\nreturn enabled;",
+  )(
+    alwaysOn,
+    startupInert,
+    settingsSupport,
+    protectedModules,
+    () => unsafe,
+    (key, fallback) => (key in prefs ? prefs[key] : fallback),
+    PREF,
+  );
+
+test("a normal window is unchanged: protected modules stay on, the others follow their switch", () => {
+  const enabled = makeEnabled({ prefs: { [PREF + "notes.enabled"]: false } });
+  assert.equal(enabled("hardcore"), true, "the mode is always on");
+  assert.equal(enabled("apps"), true, "a protected module ignores its switch");
+  assert.equal(enabled("panels"), true);
+  assert.equal(enabled("notes"), false, "an ordinary module follows its switch");
+  assert.equal(enabled("rss"), true, "and defaults to on");
+  assert.equal(enabled("extension-settings"), true);
+  assert.equal(makeEnabled({ settingsSupport: false })("extension-settings"), false);
+  const unsafe = makeEnabled({ unsafe: true, prefs: { [PREF + "apps.enabled"]: false } });
+  assert.equal(unsafe("apps"), false, "allow_unsafe_core_disable still wins over protection");
+});
+
+test("an inert window starts every feature off, except the ones the catalog marks alwaysOn", () => {
+  const enabled = makeEnabled({ startupInert: true });
+  for (const id of ["apps", "panels", "geometry", "corner-panels", "panel-toolbar", "browser-integrations", "panel-styles", "notes", "rss", "widgets", "video", "boost", "startup", "logger", "extension-settings", "addon-x"])
+    assert.equal(enabled(id), false, id + " must not start in an inert window");
+  assert.equal(enabled("hardcore"), true);
+  assert.equal(makeEnabled({ startupInert: true, alwaysOn: new Set() })("hardcore"), false, "without the catalog flag even the mode is off");
+});
+
+test("the protected set gained exactly the mode, and the catalog marks it alwaysOn and last", () => {
+  const set = new Function(cut("  const protectedModules = new Set([", "\n  const protectedCSS = new Set([") + "\nreturn protectedModules;")();
+  assert.deepEqual([...set].sort(), ["apps", "browser-integrations", "corner-panels", "geometry", "hardcore", "panel-styles", "panel-toolbar", "panels"]);
+  assert.match(SOURCE, /for \(const item of MANIFEST\) if \(item\.alwaysOn\) alwaysOn\.add\(item\.id\);/);
+
+  const definitions = {};
+  const w = { ZentralModuleLoader: { define: (name, factory) => (definitions[name] = factory) } };
+  vm.runInNewContext(CATALOG, { window: w }, { filename: "ZentralCatalog.js" });
+  const { MANIFEST, CSS_MANIFEST } = definitions.catalog();
+  assert.equal(MANIFEST.at(-1).id, "hardcore", "it activates after everything else, so its sheet is loaded last");
+  assert.equal(MANIFEST.at(-1).alwaysOn, true);
+  assert.equal(MANIFEST.at(-1).file, "extension/performance/ZentralHardcore.uc.js");
+  assert.ok(fs.existsSync(path.join(ROOT, MANIFEST.at(-1).file)));
+  assert.deepEqual(plain(MANIFEST.filter((item) => item.alwaysOn).map((item) => item.id)), ["hardcore"]);
+  const sheet = CSS_MANIFEST.find((item) => item.id === "Hardcore");
+  assert.deepEqual(plain({ file: sheet.file, owners: sheet.owners }), { file: "extension/performance/ZentralHardcore.css", owners: ["hardcore"] });
+  assert.equal(CSS_MANIFEST.some((item) => item.file.includes("HardcoreEffects")), false, "the effects sheet is loaded and removed by the mode itself");
+});
+
+/* ------------------------------------------------------------------ stylesheets */
+const STYLES = cut("  function ownerStylesAvailable(owners) {", "\n  // Resume features when an initially disabled base engine becomes available.");
+function makeStyles({ startupInert = false, alwaysOn = new Set(["hardcore"]), records = new Map(), availability = new Map(), shell = false, cssPrefs = {} } = {}) {
+  const styles = new Map();
+  const calls = [];
+  const disposers = [];
+  const window = {
+    windowUtils: {
+      USER_SHEET: 1,
+      loadSheet: (uri, type) => calls.push(["load", uri.spec, type]),
+      removeSheet: (uri, type) => calls.push(["remove", uri.spec, type]),
+    },
+  };
+  const api = new Function(
+    "startupInert",
+    "alwaysOn",
+    "availability",
+    "records",
+    "moduleLoader",
+    "protectedCSS",
+    "unsafeCoreDisabled",
+    "stopped",
+    "getPref",
+    "PREF",
+    "ROOT",
+    "window",
+    "Services",
+    "disposers",
+    "styles",
+    "console",
+    STYLES + "\nreturn { loadCSS, syncOwnerStyles, ownerStylesAvailable };",
+  )(
+    startupInert,
+    alwaysOn,
+    availability,
+    records,
+    { has: (id) => id === "settings-shell" && shell },
+    new Set(["Base"]),
+    () => false,
+    false,
+    (key, fallback) => (key in cssPrefs ? cssPrefs[key] : fallback),
+    PREF,
+    "chrome://test/",
+    window,
+    { io: { newURI: (spec) => ({ spec }) } },
+    disposers,
+    styles,
+    { warn() {}, error() {} },
+  );
+  return { ...api, styles, calls, disposers };
+}
+const row = (state) => ({ state });
+
+test("a normal window loads a sheet while one of its owners is available", async () => {
+  const world = makeStyles({ records: new Map([["notes", row("active")], ["rss", row("disabled")]]) });
+  await world.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  await world.loadCSS({ id: "Rss", file: "b.css", owners: ["rss"] });
+  await world.loadCSS({ id: "Appearance", file: "c.css", owners: [] });
+  await world.loadCSS({ id: "Settings", file: "d.css", owners: ["settings"] });
+  assert.deepEqual([...world.styles.values()].map((r) => r.state), ["loaded", "blocked", "loaded", "blocked"]);
+  assert.equal(world.styles.get("Rss").reason, "Owner source unavailable or disabled");
+  assert.deepEqual(world.calls, [["load", "chrome://test/a.css", 1], ["load", "chrome://test/c.css", 1]]);
+  assert.equal(world.disposers.length, 2, "every loaded sheet is removed when the runtime is destroyed");
+
+  const dormant = makeStyles({ records: new Map([["notes", row("dormant")]]) });
+  await dormant.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  assert.equal(dormant.styles.get("Notes").state, "loaded", "a dormant owner keeps its sheet");
+  const unavailable = makeStyles({ records: new Map([["notes", row("active")]]), availability: new Map([["notes", false]]) });
+  await unavailable.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  assert.equal(unavailable.styles.get("Notes").state, "blocked");
+  const shell = makeStyles({ shell: true });
+  await shell.loadCSS({ id: "Settings", file: "d.css", owners: ["settings"] });
+  assert.equal(shell.styles.get("Settings").state, "loaded");
+  const off = makeStyles({ records: new Map([["notes", row("active")]]), cssPrefs: { [PREF + "css.Notes.enabled"]: false } });
+  await off.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  assert.equal(off.styles.get("Notes").state, "disabled", "the CSS switch still applies");
+});
+
+test("an inert window loads only what an always-on feature owns", async () => {
+  const world = makeStyles({
+    startupInert: true,
+    shell: true,
+    records: new Map([["hardcore", row("registered")], ["notes", row("active")], ["panels", row("active")]]),
+  });
+  await world.loadCSS({ id: "Hardcore", file: "extension/performance/ZentralHardcore.css", owners: ["hardcore"] });
+  await world.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  await world.loadCSS({ id: "Panels", file: "b.css", owners: ["panels"] });
+  await world.loadCSS({ id: "Appearance", file: "c.css", owners: [] });
+  await world.loadCSS({ id: "Settings", file: "d.css", owners: ["settings"] });
+  await world.loadCSS({ id: "Both", file: "e.css", owners: ["notes", "hardcore"] });
+  assert.deepEqual([...world.styles.values()].map((r) => r.state), ["loaded", "blocked", "blocked", "blocked", "blocked", "loaded"]);
+  for (const id of ["Notes", "Panels", "Appearance", "Settings"])
+    assert.equal(world.styles.get(id).reason, "Hardcore level 3: Zentral is switched off in this window");
+  assert.deepEqual(world.calls.map((call) => call[1]), ["chrome://test/extension/performance/ZentralHardcore.css", "chrome://test/e.css"]);
+  assert.equal(world.ownerStylesAvailable([]), false);
+  assert.equal(world.ownerStylesAvailable(["hardcore"]), true);
+  assert.equal(world.ownerStylesAvailable(["notes", "hardcore"]), true);
+});
+
+test("an owner toggling loads or removes its sheet, and an inert window never reloads a switched-off owner's", async () => {
+  const records = new Map([["notes", row("disabled")]]);
+  const world = makeStyles({ records });
+  await world.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  assert.equal(world.styles.get("Notes").state, "blocked");
+  records.set("notes", row("active"));
+  world.syncOwnerStyles("notes");
+  await Promise.resolve();
+  assert.equal(world.styles.get("Notes").state, "loaded");
+  records.set("notes", row("disabled"));
+  world.syncOwnerStyles("notes");
+  assert.equal(world.styles.get("Notes").state, "blocked");
+  assert.deepEqual(world.calls.map((call) => call[0]), ["load", "remove"]);
+
+  const inertRecords = new Map([["notes", row("disabled")], ["hardcore", row("registered")]]);
+  const inert = makeStyles({ startupInert: true, records: inertRecords });
+  await inert.loadCSS({ id: "Notes", file: "a.css", owners: ["notes"] });
+  await inert.loadCSS({ id: "Hardcore", file: "h.css", owners: ["hardcore"] });
+  inertRecords.set("notes", row("active")); // cannot happen in an inert window, but the rule must hold anyway
+  inert.syncOwnerStyles("notes");
+  await Promise.resolve();
+  assert.equal(inert.styles.get("Notes").state, "blocked");
+  assert.equal(inert.calls.filter((call) => call[0] === "load").length, 1, "only the button's sheet was ever loaded");
+});
+
+/* ------------------------------------------------------------------ suspend / resume */
+const METHODS = cut("    suspend(id) {", "    failFeature(id, error) {");
+function makeRegistry({ records = new Map(), scopes = new Map(), availability = new Map(), enabled = () => true, activationReady = true, ready = true } = {}) {
+  const events = [];
+  const registry = new Function(
+    "records",
+    "featureScopes",
+    "availability",
+    "enabled",
+    "activationReady",
+    "activateReady",
+    "ready",
+    "syncOwnerStyles",
+    "emit",
+    "console",
+    "return {" + METHODS + "};",
+  )(
+    records,
+    scopes,
+    availability,
+    enabled,
+    activationReady,
+    () => events.push("activate"),
+    ready,
+    (id) => events.push("styles:" + id),
+    () => events.push("emit"),
+    { warn: (...args) => events.push("warn:" + args[1]) },
+  );
+  return { registry, events };
+}
+const feature = (id, state, extra = {}) => ({ id, state, ...extra });
+const destroyedScope = (log) => ({ destroy: () => log.push("destroy") });
+
+test("suspend ends a running feature: its scope is destroyed, it is marked unavailable and held", () => {
+  const log = [];
+  const records = new Map([["notes", feature("notes", "active")]]);
+  const scopes = new Map([["notes", destroyedScope(log)]]);
+  const availability = new Map([["notes", true]]);
+  const { registry, events } = makeRegistry({ records, scopes, availability });
+  assert.equal(registry.suspend("notes"), true);
+  assert.deepEqual(log, ["destroy"]);
+  assert.equal(scopes.has("notes"), false);
+  assert.equal(availability.get("notes"), false);
+  assert.equal(records.get("notes").state, "suspended");
+  assert.equal(records.get("notes").reason, "Held by Hardcore Performance Mode");
+  assert.deepEqual(events, ["styles:notes", "emit"]);
+  assert.equal(registry.suspend("notes"), false, "already held");
+  assert.equal(registry.suspend("unknown"), false);
+  assert.deepEqual(log, ["destroy"]);
+});
+
+test("suspend refuses everything that is not a running whole feature", () => {
+  const log = [];
+  const records = new Map([
+    ["registered", feature("registered", "registered")],
+    ["disabled", feature("disabled", "disabled")],
+    ["failed", feature("failed", "failed")],
+    ["blocked", feature("blocked", "blocked")],
+    ["part", feature("part", "active", { part: true })],
+    ["dormant", feature("dormant", "dormant")],
+  ]);
+  const scopes = new Map([...records.keys()].map((id) => [id, destroyedScope(log)]));
+  const { registry } = makeRegistry({ records, scopes });
+  for (const id of ["registered", "disabled", "failed", "blocked", "part"]) assert.equal(registry.suspend(id), false, id);
+  assert.deepEqual(log, []);
+  assert.equal(registry.suspend("dormant"), true, "a dormant feature has a scope to end as well");
+  assert.deepEqual(log, ["destroy"]);
+});
+
+test("a scope that throws while it is being destroyed still leaves the feature held", () => {
+  const records = new Map([["notes", feature("notes", "active")]]);
+  const scopes = new Map([["notes", { destroy: () => { throw new Error("boom"); } }]]);
+  const { registry, events } = makeRegistry({ records, scopes });
+  assert.equal(registry.suspend("notes"), true);
+  assert.equal(records.get("notes").state, "suspended");
+  assert.ok(events.some((event) => event.startsWith("warn:notes")));
+});
+
+test("resume puts a held feature back through the normal activation pass", () => {
+  const records = new Map([["notes", feature("notes", "suspended", { reason: "Held by Hardcore Performance Mode" })]]);
+  const availability = new Map([["notes", false]]);
+  const { registry, events } = makeRegistry({ records, availability });
+  assert.equal(registry.resume("notes"), true);
+  assert.equal(availability.get("notes"), true);
+  assert.equal(records.get("notes").state, "registered");
+  assert.equal(records.get("notes").reason, undefined);
+  assert.deepEqual(events, ["styles:notes", "activate", "emit"]);
+  assert.equal(registry.resume("notes"), false, "not held any more");
+  assert.equal(registry.resume("unknown"), false);
+});
+
+test("resume respects the module switch and the activation stage", () => {
+  const switchedOff = new Map([["notes", feature("notes", "suspended")]]);
+  const world = makeRegistry({ records: switchedOff, enabled: () => false });
+  assert.equal(world.registry.resume("notes"), true);
+  assert.equal(switchedOff.get("notes").state, "disabled");
+  assert.equal(switchedOff.get("notes").reason, "Module switch is off");
+  assert.deepEqual(world.events, ["styles:notes", "emit"], "a switched-off module is not activated");
+
+  const early = new Map([["notes", feature("notes", "suspended")]]);
+  const beforeReady = makeRegistry({ records: early, activationReady: false });
+  assert.equal(beforeReady.registry.resume("notes"), true);
+  assert.equal(early.get("notes").state, "registered");
+  assert.deepEqual(beforeReady.events, ["styles:notes", "emit"]);
+});
+
+test("setAvailable keeps its meaning next to suspend and resume", () => {
+  const records = new Map([["notes", feature("notes", "active")], ["rss", feature("rss", "active")]]);
+  const availability = new Map();
+  const { registry } = makeRegistry({ records, availability });
+  registry.setAvailable("notes", false);
+  assert.equal(records.get("notes").state, "dormant");
+  assert.equal(availability.get("notes"), false);
+  registry.setAvailable("notes", true);
+  assert.equal(records.get("notes").state, "active");
+  registry.suspend("rss");
+  registry.setAvailable("rss", true);
+  assert.equal(records.get("rss").state, "suspended", "availability alone does not undo a hold");
+  registry.setAvailable("unknown", false);
+});
+
+/* ------------------------------------------------------------------ wiring */
+test("the boot sequence leaves an inert window with the mode only", () => {
+  assert.match(SOURCE, /const settingsSupport = catalogSettingsSupport && !startupInert;/);
+  assert.match(SOURCE, /moduleLoader\.diagnosticsOnly = !settingsSupport;/);
+  assert.match(SOURCE, /if \(!startupInert\) \{\s*const arcSidebarObserver = \{ observe: syncArcSidebar \};/);
+  assert.match(SOURCE, /if \(!startupInert\) syncArcSidebar\(\);/);
+  assert.match(SOURCE, /if \(!startupInert\) startNumericPrefSync\(\);/);
+  assert.match(SOURCE, /if \(!startupInert\) installSidebarLayoutTracking\(\);/);
+  assert.match(SOURCE, /hardcore: Object\.freeze\(\{ pref: HARDCORE_PREF, startupLevel: hardcoreStartupLevel \}\)/);
+  assert.match(SOURCE, /state: enabled\(m\.id\) \? "pending" : "disabled",\s*\n\s*enabledAtStart: enabled\(m\.id\),/);
+  assert.match(SOURCE, /if \(!r\.enabledAtStart\) continue;/, "a disabled feature's source is never loaded");
+  // The order matters: nothing else in the boot path may run before the gate is computed.
+  assert.ok(SOURCE.indexOf("const startupInert = hardcoreStartupLevel === 3;") < SOURCE.indexOf("const unsafeCorePref ="));
+});
+
+console.log(`\nhardcore-startup-gate (${passed} passed)`);

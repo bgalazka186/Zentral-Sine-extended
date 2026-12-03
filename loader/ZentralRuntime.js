@@ -112,6 +112,21 @@
       Services.prefs.setIntPref(key, Math.round(value));
     else Services.prefs.setStringPref(key, String(value));
   };
+  // P4 — Hardcore Performance Mode. One core preference, read ONCE here. Level 3 means "this window starts with
+  // every feature switched off"; that decision cannot be made or unmade in the middle of a session, because at
+  // level 3 the features were never loaded. Levels 1 and 2 are live and never reach this gate. The mode's own
+  // feature reads the live value and tells the user when a restart is what applies it.
+  const HARDCORE_PREF = "zen.workspace.zentral.hardcore_level";
+  const hardcoreStartupLevel = (() => {
+    // The preference is the string enumeration of extension/performance/settings.json ("off", "1", "2", "3"); the
+    // fallback is its schema default. A boolean is not a level: `true` would otherwise read as level 1.
+    const raw = getPref(HARDCORE_PREF, "off");
+    const value = typeof raw === "boolean" ? NaN : Number(raw);
+    return Number.isInteger(value) && value >= 1 && value <= 3 ? value : 0;
+  })();
+  const startupInert = hardcoreStartupLevel === 3;
+  // Catalog entries that start whatever the level is: the mode itself, because it owns the way out.
+  const alwaysOn = new Set();
   let hostUnloadWarning = false;
   function registerHostUnload(callback) {
     // Host hooks are optional. Native unload and Runtime.destroy already own
@@ -162,22 +177,26 @@
     if (sidebarActive) ui.style.setProperty(arcSidebarColorProperty, color);
     else ui.style.removeProperty(arcSidebarColorProperty);
   };
-  const arcSidebarObserver = { observe: syncArcSidebar };
-  syncArcSidebar();
-  if (!document.documentElement)
-    document.addEventListener("DOMContentLoaded", syncArcSidebar, {
-      once: true,
+  // An inert window (hardcore level 3) keeps no observer and writes no root style: there is no Zentral surface
+  // left for the Arc sidebar match to apply to.
+  if (!startupInert) {
+    const arcSidebarObserver = { observe: syncArcSidebar };
+    syncArcSidebar();
+    if (!document.documentElement)
+      document.addEventListener("DOMContentLoaded", syncArcSidebar, {
+        once: true,
+      });
+    Services.prefs.addObserver(arcSidebarPref, arcSidebarObserver);
+    Services.prefs.addObserver(arcSidebarColorPref, arcSidebarObserver);
+    disposers.push(() => {
+      Services.prefs.removeObserver(arcSidebarPref, arcSidebarObserver);
+      Services.prefs.removeObserver(arcSidebarColorPref, arcSidebarObserver);
+      document.removeEventListener("DOMContentLoaded", syncArcSidebar);
+      const ui = document.documentElement;
+      ui?.removeAttribute(arcSidebarAttribute);
+      ui?.style.removeProperty(arcSidebarColorProperty);
     });
-  Services.prefs.addObserver(arcSidebarPref, arcSidebarObserver);
-  Services.prefs.addObserver(arcSidebarColorPref, arcSidebarObserver);
-  disposers.push(() => {
-    Services.prefs.removeObserver(arcSidebarPref, arcSidebarObserver);
-    Services.prefs.removeObserver(arcSidebarColorPref, arcSidebarObserver);
-    document.removeEventListener("DOMContentLoaded", syncArcSidebar);
-    const ui = document.documentElement;
-    ui?.removeAttribute(arcSidebarAttribute);
-    ui?.style.removeProperty(arcSidebarColorProperty);
-  });
+  }
   const unsafeCorePref =
     "zen.workspace.zentral.modules.allow_unsafe_core_disable";
   const protectedModules = new Set([
@@ -188,6 +207,8 @@
     "panel-toolbar",
     "browser-integrations",
     "panel-styles",
+    // P4: the mode that can switch everything else off must not be switchable off itself.
+    "hardcore",
   ]);
   const protectedCSS = new Set([
     "Base",
@@ -201,11 +222,15 @@
   ]);
   const unsafeCoreDisabled = () => getPref(unsafeCorePref, false) === true;
   const enabled = (id) =>
-    id === "extension-settings"
-      ? settingsSupport
-      : protectedModules.has(id) && !unsafeCoreDisabled()
-        ? true
-        : getPref(PREF + id + ".enabled", true) !== false;
+    alwaysOn.has(id)
+      ? true
+      : startupInert
+        ? false
+        : id === "extension-settings"
+          ? settingsSupport
+          : protectedModules.has(id) && !unsafeCoreDisabled()
+            ? true
+            : getPref(PREF + id + ".enabled", true) !== false;
   const emit = () =>
     window.dispatchEvent(new CustomEvent("zentral-runtime-change"));
   const fail = (r, error) => {
@@ -1207,10 +1232,56 @@
     createSidebarHoverCard,
     services: { platform: Services },
     // B7/OW-94 (plan B7.1): `{ isPaused, setPaused, toggle, subscribe, onChange, snapshot }`. A repeating feature calls
-    // `subscribe` and skips its work while `isPaused()`; nothing here knows what a game is.
+    // `subscribe` and skips its work while `isPaused()`; nothing here knows what a game is. P4 added the named holds
+    // (`hold`, `release`, `isHeld`) so Hardcore Performance Mode and Game Mode can pause at the same time.
     performance: performanceSwitch,
+    // P4: what this window started with. `startupLevel` never changes; the live preference is the mode's business.
+    hardcore: Object.freeze({ pref: HARDCORE_PREF, startupLevel: hardcoreStartupLevel }),
     shared: null,
     panelContext: null,
+    // P4: take a running feature out of the window and put it back. `setAvailable` only marks a feature as not
+    // available (its own code decides what that means); `suspend` really ends it — its scope is destroyed, so every
+    // timer, observer, listener and native patch it owns is released — and removes the stylesheets it owns.
+    // `resume` puts the record back to "registered" and lets the normal activation pass initialize it again.
+    // Only features that are active can be suspended, and only suspended ones can be resumed.
+    suspend(id) {
+      const row = records.get(id);
+      // Panel parts are generators owned by their coordinator's cleanup list, not feature scopes: there is no
+      // single scope to end, so a part is never suspended on its own.
+      if (!row || row.part || !["active", "dormant"].includes(row.state)) return false;
+      const scope = featureScopes.get(id);
+      featureScopes.delete(id);
+      try {
+        scope?.destroy();
+      } catch (error) {
+        console.warn("[Zentral] Could not suspend", id, error);
+      }
+      availability.set(id, false);
+      row.state = "suspended";
+      row.reason = "Held by Hardcore Performance Mode";
+      syncOwnerStyles(id);
+      emit();
+      return true;
+    },
+    resume(id) {
+      const row = records.get(id);
+      if (!row || row.state !== "suspended") return false;
+      availability.set(id, true);
+      if (!enabled(id)) {
+        // The module switch was turned off while the feature was held: it stays off, as it would after a restart.
+        row.state = "disabled";
+        row.reason = "Module switch is off";
+        syncOwnerStyles(id);
+        emit();
+        return true;
+      }
+      row.state = "registered";
+      row.reason = undefined;
+      syncOwnerStyles(id);
+      if (activationReady) activateReady();
+      emit();
+      return true;
+    },
     setAvailable(id, value) {
       availability.set(id, !!value);
       const row = records.get(id);
@@ -2193,8 +2264,11 @@
   const {
     MANIFEST,
     CSS_MANIFEST,
-    settingsSupport = true,
+    settingsSupport: catalogSettingsSupport = true,
   } = moduleLoader.create("catalog");
+  // P4: an inert window loads no settings shell, no developer page and no owner stylesheet — only the mode itself.
+  const settingsSupport = catalogSettingsSupport && !startupInert;
+  for (const item of MANIFEST) if (item.alwaysOn) alwaysOn.add(item.id);
   moduleLoader.diagnosticsOnly = !settingsSupport;
   moduleLoader.settingsOwners = new Set([
     "core",
@@ -3664,18 +3738,25 @@
     return list;
   }
   // Base-feature toggles own their sheets as well as their JavaScript hooks.
+  // A sheet is in the window while one of its owners is available. No owner at all means "always" (the appearance
+  // and tab-density sheets) — except in an inert window (P4), where only what an always-on feature owns is loaded.
+  function ownerStylesAvailable(owners) {
+    if (startupInert) return owners.some((id) => alwaysOn.has(id));
+    if (!owners.length) return true;
+    return owners.some((id) =>
+      id === "settings"
+        ? moduleLoader.has("settings-shell")
+        : availability.get(id) !== false &&
+          ["registered", "initializing", "active", "dormant"].includes(
+            records.get(id)?.state,
+          ),
+    );
+  }
   function syncOwnerStyles(id) {
     for (const row of styles.values()) {
       const owners = row.owners || (row.owner ? [row.owner] : []);
       if (!owners.includes(id)) continue;
-      const available = owners.some((owner) =>
-        owner === "settings"
-          ? moduleLoader.has("settings-shell")
-          : availability.get(owner) !== false &&
-            ["registered", "initializing", "active", "dormant"].includes(
-              records.get(owner)?.state,
-            ),
-      );
+      const available = ownerStylesAvailable(owners);
       if (!available && row.state === "loaded") {
         try {
           window.windowUtils.removeSheet(
@@ -3701,19 +3782,11 @@
     const row = { ...spec, state: "loading" };
     styles.set(spec.id, row);
     const owners = spec.owners || (spec.owner ? [spec.owner] : []);
-    if (
-      owners.length &&
-      !owners.some((id) =>
-        id === "settings"
-          ? moduleLoader.has("settings-shell")
-          : availability.get(id) !== false &&
-            ["registered", "initializing", "active", "dormant"].includes(
-              records.get(id)?.state,
-            ),
-      )
-    ) {
+    if (!ownerStylesAvailable(owners)) {
       row.state = "blocked";
-      row.reason = "Owner source unavailable or disabled";
+      row.reason = startupInert
+        ? "Hardcore level 3: Zentral is switched off in this window"
+        : "Owner source unavailable or disabled";
       return;
     }
 
@@ -3967,7 +4040,7 @@
   async function boot() {
     if (ready || stopped) return;
     ready = true;
-    syncArcSidebar();
+    if (!startupInert) syncArcSidebar();
     window.clearTimeout(readinessNotice);
     let addons = [];
     try {
@@ -4032,11 +4105,12 @@
     runtime.nativeReady = waitForNativeStartup();
     await runtime.nativeReady;
     if (stopped) return;
-    startNumericPrefSync();
+    // P4: an inert window keeps neither the numeric twin sync nor the sidebar layout tracker.
+    if (!startupInert) startNumericPrefSync();
     activationReady = true;
     startupStage = "activating-features";
     activateReady();
-    installSidebarLayoutTracking();
+    if (!startupInert) installSidebarLayoutTracking();
     startupStage = "ready";
     console.info("[Zentral] Framework startup complete", runtime.snapshot());
     emit();

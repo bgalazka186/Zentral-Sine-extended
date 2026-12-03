@@ -1341,5 +1341,14 @@
  "This panel shows no page. Click to reload it.": "Ten panel nie pokazuje strony. Kliknij, aby go przeładować.",
  "This panel's page is not running. Click to reload it.": "Strona tego panelu nie działa. Kliknij, aby go przeładować.",
  "This panel's page is paused; waking it.": "Strona tego panelu jest wstrzymana; budzę ją.",
- " (Right-click: copy diagnostics)": " (Prawy przycisk: skopiuj diagnostykę)"
+ " (Right-click: copy diagnostics)": " (Prawy przycisk: skopiuj diagnostykę)",
+ "Hardcore performance mode": "Tryb maksymalnej wydajności",
+ "Trades Zentral's looks and background work for frame time. Level 1 removes blurs, large shadows, animations and layer hints and pauses repeating timers. Level 2 also switches off the video preview, RSS reader, sidebar widgets and Notes until the level is lowered. Level 3 also starts the window with Zentral switched off: it needs a restart, and a button in the corner turns the mode off again. Module switches are never changed.": "Wymienia wygląd i pracę w tle Zentrala na płynność klatek. Poziom 1 usuwa rozmycia, duże cienie, animacje i podpowiedzi warstw oraz wstrzymuje powtarzające się timery. Poziom 2 dodatkowo wyłącza podgląd wideo, czytnik RSS, widżety paska bocznego i Notatki do czasu obniżenia poziomu. Poziom 3 dodatkowo uruchamia okno z wyłączonym Zentralem: wymaga restartu, a przycisk w rogu pozwala ten tryb wyłączyć. Przełączniki modułów nigdy nie są zmieniane.",
+ "Mode off": "Tryb wyłączony",
+ "Level 1 · Effects and timers": "Poziom 1 · Efekty i timery",
+ "Level 2 · Also background modules": "Poziom 2 · Także moduły w tle",
+ "Level 3 · Also Zentral itself (restart)": "Poziom 3 · Także sam Zentral (restart)",
+ "Hardcore performance": "Maksymalna wydajność",
+ "Trades Zentral's looks and background work for frame time. Off by default, and reversible at any time: level 3 needs a restart, and a button in the corner brings Zentral back.": "Wymienia wygląd i pracę w tle Zentrala na płynność klatek. Domyślnie wyłączony i zawsze odwracalny: poziom 3 wymaga restartu, a przycisk w rogu przywraca Zentrala.",
+ "Levels": "Poziomy"
 }

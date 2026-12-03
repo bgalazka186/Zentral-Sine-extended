@@ -1,0 +1,31 @@
+{
+  "_documentation": {
+    "purpose": "Settings schema and category/section metadata owned by hardcore (Hardcore Performance Mode, P4).",
+    "consumer": "extension/settings/controllers/ZentralSettingsCatalog.js reads schema/settings; Runtime filters availability, UI controllers render controls.",
+    "feature_source": "extension/performance/ZentralHardcore.uc.js",
+    "contract": "This object is data only. One string preference is the whole mode: \"off\", \"1\" effects and timers, \"2\" also background modules, \"3\" also Zentral itself after a restart. It is an enumeration, not a quantity, so it is not a numeric setting (every numeric setting in this project is a free text field with a range). The runtime reads it once at startup; the feature observes it live."
+  },
+  "owner": "hardcore",
+  "schema": [
+    {
+      "property": "zen.workspace.zentral.hardcore_level",
+      "label": "Hardcore performance mode",
+      "description": "Trades Zentral's looks and background work for frame time. Level 1 removes blurs, large shadows, animations and layer hints and pauses repeating timers. Level 2 also switches off the video preview, RSS reader, sidebar widgets and Notes until the level is lowered. Level 3 also starts the window with Zentral switched off: it needs a restart, and a button in the corner turns the mode off again. Module switches are never changed.",
+      "type": "dropdown",
+      "defaultValue": "off",
+      "options": [
+        { "label": "Mode off", "value": "off" },
+        { "label": "Level 1 · Effects and timers", "value": "1" },
+        { "label": "Level 2 · Also background modules", "value": "2" },
+        { "label": "Level 3 · Also Zentral itself (restart)", "value": "3" }
+      ]
+    }
+  ],
+  "settings": {
+    "zen.workspace.zentral.hardcore_level": {
+      "category": "hardcore",
+      "section": "Levels",
+      "owner": "hardcore"
+    }
+  }
+}

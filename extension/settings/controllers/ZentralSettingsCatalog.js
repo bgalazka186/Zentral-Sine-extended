@@ -20,7 +20,7 @@
  *   extension/panels/secondary-views/settings.json; additional/tabs/startup/settings.json;
  *   zentral/groups/settings.json; additional/tabs/unloading/settings.json;
  *   additional/boost/settings.json; additional/video/settings.json;
- *   extension/settings/layout.json
+ *   extension/performance/settings.json; extension/settings/layout.json
  * Returned factory API: SETTINGS_ORGANIZATION; SETTINGS_SCHEMA
  *
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
@@ -139,6 +139,12 @@
       {
         owner: "logger",
         file: "additional/diagnostics/settings.json",
+      },
+      {
+        // P4: the one Hardcore Performance Mode preference. Without this descriptor the level could be
+        // changed only in about:config.
+        owner: "hardcore",
+        file: "extension/performance/settings.json",
       },
       {
         owner: "core",

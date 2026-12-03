@@ -1,0 +1,88 @@
+/*
+ * ZENTRAL FILE GUIDE - extension/performance/ZentralHardcore.css
+ *
+ * Purpose: the level-3 button of Hardcore Performance Mode and its small panel. In an inert window this is the
+ *   only Zentral element left, so it is styled from here and nowhere else.
+ * Interaction / execution: Loaded by the runtime as the `Hardcore` owner sheet (owner: hardcore). The elements
+ *   are created by extension/performance/ZentralHardcore.uc.js only while a restart is what applies the level.
+ * Ownership / failure: Nothing else may style these ids. The sheet deliberately asks for no blur, no shadow, no
+ *   animation and no layer hint: tools/build-hardcore-css.cjs reads every stylesheet, and the level-1 overrides
+ *   must never have anything to remove here.
+ * Registration: none (stylesheet)
+ * Loaded/created by: loader/ZentralRuntime.js (CSS_MANIFEST)
+ * Direct local resource paths: none
+ * Returned factory API: none
+ */
+
+#zentral-hardcore-button {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483646;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(20, 22, 30, 0.92);
+  color: #f3f4f6;
+  font: 600 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+#zentral-hardcore-button:hover,
+#zentral-hardcore-button:focus-visible {
+  background: rgba(40, 44, 60, 0.96);
+  outline: 2px solid #70a0ff;
+  outline-offset: 1px;
+}
+
+#zentral-hardcore-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 52px;
+  z-index: 2147483646;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  background: #171923;
+  color: #f3f4f6;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#zentral-hardcore-panel .zentral-hardcore-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+#zentral-hardcore-panel .zentral-hardcore-text {
+  margin: 0 0 12px;
+  color: #cbd5e1;
+}
+
+#zentral-hardcore-panel .zentral-hardcore-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#zentral-hardcore-panel .zentral-hardcore-action {
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 5px;
+  background: #262a3a;
+  color: #f3f4f6;
+  font: inherit;
+  cursor: pointer;
+}
+
+#zentral-hardcore-panel .zentral-hardcore-action:hover,
+#zentral-hardcore-panel .zentral-hardcore-action:focus-visible {
+  background: #343a50;
+  outline: 2px solid #70a0ff;
+  outline-offset: 1px;
+}
