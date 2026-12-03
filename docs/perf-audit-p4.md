@@ -63,6 +63,83 @@ node tests/run-all.cjs                          # everything, a few minutes (ZEN
 `N/N passed; 0 failed` total; a single `node tests/<name>.test.cjs` runs one file and prints one `ok - <name>` per
 case. The three checks that keep generated files honest are separate one-shots:
 
+#### The steps, if this is new (Windows, by hand)
+
+The tests are Node scripts: they need **Node 18 or newer** and nothing else (`npm install` is not part of this).
+The prebuilt archive ships without `tests/` and `tools/`, so use a **git clone** of the repository.
+
+1. Install Node (LTS) once: `winget install OpenJS.NodeJS.LTS`, then close and reopen PowerShell.
+2. Check it: `node --version` must print `v18` or higher.
+3. Get the code and the branch with this work on it:
+   ```powershell
+   git clone https://github.com/bgalazka186/Zentral-Sine-extended.git
+   cd Zentral-Sine-extended
+   git checkout arena/8126c9e7-zentral-sine-extended   # if git says it is unknown, run: git fetch origin
+   ```
+4. Run one file first, to see the shape:
+   ```powershell
+   node tests/g12-game-mode-hardcore.test.cjs
+   node tests/hardcore-mode.test.cjs
+   ```
+   Each case prints `ok - <what it pins>`; the last line is `N/N ... passed`. A failure prints `AssertionError`
+   and exits with code 1.
+5. Run everything: `node tests/run-all.cjs` (a few minutes). The end line is the verdict:
+   `Test files: 352/355 passed; 3 failed`. On this branch the three failures are `colorful-folders`,
+   `colorful-folders-tree` and `ow-119-compact-tabs-look-regression`, and they fail the same way on the base
+   commit, so they are not caused by Game Mode or Hardcore.
+6. Optional: `node tools/build-standalone.cjs --check` must say the standalone packages are up to date.
+
+#### Testing the Game Mode change in the live browser
+
+1. Close Zen. Back up your profile once: the whole folder that contains `prefs.js` (address bar →
+   `about:support` → **Profile Folder** → **Open Folder**; copy that folder, `prefs.js` and the rest, where you
+   can find it again).
+2. Install the branch. This repository has no ZIP builder — the whole cloned folder **is** the package, laid out
+   exactly like the release ZIP (its root holds `theme.json`, `loader/`, `additional/`, ...). So:
+   - rename your installed `chrome/sine-mods/zentral` to `zentral-backup` (that is the backup from step 1);
+   - **copy the cloned folder's contents** (not the folder itself) into `chrome/sine-mods/zentral`, so
+     `chrome/sine-mods/zentral/theme.json` and `chrome/sine-mods/zentral/loader/Zentral.uc.js` exist;
+   - start Zen. If Sine still shows the old build, use its mod refresh / reload (or restart Zen) so it re-reads the
+     script paths.
+   `tests/` and `tools/` are only for the Node tests above and are ignored by the browser; copying them along is
+   harmless.
+3. Open the Browser Console: **Ctrl+Shift+J**. (If it is disabled, set `devtools.chrome.enabled` and
+   `devtools.debugger.remote-enabled` to `true` in `about:config` first.)
+4. Confirm the two features are loaded, by pasting these one at a time and pressing Enter:
+   ```js
+   window.ZentralBoost.gameModeState().hardcore      // "released" → ready, nothing held yet
+   window.ZentralHardcore.status()                   // { level: 0, saved: 0, minimum: 0, ... }
+   ```
+   If either says `undefined`, the mod is not loaded (wrong folder, or Sine cached an old script path — refresh the
+   mod metadata).
+5. Note what you have now, so the exit can be checked: read your saved level in Settings → Performance → *Hardcore
+   performance mode* (or `Services.prefs.getStringPref("zen.workspace.zentral.hardcore_level","off")`). Leave it
+   **off** for the test.
+6. Turn Game Mode on — Boost card → **Game** (or
+   `window.ZentralBoost.setGameMode(true)`), then check the four things:
+   ```js
+   window.ZentralBoost.gameModeState().hardcore        // "held"
+   window.ZentralBoost.gameModeState().hardcoreLevel   // 2
+   window.ZentralHardcore.status().suspended           // ["video","rss","widgets","notes"]
+   Services.prefs.getStringPref("zen.workspace.zentral.hardcore_level","off")  // still "off": untouched
+   ```
+   Visually: the Notes, RSS and sidebar-widget buttons are gone until the game ends, and the Zentral look changed
+   (level 2 effects).
+7. Watch the CPU while it is on: Task Manager → *Processes* → `firefox.exe` and the one labelled with Zen/the
+   profile. That is the comparison you already made by hand for level 2.
+8. Turn it off — Boost card → **Game** again (or `setGameMode(false)`) — and check it came back:
+   ```js
+   window.ZentralBoost.gameModeState().hardcore        // "released"
+   window.ZentralHardcore.status().level               // 0 (your saved level)
+   window.ZentralHardcore.status().suspended           // []
+   ```
+   Notes, RSS and the widgets are back, and the look is restored. **No restart was needed at any point.**
+9. Optionally run the probe for comparable numbers instead of eyes: paste all of
+   `tools/console/measure-idle.js` into that same console, press Enter, keep the window at rest for about a minute;
+   it measures off / 1 / 2 and puts your level back, then copies a report to the clipboard.
+10. Write down what you saw (steps 6–8 outputs plus the CPU numbers) and paste it back here, including anything that
+    looked wrong. That is the evidence this still needs.
+
 ```bash
 node tools/build-standalone.cjs --check         # standalone bundles match their sources (add --keep-version to rebuild)
 node tools/build-z-map.cjs --check              # the shipped source map is current
