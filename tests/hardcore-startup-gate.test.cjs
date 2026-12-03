@@ -271,6 +271,9 @@ test("an owner toggling loads or removes its sheet, and an inert window never re
 
 /* ------------------------------------------------------------------ suspend / resume */
 const METHODS = cut("    suspend(id) {", "    failFeature(id, error) {");
+// `suspend` now resets a coordinator's parts (OW-145), so this cut needs that helper and the world it reads. Passed as
+// real arguments in the same order the runtime has them; a missing marker fails the cut loudly above.
+const PARTS_RESET = cut("  function resetPartsOf(coordinator) {", "\n  const fail = ");
 function makeRegistry({ records = new Map(), scopes = new Map(), availability = new Map(), enabled = () => true, activationReady = true, ready = true } = {}) {
   const events = [];
   const registry = new Function(
@@ -284,7 +287,9 @@ function makeRegistry({ records = new Map(), scopes = new Map(), availability = 
     "syncOwnerStyles",
     "emit",
     "console",
-    "return {" + METHODS + "};",
+    "parts",
+    "MANIFEST",
+    PARTS_RESET + "\nreturn {" + METHODS + "};",
   )(
     records,
     scopes,
@@ -296,6 +301,8 @@ function makeRegistry({ records = new Map(), scopes = new Map(), availability = 
     (id) => events.push("styles:" + id),
     () => events.push("emit"),
     { warn: (...args) => events.push("warn:" + args[1]) },
+    new Map(),
+    [],
   );
   return { registry, events };
 }

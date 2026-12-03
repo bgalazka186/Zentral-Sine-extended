@@ -90,7 +90,14 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
     innerHeight: 1440,
     navigator: { hardwareConcurrency: 8 },
     performance: { now: () => performance.now() },
-    document: { nodeName: "#document", id: "" },
+    // The probe asks whether the Notes card is on screen (OW-144/OW-146): a document with no `querySelector` cannot
+    // answer, and that threw out of the row loop. No sheet is the honest answer here — this window has none.
+    document: {
+      nodeName: "#document",
+      id: "",
+      querySelector: () => null,
+      getElementById: () => null,
+    },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
     setInterval: (fn, ms) => setInterval(fn, ms),

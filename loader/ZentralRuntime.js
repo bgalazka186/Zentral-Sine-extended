@@ -235,6 +235,25 @@
             : getPref(PREF + id + ".enabled", true) !== false;
   const emit = () =>
     window.dispatchEvent(new CustomEvent("zentral-runtime-change"));
+  // Return every part of a coordinator to the state a fresh start expects: no half-run generator, and a record the
+  // activation gate accepts. `disabled` is never undone — that switch belongs to the person, not to a resume.
+  function resetPartsOf(coordinator) {
+    for (const part of MANIFEST.filter((m) => m.part)) {
+      // A part belongs to the coordinator it requires. Suspending `notes` must not restart the panel parts.
+      if (!(part.requires || []).includes(coordinator)) continue;
+      // A part that also needs something else (browser-integrations needs `apps`) is only restarted when that something
+      // is running; restarting it against a held dependency would fail the next activation pass and park the coordinator
+      // again, which is the failure this is meant to end.
+      if ((part.requires || []).some((id) => id !== coordinator && records.get(id)?.state !== "active")) continue;
+      const row = records.get(part.id);
+      if (row && row.state !== "disabled") {
+        row.state = "registered";
+        row.reason = undefined;
+      }
+      const prepared = parts.get(part.id);
+      if (prepared) prepared.iterator = null;
+    }
+  }
   const fail = (r, error) => {
     r.state = "failed";
     r.error = String(error?.stack || error);
@@ -1263,6 +1282,13 @@
       availability.set(id, false);
       row.state = "suspended";
       row.reason = "Held by Hardcore Performance Mode";
+      // A coordinator's parts are torn down by its cleanup list, but their records and iterators outlive it. `runPart`
+      // returns early for a part that is still `active`, and `prepareParts` skips one whose iterator still exists, so a
+      // resumed coordinator found every part "already running" and refused to restart any of them: the owner's probe
+      // printed `switched: suspended -> resumed (retried after being failed)` on every pass, because the resume itself
+      // threw and only the retry — which takes the failure path below and DOES reset them — brought panels back. Leave a
+      // part re-runnable here, exactly as that failure path does, and a resume needs no rescue.
+      if (!row.part) resetPartsOf(id);
       syncOwnerStyles(id);
       emit();
       return true;

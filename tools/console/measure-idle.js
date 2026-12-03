@@ -139,6 +139,31 @@
     const frames = [], late = [];
     const mutations = { total: 0, attributes: 0, childList: 0, characterData: 0 };
     const attrNames = new Map(), targets = new Map(), added = new Map(), removed = new Map();
+    // Which surface each mutation lands on. `targets` keys on `#id` else a bare nodeName, so every `.zn-cal-*` div and
+    // every anonymous `<div>` collapses into one bucket and a report says "445 childList on div" — which names nothing.
+    // The component prefix (`zn-cal-`, `zw-`, `zbw-`) is the part that matters: it says which feature is repainting.
+    const components = new Map();
+    const componentOf = (el) => {
+      for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+        if (node.id === "zentral-notes-sheet" || node.id?.startsWith("zn-")) return "notes";
+        if (node.id === "zentral-boost-widget" || node.id?.startsWith("zbw-")) return "boost-widget";
+        if (node.id?.startsWith("zw-")) return "widgets";
+        const cls = typeof node.className === "string" ? node.className : "";
+        const m = /\b(zn|zbw|zw)-[a-z]/.exec(cls);
+        if (m) return m[1] === "zn" ? "notes" : m[1] === "zbw" ? "boost-widget" : "widgets";
+      }
+      return null;
+    };
+    // Is the Notes card on screen at all? A calendar repainting while the card is closed is a different bug from one
+    // repainting because a person is looking at it, and the two need different fixes.
+    const notesOpen = () => {
+      const sheet = doc.querySelector("#zentral-notes-sheet");
+      if (!sheet) return "absent";
+      const hidden = sheet.hidden === true || sheet.getAttribute("hidden") !== null;
+      const box = sheet.getBoundingClientRect?.() || null;
+      const shown = box && box.width > 0 && box.height > 0;
+      return hidden || !shown ? "closed" : "open";
+    };
     let paints = 0, raf = 0, heartbeat = 0, stopped = false, longTasks = null, observer = null;
     const mo = new w.MutationObserver((records) => {
       for (const record of records) {
@@ -154,6 +179,9 @@
         // A bare `.className` is not enough on this window: the toolbar churn is `<label>`, `<toolbaritem>` and other
         // XUL nodes whose class is empty or shared, so the name is `<nodeName>#id.class` with the id kept (which is how
         // an extension's own node is told apart from ours), capped so a long class list cannot flood the report.
+        const input = record.target;
+        const component = componentOf(input);
+        if (component) components.set(component, (components.get(component) || 0) + 1);
         const nameOf = (el) => {
           if (!el) return "?";
           const kind = el.nodeName || "?";
@@ -224,7 +252,15 @@
       level, seconds: wall / 1000, status, pause, paints,
       // 100 ns units -> ms (/ 10000), then a share of the wall time.
       cpu: cpu ? { process: pct((after.process - before.process) / 10000, wall), thread: pct((after.thread - before.thread) / 10000, wall) } : null,
-      frames: stats(frames), late: stats(late), mutations, attrNames, targets, added, removed, longTasks,
+      frames: stats(frames), late: stats(late), mutations, attrNames, targets, components, notes: notesOpen(),
+      // The five busiest node NAMES, not ids: `.zn-cal-time-view`, `.zn-cal-time-grid-row` and friends are the thing a
+      // person can be pointed at, and they were invisible in the old report because they carry neither id nor tag alone.
+      nodes: [...targets.keys()]
+        .filter((key) => !key.startsWith("#"))
+        .map((key) => [key, targets.get(key)])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6),
+      added, removed, longTasks,
     };
   };
 
@@ -279,7 +315,10 @@
     lines.push("  100 ms timer late by: " + lateLine(row));
     lines.push(`  mutations: ${row.mutations.total} (${perSecond(row.mutations.total, row)})  attributes ${row.mutations.attributes}  childList ${row.mutations.childList}  characterData ${row.mutations.characterData}`);
     lines.push("    by kind: " + top(row.attrNames, 8));
+    lines.push("    by component: " + (row.components?.size ? top(row.components, 6) : "none of ours"));
+    lines.push("    Notes card while measuring: " + row.notes);
     lines.push("    by target: " + top(row.targets, 8));
+    if (row.nodes?.length) lines.push("    busiest node names: " + row.nodes.map(([n, c]) => `${n} ${c}`).join(", "));
     if (row.added?.size || row.removed?.size) {
       lines.push("    added: " + top(row.added, 6));
       lines.push("    removed: " + top(row.removed, 6));

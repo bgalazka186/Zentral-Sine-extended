@@ -37665,7 +37665,16 @@
           document.querySelectorAll?.("[zentral-notes-own],[zentral-notes-folder-own]").forEach((n) => n.remove());
         }
       }
-      onCleanup(() => bindZen(false));
+      // OW-146: unloading had two different teardowns, and cleanup ran the weaker one. `bindZen(false)` removes the
+      // listeners, the hover card and the row menus, but the pseudo tabs and the NOTES folder are DOM the module made
+      // in Zen's sidebar, and only `zenTeardown()` -> `zenApi.removeAll()` takes those away. That function used to be
+      // reached from one place only (`zenMode() === "off"`, the person switching the sidebar off), so switching Notes
+      // itself off — or unloading the mod — left its tabs and its centred, title-less folder behind in the sidebar.
+      // The full teardown is now what cleanup runs, and `bindZen(false)` stays inside it.
+      onCleanup(() => {
+        bindZen(false);
+        try { zenTeardown(); } catch (error) { warn(error); }
+      });
       // SB6.11: one listener serves both projections, so it cannot live in bindZen (the Notes folder and the Agenda
       // folder can be switched on independently). It costs one early return while nobody right-clicks our rows.
       window.addEventListener("contextmenu", onOwnRowContextMenu, true);
