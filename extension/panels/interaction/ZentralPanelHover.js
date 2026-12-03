@@ -616,15 +616,27 @@
         const hiddenOnce = hoverPanelHiddenOnce();
         const btn = document.getElementById("zen-app-hover-reveal-btn");
         if (btn) {
-          btn.hidden = getPref(BGALAZKA_EXT_PREFS.HIDE_HOVER_REVEAL_BTN, false);
-          btn.disabled = false;
-          btn.title =
-            "Toggle panel autohide (click: hide once; hold: on/off)";
-          btn.setAttribute("aria-label", btn.title);
-          btn.removeAttribute("data-hold-active");
-          btn.setAttribute("data-active", autohideEnabled ? "true" : "false");
-          btn.setAttribute("aria-pressed", btn.dataset.active);
-          btn.setAttribute("data-once-hidden", hiddenOnce ? "true" : "false");
+          // Every write here is compared first. This is not on a timer, but it runs from five different paths (a
+          // preference change, a click, a held press, a pointer exit, the reveal edge being rebuilt) and each pass used
+          // to rewrite nine properties whether or not anything had changed: `title =` with the same string,
+          // `setAttribute("aria-pressed", ...)` and `removeAttribute("data-hold-active")` on a button that is then
+          // still described as "active". A write that assigns the value already present is still a DOM mutation, it
+          // wakes every observer in the window, and `#zen-app-hover-reveal-btn` with `@data-active` is one of the
+          // targets the owner's feature probe named. Compare first, as the widgets tray and the panel chrome now do.
+          const wantHidden = getPref(BGALAZKA_EXT_PREFS.HIDE_HOVER_REVEAL_BTN, false);
+          if (btn.hidden !== wantHidden) btn.hidden = wantHidden;
+          if (btn.disabled) btn.disabled = false;
+          const title = "Toggle panel autohide (click: hide once; hold: on/off)";
+          if (btn.title !== title) btn.title = title;
+          if (btn.getAttribute("aria-label") !== title) btn.setAttribute("aria-label", title);
+          // `removeAttribute` on a missing attribute is a no-op in the DOM, but it still costs the call; the marker is
+          // only ever set by the hold gesture, so asking is cheaper than writing.
+          if (btn.hasAttribute("data-hold-active")) btn.removeAttribute("data-hold-active");
+          const active = autohideEnabled ? "true" : "false";
+          if (btn.getAttribute("data-active") !== active) btn.setAttribute("data-active", active);
+          if (btn.getAttribute("aria-pressed") !== active) btn.setAttribute("aria-pressed", active);
+          const once = hiddenOnce ? "true" : "false";
+          if (btn.getAttribute("data-once-hidden") !== once) btn.setAttribute("data-once-hidden", once);
         }
         document.documentElement.toggleAttribute(
           "bgalazka-hover-panel-enabled",
@@ -918,8 +930,9 @@
             anchor.parentNode.insertBefore(btn, anchor.nextSibling);
           else pill.appendChild(btn);
         }
-        syncHoverPanelAvailability();
-        btn.setAttribute("aria-pressed", btn.dataset.active);
+        // `syncHoverPanelAvailability()` above already wrote `aria-pressed` from the real preference. This line used to
+        // write it a second time from `btn.dataset.active`, a copy of that same value that existed only because the
+        // sync wrote `data-active`; it was a second unguarded write per call, and it read a stale copy.
       }
       const onResizeStartForHover = (event) => {
         if (
