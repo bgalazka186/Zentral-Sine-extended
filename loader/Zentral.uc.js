@@ -53,7 +53,14 @@
         // is sized to a URL bar. Loading the whole mod there is memory and timers for a surface that cannot show it.
         // `ZenLittleWindowChrome.mjs` marks the document element with `zen-little-window-urlbar-only`; the class prefix
         // is checked as well because that attribute is set only in the URL-bar-only mode.
-        if (root.hasAttribute?.("zen-little-window-urlbar-only") ||
+        //
+        // OW-152: `zen-little-window="true"` is the marker to trust. `src/zen/common/ZenPreloadedScripts.js` copies it
+        // from the window's creation arguments for BOTH Little Zen modes and never removes it, whereas
+        // `ZenLittleWindowChrome.mjs`'s `#maybeLeaveUrlbarOnly()` REMOVES `zen-little-window-urlbar-only` the moment a
+        // page loads. The owner opened a link in Little Zen, the mod loaded there and it lagged. A marker that
+        // survives the expansion is the only one that can gate it, so it is checked first and both are kept.
+        if (root.getAttribute?.("zen-little-window") === "true" ||
+            root.hasAttribute?.("zen-little-window-urlbar-only") ||
             /(?:^|\s)zen-little-window-/.test(root.getAttribute("class") || ""))
           return "a Little Zen window (1.25b: URL-bar-sized, no sidebar)";
       } catch (_) {}

@@ -25,10 +25,17 @@
 
   const runtime = window.ZentralRuntime || window.__zentralStandaloneRuntime || null;
   say("ZENTRAL DOCTOR (read-only — nothing is written)");
-  say("zentral=" + (window.ZentralRuntimeVersion || window.Zentral?.version || "?") +
+  // The version comes from the runtime the doctor already resolved. The older expression read
+  // `window.ZentralRuntimeVersion`, which nothing in the tree defines, so every report said `zentral=?` — the one
+  // fact worth checking first was missing exactly when it mattered.
+  say("zentral=" + (runtime?.version || window.Zentral?.version || "not loaded in this window") +
       "  zen=" + read("appinfo", () => Services.appinfo.version) +
       "  windowtype=" + read("windowtype", () => document.documentElement.getAttribute("windowtype")) +
-      "  littlezen=" + read("little", () => document.documentElement.hasAttribute("zen-little-window-urlbar-only")));
+      // Both Little Zen markers: `zen-little-window` is permanent, `zen-little-window-urlbar-only` is removed when the
+      // window expands (OW-152). Reporting only the second one hid the case that mattered.
+      "  littlezen=" + read("little", () =>
+        document.documentElement.hasAttribute("zen-little-window") ||
+        document.documentElement.hasAttribute("zen-little-window-urlbar-only")));
 
   /* ---- 1. which window is this, and would the gate load here ------------------------------------------------ */
   say("\n== window ==");

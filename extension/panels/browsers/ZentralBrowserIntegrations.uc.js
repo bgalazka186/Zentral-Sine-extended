@@ -1317,7 +1317,10 @@
     });
 
     function putAddonHostTabInFolder(tab) {
-      if (!tab || !window.gBrowser) return null;
+      // 1.25b: a glance tab (Shift+click) is a temporary preview of another tab. Making it a member of a pinned folder
+      // would turn a preview into a permanent tab, and pinning one is not a supported operation. The tab-drag code
+      // refuses a glance the same way; this path had no guard at all (owner approved adding it).
+      if (!tab || !window.gBrowser || tab.hasAttribute?.("zen-glance-tab")) return null;
       // Apply fallback ownership before invoking native code, so failed or late
       // folder creation cannot expose this backing tab as an ordinary pin.
       tab.setAttribute("bgalazka-addon-host-fallback", "true");

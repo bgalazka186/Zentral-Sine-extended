@@ -33600,9 +33600,13 @@
           // an explanation somewhere; the export itself still succeeds.
           if (page.missing.length) warn("print: picture not included - " + page.missing.join(", "));
           await IOUtils.writeUTF8(path, page.html);
-          window.gBrowser.addTab(PathUtils.toFileURI(path), {
+          // Show the page. The print dialog belongs to the tab that was just opened, so leaving the person on the note
+          // with a dialog over it reads as a dialog out of nowhere (owner request). Nothing is duplicated: `addTab`
+          // returns the tab it opened, and that is the one selected.
+          const tab = window.gBrowser.addTab(PathUtils.toFileURI(path), {
             triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
           });
+          if (tab) window.gBrowser.selectedTab = tab;
         } catch (error) {
           warn(error);
         }
@@ -33650,7 +33654,8 @@
           await IOUtils.makeDirectory(dir, { ignoreExisting: true });
           const path = PathUtils.join(dir, "calendar-week-" + weekStart + "-" + Date.now() + ".html");
           await IOUtils.writeUTF8(path, exportHtml(String(text || ""), readOpts(), { print: true }));
-          window.gBrowser.addTab(PathUtils.toFileURI(path), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          const tab = window.gBrowser.addTab(PathUtils.toFileURI(path), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          if (tab) window.gBrowser.selectedTab = tab; // the calendar's print page is shown too, same rule as printNote
           return true;
         } catch (error) { warn(error); return false; }
       }

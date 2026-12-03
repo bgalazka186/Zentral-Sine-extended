@@ -34,7 +34,11 @@ const COMPACT_SNAPSHOT = {
   // and those two now take the sidebar element a caller has already resolved (performance P2, the cheap layout pass).
   // Updated on purpose 2026-12-03: the same shared shim copies the runtime's feature scope, which gained counts()
   // (the measurement harness reads what a scope holds). ZentralCompactHover.uc.js above (the module itself) is unchanged.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "267ed73c89a7eb4e2575b992a28258602b56151a8218213b647c6fd0665358e1",
+  // Updated on purpose 2026-12-03, twice: the shared shim's window gate (loader/Zentral.uc.js +
+  // loader/standalone/ZentralStandaloneShim.js, which every bundle embeds) now also reads the persistent
+  // `zen-little-window="true"` marker, because Zen removes `zen-little-window-urlbar-only` when a link loads (OW-152).
+  // The module itself is still byte-for-byte unchanged; only the embedded shim moved.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "39cf6dff07d7dee3fea4cd7fa4249cdcdd444c195e67929179c98d2f6811227d",
 };
 
 const sha256 = (rel) => {

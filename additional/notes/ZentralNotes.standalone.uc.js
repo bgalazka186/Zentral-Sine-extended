@@ -70,7 +70,14 @@ const __zentralShim = (function () {
         // is sized to a URL bar. Loading the whole mod there is memory and timers for a surface that cannot show it.
         // `ZenLittleWindowChrome.mjs` marks the document element with `zen-little-window-urlbar-only`; the class prefix
         // is checked as well because that attribute is set only in the URL-bar-only mode.
-        if (root.hasAttribute?.("zen-little-window-urlbar-only") ||
+        //
+        // OW-152: `zen-little-window="true"` is the marker to trust. `src/zen/common/ZenPreloadedScripts.js` copies it
+        // from the window's creation arguments for BOTH Little Zen modes and never removes it, whereas
+        // `ZenLittleWindowChrome.mjs`'s `#maybeLeaveUrlbarOnly()` REMOVES `zen-little-window-urlbar-only` the moment a
+        // page loads. The owner opened a link in Little Zen, the mod loaded there and it lagged. A marker that
+        // survives the expansion is the only one that can gate it, so it is checked first and both are kept.
+        if (root.getAttribute?.("zen-little-window") === "true" ||
+            root.hasAttribute?.("zen-little-window-urlbar-only") ||
             /(?:^|\s)zen-little-window-/.test(root.getAttribute("class") || ""))
           return "a Little Zen window (1.25b: URL-bar-sized, no sidebar)";
       } catch (_) {}
@@ -47674,9 +47681,13 @@ __zentralShim.register = function (def) {
           // an explanation somewhere; the export itself still succeeds.
           if (page.missing.length) warn("print: picture not included - " + page.missing.join(", "));
           await IOUtils.writeUTF8(path, page.html);
-          window.gBrowser.addTab(PathUtils.toFileURI(path), {
+          // Show the page. The print dialog belongs to the tab that was just opened, so leaving the person on the note
+          // with a dialog over it reads as a dialog out of nowhere (owner request). Nothing is duplicated: `addTab`
+          // returns the tab it opened, and that is the one selected.
+          const tab = window.gBrowser.addTab(PathUtils.toFileURI(path), {
             triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
           });
+          if (tab) window.gBrowser.selectedTab = tab;
         } catch (error) {
           warn(error);
         }
@@ -47724,7 +47735,8 @@ __zentralShim.register = function (def) {
           await IOUtils.makeDirectory(dir, { ignoreExisting: true });
           const path = PathUtils.join(dir, "calendar-week-" + weekStart + "-" + Date.now() + ".html");
           await IOUtils.writeUTF8(path, exportHtml(String(text || ""), readOpts(), { print: true }));
-          window.gBrowser.addTab(PathUtils.toFileURI(path), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          const tab = window.gBrowser.addTab(PathUtils.toFileURI(path), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          if (tab) window.gBrowser.selectedTab = tab; // the calendar's print page is shown too, same rule as printNote
           return true;
         } catch (error) { warn(error); return false; }
       }

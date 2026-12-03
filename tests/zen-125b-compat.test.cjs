@@ -33,8 +33,8 @@ try {
     assert.match(doc, /046d15f257de5cd1863173fe2b353692238efbe4/, "the audited commit");
     assert.match(doc, /2026-11-29/, "the publication date");
     assert.match(doc, /161\.0/, "the Firefox base");
-    assert.match(doc, /No live Zen\/Sine runtime/, "the limit is stated up front");
-    assert.match(doc, /OWNER GATE/, "and the live checks are handed to the owner");
+    assert.match(doc, /No further live Zen runtime is available/, "the limit is stated up front");
+    assert.match(doc, /Owner gates/, "and the live checks are recorded as gates");
     assert.doesNotMatch(doc, /verified live|confirmed live/i, "no live claim is smuggled in");
   });
 
@@ -71,12 +71,16 @@ try {
     assert.match(integrations, /tabbrowser-tabs|gBrowser/);
   });
 
-  test("the glance guard stays where 1.25b makes it matter, and the unguarded path is recorded", () => {
+  test("both places that would turn a glance tab into a real one refuse it (OW-153, owner approved)", () => {
     assert.match(drag, /zen-glance-tab/, "the drag guard 1.25b still needs");
-    // The audit must keep the honest statement that the addon-folder path has no guard and is NOT patched blind.
-    assert.match(doc, /putAddonHostTabInFolder/);
-    assert.match(doc, /there is no such guard|has no such guard/);
-    assert.doesNotMatch(integrations, /zen-glance-tab/, "a guard was not slipped in without its test");
+    assert.match(integrations, /zen-glance-tab/, "and the addon-folder path, which had none");
+    // It has to be in the guard clause itself: after the pin it would be too late to matter.
+    const fn = integrations.slice(integrations.indexOf("function putAddonHostTabInFolder"));
+    const head = fn.slice(0, fn.indexOf("gBrowser.pinTab"));
+    assert.match(head, /zen-glance-tab/, "refused before anything is pinned");
+    assert.ok(head.indexOf("zen-glance-tab") < head.indexOf("findAddonHostFolder"),
+      "and before a folder is created or looked for");
+    assert.match(doc, /putAddonHostTabInFolder/, "the audit records the decision");
   });
 
   test("the audit records that the old pinned-tabs shield has no target, and Spaces sync still does", () => {
@@ -86,7 +90,7 @@ try {
   });
 
   test("version is untouched by an audit", () => {
-    assert.match(doc, /stays \*\*3\.4\.3\*\*/);
+    assert.match(doc, /Version stays \*\*3\.4\.3\*\*/);
   });
 
   console.log(`\n${passed} cases passed`);

@@ -310,6 +310,33 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 - Multiple windows: only the popup gate and the optional "first window only" mode exist; de-duplicating timers across normal windows needs real multi-window testing.
 
 ---------------------------------------------------------------------------------------------------------------------------
+## 7b. OWNER ANSWERS, 2026-12-03 (binding; do not re-ask)
+- **Live results of the 1.25b gates.** 2a right-side sidebar: fine. 2b Little Zen: fine. 2c Alt+click / Ctrl+Alt+click: "a
+  bit more laggy than I would expect", and WhatsApp in the main window reported a second copy — it opens but may not be
+  visible (**open**: needs a window-open trace, not a guess). 2d glance + Cmd/Ctrl+1-9: it only jumped between Essentials
+  tabs; **he does not use glances and does not care**. 2e compact mode: fine since the CPU fix.
+- **3a print:** quality good, big pictures move to the next page, it is fast. **It did not switch to the tab it opened —
+  he wants it to.** Done: `printNote` and the calendar print now select the tab they open.
+- **3b single-file export:** works. **But clicking it opened in Little Zen, the mod loaded there too and lagged.** Real bug,
+  fixed as OW-152: the gate trusted `zen-little-window-urlbar-only`, which Zen removes when a link loads; the persistent
+  `zen-little-window="true"` is now the marker.
+- **D1 = A**: the settings window rebuilds in place on a language change.
+- **D2**: no second language now; the requirement is that **a third party can add one without editing code**. Verifying a
+  new language is not possible here and must never be claimed.
+- **D3**: add a **level 0** that stops no timers but removes every shadow and blur, built so more can be added later (other
+  mods' preferences too). Then Game Mode and Hardcore in whichever order the code makes cheapest — "they mostly exist".
+- **D4 = yes**: `zen-glance-tab` guard in `putAddonHostTabInFolder`, with a test. Done (OW-153).
+- **D5**: Little Zen **still sometimes fires and turns the mod on**, which is the lag; Little Zen must stay as light as
+  possible, especially at startup. Addressed by OW-152.
+- **Q1** older data; **the faster paste was no mods**. **Q2** 2560x1440 is 180 Hz. **Q3** he did not change
+  `sidebar-keep-hover.duration` or the edge offset. **Q4** yes, a second monitor. **Q5** the idle cost was `widgets`.
+  **Q6** it varies per test — read the on/off difference and test several scenarios. **Q7** hardware acceleration on,
+  GTX 1660 Ti, Windows 11 24H2 (build 26100.9711).
+- **Standing working rules:** no chit-chat in chat, only interventions and data-collection requests. Tool calls are the
+  limiting factor, so batch aggressively. When the open items are done: audit every red test, check every change for
+  regressions/bugs/performance drops, and hand him **one big live-browser test** that copies its whole report to the
+  clipboard in a single pass.
+
 ## 8. QUESTIONS FOR THE OWNER
 - Q1. Which of the last two pastes was which? I assumed the one with 5.8 ms frames is **no mods** and the one with 6.4 ms is **your mods without Zentral** (more mods, slightly heavier). Tell me if it is the other way round.
 - Q2. Is the 2560x1440 monitor 180 Hz? (a clean profile gives 5.6 ms frames, which looks like it.)

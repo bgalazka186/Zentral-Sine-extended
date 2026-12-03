@@ -146,4 +146,22 @@ test("Little Zen (Twilight 1.25t) is skipped: it is browser.xhtml with no room f
   assert.equal(reason({ windowtype: "navigator:browser" }), "", "a normal navigator:browser window still loads");
 });
 
+test("OW-152: Little Zen is skipped even after Zen removes the URL-bar-only marker", () => {
+  // Owner's report: a link opened in Little Zen, the mod loaded there and lagged. Zen's own source explains it, in two
+  // files that disagree about a marker's lifetime:
+  //   * `src/zen/common/ZenPreloadedScripts.js` copies the window's creation arguments onto the document element —
+  //     `zen-little-window="true"` for BOTH Little Zen modes — and never removes it;
+  //   * `src/zen/little-window/ZenLittleWindowChrome.mjs` `#maybeLeaveUrlbarOnly()` REMOVES
+  //     `zen-little-window-urlbar-only` as soon as a page loads, and sets `zen-little-window-expanding` instead.
+  // Gating only on the removable attribute therefore missed exactly the window that had been opened for a link.
+  const reason = (attrs) => gate(win(attrs), "all", []);
+  assert.match(reason({ "zen-little-window": "true" }), /Little Zen/, "the persistent marker alone is enough");
+  assert.match(reason({ "zen-little-window": "true", "zen-little-window-expanding": "true",
+    windowtype: "navigator:browser" }), /Little Zen/, "an expanded Little Zen window is still skipped");
+  assert.match(reason({ "zen-little-window": "true", "zen-little-window-urlbar-only": "true" }),
+    /Little Zen/, "and the URL-bar-only state still is");
+  assert.equal(reason({ "zen-little-window": "false" }), "", "an explicit false is not a Little Zen window");
+  assert.equal(reason({ windowtype: "navigator:browser", class: "browser-toolbar" }), "", "a normal window still loads");
+});
+
 console.log(`\n${passed} passed`);
