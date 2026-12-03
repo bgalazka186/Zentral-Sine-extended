@@ -149,7 +149,16 @@ function makeWorld({ withLibrary = true, withBody = false } = {}) {
     clearTimeout,
   });
   let factory = null;
-  window.ZentralModuleLoader = { define: (name, fn) => (factory = fn) };
+  // The real loader answers `define` and `readText`; a guard sheet is a file now, so the fake must answer both, and
+  // it may only be asked for a path that exists.
+  window.ZentralModuleLoader = {
+    define: (name, fn) => (factory = fn),
+    readText: (resource, owner) => {
+      assert.match(resource, /^zentral\/apps\/styles\/[A-Za-z]+\.css$/, "the guard reads a stylesheet in its own folder");
+      assert.equal(owner, "apps");
+      return fs.readFileSync(path.join(__dirname, "..", resource), "utf8");
+    },
+  };
   vm.runInContext(source, ctx, { filename: "ZentralLibraryCompatibility.js" });
   assert.equal(typeof factory, "function");
 
@@ -186,6 +195,7 @@ function makeWorld({ withLibrary = true, withBody = false } = {}) {
 
   const world = {
     api,
+    access,
     access,
     counters,
     observers,
@@ -387,3 +397,34 @@ test("setting the guard up twice does not leave the first observers behind", () 
 });
 
 console.log(`\n${passed} library guard observer tests passed`);
+
+test("the guard's rule is a stylesheet the scanners can read, not a string", () => {
+  // The rule that hides the panel while a library closes used to be a literal assigned to `style.textContent`, inside
+  // this file. Two readers never saw it: `tools/audit-idle.cjs`, which reads `.css` files, and the generator of
+  // Hardcore's level-1 effects sheet. A guard that hides a panel is also exactly the kind of rule that should be
+  // visible to both.
+  const w = makeWorld();
+  // The sheet is installed with the guard, not with each sync.
+  w.api.setupLibraryPanelGuard();
+  // The sheet lives in the access object the controller was handed, which is where the module keeps its DOM state.
+  const style = w.access.libraryGuardStyle;
+  assert.equal(style.id, "zentral-library-panel-guard");
+  // The fake loader above only answers a path in the controller's own styles folder, so reaching this point means
+  // the sheet was read from a file. It must carry both halves of the guard, and no interpolation.
+  // The guard attribute already means "a library is open and the panel is in its way", so the rule must not re-ask
+  // that with a `:has()` on the root: that is the most expensive selector shape in the tree (tools/audit-idle.cjs).
+  assert.match(style.textContent, /:root\[zentral-library-panel-conflict\] #zen-app-panel-root/);
+  // Comments are not selectors: the explanation in the sheet mentions the `:has()` it replaced.
+  const rules = style.textContent.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.equal(/:has\(/.test(rules), false, "a root :has() came back into the guard rule");
+  assert.match(style.textContent, /visibility: hidden !important/);
+  assert.match(style.textContent, /pointer-events: none !important/);
+  assert.equal(/\$\{/.test(style.textContent), false, "the sheet has no run-time values, so it must not be templated");
+  // The point of the change is that the rules leave this file: a literal that happens to render the same is still
+  // invisible to the audit, so the source must read them from a stylesheet.
+  assert.match(
+    source,
+    /libraryGuardStyle\.textContent = window\.ZentralModuleLoader\.readText\(\s*"zentral\/apps\/styles\/ZentralLibraryGuard\.css"/,
+    "the guard's rules are a string in the script again, where no scanner can read them",
+  );
+});

@@ -1,0 +1,16 @@
+/* Library keeps [open] throughout its spring closing animation.
+ *
+ * While that attribute is up and the panel layer has marked a conflict, the app panel must neither paint nor accept
+ * input: the library is still on screen and it must be the one that responds. One rule, no run-time values — it used
+ * to be a string assigned to `style.textContent` inside ZentralLibraryCompatibility.js, where no scanner could read
+ * it and Hardcore's level-1 sheet could not see it.
+ *
+ * The guard attribute already carries the "library is open" half of the condition: `libraryPanelCollision()` toggles
+ * it and the `open`-attribute observer clears it when the library closes, so a `:has(zen-library[open])` on the root
+ * only re-asked the question for the whole tree on every change below it. Dropping it removes a root `:has()` — the
+ * single most expensive selector shape in this project — without changing when the panel is hidden.
+ */
+:root[zentral-library-panel-conflict] #zen-app-panel-root {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

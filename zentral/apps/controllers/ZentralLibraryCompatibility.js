@@ -155,6 +155,21 @@
         syncLibraryPanelGuard() {
           this.removeLibraryPanelGuard();
           if (!this.libraryPanelGuardEnabled()) return;
+          // The sheet goes in before the guarded block: the block can throw (a Zen build without the bridge), and
+          // its catch removes the guard. A sheet installed inside it would be orphaned by a throw that happened
+          // after the insert, and a hidden panel that nothing can un-hide is the one failure this feature must not
+          // have. Library keeps [open] throughout its spring closing animation: while it is up and a conflict is
+          // marked, the panel neither paints nor accepts input. The rule is a stylesheet, so the audit and the
+          // Hardcore level-1 sheet can read it (see zentral/apps/styles/ZentralLibraryGuard.css).
+          if (!access.libraryGuardStyle) {
+            access.libraryGuardStyle = document.createElement("style");
+            access.libraryGuardStyle.id = "zentral-library-panel-guard";
+            access.libraryGuardStyle.textContent = window.ZentralModuleLoader.readText(
+              "zentral/apps/styles/ZentralLibraryGuard.css",
+              "apps",
+            );
+            document.documentElement.appendChild(access.libraryGuardStyle);
+          }
           try {
             // Native animation hooks are optional. DOM collision handling
             // must remain active on default settings and unsupported Zen builds.
@@ -195,13 +210,6 @@
                 );
               }
             }
-            access.libraryGuardStyle = document.createElement("style");
-            access.libraryGuardStyle.id = "zentral-library-panel-guard";
-            // Library keeps [open] throughout its spring closing animation.
-            // Never paint or accept input on an overlapping panel during it.
-            access.libraryGuardStyle.textContent =
-              ":root[zentral-library-panel-conflict]:has(zen-library[open]) #zen-app-panel-root { visibility: hidden !important; pointer-events: none !important; }";
-            document.documentElement.appendChild(access.libraryGuardStyle);
             const onGuardMutation = (records) => {
               if (!this.libraryPanelGuardEnabled()) return;
               for (const record of records) {
