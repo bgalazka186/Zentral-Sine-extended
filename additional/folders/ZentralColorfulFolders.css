@@ -1,0 +1,133 @@
+/* Colourful Folders — the stylesheet the module injects into the chrome document.
+ *
+ * This used to be a template literal inside ZentralColorfulFolders.uc.js, which meant no scanner could read it and
+ * `tools/audit-idle.cjs` never did: 122 lines of selectors, transitions and hover rules that could have grown a
+ * cost nobody would notice. It is a file now, so it is audited like every other sheet.
+ *
+ * Four values are answered at run time and are left here as tokens: __FC_MARK__ (the root attribute that switches
+ * this feature on), __FC_LAYERS_ATTR__ (the folder attribute listing its drawn layers), __FC_LINE_HOT_ATTR__ (the
+ * hover marker) and __FC_HIT_WIDTH__ (the gutter hit width, kept in one place in the script). The script replaces
+ * all four before injecting; nothing else here is dynamic.
+ */
+
+:root zen-folder__FC_MARK__ > .tab-group-label-container > label {
+  color: var(--bgalazka-fc-label) !important;
+}
+/* Zen draws folders from its own variables and hides the group line, so the accent, soft tint and hover layers need
+   rules of their own. A layer is drawn only when the folder lists it, so an unstyled folder is left to Zen. */
+/* Each part can be switched off from settings; the switches are flags on the root element. */
+:root:not([bgalazka-fc-no-tint-header]) zen-folder[__FC_LAYERS_ATTR__~="tint-header"] > .tab-group-label-container {
+  background-color: var(--bgalazka-fc-tint) !important;
+  border-radius: 8px;
+}
+:root:not([bgalazka-fc-no-tint-tabs]) zen-folder[__FC_LAYERS_ATTR__~="tint-tabs"] > .tab-group-container {
+  background-color: var(--tab-group-color-pale) !important;
+  border-radius: 8px;
+}
+:root:not([bgalazka-fc-no-hover]) zen-folder[__FC_LAYERS_ATTR__~="hover"] > .tab-group-label-container:hover,
+:root:not([bgalazka-fc-no-hover]) zen-folder[__FC_LAYERS_ATTR__~="hover"] > .tab-group-label-container:hover::before {
+  background-color: var(--bgalazka-fc-hover) !important;
+  background-image: none !important;
+  --tab-hover-background-color: var(--bgalazka-fc-hover);
+}
+/* Reuse Zen's existing accent geometry: a 2px inset spine plus its native group-line segment.
+   The only interaction is a small hit-test around that exact line; no synthetic tree is drawn. */
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"] > .tab-group-container {
+  /* A positioning context for the transparent hit strip below; it does not
+     change the container's measured size or Zen's native child layout. */
+  position: relative !important;
+  box-shadow: inset 2px 0 0 0 var(--bgalazka-fc-accent) !important;
+  transition: box-shadow .12s ease;
+}
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"] > .tab-group-container::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: __FC_HIT_WIDTH__;
+  z-index: 2147483647;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+/* The native 8px gutter remains an actual hover/click target when either
+   behavior is enabled. The two preferences can be switched independently. */
+:root:not([bgalazka-fc-no-accent])[bgalazka-fc-line-click] zen-folder[__FC_LAYERS_ATTR__~="accent"] > .tab-group-container::before {
+  pointer-events: auto;
+  cursor: pointer;
+}
+:root:not([bgalazka-fc-no-accent])[bgalazka-fc-line-hover] zen-folder[__FC_LAYERS_ATTR__~="accent"] > .tab-group-container::before {
+  pointer-events: auto;
+}
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"] .tab-group-line {
+  background-color: var(--bgalazka-fc-accent) !important;
+}
+:root[bgalazka-fc-line-click] zen-folder[__FC_LAYERS_ATTR__~="accent"] .tab-group-line { cursor: pointer !important; }
+/* Hover changes only the existing connector's color. Keep the inset spine
+   exactly 2px and leave Zen's curved .tab-group-line geometry untouched. */
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"][__FC_LINE_HOT_ATTR__] > .tab-group-container {
+  box-shadow: inset 2px 0 0 0 var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
+  cursor: pointer !important;
+}
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"] .tab-group-line {
+  transition: background-color .12s ease;
+}
+:root:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"][__FC_LINE_HOT_ATTR__] .tab-group-line {
+  background-color: var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
+}
+/* Native CSS hover is a fallback when Firefox's XUL pointer event is
+   retargeted outside the delegated tree. It only recolors the existing
+   curved line (or the 2px inset at the gutter), never the whole row. */
+:root[bgalazka-fc-line-hover]:not([bgalazka-fc-no-accent]) zen-folder[__FC_LAYERS_ATTR__~="accent"] .tab-group-line:hover {
+  background-color: var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
+}
+.zcf-panel { position: relative; z-index: 2147483647; width: 760px; max-width: calc(100vw - 20px);
+  max-height: min(82vh, 680px); overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 12px;
+  background: Canvas; color: CanvasText; color-scheme: light dark; font: menu; pointer-events: auto;
+  border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+.zcf-header { display:flex; align-items:center; gap:8px; margin:0 0 8px; cursor:grab; user-select:none; touch-action:none; }
+.zcf-header:active { cursor:grabbing; }
+.zcf-header h3 { flex:1; min-width:0; margin:0; font-size:14px; }
+.zcf-close { border:1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius:7px; padding:2px 7px; background:transparent; color:inherit; cursor:pointer; }
+.zcf-panel h4 { margin: 10px 0 4px; font-size: 11px; opacity: .7; text-transform: uppercase; }
+.zcf-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+.zcf-row > span { flex: 1; min-width: 0; font-size: 12px; }
+.zcf-row input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 6px; background: transparent; }
+.zcf-row input[type=text] { width: 82px; min-width: 0; }
+.zcf-opacity { display:flex; align-items:center; gap:8px; flex:1 1 280px; min-width:240px; }
+.zcf-opacity > span { flex:0 0 auto; }
+.zcf-opacity input { flex:1 1 auto; width:auto; min-width:120px; }
+.zcf-row input[type=range] { flex:1 1 160px; min-width:120px; }
+.zcf-tree-box { border-top:1px solid color-mix(in srgb, CanvasText 15%, transparent); margin-top:8px; padding-top:6px; }
+.zcf-tree-box select { min-width:0; flex:1; }
+.zcf-opacity output { width:34px; text-align:right; font:11px monospace; }
+.zcf-showcase { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:7px; margin:8px 0 12px; }
+.zcf-showcase button { display:flex; flex-direction:column; align-items:center; gap:5px; min-height:58px; padding:8px 6px; border:1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius:9px; background:color-mix(in srgb, Canvas 94%, CanvasText 6%); color:inherit; cursor:pointer; }
+.zcf-showcase-icon { width:40px; height:25px; display:block; border:1px solid color-mix(in srgb, CanvasText 40%, transparent); border-radius:6px 6px 4px 4px; background:linear-gradient(135deg,var(--zcf-back) 0 50%,var(--zcf-front) 50% 100%); box-shadow:inset 0 -3px 0 var(--zcf-stroke); }
+.zcf-showcase small { font-size:11px; }
+.zcf-status { min-height:1.4em; font-size:11px; color:color-mix(in srgb, CanvasText 70%, transparent); }
+.zcf-row button, .zcf-btns button { border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 7px; padding: 4px 8px; background: color-mix(in srgb, Canvas 90%, CanvasText 10%); color: inherit; }
+.zcf-swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
+.zcf-swatch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); border-radius: 6px; padding: 5px 7px; background: color-mix(in srgb, Canvas 90%, CanvasText 10%); color: CanvasText; font-size: 11px; cursor: pointer; }
+.zcf-swatch:hover { background: color-mix(in srgb, Canvas 82%, CanvasText 18%); }
+.zcf-swatch-dot { flex: 0 0 13px; width: 13px; height: 11px; border-radius: 3px; border: 1px solid color-mix(in srgb, CanvasText 36%, transparent); box-sizing: border-box; }
+.zcf-list-row { display: grid; grid-template-columns: 18px minmax(0,1fr) auto auto; gap: 7px; align-items: center; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
+.zcf-default-color { width:32px; height:24px; padding:0; border:1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius:6px; background:transparent; }
+.zcf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.zcf-preview { width: 15px; height: 15px; border-radius: 4px; border: 1px solid color-mix(in srgb, CanvasText 28%, transparent); }
+.zcf-muted { font-size: 11px; opacity: .7; }
+.zcf-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.zcf-detail { border-top: 1px solid color-mix(in srgb, CanvasText 15%, transparent); margin-top: 8px; padding-top: 7px; }
+.zcf-detail summary { cursor: pointer; font-size: 12px; }
+.zcf-behavior > .zcf-muted { margin: 5px 0 7px; }
+.zcf-behavior .zcf-check { margin: 6px 0; }
+.zcf-modes { gap: 0; }
+.zcf-modes button { flex: 1; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); padding: 4px 8px; background: transparent; color: inherit; }
+.zcf-modes button:first-child { border-radius: 7px 0 0 7px; }
+.zcf-modes button:last-child { border-radius: 0 7px 7px 0; border-inline-start: 0; }
+.zcf-modes button[aria-selected=true] { background: color-mix(in srgb, Highlight 35%, Canvas); font-weight: 600; }
+.zcf-check { display: flex; align-items: flex-start; gap: 7px; margin: 8px 0; font-size: 12px; cursor: pointer; }
+.zcf-contrast:empty { display: none; }
+.zcf-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.zcf-tabs button { border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 7px; padding: 3px 8px; background: transparent; color: inherit; font-size: 11px; }
+.zcf-tabs button[aria-pressed=true] { background: color-mix(in srgb, Highlight 35%, Canvas); }

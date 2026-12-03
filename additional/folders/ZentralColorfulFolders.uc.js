@@ -1214,13 +1214,31 @@
       if (!enabled() || !styleToggles().accent) return false;
       return String(folder.getAttribute?.(LAYERS_ATTR) || "").split(/\s+/).includes("accent");
     }
-    function isInsetAccentHit(container, event) {
+    // The direction of a folder's container, remembered per folder element. It cannot change while a pointer is over
+    // the sidebar (it comes from the document's own `dir`), and asking for it is a computed-style read: the most
+    // expensive thing in this file, once per pointermove, over every folder the pointer crosses.
+    const folderDirections = new WeakMap();
+    function containerDirection(container) {
+      const cached = folderDirections.get(container);
+      if (cached) return cached;
+      let direction = "ltr";
+      try {
+        const view = container.ownerDocument?.defaultView || window;
+        direction = view.getComputedStyle?.(container)?.direction === "rtl" ? "rtl" : "ltr";
+      } catch (_) {}
+      folderDirections.set(container, direction);
+      return direction;
+    }
+    // Where the pointer is inside the container, and whether that is within the 8 px ground of the accent stripe.
+    // `rect` is optional so a caller that already has one does not read it again: two reads of the same box in one
+    // event is one too many, and the box cannot change between them.
+    function isInsetAccentHit(container, event, rect = null) {
       if (!container || !container.getBoundingClientRect || !Number.isFinite(Number(event.clientX))) return false;
-      const rect = container.getBoundingClientRect();
+      rect = rect || container.getBoundingClientRect();
       if (!rect || !(rect.width > 0) || !(rect.height > 0)) return false;
-      let rtl = false;
-      try { rtl = (window.getComputedStyle?.(container)?.direction || document.defaultView?.getComputedStyle?.(container)?.direction) === "rtl"; } catch (_) {}
-      const distance = rtl ? rect.right - Number(event.clientX) : Number(event.clientX) - rect.left;
+      const distance = containerDirection(container) === "rtl"
+        ? rect.right - Number(event.clientX)
+        : Number(event.clientX) - rect.left;
       // The visible stripe is 2px. A small 8px hit zone makes it easy to use without
       // swallowing clicks on the tab labels or the rest of the folder contents.
       return distance >= -1 && distance <= LINE_HIT_WIDTH;
@@ -1235,8 +1253,12 @@
         // Zen may mount .tab-group-line as a sibling of .tab-group-container.
         // It still belongs to this folder when both appear in the composed path;
         // requiring the container in that path silently disabled native-line hover.
-        if ((onNativeLine && path.includes(node)) || (path.includes(container) && isInsetAccentHit(container, event)))
-          return node;
+        if (onNativeLine && path.includes(node)) return node;
+        // Everything below needs the container to be under the pointer. On a pointer stream over the sidebar most
+        // of the path is labels and tab rows, so this check — which reads no layout and no style — answers no for
+        // almost every move, and the box and the direction are only asked for on the 8 px stripe itself.
+        if (!path.includes(container) || !isInsetAccentHit(container, event)) continue;
+        return node;
       }
       return null;
     }
@@ -1282,129 +1304,17 @@
           element.append(child?.nodeType ? child : document.createTextNode(String(child)));
       return element;
     }
-    const css = `
-      :root zen-folder[${MARK}] > .tab-group-label-container > label {
-        color: var(--bgalazka-fc-label) !important;
-      }
-      /* Zen draws folders from its own variables and hides the group line, so the accent, soft tint and hover layers need
-         rules of their own. A layer is drawn only when the folder lists it, so an unstyled folder is left to Zen. */
-      /* Each part can be switched off from settings; the switches are flags on the root element. */
-      :root:not([bgalazka-fc-no-tint-header]) zen-folder[${LAYERS_ATTR}~="tint-header"] > .tab-group-label-container {
-        background-color: var(--bgalazka-fc-tint) !important;
-        border-radius: 8px;
-      }
-      :root:not([bgalazka-fc-no-tint-tabs]) zen-folder[${LAYERS_ATTR}~="tint-tabs"] > .tab-group-container {
-        background-color: var(--tab-group-color-pale) !important;
-        border-radius: 8px;
-      }
-      :root:not([bgalazka-fc-no-hover]) zen-folder[${LAYERS_ATTR}~="hover"] > .tab-group-label-container:hover,
-      :root:not([bgalazka-fc-no-hover]) zen-folder[${LAYERS_ATTR}~="hover"] > .tab-group-label-container:hover::before {
-        background-color: var(--bgalazka-fc-hover) !important;
-        background-image: none !important;
-        --tab-hover-background-color: var(--bgalazka-fc-hover);
-      }
-      /* Reuse Zen's existing accent geometry: a 2px inset spine plus its native group-line segment.
-         The only interaction is a small hit-test around that exact line; no synthetic tree is drawn. */
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"] > .tab-group-container {
-        /* A positioning context for the transparent hit strip below; it does not
-           change the container's measured size or Zen's native child layout. */
-        position: relative !important;
-        box-shadow: inset 2px 0 0 0 var(--bgalazka-fc-accent) !important;
-        transition: box-shadow .12s ease;
-      }
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"] > .tab-group-container::before {
-        content: "";
-        position: absolute;
-        inset-block: 0;
-        inset-inline-start: 0;
-        width: ${LINE_HIT_WIDTH}px;
-        z-index: 2147483647;
-        background: transparent;
-        pointer-events: none;
-        transition: background-color .12s ease, box-shadow .12s ease;
-      }
-      /* The native 8px gutter remains an actual hover/click target when either
-         behavior is enabled. The two preferences can be switched independently. */
-      :root:not([bgalazka-fc-no-accent])[bgalazka-fc-line-click] zen-folder[${LAYERS_ATTR}~="accent"] > .tab-group-container::before {
-        pointer-events: auto;
-        cursor: pointer;
-      }
-      :root:not([bgalazka-fc-no-accent])[bgalazka-fc-line-hover] zen-folder[${LAYERS_ATTR}~="accent"] > .tab-group-container::before {
-        pointer-events: auto;
-      }
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"] .tab-group-line {
-        background-color: var(--bgalazka-fc-accent) !important;
-      }
-      :root[bgalazka-fc-line-click] zen-folder[${LAYERS_ATTR}~="accent"] .tab-group-line { cursor: pointer !important; }
-      /* Hover changes only the existing connector's color. Keep the inset spine
-         exactly 2px and leave Zen's curved .tab-group-line geometry untouched. */
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"][${LINE_HOT_ATTR}] > .tab-group-container {
-        box-shadow: inset 2px 0 0 0 var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
-        cursor: pointer !important;
-      }
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"] .tab-group-line {
-        transition: background-color .12s ease;
-      }
-      :root:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"][${LINE_HOT_ATTR}] .tab-group-line {
-        background-color: var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
-      }
-      /* Native CSS hover is a fallback when Firefox's XUL pointer event is
-         retargeted outside the delegated tree. It only recolors the existing
-         curved line (or the 2px inset at the gutter), never the whole row. */
-      :root[bgalazka-fc-line-hover]:not([bgalazka-fc-no-accent]) zen-folder[${LAYERS_ATTR}~="accent"] .tab-group-line:hover {
-        background-color: var(--bgalazka-fc-accent-hover, var(--bgalazka-fc-accent)) !important;
-      }
-      .zcf-panel { position: relative; z-index: 2147483647; width: 760px; max-width: calc(100vw - 20px);
-        max-height: min(82vh, 680px); overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 12px;
-        background: Canvas; color: CanvasText; color-scheme: light dark; font: menu; pointer-events: auto;
-        border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
-      .zcf-header { display:flex; align-items:center; gap:8px; margin:0 0 8px; cursor:grab; user-select:none; touch-action:none; }
-      .zcf-header:active { cursor:grabbing; }
-      .zcf-header h3 { flex:1; min-width:0; margin:0; font-size:14px; }
-      .zcf-close { border:1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius:7px; padding:2px 7px; background:transparent; color:inherit; cursor:pointer; }
-      .zcf-panel h4 { margin: 10px 0 4px; font-size: 11px; opacity: .7; text-transform: uppercase; }
-      .zcf-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
-      .zcf-row > span { flex: 1; min-width: 0; font-size: 12px; }
-      .zcf-row input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 6px; background: transparent; }
-      .zcf-row input[type=text] { width: 82px; min-width: 0; }
-      .zcf-opacity { display:flex; align-items:center; gap:8px; flex:1 1 280px; min-width:240px; }
-      .zcf-opacity > span { flex:0 0 auto; }
-      .zcf-opacity input { flex:1 1 auto; width:auto; min-width:120px; }
-      .zcf-row input[type=range] { flex:1 1 160px; min-width:120px; }
-      .zcf-tree-box { border-top:1px solid color-mix(in srgb, CanvasText 15%, transparent); margin-top:8px; padding-top:6px; }
-      .zcf-tree-box select { min-width:0; flex:1; }
-      .zcf-opacity output { width:34px; text-align:right; font:11px monospace; }
-      .zcf-showcase { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:7px; margin:8px 0 12px; }
-      .zcf-showcase button { display:flex; flex-direction:column; align-items:center; gap:5px; min-height:58px; padding:8px 6px; border:1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius:9px; background:color-mix(in srgb, Canvas 94%, CanvasText 6%); color:inherit; cursor:pointer; }
-      .zcf-showcase-icon { width:40px; height:25px; display:block; border:1px solid color-mix(in srgb, CanvasText 40%, transparent); border-radius:6px 6px 4px 4px; background:linear-gradient(135deg,var(--zcf-back) 0 50%,var(--zcf-front) 50% 100%); box-shadow:inset 0 -3px 0 var(--zcf-stroke); }
-      .zcf-showcase small { font-size:11px; }
-      .zcf-status { min-height:1.4em; font-size:11px; color:color-mix(in srgb, CanvasText 70%, transparent); }
-      .zcf-row button, .zcf-btns button { border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 7px; padding: 4px 8px; background: color-mix(in srgb, Canvas 90%, CanvasText 10%); color: inherit; }
-      .zcf-swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
-      .zcf-swatch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); border-radius: 6px; padding: 5px 7px; background: color-mix(in srgb, Canvas 90%, CanvasText 10%); color: CanvasText; font-size: 11px; cursor: pointer; }
-      .zcf-swatch:hover { background: color-mix(in srgb, Canvas 82%, CanvasText 18%); }
-      .zcf-swatch-dot { flex: 0 0 13px; width: 13px; height: 11px; border-radius: 3px; border: 1px solid color-mix(in srgb, CanvasText 36%, transparent); box-sizing: border-box; }
-      .zcf-list-row { display: grid; grid-template-columns: 18px minmax(0,1fr) auto auto; gap: 7px; align-items: center; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
-      .zcf-default-color { width:32px; height:24px; padding:0; border:1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius:6px; background:transparent; }
-      .zcf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-      .zcf-preview { width: 15px; height: 15px; border-radius: 4px; border: 1px solid color-mix(in srgb, CanvasText 28%, transparent); }
-      .zcf-muted { font-size: 11px; opacity: .7; }
-      .zcf-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-      .zcf-detail { border-top: 1px solid color-mix(in srgb, CanvasText 15%, transparent); margin-top: 8px; padding-top: 7px; }
-      .zcf-detail summary { cursor: pointer; font-size: 12px; }
-      .zcf-behavior > .zcf-muted { margin: 5px 0 7px; }
-      .zcf-behavior .zcf-check { margin: 6px 0; }
-      .zcf-modes { gap: 0; }
-      .zcf-modes button { flex: 1; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); padding: 4px 8px; background: transparent; color: inherit; }
-      .zcf-modes button:first-child { border-radius: 7px 0 0 7px; }
-      .zcf-modes button:last-child { border-radius: 0 7px 7px 0; border-inline-start: 0; }
-      .zcf-modes button[aria-selected=true] { background: color-mix(in srgb, Highlight 35%, Canvas); font-weight: 600; }
-      .zcf-check { display: flex; align-items: flex-start; gap: 7px; margin: 8px 0; font-size: 12px; cursor: pointer; }
-      .zcf-contrast:empty { display: none; }
-      .zcf-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
-      .zcf-tabs button { border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 7px; padding: 3px 8px; background: transparent; color: inherit; font-size: 11px; }
-      .zcf-tabs button[aria-pressed=true] { background: color-mix(in srgb, Highlight 35%, Canvas); }
-    `;
+    // The stylesheet is a file (additional/folders/ZentralColorfulFolders.css), not a template literal: a scanner can
+    // read a file, and 122 lines of selectors, transitions and hover rules that no scanner could read is exactly the
+    // kind of cost that grows unnoticed. Its four run-time values are tokens; they are filled in here, once per load.
+    const css = window.ZentralModuleLoader
+      .readText("additional/folders/ZentralColorfulFolders.css", "folders")
+      .split("__FC_MARK__").join("[" + MARK + "]")
+      .split("__FC_LAYERS_ATTR__").join(LAYERS_ATTR)
+      .split("__FC_LINE_HOT_ATTR__").join(LINE_HOT_ATTR)
+      .split("__FC_HIT_WIDTH__").join(LINE_HIT_WIDTH + "px");
+    // A sheet whose tokens were never filled in would style nothing and fail silently; say so once, in the log.
+    if (/__FC_[A-Z_]+__/.test(css)) console.error("[Zentral Folders] the stylesheet still carries its run-time tokens");
     const style = createElement("style", { id: "zentral-colorful-folders-style" });
     style.textContent = css;
     lifecycle.own(() => style.remove());

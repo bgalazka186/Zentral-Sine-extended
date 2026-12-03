@@ -221,6 +221,28 @@ test("a :has() on a folder or a tab is not reported, a :has() on the root is", (
   assert.equal(findings.filter((finding) => finding.kind === "root-has").length, 0, "a :has() below the root was reported as a root :has()");
 });
 
+test("a stylesheet written into a script is reported, not silently skipped", () => {
+  // The audit reads `.css` files, so CSS that only exists as a string is invisible to it. That is how 122 lines of
+  // Colorful Folders rules — selectors, transitions, hover layers — were never scanned: they lived in a template
+  // literal. Two halves are pinned: a string sheet is reported, and a sheet read from a file is not.
+  const found = runOn({
+    "loader/app.js": [
+      "const style = document.createElement('style');", // 1
+      "style.textContent = `#panel { transition: opacity .2s; }`;", // 2 reported
+      "node.textContent = `${count} columns`;", // 3 a label is not a sheet
+      "other.textContent = loader.readText('x.css');", // 4 a file is already scanned
+      "third.textContent = `#a { color: red }` + `#b { color: blue }`;", // 5 reported
+    ].join("\n"),
+  });
+  const rows = found.filter((f) => f.kind === "injected-stylesheet");
+  assert.deepEqual(rows.map((r) => r.line).sort(), [2, 5], "a sheet assigned from a string must be reported");
+  // And the folder rules that were moved out of the module are scanned like any other sheet in the tree.
+  const css = fs.readFileSync(path.join(ROOT, "additional/folders/ZentralColorfulFolders.css"), "utf8");
+  assert.ok(css.includes("__FC_MARK__"), "the injected folder rules live in a file the audit walks");
+  const rowsOnIt = findings.filter((f) => f.file.endsWith("ZentralColorfulFolders.css") && f.kind === "injected-stylesheet");
+  assert.equal(rowsOnIt.length, 0, "a .css file is read, never reported as an injected string");
+});
+
 test("the tree this audit runs on has no transition: all, no fast interval and no observer that writes its own tree", () => {
   assert.equal(findings.filter((finding) => finding.kind === "transition-all").length, 0);
   assert.equal(findings.filter((finding) => finding.kind === "fast-interval").length, 0, "a poll below 200 ms came back");

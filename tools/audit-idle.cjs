@@ -489,6 +489,40 @@ function cssCosts(rel, text, findings) {
   }
 }
 
+/* ------------------------------------------------------------- injected CSS */
+
+/* A stylesheet that only exists as a string in a script is invisible to `cssFiles()`. That is how 122 lines of
+ * Colorful Folders rules stayed unscanned: a template literal assigned to a style element carries selectors,
+ * transitions and hover rules, and the sheet file it should have been could never report them. A style element is
+ * only acceptable when its text is read from a real file, so the text says which file.
+ * The test is deliberately narrow: `textContent = "..."` with a declaration-shaped body (a selector, braces and a
+ * property). Label text that happens to interpolate a value has no braces and no colon after one. */
+function injectedCss(rel, code, findings) {
+  const pattern = /textContent\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`|([A-Za-z_$][\w$.?]*))/g;
+  for (const match of code.matchAll(pattern)) {
+    const value = match[1] ?? match[2] ?? match[3];
+    if (value == null) continue; // a variable: its origin is checked where it is assigned
+    // A template placeholder is not a rule block. Blanking them first is what separates `#x { color: red }` from a
+    // sentence that interpolates values (`${a} is used by ${b}`); without it the `${` reads as an opening brace.
+    let literal = value;
+    for (let previous = ""; previous !== literal; ) {
+      previous = literal;
+      literal = literal.replace(/\$\{[^{}]*\}/g, "·");
+    }
+    // Shape of a sheet: a rule block, and a declaration inside it.
+    if (!/[^{}]{1,200}\{[^{}]*[a-z-]+\s*:\s*[^;{}]+/i.test(literal)) continue;
+    findings.push({
+      kind: "injected-stylesheet",
+      severity: 2,
+      file: rel,
+      line: lineOf(code, match.index),
+      what: "CSS assigned to a style element as a string",
+      why: "the audit reads .css files, not strings: move the rules to a stylesheet so their cost can be reported",
+      excerpt: oneLine(value).slice(0, 160),
+    });
+  }
+}
+
 /* ------------------------------------------------------------------ report */
 
 function audit() {
@@ -516,6 +550,8 @@ function audit() {
     observerFeedback(rel, code, findings);
     unthrottledHotListener(rel, code, findings);
     innerHtmlInLoops(rel, calls, findings);
+    // The stylesheet check reads the version with strings intact: the CSS is in the string.
+    injectedCss(rel, code, findings);
   }
   for (const rel of cssFiles()) {
     try {

@@ -72,6 +72,18 @@ test("the date dialog and today's quick capture go through it", () => {
   assert.match(source, /dateTarget\("today", nowMs\(\)\)/, "quick capture reads the machine clock again");
 });
 
+test("a date surface outside the sheet is given the clock, not made to reach for it", () => {
+  // The backup archive's file name is written by `exportBackupZip`, which lives in the window host — a sibling
+  // closure, where the sheet's clock does not exist. Reaching for `nowMs()` there is a ReferenceError the moment a
+  // backup is saved, and the scan above cannot see it: its rule is about *local-time* reads, and `new Date(nowMs())`
+  // is not one. The clock is passed in instead, by the env that assembles the host surface.
+  assert.match(source, /async function exportBackupZip\(clock = Date\.now\)/, "the host's backup function no longer takes a clock");
+  assert.match(source, /exportBackupZip: \(\) => exportBackupZip\(\(\) => \(env\.now \? env\.now\(\) : Date\.now\(\)\)\)/,
+    "the sheet stopped handing its own clock to the backup file name");
+  // And the name is dated by that clock, not by the machine's.
+  assert.match(source, /const d = new Date\(clock\(\)\)/);
+});
+
 test("a clock the sheet cannot read falls back instead of throwing", () => {
   // `env` is optional (a sheet can be built without one), and a bad host clock must not break a dialog.
   const declaration = source.match(/const nowMs = \(\) => [^;]+;/)[0];

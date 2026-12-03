@@ -33535,10 +33535,12 @@
           try { zr.close(); } catch (_) {}
         }
       }
-      async function exportBackupZip() {
+      async function exportBackupZip(clock = Date.now) {
         try {
           const archive = await store.buildBackupArchive();
-          const d = new Date(nowMs());
+          // The name of the file the person saves is dated by the caller that opened the picker, not by this host
+          // function: it lives in the window host, where the sheet's own clock is out of scope.
+          const d = new Date(clock());
           const day = CALENDAR_PART?.ymd ? CALENDAR_PART.ymd(d) : d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
           const file = await pick(Ci.nsIFilePicker.modeSave, "Save full Notes backup (ZIP)", "zentral-notes-backup-" + day + ".zip", "zip");
           if (!file) return { ok: false, cancelled: true };
@@ -33888,7 +33890,7 @@
         try { unsubscribeTickPause?.(); } catch (_) {}
         tick.destroy();
       });
-      const env = { openLink, copyText, exportNote, exportAll, exportZip, exportBackupZip, exportObsidianVault, pickObsidianVault, importObsidianVault, pickBackupZip, restoreBackupZip, importFolder, printNote, exportCalendarWeek, printCalendarWeek, exportReminderHistory, pickIcs, saveIcs, revealFolder, revealFile, openInObsidian, refreshObsidianVault, obsidianState, systemTrashState, trashNoteInSystem, readOpts, getPref, setPref, loadAsset, now: () => Date.now(),
+      const env = { openLink, copyText, exportNote, exportAll, exportZip, exportBackupZip: () => exportBackupZip(() => (env.now ? env.now() : Date.now())), exportObsidianVault, pickObsidianVault, importObsidianVault, pickBackupZip, restoreBackupZip, importFolder, printNote, exportCalendarWeek, printCalendarWeek, exportReminderHistory, pickIcs, saveIcs, revealFolder, revealFile, openInObsidian, refreshObsidianVault, obsidianState, systemTrashState, trashNoteInSystem, readOpts, getPref, setPref, loadAsset, now: () => Date.now(),
         // Visibility rules live in meta.json, which raises no store event: the sheet asks for the Zen Agenda refresh.
         refreshAgenda: () => { if (!disposed && agendaEnabled()) { agendaController.invalidate?.(); agendaController.schedule(); } },
         // SB6.5: Agenda Doctor diagnostics & safe one-click repair (wired to live host DOM + reminder history).
