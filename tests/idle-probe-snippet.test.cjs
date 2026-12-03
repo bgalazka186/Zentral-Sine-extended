@@ -124,7 +124,9 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
           if (this.disconnected) return;
           this.callback([
             { type: "attributes", attributeName: "style", target: { id: "navigator-toolbox", nodeName: "toolbar" } },
-            { type: "childList", target: { id: "", nodeName: "tab" } },
+            { type: "childList", target: { id: "", nodeName: "tab" },
+              addedNodes: [{ id: "", className: "zw-card", nodeName: "section" }],
+              removedNodes: [{ id: "", className: "", nodeName: "spacer" }] },
           ]);
         }, 5);
       }
@@ -261,6 +263,9 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
     assert.equal(count(report, /mutations: 2 \(.*\) {2}attributes 1 {2}childList 1 {2}characterData 0/g), 3);
     assert.equal(count(report, /by kind: @style 1, childList 1/g), 3);
     assert.equal(count(report, /by target: #navigator-toolbox 1, tab 1/g), 3);
+    // OW-135: a childList record now also names the node that came or went.
+    assert.equal(count(report, /added: .zw-card 1/g), 3);
+    assert.equal(count(report, /removed: spacer 1/g), 3);
     assert.equal(count(report, /long tasks: n\/a \(no longtask \/ long-animation-frame entry type\)/g), 3);
     assert.match(report, /the probe's own cost \(one rAF loop, one 100 ms timer, one document observer\) is inside every number/);
   });

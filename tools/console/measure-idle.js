@@ -138,7 +138,7 @@
   const measure = async (level) => {
     const frames = [], late = [];
     const mutations = { total: 0, attributes: 0, childList: 0, characterData: 0 };
-    const attrNames = new Map(), targets = new Map();
+    const attrNames = new Map(), targets = new Map(), added = new Map(), removed = new Map();
     let paints = 0, raf = 0, heartbeat = 0, stopped = false, longTasks = null, observer = null;
     const mo = new w.MutationObserver((records) => {
       for (const record of records) {
@@ -149,6 +149,11 @@
         const node = record.target;
         const label = node.id ? "#" + node.id : node.nodeName || "?";
         if (targets.has(label) || targets.size < 300) targets.set(label, (targets.get(label) || 0) + 1);
+        // A childList record names the node that came or went, too: "624 childList on the toolbar" cannot be acted on,
+        // "624 childList on the toolbar because .zw-card was re-inserted" can.
+        const nameOf = (el) => (el?.id ? "#" + el.id : el?.className ? "." + String(el.className).split(/\s+/).slice(0, 2).join(".") : el?.nodeName || "?");
+        for (const child of record.addedNodes || []) added.set(nameOf(child), (added.get(nameOf(child)) || 0) + 1);
+        for (const child of record.removedNodes || []) removed.set(nameOf(child), (removed.get(nameOf(child)) || 0) + 1);
       }
     });
     mo.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -201,7 +206,7 @@
       level, seconds: wall / 1000, status, pause, paints,
       // 100 ns units -> ms (/ 10000), then a share of the wall time.
       cpu: cpu ? { process: pct((after.process - before.process) / 10000, wall), thread: pct((after.thread - before.thread) / 10000, wall) } : null,
-      frames: stats(frames), late: stats(late), mutations, attrNames, targets, longTasks,
+      frames: stats(frames), late: stats(late), mutations, attrNames, targets, added, removed, longTasks,
     };
   };
 
@@ -257,6 +262,10 @@
     lines.push(`  mutations: ${row.mutations.total} (${perSecond(row.mutations.total, row)})  attributes ${row.mutations.attributes}  childList ${row.mutations.childList}  characterData ${row.mutations.characterData}`);
     lines.push("    by kind: " + top(row.attrNames, 8));
     lines.push("    by target: " + top(row.targets, 8));
+    if (row.added?.size || row.removed?.size) {
+      lines.push("    added: " + top(row.added, 6));
+      lines.push("    removed: " + top(row.removed, 6));
+    }
     lines.push("  long tasks: " + (row.longTasks ? `${row.longTasks.kind} n=${row.longTasks.count} total=${r1(row.longTasks.total)}ms max=${r1(row.longTasks.max)}ms` : "n/a (no longtask / long-animation-frame entry type)"));
   }
   lines.push("", "SUMMARY  level | process % of machine | main thread % of machine | paints/s | frames over 50 ms | max frame ms | timer max late ms | mutations/s");

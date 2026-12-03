@@ -126,6 +126,24 @@ function passes(h, api, times) {
     api.destroy();
   });
 
+  await test("a tray moved out of place under us is put back, not optimised away", async () => {
+    // The early-out must be a statement about OUR state, not a promise that nothing else in the window moves: Zen
+    // re-rendering the toolbox re-parents the tray, and a card can be taken away by its own host. Those must produce a
+    // pass even though no preference changed.
+    const h = createFakeSidebarHarness({ ...BASE }, { recordWrites: true });
+    const { api } = h.start();
+    await tick(60);
+    const tray = api.getTray();
+    const home = tray.parentNode;
+    assert.ok(home, "the tray is mounted");
+    // Someone else takes the tray out of the tree.
+    tray.remove();
+    assert.equal(tray.parentNode, null);
+    api.measureIfIdle();
+    assert.equal(tray.parentNode, home, "the idle pass noticed and put it back");
+    api.destroy();
+  });
+
   // The rule itself, read from the source: the writers the pass uses are the guarded ones.
   await test("the module's own layout writers go through the guarded helpers", () => {
     const { widgetSrc } = require("./helpers/fake-widgets-harness.cjs");

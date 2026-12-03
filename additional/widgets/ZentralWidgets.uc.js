@@ -3522,6 +3522,12 @@
           getString(WIDGET_PREFS.APPEARANCE_BG, DEFAULTS.APPEARANCE_BG),
           getString(WIDGET_PREFS.APPEARANCE_TEXT, DEFAULTS.APPEARANCE_TEXT),
           document.getElementById?.(TRAY_ID) ? 1 : 0,
+          // The cheap key cannot see geometry, but it CAN see that our own DOM was moved under us — Zen re-rendering the
+          // toolbox, another feature re-parenting the tray, a card that is no longer where the last pass left it. Those
+          // are real changes and must not be optimised away with the idle ones.
+          tray?.parentNode?.id || "",
+          tray?.parentNode ? 1 : 0,
+          tray?.children?.length || 0,
         ].join("|");
       }
 

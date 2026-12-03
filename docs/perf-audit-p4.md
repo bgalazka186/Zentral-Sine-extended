@@ -274,6 +274,30 @@ no level set); then, if anything is left, the same treatment for the other alway
 (`panels` reports `failed` in the owner's window, `panel-enhancements` is `blocked` — both need a look before they can
 even be measured).
 
+### The owner's level probe after the write fix (pre-patch run, 2026-12-03)
+
+Same machine, same site, one build before the pass fix:
+
+| level | process % of machine | paints/s | mutations/s | attributes | childList |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| off | 39.4 | 13.1 | 59.6 | **72** | 644 |
+| 1 | 39.9 | 12.9 | 60.3 | 84 | 640 |
+| 2 | 4.0 | 1.0 | 6.3 | 60 | 16 |
+
+Two things to read here. First, the attribute half of OW-134 landed: the previous run wrote **3508** attributes in the
+`off` row and this one writes **72**, and neither `data-zw-space` nor `data-zbw-*`-free of the tray's eight appears in
+the list any more. The twelve `@data-zbw-level` / `@data-zbw-value` / `@aria-label` records are the Boost card's own
+metric paints, three per change, unchanged by design.
+
+Second, the remaining cost is now unambiguously `childList`: **644 records in 12 s on `#TabsToolbar-customization-target`**
+(about 54 a second, i.e. three nodes re-inserted per pass, at the ~18 passes a second that the tray was running).
+Attributes were the write amplification; childList is DOM movement, which is why it survived that fix and why the pass
+fix matters more than the write fix did.
+
+`tools/console/measure-idle.js` now names the node: every `childList` record reports the `added:` and `removed:` child
+(`.zw-card`, `section`, `spacer`, …) beside the target. Without that line, "644 childList on the toolbar" cannot be
+acted on; with it, the next run says whose node is moving.
+
 ## The bisect (owner, about two minutes)
 
 Paste `tools/console/measure-idle.js` into the Browser Console (Ctrl+Shift+J), press Enter and keep the window at
