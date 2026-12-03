@@ -46,6 +46,9 @@ const PROVIDED = new Set([
   "compactHoverStatus",
   // OW-94: the pause switch (plan B7.1), provided by the standalone shim with the full pack's contract.
   "performance",
+  // §5: display-text translation. The shim answers the English string (it ships no table); the call site keeps the
+  // English text as the key, so a standalone module reads the same as before and a full pack reads the translated one.
+  "settingsText",
 ]);
 
 function walk(dir) {

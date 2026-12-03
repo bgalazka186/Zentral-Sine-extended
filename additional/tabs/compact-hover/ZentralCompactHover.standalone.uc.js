@@ -1118,6 +1118,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     compactHoverStatus: null,
     registerSettingsHook: () => () => {},
     ensureSettingsSection: () => null,
+    // §5: the full runtime translates display text through extension/settings/i18n/<code>.json. A standalone module is
+    // installed on its own and ships no settings window, so there is no table to read and no language to choose: it
+    // answers the English text it was given. That is the documented contract (`settingsText` never blanks a label), and
+    // it is why every call site keeps the English string as its key.
+    settingsText: (text) => String(text ?? ""),
     registerHostUnload(fn) {
       unloadHandlers.add(fn);
       return () => unloadHandlers.delete(fn);

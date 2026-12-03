@@ -25,6 +25,9 @@ const NOTES_CSS = "additional/notes/ZentralNotes.css";
 // Re-pins, each with its reason (the snapshot exists to catch an accidental change, not a deliberate one):
 //   2026-12-03  the repair sheet moved to a file (0b7dd94) — both files; and the Little Zen window gate (1.25b)
 //               landed in the shared standalone shim, which every bundle carries. Behaviour unchanged, both green.
+//   2026-12-03  §5 translation: the shim gained `settingsText` (it answers the English string, since a standalone
+//               module ships no table). Every bundle carries the shim, so the compact-hover bundle's hash moved
+//               again; the module itself is untouched.
 const COMPACT_SNAPSHOT = {
   "additional/tabs/ZentralTabDensity.css": "5b5fb92e063fe783e150427ff03e0e0cdf5e763a60be8a571be38327d2904092",
   "additional/tabs/compact-hover/ZentralCompactHover.uc.js": "2611b3a269323958a238e6a2e69cfd57def9fdf5687345106a0b6a03bbc87b88",
@@ -38,7 +41,7 @@ const COMPACT_SNAPSHOT = {
   // loader/standalone/ZentralStandaloneShim.js, which every bundle embeds) now also reads the persistent
   // `zen-little-window="true"` marker, because Zen removes `zen-little-window-urlbar-only` when a link loads (OW-152).
   // The module itself is still byte-for-byte unchanged; only the embedded shim moved.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "39cf6dff07d7dee3fea4cd7fa4249cdcdd444c195e67929179c98d2f6811227d",
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "e6d5c7a00c9c12ff08a55196eb2597456cfee3523af3625d442c874315e83869",
 };
 
 const sha256 = (rel) => {

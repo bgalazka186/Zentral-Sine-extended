@@ -1118,6 +1118,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     compactHoverStatus: null,
     registerSettingsHook: () => () => {},
     ensureSettingsSection: () => null,
+    // §5: the full runtime translates display text through extension/settings/i18n/<code>.json. A standalone module is
+    // installed on its own and ships no settings window, so there is no table to read and no language to choose: it
+    // answers the English text it was given. That is the documented contract (`settingsText` never blanks a label), and
+    // it is why every call site keeps the English string as its key.
+    settingsText: (text) => String(text ?? ""),
     registerHostUnload(fn) {
       unloadHandlers.add(fn);
       return () => unloadHandlers.delete(fn);
@@ -16818,6 +16823,59 @@ __zentralShim.register = function (def) {
         };
       return null;
     }
+    // 2.3: "Embed video" edits the note's Markdown. Two pure functions, so the edit is checked without a DOM:
+    //   the link the reader is looking at is one of `[label](address)`, `![alt](address)` or a bare address;
+    //   the rewrite turns THAT one into `![](address)` and leaves every other character of the line alone.
+    // A bare address becomes the embed on its own line (nothing else can carry the brackets). Everything the reader
+    // may show as a link is covered, which matters: the previous version only handled the first two shapes and gave up
+    // silently on a bare address, on a line with an earlier `[`, and on a second link on the same line.
+    function mediaEmbedLine(href) {
+      return "![](" + String(href || "").trim() + ")";
+    }
+    // Where the link starts and ends in `line`, or null. `preferIndex` is the offset the reader knows (the link node
+    // it was opened on) and is used when the same address appears more than once.
+    function findMediaLinkSpan(line, href, preferIndex = -1) {
+      const text = String(line ?? "");
+      const link = String(href || "").trim();
+      if (!link) return null;
+      const candidates = [];
+      const escaped = link.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // `[label](<address>)`, `[label](address "title")`, `[label](address)`, and the image form of each.
+      const markdown = new RegExp("[!]?\\[[^\\]]*\\]\\(\\s*<?\\s*" + escaped + "\\s*>?(?:\\s+\"[^\"]*\")?\\s*\\)", "g");
+      let match;
+      while ((match = markdown.exec(text))) candidates.push({ start: match.index, end: match.index + match[0].length });
+      // A bare address, and an autolink. For `<address>` the span includes both brackets, so the rewrite takes the
+      // whole autolink: `<![](...)>` would be broken Markdown, while `![](...)` is exactly what the note needs.
+      const autolink = new RegExp("<(" + escaped + ")>", "g");
+      while ((match = autolink.exec(text))) candidates.push({ start: match.index, end: match.index + match[0].length });
+      const bare = new RegExp("(^|[\\s(\"'])(" + escaped + ")(?=$|[\\s)>\"',.;:!?])", "g");
+      while ((match = bare.exec(text))) {
+        const start = match.index + match[1].length;
+        candidates.push({ start, end: start + link.length });
+      }
+      if (!candidates.length) return null;
+      const at = Number.isInteger(preferIndex) && preferIndex >= 0
+        ? candidates.find((c) => c.start <= preferIndex && preferIndex < c.end)
+        : null;
+      return at || candidates[0];
+    }
+    // The new text of the line, plus what changed. `ok: false` with a reason when the address is not in the line.
+    function planMediaEmbedEdit(body, href, preferIndex = -1) {
+      const source = String(body ?? ""), link = String(href || "").trim();
+      if (!link) return { ok: false, reason: "no-address" };
+      const lines = source.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        const span = findMediaLinkSpan(lines[i], link, preferIndex);
+        if (!span) continue;
+        const current = lines[i].slice(span.start, span.end);
+        if (current === mediaEmbedLine(link)) return { ok: false, reason: "already", line: i };
+        // `span` already covers an autolink's brackets, so the rewrite is the same for every shape.
+        const next = lines.slice();
+        next[i] = lines[i].slice(0, span.start) + mediaEmbedLine(link) + lines[i].slice(span.end);
+        return { ok: true, before: lines[i], after: next[i], line: i, body: next.join("\n") };
+      }
+      return { ok: false, reason: "not-found" };
+    }
     function parseEmbedTarget(raw) {
       let target = String(raw ?? "").trim();
       if (!target || target.length > 240 || /[\\\r\n]/.test(target)) return null;
@@ -31392,7 +31450,8 @@ __zentralShim.register = function (def) {
         flavorGate, cleanFlavor, prepareLines, decodeEntities, validYmd, FLAVORS_PART, SHORTCUTS_PART, CALENDAR_PART, CALENDAR_UI_PART, CALENDAR_UI, PARSER_PART, PARSER_UI, ZEN_SIDEBAR_PART, ZEN_UI, notesLang, notesLocale, t, tCount,
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
-        wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
+        mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -34196,27 +34255,28 @@ __zentralShim.register = function (def) {
       // would refuse never reaches this menu because the link only offers it when `parseMediaEmbed` accepts it.
       function embedVideoLinkInNote(href, embed) {
         const target = note();
-        if (!target || target.trashed) return { ok: false, reason: "read-only" };
-        if (!parseMediaEmbed(href)) return { ok: false, reason: "not-allowed" };
-        const line = "![](" + href + ")";
-        const body = String(target.body || "");
-        const lines = body.split("\n");
-        const needle = String(href);
-        for (let i = 0; i < lines.length; i++) {
-          const at = lines[i].indexOf(needle);
-          if (at < 0) continue;
-          // The link's own brackets: replace the whole `[label](address)` group, keeping the line's other text.
-          const before = lines[i].slice(0, at);
-          const open = before.lastIndexOf("[");
-          if (open < 0 || /!$/.test(before.slice(0, open))) break;
-          const close = lines[i].indexOf(")", at);
-          if (close < 0) break;
-          lines[i] = lines[i].slice(0, open) + line + lines[i].slice(close + 1);
-          setBody(lines.join("\n"));
-          flash((embed?.provider === "twitch" ? "Twitch" : "YouTube") + " player added to the note");
-          return { ok: true, line: lines[i] };
+        if (!target || target.trashed) {
+          flash("This note is read-only, so it has no player to add.");
+          return { ok: false, reason: "read-only" };
         }
-        return { ok: false, reason: "not-found" };
+        if (!parseMediaEmbed(href)) {
+          flash("That address is not one Zentral will embed.");
+          return { ok: false, reason: "not-allowed" };
+        }
+        const plan = planMediaEmbedEdit(target.body || "", href);
+        if (!plan.ok) {
+          // Never silent: the person clicked a row and something has to happen.
+          flash(plan.reason === "already"
+            ? "This link is already a player."
+            : plan.reason === "not-found"
+              ? "Could not find this link's own text in the note. Move the caret next to it and try again."
+              : "Nothing to change for this link.");
+          return plan;
+        }
+        setBody(plan.body);
+        // Say exactly what happened, in the words of the note's own Markdown.
+        flash((embed?.provider === "twitch" ? "Twitch" : "YouTube") + " player added · " + mediaEmbedLine(href));
+        return plan;
       }
       function showLinkMenu(event, href, embed) {
         if (destroyed) return;

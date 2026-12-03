@@ -1117,6 +1117,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     compactHoverStatus: null,
     registerSettingsHook: () => () => {},
     ensureSettingsSection: () => null,
+    // §5: the full runtime translates display text through extension/settings/i18n/<code>.json. A standalone module is
+    // installed on its own and ships no settings window, so there is no table to read and no language to choose: it
+    // answers the English text it was given. That is the documented contract (`settingsText` never blanks a label), and
+    // it is why every call site keeps the English string as its key.
+    settingsText: (text) => String(text ?? ""),
     registerHostUnload(fn) {
       unloadHandlers.add(fn);
       return () => unloadHandlers.delete(fn);
@@ -1761,12 +1766,16 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
             const textEl = makeEl("div", "rc-text");
             const urlEl = makeEl("div", "rc-url");
             const actionsEl = makeEl("div", "rc-actions");
-            for (const [action, label] of [
+            // The card's buttons are display text, so they follow the central language through the runtime's own
+            // table (extension/settings/i18n/pl.json). The English label stays the key: a missing translation shows it.
+            const label = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
+            for (const [action, text] of [
               ["open", "Open"],
               ["dismiss", "Dismiss"],
               ["all", "Dismiss all"],
             ]) {
-              const btn = makeEl("button", "", label);
+              const label2 = label(text);
+              const btn = makeEl("button", "", label2);
               btn.setAttribute("data-a", action);
               btn.dataset.a = action;
               actionsEl.append(btn);

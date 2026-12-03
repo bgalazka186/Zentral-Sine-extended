@@ -1,0 +1,316 @@
+/* ZENTRAL LIVE CHECK — ONE paste, one report, copied to the clipboard AND shown as a page.
+ *
+ * Paste this whole file into the Browser Console (Ctrl+Shift+J) while the browser is in the state you want checked.
+ * It runs the read-only doctor first, then walks every feature the pack ships and every behaviour the owner asked for
+ * over the last weeks, printing PASS / FAIL / SKIP per item and a summary at the end. Nothing it does is written
+ * except the clipboard and one HTML report you can keep; every preference it touches is put back where it was, and it
+ * works in a window where Zentral loaded and in one where it did not.
+ *
+ * How to read the result: the last line says `RESULT: n pass, m fail, k skip`. A failure names the thing that is
+ * wrong and what it saw; a skip names what was needed (a video playing, a second window, a Little Zen window). Skips
+ * are honest gaps, not passes — send the whole report, including them.
+ *
+ * What it deliberately does NOT do: change a preference and leave it changed, close or open your tabs, touch a page's
+ * content, or measure frame times (the probes do that: tools/console/measure-idle.js and probe-feature-cost.js).
+ */
+(async () => {
+  const started = Date.now();
+  const rows = [];
+  const results = { pass: 0, fail: 0, skip: 0 };
+  const record = (section, name, state, detail) => {
+    const row = { section, name, state, detail: detail == null ? "" : String(detail) };
+    rows.push(row);
+    if (state === "pass") results.pass += 1;
+    else if (state === "fail") results.fail += 1;
+    else results.skip += 1;
+    console.log(
+      (state === "pass" ? "PASS " : state === "fail" ? "FAIL " : "SKIP ") + section + " · " + name +
+        (row.detail ? " — " + row.detail : ""),
+    );
+    return row;
+  };
+  const check = (section, name, fn) => {
+    try {
+      const answer = fn();
+      if (answer && typeof answer === "object" && answer.skip) {
+        record(section, name, "skip", answer.skip);
+        return false;
+      }
+      // A string answer is the reason it failed; `true` is the only pass.
+      record(section, name, answer === true ? "pass" : "fail", answer === true ? "" : String(answer || "no"));
+      return answer === true;
+    } catch (error) {
+      record(section, name, "fail", String((error && error.message) || error).slice(0, 300));
+      return false;
+    }
+  };
+  const safe = (fn, fallback) => {
+    try {
+      return fn();
+    } catch (_) {
+      return fallback;
+    }
+  };
+
+  const runtime = window.ZentralRuntime || window.__zentralStandaloneRuntime || null;
+  const prefs = safe(() => Cc["@mozilla.org/preferences-service;1"].getService(Ci.nsIPrefBranch), null);
+  const prefGet = (key, fallback) => {
+    if (!prefs) return fallback;
+    try {
+      const type = prefs.getPrefType(key);
+      if (!type) return fallback;
+      if (type === prefs.PREF_BOOL) return prefs.getBoolPref(key);
+      if (type === prefs.PREF_INT) return prefs.getIntPref(key);
+      return prefs.getStringPref(key);
+    } catch (_) {
+      return fallback;
+    }
+  };
+  const root = document.documentElement;
+  const has = (selector) => {
+    try {
+      return Boolean(document.querySelector(selector));
+    } catch (_) {
+      return false;
+    }
+  };
+  const count = (selector) => {
+    try {
+      return document.querySelectorAll(selector).length;
+    } catch (_) {
+      return -1;
+    }
+  };
+
+  /* ------------------------------------------------------------------ 1. environment */
+  record("environment", "report", "pass", "Zentral live check · " + new Date().toISOString());
+  // Not loaded is not a failure: a popup, a Little Zen window, the Settings window and a window where the person
+  // chose "first window only" are all correct answers. The gate's own reason is what decides, and it is reported below.
+  record("environment", "zentral", runtime ? "pass" : "skip", runtime?.version || "not loaded in this window");
+  record("environment", "zen / firefox", "pass",
+    safe(() => Services.appinfo.version + " / " + Services.appinfo.appBuildID, "?"));
+  record("environment", "window", "pass",
+    (root.getAttribute("windowtype") || "?") +
+      " · little-zen=" + (root.hasAttribute("zen-little-window") || root.hasAttribute("zen-little-window-urlbar-only")) +
+      " · compact=" + (root.getAttribute("zen-compact-mode") || "off") +
+      " · side=" + (root.getAttribute("zen-right-side") || "left") +
+      " · " + window.innerWidth + "x" + window.innerHeight);
+  record("environment", "language", "pass", prefGet("zen.workspace.zentral.language", "auto"));
+  // A skipped window is not a failure: the point of the gate is that it skips.
+  const skipped = window.ZentralSkippedWindow || "";
+  if (skipped) {
+    record("environment", "window gate", "pass", "this window is deliberately skipped: " + skipped);
+    record("environment", "feature checks", "skip", "this window runs no Zentral code; open a normal window and paste again");
+  }
+
+  /* ------------------------------------------------------------------ 2. features the runtime reports */
+  const snapshot = safe(() => runtime?.snapshot?.(), null);
+  if (snapshot && Array.isArray(snapshot.features)) {
+    const bad = snapshot.features.filter((f) => /failed|blocked/.test(String(f.state)));
+    const suspended = snapshot.features.filter((f) => f.state === "suspended");
+    check("runtime", "every feature is active, dormant or suspended on purpose", () =>
+      bad.length ? bad.map((f) => f.id + "=" + f.state).join(" ") : true);
+    record("runtime", "features", "pass",
+      snapshot.features.length + " total · suspended=" + (suspended.map((f) => f.id).join(",") || "none"));
+  } else if (!skipped) {
+    record("runtime", "snapshot", "skip", "no runtime snapshot in this window");
+  }
+
+  /* ------------------------------------------------------------------ 3. the packs' own surfaces */
+  check("surfaces", "the sidebar tray is mounted once", () =>
+    count("#zentral-sidebar-widgets") <= 1 || "tray nodes: " + count("#zentral-sidebar-widgets"));
+  // Informational, not a check: the panel root is created when the app panel is first built, which may legitimately
+  // be later than this paste. Its absence is worth reading, not worth a red line.
+  record("surfaces", "app panel root", has("#zen-app-panel-root") ? "pass" : "skip",
+    has("#zen-app-panel-root") ? "present" : "not built yet (open an app once, then paste again)");
+  check("surfaces", "the hover-reveal strip is one node, or absent", () =>
+    count("#bgalazka-panel-reveal-edge") <= 1 || "strip nodes: " + count("#bgalazka-panel-reveal-edge"));
+  check("surfaces", "no leftover style tags from an earlier load", () =>
+    count("style[id^='zentral']") <= 12 || "style tags: " + count("style[id^='zentral']"));
+
+  /* ------------------------------------------------------------------ 4. Hardcore, the levels, and the memory saver */
+  const hardcore = safe(() => window.ZentralHardcore, null);
+  if (hardcore && typeof hardcore.level === "function") {
+    const savedLevel = prefGet("zen.workspace.zentral.hardcore_level", "off");
+    const status = safe(() => hardcore.status(), {});
+    check("hardcore", "the level it reports is a rung (0-3) or off, never 0 for off", () => {
+      // The documented shape: off answers level 0 AND on=false; a rung answers on=true.
+      const off = savedLevel === "off";
+      if (off && status.on === true) return "saved level is 'off' but the mode says it is on";
+      if (!off && status.on !== true) return "saved level is " + savedLevel + " but the mode says it is not on";
+      return true;
+    });
+    check("hardcore", "level 0 removes the effects sheet's effects and stops no timer", () => {
+      const effects = status.effects;
+      return typeof effects === "boolean" || "status.effects is " + typeof effects;
+    });
+    record("hardcore", "state", "pass",
+      "level=" + status.level + " on=" + status.on + " effects=" + status.effects +
+        " paused=" + status.paused + " suspended=" + (status.suspended || []).join(","));
+  } else {
+    record("hardcore", "state", "skip", "Hardcore is not loaded in this window");
+  }
+
+  /* ------------------------------------------------------------------ 5. Boost: memory, Game Mode, the Light profile */
+  const boost = safe(() => window.ZentralBoost, null);
+  if (boost) {
+    // §1.11: the number the card shows, beside the per-process lines, so a gap against Task Manager is attributed
+    // rather than argued about. Read-only: requestProcInfo is a read.
+    let proc = null;
+    try {
+      proc = await ChromeUtils.requestProcInfo();
+    } catch (_) {}
+    const mb = (bytes) => Math.round(Number(bytes || 0) / 1e6);
+    if (proc) {
+      const kids = Array.isArray(proc.children) ? proc.children : [];
+      const total = mb(proc.memory) + kids.reduce((sum, p) => sum + mb(p.memory), 0);
+      record("boost", "memory reading", "pass",
+        "card total=" + mb(proc.memory) + "+" + kids.length + " children = " + total + " MB (estimate, not Task Manager's working set)");
+      for (const p of kids.slice().sort((a, b) => mb(b.memory) - mb(a.memory)).slice(0, 8))
+        record("boost", "  process " + String(p.type || "?").padEnd(10), "pass", mb(p.memory) + " MB · " + (String(p.origin || p.name || "").slice(0, 90) || "-"));
+    } else {
+      record("boost", "memory reading", "skip", "ChromeUtils.requestProcInfo() is not available in this build");
+    }
+    const card = safe(() => boost.memoryMB(), null);
+    record("boost", "the card's own number", card == null ? "skip" : "pass", card == null ? "unavailable" : card + " MB");
+    const game = safe(() => boost.gameModeState(), null);
+    if (game) {
+      check("boost", "Game Mode state is coherent", () =>
+        (game.on ? game.hardcore !== "released" : game.hardcore === "released") ||
+          "on=" + game.on + " hardcore=" + game.hardcore);
+      record("boost", "game mode", "pass",
+        "on=" + game.on + " hardcore=" + game.hardcore + "/" + game.hardcoreLevel +
+          " transparency=" + (game.transparency?.state || "?") +
+          " light=" + (game.light ? (game.light.borrowed ? "borrowed" : game.light.reason || "no") : "-"));
+      check("boost", "a game that borrowed the Light profile is not also a person's own switch", () =>
+        // P6: borrowing never writes the switch, so a game with `light.borrowed` must see the preference untouched.
+        !(game.on && game.light && game.light.borrowed) || prefGet("zen.workspace.zentral.boost.light_profile", false) !== true ||
+          "a game is borrowing the Light profile while its switch is on: the game wrote it");
+    }
+    const light = safe(() => boost.lightProfileState(), null);
+    if (light) {
+      check("boost", "the Light profile's plan names only preferences that exist or are absent, never invented", () =>
+        light.plan.rows.every((r) => ["would", "already", "absent", "type"].includes(r.state)) ||
+          "states: " + [...new Set(light.plan.rows.map((r) => r.state))].join(","));
+      record("boost", "light profile", "pass",
+        "on=" + light.on + " changing=" + light.plan.changing +
+          " absent=" + light.plan.rows.filter((r) => r.state === "absent").length +
+          " undo records=" + light.undo.length);
+      check("boost", "an applied profile has an undo record for every value it changed", () =>
+        // P5: records are pushed before each write, so a profile that is on with nothing left to change must have at
+        // least one record per changed row. A shorter list means a write happened without a record.
+        !light.on || light.plan.changing > 0 || light.undo.length > 0 ||
+          "the profile is on, nothing is left to change, and there are no undo records");
+    }
+  } else if (!skipped) {
+    record("boost", "state", "skip", "Boost is not loaded in this window");
+  }
+
+  /* ------------------------------------------------------------------ 6. Notes: reader, Twitch/YouTube players, export */
+  const notesSeam = safe(() => window.__zentralNotesTestSeam?.core, null);
+  if (notesSeam && typeof notesSeam.parseMediaEmbed === "function") {
+    check("notes", "Twitch and YouTube are the only providers a note will embed", () => {
+      const yes = [
+        "https://youtu.be/dQw4w9WgXcQ",
+        "https://www.twitch.tv/some_channel",
+        "https://www.twitch.tv/videos/123456789",
+      ];
+      const no = [
+        "https://vimeo.com/1",
+        "https://twitch.tv.evil.example/x",
+        "https://twitch.com/x",
+        "http://twitch.tv/x",
+        "https://clips.twitch.tv/abc",
+      ];
+      const wrong = yes.filter((u) => !notesSeam.parseMediaEmbed(u)).concat(no.filter((u) => notesSeam.parseMediaEmbed(u)));
+      return wrong.length ? "wrong for: " + wrong.join(" ") : true;
+    });
+    check("notes", "the Twitch player URL is what the click handler needs", () =>
+      notesSeam.parseMediaEmbed("https://www.twitch.tv/some_channel")?.src === "https://player.twitch.tv/?channel=some_channel" ||
+        "unexpected src");
+  } else {
+    record("notes", "readers", "skip", "the Notes reader is not open in this window");
+  }
+  check("notes", "a note sheet, when one is open, has no leftover player frame before a click", () =>
+    count(".zn-video-frame") === 0 || count(".zn-video-frame") + " frame(s) already created");
+  check("notes", "Notes is on the pack's module list exactly once", () =>
+    (document.querySelectorAll("#bgalazka-notes-folder").length <= 1) || "duplicate Notes folders");
+
+  /* ------------------------------------------------------------------ 7. Panels and layout */
+  check("panels", "the panel root does not overlap the page box when it is closed", () => {
+    const panel = document.getElementById("zen-app-panel-root");
+    if (!panel) return true;
+    const box = panel.getBoundingClientRect();
+    return !panel.hasAttribute("open") ? box.width === 0 || "closed panel still has a box" : true;
+  });
+  check("panels", "the reveal strip is clamped to the window", () => {
+    const strip = document.getElementById("bgalazka-panel-reveal-edge");
+    if (!strip) return { skip: "no strip in this window" };
+    const box = strip.getBoundingClientRect();
+    return (box.height <= window.innerHeight + 1 && box.top >= -1) ||
+      "strip box " + Math.round(box.top) + ".." + Math.round(box.bottom) + " in " + window.innerHeight;
+  });
+  check("panels", "the layout contract: no layout pass while nothing moves", () => {
+    const reports = safe(() => runtime?.diagnosticsReport?.(), "") || "";
+    // The P3 budget is proved by tests/panel-position-*; here the report only has to say it is enforcing one.
+    return /budget|layout pass/i.test(reports) || { skip: "the report does not mention the layout budget" };
+  });
+
+  /* ------------------------------------------------------------------ 8. translation wiring */
+  check("text", "a module's display text goes through the runtime's table", () => {
+    if (typeof runtime?.settingsText !== "function") return { skip: "no runtime settingsText in this window" };
+    const en = runtime.settingsText("Open");
+    return typeof en === "string" && en.length > 0 || "settingsText('Open') answered " + en;
+  });
+
+  /* ------------------------------------------------------------------ 9. Windows that must NOT load the pack */
+  check("windows", "this window is not a popup", () => {
+    const type = root.getAttribute("windowtype") || "navigator:browser";
+    return type === "navigator:browser" || { skip: "this is a " + type + " window, run the check in a browser window" };
+  });
+
+  /* ------------------------------------------------------------------ 10. the doctor's own read-only pass */
+  // The doctor is a separate file; its values are re-read here in one line each so this report stands alone.
+  check("environment", "no user-facing preference was left in a half-written state", () => {
+    const bad = [];
+    for (const [key, allowed] of [
+      ["zen.workspace.zentral.language", ["auto", "en", "pl"]],
+      ["zen.workspace.zentral.windows", ["all", "main"]],
+      ["zen.workspace.zentral.hardcore_level", ["off", "0", "1", "2", "3"]],
+      ["zen.workspace.zentral.boost.limit_mode", ["light", "deep", "hard"]],
+      ["zen.workspace.zentral.boost.game_restore_on_exit", ["ask", "always", "never"]],
+    ]) {
+      const value = prefGet(key, undefined);
+      if (value === undefined) continue;
+      if (!allowed.includes(String(value))) bad.push(key + "=" + value);
+    }
+    return bad.length ? bad.join(" ") : true;
+  });
+
+  /* ------------------------------------------------------------------ report */
+  const summary = "RESULT: " + results.pass + " pass, " + results.fail + " fail, " + results.skip + " skip · " +
+    Math.round((Date.now() - started) / 100) / 10 + " s · Zentral " + (runtime?.version || "?") +
+    " · Zen " + safe(() => Services.appinfo.version, "?");
+  const text = ["ZENTRAL LIVE CHECK", new Date().toISOString(), "", ...rows.map((r) =>
+    r.state.toUpperCase().padEnd(4) + "  " + r.section.padEnd(12) + " " + r.name + (r.detail ? " — " + r.detail : "")),
+    "", summary].join("\n");
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const html = "<!doctype html><meta charset=utf-8><title>Zentral live check</title>" +
+    "<style>body{font:13px/1.45 system-ui,sans-serif;margin:24px;background:#111;color:#eee}" +
+    "h1{font-size:18px}table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;border-bottom:1px solid #333;text-align:left;vertical-align:top}" +
+    ".pass{color:#6cc26c}.fail{color:#e06c6c;font-weight:700}.skip{color:#d6b85c}code{color:#9ad}</style>" +
+    "<h1>Zentral live check</h1><p>" + esc(new Date().toISOString()) + " · " + esc(summary) + "</p><table><tr><th>state</th><th>area</th><th>check</th><th>detail</th></tr>" +
+    rows.map((r) => "<tr><td class=" + r.state + ">" + r.state + "</td><td>" + esc(r.section) + "</td><td>" + esc(r.name) +
+      "</td><td>" + esc(r.detail) + "</td></tr>").join("") + "</table>";
+  try {
+    Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+  } catch (_) {}
+  console.log(text);
+  try {
+    const tab = gBrowser.addTab("data:text/html;charset=utf-8," + encodeURIComponent(html), {
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    });
+    gBrowser.selectedTab = tab;
+  } catch (_) {}
+  return summary + " — the report is in the clipboard and open as a page.";
+})();

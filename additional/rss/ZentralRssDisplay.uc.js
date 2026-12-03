@@ -559,12 +559,16 @@
             const textEl = makeEl("div", "rc-text");
             const urlEl = makeEl("div", "rc-url");
             const actionsEl = makeEl("div", "rc-actions");
-            for (const [action, label] of [
+            // The card's buttons are display text, so they follow the central language through the runtime's own
+            // table (extension/settings/i18n/pl.json). The English label stays the key: a missing translation shows it.
+            const label = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
+            for (const [action, text] of [
               ["open", "Open"],
               ["dismiss", "Dismiss"],
               ["all", "Dismiss all"],
             ]) {
-              const btn = makeEl("button", "", label);
+              const label2 = label(text);
+              const btn = makeEl("button", "", label2);
               btn.setAttribute("data-a", action);
               btn.dataset.a = action;
               actionsEl.append(btn);

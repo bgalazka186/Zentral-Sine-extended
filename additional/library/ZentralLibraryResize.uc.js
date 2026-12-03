@@ -568,8 +568,11 @@
         const note = document.createElement("p");
         note.id = "zentral-library-resize-note";
         note.className = "zs-category-description";
-        note.textContent =
+        const noteText =
           "Keeps browser UI in place. Resize mode reserves webpage space; Overlay mode covers the webpage without resizing it. Sits beside the visible native sidebar and below intersecting top controls. Click the webpage or press Escape to close; sidebar/toolbars and popup menus remain usable. Off by default; on in Recommended, using Overlay. Minimum width and animated resizing apply only to Resize mode. Animation adds webpage layout work; the minimum width may leave overlap in narrow windows. Disabling restores native behavior.";
+        // Display text follows the central language through the runtime's table; English stays the key, so an
+        // untranslated string shows as itself rather than as an empty line.
+        note.textContent = typeof runtime.settingsText === "function" ? runtime.settingsText(noteText) : noteText;
         section.appendChild(note);
       },
     );

@@ -1118,6 +1118,11 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     compactHoverStatus: null,
     registerSettingsHook: () => () => {},
     ensureSettingsSection: () => null,
+    // §5: the full runtime translates display text through extension/settings/i18n/<code>.json. A standalone module is
+    // installed on its own and ships no settings window, so there is no table to read and no language to choose: it
+    // answers the English text it was given. That is the documented contract (`settingsText` never blanks a label), and
+    // it is why every call site keeps the English string as its key.
+    settingsText: (text) => String(text ?? ""),
     registerHostUnload(fn) {
       unloadHandlers.add(fn);
       return () => unloadHandlers.delete(fn);
@@ -10802,8 +10807,11 @@ __zentralShim.register = function (def) {
               !failedRenderers.has(mode),
           );
         }
+        // §5: the diagnostics panel is on screen, so its words follow the central language through the runtime's
+        // table. The English string stays the key (a missing translation shows it), and `t` is a no-op without a table.
+        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
         function methodName(mode) {
-          return (
+          return t(
             {
               auto: "Automatic",
               "frame-native": "Native cloning · frame",
@@ -10819,7 +10827,7 @@ __zentralShim.register = function (def) {
           );
         }
         function methodDescription(mode) {
-          return (
+          return t(
             {
               auto: "Tries native cloning, captured streams, canvas stream, video frames, then page snapshots. This is an engineering order, not a measured CPU ranking; low-FPS still capture can use less power than continuous video.",
               "frame-native":

@@ -112,6 +112,51 @@ test("a Twitch link in the body becomes a click-to-load player, not a note link"
   }
 });
 
+test("every shape a link can take in a note is edited, and nothing else on the line moves", () => {
+  // The owner clicked this row on addresses that should all be accepted and nothing happened: the edit only knew
+  // `[label](address)`, gave up silently on a bare address, on a line with an earlier `[`, and on an autolink.
+  const T = "https://www.twitch.tv/xqc";
+  const cases = [
+    ["a markdown link", "see [Twitch](" + T + ") here", "see ![](" + T + ") here"],
+    ["a bare address", "watch " + T + " live", "watch ![](" + T + ") live"],
+    ["an autolink", "look <" + T + "> now", "look ![](" + T + ") now"],
+    ["an address with a title", '[a](' + T + ' "Twitch")', "![](" + T + ")"],
+    ["an angle destination", "[a](<" + T + ">)", "![](" + T + ")"],
+    ["another link earlier on the line", "[one] and [two](" + T + ")", "[one] and ![](" + T + ")"],
+    ["the second of two video links", "[w](https://youtu.be/dQw4w9WgXcQ) then [t](" + T + ")",
+      "[w](https://youtu.be/dQw4w9WgXcQ) then ![](" + T + ")"],
+    ["an address ending a sentence", "Watch " + T + ".", "Watch ![](" + T + ")."],
+    ["its own line", "before\n" + T + "\nafter", "before\n![](" + T + ")\nafter"],
+  ];
+  for (const [name, before, expected] of cases) {
+    const plan = c.planMediaEmbedEdit(before, T);
+    assert.equal(plan.ok, true, name + ": " + JSON.stringify(plan));
+    assert.equal(plan.body, expected, name);
+    assert.equal(plan.body.split("\n").length, before.split("\n").length, name + ": the line count is unchanged");
+  }
+  // Already a player: no nesting, and the reason is a word the caller can show.
+  const already = c.planMediaEmbedEdit("![](https://www.twitch.tv/xqc)", "https://www.twitch.tv/xqc");
+  assert.equal(already.ok, false);
+  assert.equal(already.reason, "already");
+  // An address that is not in the note at all: a reason, not a silent no-op.
+  assert.equal(c.planMediaEmbedEdit("nothing here", "https://www.twitch.tv/xqc").reason, "not-found");
+  // The other characters of the line survive untouched, including Markdown around the link.
+  const rich = c.planMediaEmbedEdit("**bold** [t](https://youtu.be/dQw4w9WgXcQ) *it*", "https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(rich.body, "**bold** ![](https://youtu.be/dQw4w9WgXcQ) *it*");
+});
+
+test("the action can never be silent: every way it can do nothing says something", () => {
+  const action = source.slice(source.indexOf("function embedVideoLinkInNote("), source.indexOf("function showLinkMenu("));
+  const flashes = [...action.matchAll(/flash\(/g)].length;
+  assert.ok(flashes >= 3, "a read-only note, a refused address, an already-embedded link and a missing one each say why");
+  assert.match(action, /"This note is read-only, so it has no player to add\."/);
+  assert.match(action, /"That address is not one Zentral will embed\."/);
+  assert.match(action, /"This link is already a player\."/);
+  assert.match(action, /"Could not find this link's own text in the note/);
+  // And a success names the address it wrote, so the person can see the Markdown it produced.
+  assert.match(action, /" player added · " \+ mediaEmbedLine\(href\)/);
+});
+
 test("the frame is built only on a click, with a parent the player accepts, and it is sandboxed", () => {
   const render = source.slice(source.indexOf("function renderTwitchPoster("), source.indexOf("function renderYouTubePoster("));
   assert.ok(render.length > 200, "renderTwitchPoster is where this test cuts it");
@@ -140,9 +185,12 @@ test("the menu row exists, uses the allow-list, and edits only the address it wa
   assert.match(menu, /label: "Embed video"/);
   assert.match(menu, /if \(embed\) items\.push/, "a row appears only for an accepted address");
   const edit = source.slice(source.indexOf("function embedVideoLinkInNote("), menuStart);
-  assert.match(edit, /if \(!parseMediaEmbed\(href\)\) return \{ ok: false, reason: "not-allowed" \};/,
+  assert.match(edit, /if \(!parseMediaEmbed\(href\)\)/,
     "the menu cannot be the only gate: the edit re-checks the address");
-  assert.match(edit, /!\[\]\(/);
+  assert.match(edit, /reason: "not-allowed"/);
+  // The Markdown it writes comes from the pure helper, which is checked above character by character.
+  assert.match(edit, /mediaEmbedLine\(href\)/);
+  assert.match(edit, /planMediaEmbedEdit\(/, "the edit is the pure planner, not a second parser");
   assert.match(edit, /setBody\(/, "it writes the note body, so the Markdown keeps the plain address");
 });
 

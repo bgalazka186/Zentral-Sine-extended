@@ -104,6 +104,20 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   for (const m of toolbar.matchAll(/healthResult\(\s*"[a-z]+",\s*"((?:[^"\\]|\\.)*)"/g)) known.add(JSON.parse('"' + m[1] + '"'));
   for (const m of toolbar.matchAll(/say\([^"]*"((?:[^"\\]|\\.)*)"/g)) known.add(JSON.parse('"' + m[1] + '"'));
   for (const t of handBuilt) known.add(t);
+  // §5: on-screen text of the mods that is display-only, translated through the SAME table by `runtime.settingsText`.
+  // The RSS card's three buttons are `["open", "Open"]`-style pairs, the Library note is one long string literal and
+  // Video's method table is keyed by mode. Reading them here keeps the dead-entry rule honest in both directions.
+  const rss = read("additional/rss/ZentralRssDisplay.uc.js");
+  for (const m of rss.matchAll(/\["[a-z]+",\s*"((?:[^"\\]|\\.)*)"\]/g)) known.add(JSON.parse('"' + m[1] + '"'));
+  const library = read("additional/library/ZentralLibraryResize.uc.js");
+  for (const m of library.matchAll(/const noteText =\s*\n?\s*"((?:[^"\\]|\\.)*)"/g)) known.add(JSON.parse('"' + m[1] + '"'));
+  const video = read("additional/video/ZentralVideoPreview.uc.js");
+  for (const block of ["function methodName(mode)", "function methodDescription(mode)"]) {
+    const from = video.indexOf(block);
+    const to = video.indexOf("}\n", from);
+    for (const m of video.slice(from, to).matchAll(/^(?:\s*)(?:[a-z-]+|"[a-z-]+"):\s*"((?:[^"\\]|\\.)*)"/gm))
+      known.add(JSON.parse('"' + m[1] + '"'));
+  }
   // Option lists and values that are not the first two arguments of a row call are still literals in that file.
   for (const m of read("extension/settings/controllers/ZentralFeatureSettings.js").matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) known.add(m[1].replace(/\\"/g, '"'));
   for (const m of read("extension/settings/controllers/ZentralFeatureSettings.js").matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) known.add(m[1].replace(/\\"/g, '"').replace(/\\'/g, "'"));
@@ -293,6 +307,26 @@ test("every other settings file's texts (appearance, core loader, panels, naviga
   assert.ok(files >= 16, "checked " + files + " settings files");
   assert.deepEqual(missing, [], "untranslated: " + missing.join(" | "));
 });
+test("a mod's own on-screen text goes through the same table, and English stays the key", () => {
+  // Not a translations-coverage test: it is the wiring. Three mods now ask the runtime for their display text, and each
+  // one must fall back to the English string when the runtime is absent (a standalone module) or has no table.
+  const pairs = [
+    ["additional/rss/ZentralRssDisplay.uc.js", /const label = \(text\) => \(typeof ZentralRuntime\?\.settingsText === "function" \? ZentralRuntime\.settingsText\(text\) : text\);/],
+    ["additional/library/ZentralLibraryResize.uc.js", /note\.textContent = typeof runtime\.settingsText === "function" \? runtime\.settingsText\(noteText\) : noteText;/],
+    ["additional/video/ZentralVideoPreview.uc.js", /const t = \(text\) => \(typeof ZentralRuntime\?\.settingsText === "function" \? ZentralRuntime\.settingsText\(text\) : text\);/],
+  ];
+  for (const [rel, pattern] of pairs) {
+    const src = read(rel);
+    assert.match(src, pattern, rel + " asks the runtime for its display text and keeps English as the fallback");
+    // The English text must still BE the key: no translation may be hard-coded in the mod.
+    assert.doesNotMatch(src, /\bPolish\b|\bPolsku\b/, rel + " carries no translation of its own");
+  }
+  // And the three buttons the RSS card shows really are in the table, so the wiring has something to find.
+  assert.equal(pl.Open, "Otwórz");
+  assert.equal(pl.Dismiss, "Odrzuć");
+  assert.equal(pl["Dismiss all"], "Odrzuć wszystko");
+});
+
 test("progress report: how much of the schema's own text (numbers and units aside) is translated", () => {
   let all = 0, done = 0;
   for (const item of schema.values()) for (const t of textsOf(item)) { if (!/[A-Za-z]{4}/.test(t)) continue; all++; if (t in pl) done++; } // numbers and units read the same in Polish

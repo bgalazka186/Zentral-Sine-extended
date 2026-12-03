@@ -3471,8 +3471,11 @@
               !failedRenderers.has(mode),
           );
         }
+        // §5: the diagnostics panel is on screen, so its words follow the central language through the runtime's
+        // table. The English string stays the key (a missing translation shows it), and `t` is a no-op without a table.
+        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
         function methodName(mode) {
-          return (
+          return t(
             {
               auto: "Automatic",
               "frame-native": "Native cloning · frame",
@@ -3488,7 +3491,7 @@
           );
         }
         function methodDescription(mode) {
-          return (
+          return t(
             {
               auto: "Tries native cloning, captured streams, canvas stream, video frames, then page snapshots. This is an engineering order, not a measured CPU ranking; low-FPS still capture can use less power than continuous video.",
               "frame-native":
