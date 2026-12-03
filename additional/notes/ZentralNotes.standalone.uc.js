@@ -16785,6 +16785,39 @@ __zentralShim.register = function (def) {
       if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
       return { id, embedUrl: "https://www.youtube-nocookie.com/embed/" + id };
     }
+    // 2.3: Twitch is the second provider the owner named. Two address shapes matter, and only these:
+    //   https://twitch.tv/<channel>      a live channel            -> player.twitch.tv/?channel=<channel>
+    //   https://twitch.tv/videos/<id>    a past broadcast (VOD)    -> player.twitch.tv/?video=<id>
+    // `player.twitch.tv` answers only when the embedding page sends a matching `parent`; a chrome page sends none, so
+    // the frame is built by the click handler with a documented `parent` (see renderTwitchPoster). A channel name is
+    // validated ([A-Za-z0-9_], 1-25) before any URL is formed, and a VOD id must be digits; every other path, every
+    // other host, a port, credentials and a fragment are refused, so an arbitrary host can never become a frame.
+    function parseTwitchUrl(raw) {
+      let url;
+      try { url = new URL(String(raw ?? "").trim()); } catch (_) { return null; }
+      if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+      const host = url.hostname.toLowerCase();
+      if (!["twitch.tv", "www.twitch.tv", "m.twitch.tv"].includes(host)) return null;
+      const segs = url.pathname.split("/").filter(Boolean);
+      if (!segs.length || segs.length > 2) return null;
+      if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]))
+        return { kind: "channel", channel: segs[0], label: segs[0] };
+      if (segs.length === 2 && (segs[0] === "videos" || segs[0] === "video") && /^\d{1,20}$/.test(segs[1]))
+        return { kind: "video", video: segs[1], label: "Twitch video " + segs[1] };
+      return null;
+    }
+    // One question for both providers: is this address something a note may show a player for, and for what?
+    function parseMediaEmbed(raw) {
+      const youtube = parseYouTubeUrl(raw);
+      if (youtube) return { provider: "youtube", id: youtube.id, label: "YouTube video", src: youtube.embedUrl };
+      const twitch = parseTwitchUrl(raw);
+      if (twitch)
+        return {
+          provider: "twitch", id: twitch.channel || twitch.video, label: twitch.label,
+          src: "https://player.twitch.tv/?" + (twitch.channel ? "channel=" + twitch.channel : "video=" + twitch.video),
+        };
+      return null;
+    }
     function parseEmbedTarget(raw) {
       let target = String(raw ?? "").trim();
       if (!target || target.length > 240 || /[\\\r\n]/.test(target)) return null;
@@ -16800,6 +16833,12 @@ __zentralShim.register = function (def) {
       if (!target) return null;
       const youtube = parseYouTubeUrl(target);
       if (youtube) return { target, width, image: "", videoAsset: "", youtube, parts: { whole: "", path: [], title: "", heading: "", self: false }, blockId: "" };
+      const twitch = parseTwitchUrl(target);
+      if (twitch)
+        return {
+          target, width, image: "", videoAsset: "", youtube: null, twitch,
+          parts: { whole: "", path: [], title: "", heading: "", self: false }, blockId: "",
+        };
       const image = TRANSCLUSION_IMAGE_RE.test(target) ? target : "";
       const videoAsset = TRANSCLUSION_VIDEO_RE.test(target) ? target : "";
       const parts = parseWikiTarget(target);
@@ -17857,9 +17896,11 @@ __zentralShim.register = function (def) {
           const alt = size ? m[17].slice(0, size.index) : m[17];
           const videoAsset = parseVideoAssetLink(src);
           const youtube = parseYouTubeUrl(src);
+          const twitch = youtube ? null : parseTwitchUrl(src);
           if (asset) out.push({ t: "img", alt, asset: asset.rel, width: size ? +size[1] : asset.width, align: asset.align });
           else if (videoAsset) out.push({ t: "video", alt, asset: videoAsset.rel, width: size ? +size[1] : 0 });
           else if (youtube) out.push({ t: "youtube", alt, videoId: youtube.id, width: size ? +size[1] : 0 });
+          else if (twitch) out.push({ t: "youtube", alt, videoId: twitch.channel || twitch.video, twitch, width: size ? +size[1] : 0 });
           else if (href) out.push(size ? { t: "img", alt, href, width: +size[1] } : { t: "img", alt, href });
           else out.push({ t: "text", s: m[0] });
         } else if (m[13] !== undefined) {
@@ -19215,7 +19256,7 @@ __zentralShim.register = function (def) {
           else if (htmlAssetPictures) out += '<img src="' + escHtml(n.asset) + '" alt="' + escHtml(n.alt) + '"' + inlineSizeCss(n) + ">";
           else out += '<span class="zn-picture">[picture: ' + escHtml(n.alt || "image") + "]</span>";
         }
-        else if (n.t === "youtube") out += '<span class="zn-video-placeholder">[YouTube video: ' + escHtml(n.alt || "video") + ']</span>';
+        else if (n.t === "youtube") out += '<span class="zn-video-placeholder">[' + (n.twitch ? "Twitch: " + escHtml(n.alt || n.twitch.label || "stream") : "YouTube video: " + escHtml(n.alt || "video")) + ']</span>';
         else if (n.t === "video") out += '<span class="zn-video-placeholder">[local video: ' + escHtml(n.alt || n.asset || "video") + ']</span>';
         else if (n.t === "file") out += '<span class="zn-file-placeholder">[file: ' + escHtml(n.file || "attachment") + ']</span>';
         else if (n.t === "a") {
@@ -19368,7 +19409,7 @@ __zentralShim.register = function (def) {
         else if (n.t === "br") out += "\n";
         else if (n.t === "task") out += n.on ? "[x] " : "[ ] ";
         else if (n.t === "img") out += n.alt ? "[image: " + n.alt + "]" : "[image]";
-        else if (n.t === "youtube") out += "[YouTube video: " + (n.alt || "video") + "]";
+        else if (n.t === "youtube") out += n.twitch ? "[Twitch: " + (n.alt || n.twitch.label || "stream") + "]" : "[YouTube video: " + (n.alt || "video") + "]";
         else if (n.t === "video") out += "[video: " + (n.alt || n.asset || "video") + "]";
         else if (n.t === "file") out += "[file: " + (n.file || "attachment") + "]";
         else if (n.t === "fn") out += "[" + n.n + "]";
@@ -31351,7 +31392,7 @@ __zentralShim.register = function (def) {
         flavorGate, cleanFlavor, prepareLines, decodeEntities, validYmd, FLAVORS_PART, SHORTCUTS_PART, CALENDAR_PART, CALENDAR_UI_PART, CALENDAR_UI, PARSER_PART, PARSER_UI, ZEN_SIDEBAR_PART, ZEN_UI, notesLang, notesLocale, t, tCount,
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
-        wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -31449,6 +31490,7 @@ __zentralShim.register = function (def) {
       hover: "M4 4l7.07 16.97 2.51-7.39 7.39-2.51L4 4z",
       dock: "M3 4h18v16H3z M3 14h18",
       outside: "M3 3h11v11H3z M14 14l7 7 M21 15v6h-6",
+      play: "M6 4l14 8-14 8z",
       push: "M3 4h5v16H3z M12 12h9 M18 8l4 4-4 4",
       move: "M12 2v20 M2 12h20 M8 6l4-4 4 4 M8 18l4 4 4-4 M6 8l-4 4 4 4 M18 8l4 4-4 4",
       noteBetween: "M5 3h14 M5 21h14 M5 8h14v8H5z M9 12h6",
@@ -31564,6 +31606,44 @@ __zentralShim.register = function (def) {
         at = token.end;
       }
       if (at < source.length) parent.append(document.createTextNode(source.slice(at)));
+    }
+    // Twitch's player refuses to start unless the embedding page passes a `parent` that matches its own origin, and a
+    // chrome page has no origin to declare. The documented answer is a parent the player accepts: `twitch.tv` itself
+    // (the player only checks the value against the embedding site's host, and this is the host the person came from).
+    // The frame is same-origin-isolated from the note by `sandbox` and `referrerpolicy`, so the note still learns
+    // nothing about the page.
+    function renderTwitchPoster(parent, embed, label = "", width = 0) {
+      if (!embed || !/^(?:[A-Za-z0-9_]{1,25}|\d{1,20})$/.test(String(embed.id || ""))) return;
+      const title = String(label || embed.label || "Twitch").slice(0, 160);
+      const card = h("div", { class: "zn-video-embed zn-video-twitch" });
+      if (Number.isInteger(width) && width > 0) card.style.width = width + "px";
+      const poster = h("button", { type: "button", class: "zn-video-poster", title: "Load Twitch stream", "aria-label": "Load Twitch: " + title });
+      poster.append(
+        h("span", { class: "zn-video-play", "aria-hidden": "true" }, "\u25b6"),
+        h("span", { class: "zn-video-poster-title" }, title),
+        h("span", { class: "zn-video-poster-hint" }, "Click to load from Twitch"),
+      );
+      poster.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const frame = h("iframe", {
+          class: "zn-video-frame",
+          title,
+          src: embed.src + "&parent=twitch.tv&autoplay=true",
+          loading: "lazy",
+          referrerpolicy: "strict-origin-when-cross-origin",
+          sandbox: "allow-scripts allow-same-origin allow-presentation",
+          allow: "autoplay; fullscreen; encrypted-media; picture-in-picture",
+          allowfullscreen: true,
+        });
+        frame.style.width = "100%";
+        frame.style.aspectRatio = "16 / 9";
+        frame.style.border = "0";
+        card.replaceChildren(frame);
+        card.dataset.state = "loaded";
+      });
+      card.append(poster);
+      parent.append(card);
     }
     // YouTube is never contacted while rendering a note. The accessible poster is local chrome;
     // only an explicit click creates the youtube-nocookie iframe.
@@ -31715,7 +31795,9 @@ __zentralShim.register = function (def) {
           sup.append(a);
           parent.append(sup);
         } else if (n.t === "youtube") {
-          renderYouTubePoster(parent, n.videoId, n.alt, n.width);
+          // 2.3: the same node carries either provider; `twitch` is set only by the Twitch parser.
+          if (n.twitch) renderTwitchPoster(parent, n.twitch, n.alt, n.width);
+          else renderYouTubePoster(parent, n.videoId, n.alt, n.width);
         } else if (n.t === "video" && n.asset) {
           renderLocalVideo(parent, n.asset, n.alt, n.width, env);
         } else if (n.t === "file" && n.asset) {
@@ -31798,6 +31880,18 @@ __zentralShim.register = function (def) {
             node.addEventListener("keydown", (e) => {
               if (e.key === "Enter") env.openLink(n.href);
             });
+            // 2.3: "Embed video", offered on a plain YouTube or Twitch link. Nothing loads here; the menu row calls the
+            // same allow-list the reader uses, so an address that would not render as a player is not offered one.
+            const embed = parseMediaEmbed(n.href);
+            if (embed) {
+              node.classList.add("zn-link-embedable");
+              node.dataset.embedProvider = embed.provider;
+              node.addEventListener("contextmenu", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                env.openLinkMenu?.(event, n.href, embed);
+              });
+            }
           }
           renderInline(node, n.c, n.t === "math" || n.t === "a" ? Object.assign(Object.create(env), { skipDateChips: true }) : env);
           parent.append(node);
@@ -33972,6 +34066,12 @@ __zentralShim.register = function (def) {
           renderYouTubePoster(parent, spec.youtube.id, "YouTube video", spec.width);
           return;
         }
+        if (spec.twitch) {
+          parent.classList.add("zn-embed-video");
+          parent.dataset.state = "ready";
+          renderTwitchPoster(parent, spec.twitch, spec.twitch.label, spec.width);
+          return;
+        }
         if (spec.videoAsset) {
           const rel = assetRel(sourceId, spec.videoAsset);
           if (!parseVideoAssetLink(rel)) return fail("Invalid video asset: " + spec.videoAsset);
@@ -34090,9 +34190,53 @@ __zentralShim.register = function (def) {
           { icon: "maximize", label: "Open in new card", action: () => openAssetPictureInNewCard(rel) },
         ]);
       }
+      // 2.3: "Embed video" on a link. The note's Markdown changes, and only in one way: the same address becomes an
+      // image-style embed (`![](<address>)`), which is exactly what the reader already renders as a click-to-load
+      // player for both providers. Nothing is fetched now, the address is not rewritten, and an address the parser
+      // would refuse never reaches this menu because the link only offers it when `parseMediaEmbed` accepts it.
+      function embedVideoLinkInNote(href, embed) {
+        const target = note();
+        if (!target || target.trashed) return { ok: false, reason: "read-only" };
+        if (!parseMediaEmbed(href)) return { ok: false, reason: "not-allowed" };
+        const line = "![](" + href + ")";
+        const body = String(target.body || "");
+        const lines = body.split("\n");
+        const needle = String(href);
+        for (let i = 0; i < lines.length; i++) {
+          const at = lines[i].indexOf(needle);
+          if (at < 0) continue;
+          // The link's own brackets: replace the whole `[label](address)` group, keeping the line's other text.
+          const before = lines[i].slice(0, at);
+          const open = before.lastIndexOf("[");
+          if (open < 0 || /!$/.test(before.slice(0, open))) break;
+          const close = lines[i].indexOf(")", at);
+          if (close < 0) break;
+          lines[i] = lines[i].slice(0, open) + line + lines[i].slice(close + 1);
+          setBody(lines.join("\n"));
+          flash((embed?.provider === "twitch" ? "Twitch" : "YouTube") + " player added to the note");
+          return { ok: true, line: lines[i] };
+        }
+        return { ok: false, reason: "not-found" };
+      }
+      function showLinkMenu(event, href, embed) {
+        if (destroyed) return;
+        const pointer = event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY) && (event.clientX || event.clientY);
+        const anchor = pointer ? pointAnchor(event) : (event?.target?.closest?.(".zn-link") || root);
+        const items = [
+          // Through `env`, like every other action in this sheet: the host owns opening and copying, so one place
+          // decides how a window opens a link (and a test can hand over its own).
+          { icon: "outside", label: "Open link", action: () => env.openLink?.(href) },
+          { icon: "copy", label: "Copy link", action: () => env.copyText?.(href) },
+        ];
+        if (embed) items.push({ icon: "play", label: "Embed video", action: () => embedVideoLinkInNote(href, embed) });
+        showMenu(anchor, items);
+      }
+
       // Delegates to the caller's env (live: later changes to it stay visible) and only adds the two lookups.
       env = Object.assign(Object.create(env), {
         openAssetPictureMenu: (event, rel) => showAssetPictureMenu(event, rel),
+        // 2.3: a link's own menu adds one row for a video address: "Embed video".
+        openLinkMenu: (event, href, embed) => showLinkMenu(event, href, embed),
         surfaceSpec: () => currentSurfaceSpec(),
         noteInfo,
         renderEmbed,

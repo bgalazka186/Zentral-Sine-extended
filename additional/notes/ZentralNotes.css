@@ -2877,6 +2877,11 @@ tab[bgalazka-notes-agenda-ended="true"] { opacity: .45; }
 .zentral-notes-sheet .zn-read .zn-video-poster-title { max-width: 100%; overflow-wrap: anywhere; font-weight: 650; }
 .zentral-notes-sheet .zn-read .zn-video-poster-hint { color: #c6c6c6; font-size: 0.78em; }
 .zentral-notes-sheet .zn-read .zn-video-frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+/* 2.3: a Twitch card is the same card with its own accent, so the two providers are told apart without reading text. */
+.zentral-notes-sheet .zn-read .zn-video-twitch .zn-video-play { background: #9146ff; }
+.zentral-notes-sheet .zn-read .zn-video-twitch { border-color: color-mix(in srgb, #9146ff 45%, var(--zn-line)); }
+/* A link that can become a player says so quietly: no layout change, one dotted underline. */
+.zentral-notes-sheet .zn-read .zn-link-embedable { text-decoration: underline dotted; text-underline-offset: 2px; }
 .zentral-notes-sheet .zn-read .zn-video-player { display: block; max-width: 100%; max-height: 70vh; border-radius: 7px; background: #000; }
 .zentral-notes-sheet .zn-read .zn-video-status { display: block; padding: 12px; color: #c6c6c6; font-size: 0.88em; }
 

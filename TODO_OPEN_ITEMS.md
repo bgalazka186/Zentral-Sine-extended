@@ -165,6 +165,32 @@ Extend Boost Game Mode so it also turns OFF, for the duration of the game: the L
 and RSS timers, and anything else the audit marks "decorative"; restore everything on exit. The owner wants to keep the transparent look in normal use, so
 this is the way to have both.
 
+### 1.11 The Boost memory reading is lower than Task Manager says — **low priority, diagnosis first**
+
+The owner's report (2026-12-03): Windows showed about **9 GB** for the browser at a moment when the Browser Console was
+open, while Boost's card reported far less. He named it low priority; it is recorded here so it is not lost.
+
+What is already known, from `docs/PLAN_DIAGNOSTICS.md` §2: the console itself is a `DevTools global` realm of roughly
+**213 MB inside the browser process** (finding 3), the heavy pages dominate RAM (finding 1: YouTube alone 1.1 GB), and
+Task Manager's number is the **private working set** of one `zen.exe`, read by eye (finding 4). So the gap is expected
+in part and is not evidence of a leak.
+
+Why the two numbers cannot be equal, in the code as it stands (`additional/boost/ZentralBoost.uc.js`, `memoryMBFrom`):
+
+- it sums `ChromeUtils.requestProcInfo()`'s `memory` for the parent and its children — an *estimate of the resident
+  size of each process*, per Firefox's own definition, not the private working set Windows charges for the same
+  process (shared pages, mapped files and the allocator's untouched arenas count differently on each side);
+- it sums only what the tree lists at that instant, so a process that starts between two readings is missing;
+- it cannot see the console's realm as a separate line, because the console lives in the browser process, and it does
+  not read the OS at all;
+- and the card shows the value it last sampled, so a spike between two samples is invisible by design.
+
+**Order of work when this is picked up:** (1) one live run that reads both numbers at the same moment (the big live test
+does this, §10) and prints the per-process lines beside the total, so the difference is attributed rather than argued;
+(2) only then decide whether the card should say "estimated" in its tooltip, or whether a second, OS-side reading is
+worth the plumbing (it is not, in chrome JS: there is no supported API for another process's working set).
+**Not** a leak investigation until (1) shows a number that stays high after the pages that own it are closed.
+
 ### 1.10 Compact sidebar reveal hardening (kept from the earlier list, updated)
 
 Known: F5-F9. Zen's own reveal works (F6); Zentral's window-entry reveal fights it (F7); "hides too fast" is mostly Zen's 450 ms keep-hover plus a
