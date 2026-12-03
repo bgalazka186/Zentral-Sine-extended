@@ -388,6 +388,7 @@
           "secondary",
         );
       }
+      let retiredLegacyControls = false;
       function schedule() {
         if (frame !== null || destroyed) return;
         frame = lifecycle.requestAnimationFrame(() => {
@@ -724,26 +725,38 @@
           ctx.ensurePillAllSidesResizeButton?.();
           // Explicit Attach/Detach uses the same geometry/pin transition owner.
           // UA remains in the existing RMB menu; Save stays on the URL bars.
-          for (const id of ["zentral-mobile-btn", "zentral-save-url-btn"])
-            document.getElementById(id)?.remove();
-          document.getElementById("zentral-detach-btn")?.remove();
+          // Once, not once per frame. These are ours to retire; asking the document for them on every pass was four
+          // `getElementById` calls and up to four `remove()` calls per animation frame — the owner's probe caught the
+          // result with `panel-enhancements` suspended: 186 % of a core, 84.9 % main thread, `@bgalazka-tab-panel-launcher`
+          // 196 writes and the browser process growing 3579 → 3911 → 4402 MB across three passes. `syncControls` runs
+          // from the coalesced rAF, so everything in it must be a comparison or a one-time act.
+          if (!retiredLegacyControls) {
+            retiredLegacyControls = true;
+            for (const id of ["zentral-mobile-btn", "zentral-save-url-btn", "zentral-detach-btn", "zentral-move-btn"])
+              document.getElementById(id)?.remove();
+          }
           // The existing all-sides control is the ONE move/resize button.
           // Its click retains the original resize toggle, dragging always moves.
-          document.getElementById("zentral-move-btn")?.remove();
           const move = document.getElementById("zen-app-all-sides-resize-btn");
           if (move) {
-            move.classList.add("zentral-hybrid-move");
-            move.title =
+            if (!move.classList.contains("zentral-hybrid-move")) move.classList.add("zentral-hybrid-move");
+            const moveTitle =
               "Move / resize: click to toggle all-side handles; hold to attach / detach panel; drag to move panel";
-            move.setAttribute("aria-label", move.title);
+            // `title = x` is a DOM write even when x is the same string, and this runs per frame.
+            if (move.title !== moveTitle) move.title = moveTitle;
+            if (move.getAttribute("aria-label") !== moveTitle) move.setAttribute("aria-label", moveTitle);
           }
           const pin = pill.querySelector(".zen-app-btn[data-pinned]");
-          if (pin && primary?.layout.mode === "floating")
-            pin.title = "Click: pin / unpin. Hold: toggle Super Pin.";
+          // Every write below is compared first. `syncControls` runs from the coalesced rAF, on every frame the panel
+          // animates, resizes or is updated by anything; a `title =` that assigns the same string, or a
+          // `classList.toggle` to the state it already has, is still a DOM mutation and still invalidates style.
+          const pinTitle = "Click: pin / unpin. Hold: toggle Super Pin.";
+          if (pin && primary?.layout.mode === "floating" && pin.title !== pinTitle) pin.title = pinTitle;
           const push = document.getElementById("zen-app-dual-view-btn");
           if (push) {
             const unavailable = !!service.isDetached();
-            push.classList.toggle("zentral-unavailable", unavailable);
+            if (push.classList.contains("zentral-unavailable") !== unavailable)
+              push.classList.toggle("zentral-unavailable", unavailable);
             let marker = push.querySelector(".zentral-disabled-mark");
             if (!marker) {
               marker = document.createElement("span");
@@ -752,12 +765,14 @@
               marker.setAttribute("aria-hidden", "true");
               push.append(marker);
             }
-            marker.hidden = !unavailable;
-            push.setAttribute("aria-disabled", String(unavailable));
-            push.title = unavailable
+            if (marker.hidden !== !unavailable) marker.hidden = !unavailable;
+            const disabled = String(unavailable);
+            if (push.getAttribute("aria-disabled") !== disabled) push.setAttribute("aria-disabled", disabled);
+            const pushTitle = unavailable
               ? "Page push is unavailable while detached. Dock the panel first. Hold still toggles Triple View."
               : "Click: toggle webpage push. Hold: toggle Triple View.";
-            push.setAttribute("aria-label", push.title);
+            if (push.title !== pushTitle) push.title = pushTitle;
+            if (push.getAttribute("aria-label") !== pushTitle) push.setAttribute("aria-label", pushTitle);
           }
           stylePill(pill);
         }

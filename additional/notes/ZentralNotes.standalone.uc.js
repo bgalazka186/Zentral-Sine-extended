@@ -52588,9 +52588,21 @@ __zentralShim.register = function (def) {
       // that was clicked). Which window made it is known to that window only: its callbacks live there, so the widget
       // must not outlive it.
       let ownsWidget = false;
+      // A `navigator:browser` window is not always a window this mod belongs in: Little Zen (Zen 1.25b) uses the same
+      // browser.xhtml chrome, sized to a URL bar, and the loader gate skips it there. Enumerating the window type alone
+      // therefore injected our Notes toolbar stylesheet into it — the owner's doctor found exactly one leftover,
+      // `zentral-notes-toolbar-style`, in a window where nothing else of ours was loaded. The loader publishes its
+      // decision on the window itself (`window.ZentralSkippedWindow`), so ask that first and fall back to the window
+      // type only when a window has no answer.
       const notesWindows = () => {
         try {
-          return [...Services.wm.getEnumerator("navigator:browser")];
+          return [...Services.wm.getEnumerator("navigator:browser")].filter((win) => {
+            try {
+              return !win?.ZentralSkippedWindow;
+            } catch (_) {
+              return true;
+            }
+          });
         } catch (_) {
           return [];
         }
