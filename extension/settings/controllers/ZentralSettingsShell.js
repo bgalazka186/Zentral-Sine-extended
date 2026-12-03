@@ -227,6 +227,23 @@
         }
 
         /**
+         * Replaces the modal with a new one, keeping the window open. Used when the Settings language changes:
+         * every text is generated from its English key, so a new modal is what shows the window in the new language.
+         */
+        recreate() {
+          for (const stop of this._stopShortcutRecordings) stop();
+          this._stopShortcutRecordings.clear();
+          if (this._matrixMouseUpHandler) {
+            window.removeEventListener("mouseup", this._matrixMouseUpHandler);
+            this._matrixMouseUpHandler = null;
+          }
+          const old = this.modal;
+          this.modal = null;
+          if (old) old.remove();
+          this.open();
+        }
+
+        /**
          * Opens the native OS directory picker dialog to select an export folder.
          * @returns {Promise<string|null>} Selected directory path or null if cancelled.
          */

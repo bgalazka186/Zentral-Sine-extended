@@ -140,6 +140,9 @@
         const syncRssFolderDisplay = () =>
           window.ZentralRuntime.services.rss?.refresh();
 
+        // Window listeners this panel added. A window rebuilt in another language gets a new modal, so the
+        // listeners of the panel it replaces are dropped before the new one is built.
+        const panelWindowStops = [];
         function injectSettingsUI() {
           const modal = document.getElementById("zentral-settings-modal");
           if (!modal) return;
@@ -151,6 +154,7 @@
           let panel = modal.querySelector("#zs-panel-bgalazka");
 
           if (!panel) {
+            for (const stop of panelWindowStops.splice(0)) stop();
             panel = document.createElement("div");
             panel.id = "zs-panel-bgalazka";
             panel.className = "zs-tab-panel";
@@ -1674,17 +1678,13 @@
             renderAppShortcutsList();
             panel._syncAppShortcuts = renderAppShortcutsList;
             const onAppShortcutsChanged = () => renderAppShortcutsList();
-            window.addEventListener(
-              ctx.appShortcuts?.CHANGED_EVENT || "zentral-app-shortcuts-changed",
-              onAppShortcutsChanged,
-            );
-            ctx.registerCleanup(() =>
-              window.removeEventListener(
-                ctx.appShortcuts?.CHANGED_EVENT ||
-                  "zentral-app-shortcuts-changed",
-                onAppShortcutsChanged,
-              ),
-            );
+            const appShortcutsEvent =
+              ctx.appShortcuts?.CHANGED_EVENT || "zentral-app-shortcuts-changed";
+            window.addEventListener(appShortcutsEvent, onAppShortcutsChanged);
+            const stopAppShortcuts = () =>
+              window.removeEventListener(appShortcutsEvent, onAppShortcutsChanged);
+            panelWindowStops.push(stopAppShortcuts);
+            ctx.registerCleanup(stopAppShortcuts);
 
             const tKeybindsEnabled = createToggleRow(
               "Enable Extension Keybinds",

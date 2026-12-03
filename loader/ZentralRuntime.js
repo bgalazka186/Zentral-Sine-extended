@@ -2367,6 +2367,8 @@
       runtime.settingsLayoutStatus.error = String(error);
       throw error;
     }
+    // The language this window's texts were built in (see "Settings window language" below).
+    try { modal.dataset.settingsLang = settingsLanguage(); } catch (_) {}
   }
   disposers.push(() => settingsOpenHooks.clear());
   const settingsLayouts = new WeakMap();
@@ -3240,12 +3242,104 @@
     destroy() {},
     close() {},
   };
+  // ---- Settings window language: a window follows the central language without being reopened -------------------
+  // Every settings text is generated from its English key, so the only way to show a window in another language is
+  // to build it again. The window therefore remembers the language it was built in (modal.dataset.settingsLang):
+  // the language observer rebuilds an open window at once, and Settings.open rebuilds a closed one before it shows.
+  const settingsWindowModal = () => document.getElementById("zentral-settings-modal");
+  const settingsWindowStale = (modal) =>
+    Boolean(modal?.dataset?.settingsLang) && modal.dataset.settingsLang !== settingsLanguage();
+  // What the user was looking at, so the new window can show the same thing in the new language.
+  function captureSettingsWindow(modal) {
+    const state = { category: "", query: "", sections: [], scroll: [], focus: "" };
+    try {
+      state.category = modal.querySelector('.zs-tab-btn[data-active="true"]')?.dataset?.settingsCategory || "";
+      state.query = modal.querySelector("#zs-settings-search")?.value || "";
+      for (const panel of modal.querySelectorAll(".zs-tab-panel")) {
+        const open = [];
+        panel.querySelectorAll("details").forEach((node, index) => { if (node.open) open.push(index); });
+        if (open.length) state.sections.push([panel.dataset.settingsCategory || panel.id || "", open]);
+      }
+      for (const node of modal.querySelectorAll(".zs-body, .zs-tab-panel"))
+        if (node.scrollTop) state.scroll.push([node.classList.contains("zs-body") ? "" : node.dataset.settingsCategory || node.id || "", node.scrollTop]);
+      const active = document.activeElement;
+      if (active && modal.contains(active)) state.focus = active.closest?.("[data-setting-key]")?.dataset?.settingKey || active.id || "";
+    } catch (error) {
+      console.warn("[Zentral] Settings window state", error);
+    }
+    return state;
+  }
+  function restoreSettingsWindow(modal, state, select) {
+    try {
+      if (state.category) select(modal, state.category);
+      for (const [key, open] of state.sections) {
+        const panel = key ? modal.querySelector(`.zs-tab-panel[data-settings-category="${key}"]`) || modal.querySelector("#" + key) : null;
+        if (!panel) continue;
+        panel.querySelectorAll("details").forEach((node, index) => { if (open.includes(index)) node.open = true; });
+      }
+      const search = modal.querySelector("#zs-settings-search");
+      if (search && state.query) {
+        search.value = state.query;
+        search.dispatchEvent(new Event("input"));
+      }
+      for (const [key, top] of state.scroll) {
+        const node = key ? modal.querySelector(`.zs-tab-panel[data-settings-category="${key}"]`) || modal.querySelector("#" + key) : modal.querySelector(".zs-body");
+        if (node) node.scrollTop = top;
+      }
+      if (state.focus) {
+        const node = state.focus.includes(".")
+          ? modal.querySelector(`[data-setting-key="${state.focus}"] input, [data-setting-key="${state.focus}"] select, [data-setting-key="${state.focus}"] button`)
+          : modal.querySelector("#" + (globalThis.CSS?.escape?.(state.focus) ?? state.focus));
+        node?.focus?.();
+      }
+    } catch (error) {
+      console.warn("[Zentral] Settings window state", error);
+    }
+  }
+  function rebuildSettingsWindow() {
+    const old = settingsWindowModal();
+    if (!old || typeof Settings.recreate !== "function") return false;
+    const state = captureSettingsWindow(old);
+    Settings.recreate(); // removes the old window and opens a new one (through the Settings.open wrapper)
+    const modal = settingsWindowModal();
+    if (!modal) return false;
+    restoreSettingsWindow(modal, state, selectSettingsCategory);
+    return true;
+  }
+  let settingsRetranslateTimer = null;
+  function scheduleSettingsRetranslate() {
+    if (settingsRetranslateTimer !== null) return;
+    // After the change event that set the preference has finished (the language row is inside the window).
+    settingsRetranslateTimer = setTimeout(() => {
+      settingsRetranslateTimer = null;
+      const modal = settingsWindowModal();
+      if (modal?.getAttribute("data-open") === "true" && settingsWindowStale(modal)) rebuildSettingsWindow();
+    }, 0);
+  }
   const openNativeSettings = Settings.open.bind(Settings);
   Settings.open = function (...args) {
+    const existing = settingsWindowModal();
+    if (settingsWindowStale(existing) && rebuildSettingsWindow()) return;
     const result = openNativeSettings(...args);
-    assembleSettings(document.getElementById("zentral-settings-modal"));
+    assembleSettings(settingsWindowModal());
     return result;
   };
+  const settingsLanguageObserver = {
+    observe() {
+      settingsLanguageCache = { at: 0, code: "en" }; // the next read sees the new value
+      scheduleSettingsRetranslate();
+    },
+  };
+  try {
+    Services.prefs.addObserver(SETTINGS_LANGUAGE_PREF, settingsLanguageObserver);
+  } catch (_) {}
+  disposers.push(() => {
+    if (settingsRetranslateTimer !== null) {
+      clearTimeout(settingsRetranslateTimer);
+      settingsRetranslateTimer = null;
+    }
+    try { Services.prefs.removeObserver(SETTINGS_LANGUAGE_PREF, settingsLanguageObserver); } catch (_) {}
+  });
   disposers.push(() => Settings.destroy());
   window.Zentral = { Core, Settings };
   // B7/OW-94: the panel layer, for a module that is not a part whose context it is (Boost reads it to put panel

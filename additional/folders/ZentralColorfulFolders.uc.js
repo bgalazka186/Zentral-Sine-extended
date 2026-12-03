@@ -2332,9 +2332,15 @@
     lifecycle.preference(P.MODE, schedulePaint);
     lifecycle.preference(P.ENABLED, schedulePaint);
 
+    // A window rebuilt in another language gets a new modal: the window listeners of the section this hook
+    // replaces are released before the new one is built. The same modal again (an ordinary reopen) keeps them.
+    const hookReleases = [];
+    let hookModal = null;
     settingsUnregister = runtime?.registerSettingsHook?.("colorful-folders", 31, () => {
       const modal = document.getElementById("zentral-settings-modal");
       if (!modal) return;
+      if (hookModal && hookModal !== modal) for (const release of hookReleases.splice(0)) release();
+      hookModal = modal;
 
       // Appearance > Colorful folders > Defaults. Choose where a look goes (every level, or one nesting level) and click a
       // look; a collection button spreads its looks over levels 1-5. A folder with its own colors is never touched.
@@ -2479,12 +2485,12 @@
       };
       fill();
       section.appendChild(list);
-      lifecycle.listen(window, "zentral-notes-folder-color-bridge-ready", () => fill());
-      lifecycle.listen(window, "zentral-notes-folder-style-changed", () => {
+      hookReleases.push(lifecycle.listen(window, "zentral-notes-folder-color-bridge-ready", () => fill()));
+      hookReleases.push(lifecycle.listen(window, "zentral-notes-folder-style-changed", () => {
         schedulePaint();
         fill();
-      });
-      lifecycle.listen(window, "zentral-folder-color-presets-ready", () => fill());
+      }));
+      hookReleases.push(lifecycle.listen(window, "zentral-folder-color-presets-ready", () => fill()));
     });
     lifecycle.own(() => {
       settingsUnregister?.();
