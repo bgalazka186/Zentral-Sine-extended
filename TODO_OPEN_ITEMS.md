@@ -211,6 +211,20 @@ about a third larger; Markdown plus `images/` folder in a zip, which works in Ob
 `data:` images, huge and unreadable; PDF, not editable) on: works offline, one file or one zip, opens without Zentral, size, re-import into Notes; then propose
 and wait for the owner's choice. Build with tests: round trip, a missing picture, a huge picture, a note without pictures, name collisions.
 
+**ANSWER to the first question (checked 2026-12-02):** the export zip did **not** include the pictures. `exportZip` wrote one `.md` per note and nothing else, so every
+`![alt](assets/<id>/<file>)` in the archive pointed at a file the archive did not have. The pictures were already being carried by the *backup* zip, and the zip
+writer already skips compression for image formats, so the fix was small.
+
+**Landed (no format decision needed — it is the existing zip, now complete):** the export zip packs each referenced picture under `assets/<note id>/<file>`, the exact
+path the Markdown points at, so unzipping anywhere makes every picture render, and the bytes are copied as-is rather than inlined. Every picture goes through the
+same reader the editor uses, so the format allow-list, size caps and magic-byte checks apply; a picture that is missing, too large or unreadable is skipped and
+reported instead of failing the export. Pictures referenced twice are stored once. Text-only export stays available as a switch (default on).
+Tests: `tests/notes-export-zip-pictures.test.cjs` (round trip, missing picture, huge picture, note without pictures, name collisions, pictures in code fences,
+trashed notes). Verified to fail if the picture packing is removed.
+
+**Still your choice:** whether a *single self-contained file* is also wanted (one `.html` with `data:` URIs, or one `.md` with `data:` images — the latter is large and
+unreadable). The zip above already satisfies "sent to someone and it works"; say if you want the single-file variant too and I will build it as an extra option.
+
 ### 3.2 What zen-notes does (github.com/rudrachavda/zen-notes, read 2026-11-30) and what we could learn
 
 zen-notes: a Zen mod for Mac that stores each note as a plain `.md` file in a folder you choose (Obsidian-compatible), opens **each note as its own Zen tab**

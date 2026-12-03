@@ -6628,6 +6628,43 @@
       return out;
     }
 
+    // OW-148 §3.1: "export a note together with its pictures". The archive is assembled here, away from the file
+    // picker and the zip writer, so the real menu action and the test exercise the same code. `readAsset` is the
+    // store's reader (allow-listed formats, size caps, magic-byte checks): a link it refuses is reported as missing
+    // and simply left out, exactly like a picture whose file is already gone.
+    // `bodyOf(note)` returns the Markdown that will be written, because the references worth packing are the ones
+    // the exported text actually points at, not the ones in the stored body.
+    async function exportZipEntries({ notes = [], names = [], bodyOf, readAsset, withPictures = true } = {}) {
+      const live = (Array.isArray(notes) ? notes : []).filter((n) => n && !n.trashed);
+      const entries = [];
+      const packed = new Set();
+      const missing = [];
+      let pictures = 0;
+      for (const [i, note] of live.entries()) {
+        const body = String(bodyOf ? bodyOf(note) : note.body ?? "");
+        const stamp = note.updated || 0;
+        entries.push({ path: String(names[i] ?? ""), bytes: new TextEncoder().encode(body), mtime: stamp });
+        if (!withPictures) continue;
+        for (const rel of assetRefs(body, note.id)) {
+          if (packed.has(rel)) continue;
+          packed.add(rel);
+          let got = null;
+          try {
+            got = readAsset ? await readAsset(rel) : null;
+          } catch (_) {
+            got = null;
+          }
+          if (!got || !got.bytes || !got.bytes.length) {
+            missing.push(rel);
+            continue;
+          }
+          entries.push({ path: rel, bytes: got.bytes, mtime: stamp });
+          pictures++;
+        }
+      }
+      return { entries, notes: live.length, pictures, missing };
+    }
+
     // A filesystem-independent report model. Notes in Trash intentionally count as references so
     // cleanup cannot destroy files that become live again when a note is restored.
     function assetIntegrityReport(notes, paths) {
@@ -17116,7 +17153,7 @@
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseVideoAssetLink, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
-        diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS,
+        diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         projectNotesFolder, diffProjection, planCleanup, dropDecision, urlNoteBody, NOTES_ATTR, exportBody, noteLinkTarget, buildNoteLink, insertNoteLink, safeNoteTitle, noteFileBase, noteIdFromFileName, noteLinkFile, noteLinkCandidates, encodeNoteFile, MADE_ID_RE, NOTE_FILE_RE, NOTE_FILE_NAME_RE, noteIdKnown, noteFileBaseOf, expandWikiLinks, parseWikiTarget, folderLabels, folderPathMatchesNote, resolveWikiTarget, wikiResolver, rewriteNoteLinks, findBacklinks, noteLinksIn, resolveNoteTitle, mapOutsideCode,
         FOLDER_ZEN_SIDEBAR_VALUES, cleanFolderZenSidebar, resolveFolderZenSidebar, folderZenSidebarMenuAction,
         BIRTHDAY_CATEGORY, BIRTHDAY_FOLDER_ID, resolveNoteZenSidebar, parseBirthdayDate, cleanBirthdayTime, formatBirthdayLine, buildBirthdayNoteBody, appendBirthdayEntry,
@@ -33650,7 +33687,15 @@
         }
         return res;
       }
-      async function exportZip(list, { markdownMode = "", markdownReadOpts = readOpts() } = {}) {
+      // §3.1 of the owner's open items: "export a note together with its pictures". The first question ("does the
+      // export zip contain them?") had the answer NO: it wrote one `.md` per note and nothing else, so every
+      // `![alt](assets/<id>/<file>)` pointed at a file the archive did not have. Pictures live beside the notes
+      // (`assets/<note id>/`), the backup zip already carries them, and the zip writer skips compression for image
+      // formats anyway, so they are packed under `assets/<note id>/<file>` and every reference keeps working as it
+      // does on disk. Nothing is inlined as `data:`: the archive stays readable and editable.
+      //
+      // The work itself is `exportZipEntries` in the pure core, so this action and the test run the same planner.
+      async function exportZip(list, { markdownMode = "", markdownReadOpts = readOpts(), withPictures = true } = {}) {
         const live = list.filter((n) => !n.trashed);
         if (!live.length) return 0;
         const file = await pick(Ci.nsIFilePicker.modeSave, "Save all notes as zip", "zentral-notes.zip", "zip");
@@ -33659,14 +33704,15 @@
         const byId = new Map(live.map((x, i) => [x.id, names[i]]));
         const everything = allNotesForExport();
         try {
-          const enc = new TextEncoder();
-          const entries = live.map((item, i) => ({
-            path: names[i],
-            bytes: enc.encode(withNewline(markdownBody(item, everything, byId, markdownMode, markdownReadOpts))),
-            mtime: item.updated || Date.now(),
-          }));
-          writeZipEntries(file, entries);
-          return live.length;
+          const plan = await exportZipEntries({
+            notes: live,
+            names,
+            withPictures,
+            bodyOf: (item) => withNewline(markdownBody(item, everything, byId, markdownMode, markdownReadOpts)),
+            readAsset: (rel) => store.readAsset(rel),
+          });
+          writeZipEntries(file, plan.entries);
+          return plan.notes;
         } catch (error) {
           warn(error);
           return 0;
