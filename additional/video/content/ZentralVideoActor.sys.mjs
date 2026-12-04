@@ -1332,6 +1332,11 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         if (Number.isFinite(value) && Number.isFinite(media.duration))
           media.currentTime = Math.max(0, Math.min(media.duration, value));
         break;
+      // The player's bar reads through us: one reply carries the whole clock, so the
+      // sidebar does not need a separate polling round-trip per tick.
+      case "state":
+      case "seekTime":
+        break;
     }
     return {
       paused: media.paused,

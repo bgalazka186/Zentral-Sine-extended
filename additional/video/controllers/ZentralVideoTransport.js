@@ -188,7 +188,46 @@
           state.manager.removeDelayedFrameScript(state.uri || deps.FRAME_URI);
         } catch (_) {}
       }
+      // The frame-script bridge is gone from current Gecko (no messageManager), so every
+      // control the enlarged preview or the sidebar sent through `query` was inert. The
+      // registered content actor answers the same kinds; this is the one transport.
+      const ACTOR_KINDS = new Set(["List", "Control", "Caption", "Health"]);
+      function actorBridge(browser) {
+        return {
+          async send(kind, data) {
+            let global = null;
+            try {
+              global = browser?.browsingContext?.currentWindowGlobal || null;
+            } catch (_) {}
+            if (!global || global.isClosed) throw new Error("No content document for the player");
+            const actor = global.getActor(deps.ACTOR);
+            const result = await actor.sendQuery(kind, data);
+            if (kind === "Control") deps.methodState.actor = "working (content replied)";
+            return result;
+          },
+        };
+      }
       function query(browser, kind, data = {}) {
+        // Actor first: it is the only channel that exists on every current build.
+        if (ACTOR_KINDS.has(kind)) {
+          let usable = false;
+          try {
+            usable = !!browser?.browsingContext?.currentWindowGlobal &&
+              !browser.browsingContext.currentWindowGlobal.isClosed;
+          } catch (_) { usable = false; }
+          if (usable) {
+            return actorBridge(browser).send(kind, data).catch((error) => {
+              // The document may have navigated between the check and the query.
+              if (String(error).includes("No content document") && typeof bridge === "function") {
+                return legacyQuery(browser, kind, data);
+              }
+              throw error;
+            });
+          }
+        }
+        return legacyQuery(browser, kind, data);
+      }
+      function legacyQuery(browser, kind, data = {}) {
         const state = bridge(browser);
         const requestId = ++deps.nextRequest;
         return new Promise((resolve, reject) => {

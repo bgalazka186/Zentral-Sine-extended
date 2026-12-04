@@ -517,3 +517,24 @@ Cause first, in the order the reports arrive:
    leaving it restores the card (never a second renderer).
 
 Gate: `383/383` + the new allow-list contract, plus the existing one-slot/queue/big-view suites.
+
+## 6d. Owner round 4 — focus, dead controls in the clone, doubled chrome
+
+Two of these were the same bug as 6c, in a second place I had not looked:
+
+1. **The clone's buttons did nothing.** `deps.query(browser, "Control", …)` — what the
+   enlarged preview's pause/seek/mute and the sidebar's transport call — still went through
+   the removed frame-script manager. `ZentralVideoTransport.query` now sends `List`,
+   `Control`, `Caption` and `Health` to the registered actor first, with the frame bridge
+   only as a fallback for a document the actor has not seen.
+2. **The embed swallowed every key** (Space no longer played; typing in a panel went to the
+   video). A remote `<browser>` shares the window's focus scope. The queue browser is now
+   `noactivate` + `tabindex="-1"` and never takes focus; the window key handler ignores any
+   text-entry target and acts only when the card has focus or the pointer is on its picture.
+3. **Toolbar twice as tall as needed.** The seek row and the icon row were two blocks; the
+   11-button row wrapped. They are one nowrap block, 26 px targets, one row.
+4. **Verification loop.** `tools/console/video-check.js` (two pastes: browser console and the
+   player pane's own console) measures the chrome-to-picture ratio, counts the ±10 s pairs,
+   presses one and reports whether the clock moved, tests Space with a field focused, and
+   looks for a clone left visible behind the embed. `tests/video-check-snippet.test.cjs`
+   replays it against a healthy and a broken window, so it cannot report green falsely.

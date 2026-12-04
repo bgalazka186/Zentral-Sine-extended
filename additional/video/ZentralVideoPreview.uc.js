@@ -3793,6 +3793,33 @@
           // Space and the arrows belong to this card: the same key is stopped here so the
           // embed can never toggle a second time behind our back. Focus is irrelevant,
           // which is what makes the card behave like one player.
+          // A text-entry target, wherever it lives in the window.
+          const isTyping = (node) => {
+            if (!node) return false;
+            try {
+              if (node.isContentEditable) return true;
+              const tag = node.localName;
+              if (tag === "textarea" || tag === "select") return true;
+              if (tag === "input") return (node.type || "text") !== "range";
+              return !!node.closest?.("textarea,select,input,[contenteditable],[role=\"textbox\"]");
+            } catch (_) { return false; }
+          };
+          // The card is in play when the owner is either focused in it or pointing at it.
+          const queueOwnsKeys = (event) => {
+            try {
+              const active = document.activeElement;
+              if (watchCard.contains(active) || watchCard === active) return true;
+              const stage = watchCard.querySelector?.(".zvp-queue-stage");
+              if (!stage) return false;
+              const rect = stage.getBoundingClientRect?.();
+              const x = event.clientX, y = event.clientY;
+              // A key event without coordinates (a synthetic press) counts if the card has focus.
+              if (!rect || (x == null && y == null)) {
+                return !!(box?.hasAttribute?.("data-enlarged") && watchCard.hasAttribute("data-enlarged"));
+              }
+              return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+            } catch (_) { return false; }
+          };
           const onKey = (event) => {
             if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
             if (event.key === "Escape") {
@@ -3803,11 +3830,16 @@
               return;
             }
             if (!watchBrowser || !watchCard?.isConnected) return;
-            const target = event.target;
-            // A text field, a select or the seek input keeps its own keys.
-            if (target?.closest?.("input,select,textarea,[contenteditable]")) return;
+            // Typing anywhere wins over playback: a panel, a note or a URL field must keep
+            // every key. This listener is in the capture phase, so it has to be this strict.
+            if (isTyping(event.target)) return;
+            // Owning a key means the card is what the owner is working with: focus inside
+            // it, or the pointer on its picture. Otherwise the key belongs to the window.
+            if (!queueOwnsKeys(event)) return;
             if (event.key === " " || event.code === "Space") {
               event.preventDefault(); event.stopPropagation?.();
+              // One press, one toggle: the embed never sees this key (it is not focused).
+              if (event.repeat) return;
               queueControl("toggle"); return;
             }
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -4479,6 +4511,11 @@
             const b = watchBrowser = watchLease.browser;
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
+            // The embed is a picture, not a form: it must never take focus. Otherwise it
+            // swallows every keystroke in the window — Space stops toggling playback, and
+            // typing in a panel never reaches the field (owner report).
+            try { b.setAttribute('noactivate','true'); } catch (_) {}
+            try { b.setAttribute('tabindex','-1'); } catch (_) {}
             // The end-of-video handover is our own poll, not a frame script: the poll
             // notices `ended` the same second the embed does and never installs anything
             // into the provider's document.
@@ -5217,6 +5254,19 @@
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Console/live-check only: play exactly the URL given, through the same queue.
+          playUrl: (url, title) => !!watchQueue.start([{ url, title: title || 'test' }], { autoplay: true }),
+          // What the preview is drawing right now: which renderer, and its geometry.
+          surface: () => ({
+            renderer: previewMode || null,
+            requested: rendererChoice(),
+            enlarged: !!box?.hasAttribute('data-enlarged'),
+            enlargedViaPreview: !!watchCard?.hasAttribute('data-enlarged-via-preview'),
+            cloneHosts: [...(box?.querySelectorAll?.('[data-zentral-preview-owned]') || [])]
+              .filter(node => node.isConnected).length,
+            queueBrowser: !!watchBrowser,
+            queueCard: !!watchCard,
+          }),
           // Return the big preview to its sidebar card without touching the queue.
           closeEnlarged: () => closeEnlargedAction?.(),
           // Stop the preview's own receiver/clone. The queue calls this before it takes the

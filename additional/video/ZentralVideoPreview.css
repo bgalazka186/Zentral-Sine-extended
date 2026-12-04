@@ -1109,11 +1109,16 @@
 #zentral-video-watch-queue[data-audio-only] .zvp-queue-stage { aspect-ratio: auto; height: 0; min-height: 0; }
 /* Clean picture: YouTube's own chrome removed; the same browser is the player. */
 #zentral-video-watch-queue[data-clean-picture] .zvp-queue-stage { aspect-ratio: 16 / 9; }
+/* ONE toolbar, not a stack: progress + icons share the foot of the picture. The two
+   rows that used to sit under the slot doubled the card height for no extra control. */
+#zentral-video-watch-queue .zvp-queue-seek-row,
+#zentral-video-watch-queue .zvp-queue-controls { margin: 0; }
+
 /* One icon row under the slot. Small squares, hover titles only. */
 #zentral-video-watch-queue .zvp-queue-controls { order: 3; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 /* Two rows with 30 px targets: transport + big + close on the first, the rest on the
    second. They wrap only if the sidebar is narrower than five of them. */
-#zentral-video-watch-queue .zvp-queue-controls { flex-direction: row; flex-wrap: wrap; align-items: center; }
+#zentral-video-watch-queue .zvp-queue-controls { flex-direction: row; flex-wrap: nowrap; align-items: center; }
 #zentral-video-watch-queue .zvp-queue-row-main,
 #zentral-video-watch-queue .zvp-queue-row-more { display: flex; gap: 2px; align-items: center; }
 #zentral-video-watch-queue .zvp-queue-row-more { flex-wrap: wrap; }
@@ -1152,7 +1157,7 @@
 #zentral-video-watch-queue .zvp-queue-item:empty { display: none !important; }
 #zentral-video-watch-queue browser { order: 1; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--zl-radius,4px); }
 #zentral-video-watch-queue .zvp-queue-item { order: 2; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#zentral-video-watch-queue .zvp-queue-controls { order: 3; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; }
+#zentral-video-watch-queue .zvp-queue-controls { display: flex; flex-wrap: nowrap; gap: 2px; }
 #zentral-video-watch-queue button {
   appearance: none; min-width: 0; padding: 4px; border: 0; border-radius: var(--zl-radius,4px);
   color: inherit; background: color-mix(in srgb,currentColor 8%,transparent); font: 500 11px/1.3 system-ui;
