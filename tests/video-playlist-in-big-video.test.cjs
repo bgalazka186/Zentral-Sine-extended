@@ -96,8 +96,18 @@ assert.equal(box.getAttribute('data-playlist-menu'), 'true');
 const options = () => panel.querySelector('select').all().filter((e) => e.tag === 'option').map((e) => e.textContent);
 assert.deepEqual(options(), ['1. 0', '2. 1', '3. 2']);
 
-// Escape closes the playlist before it would close the card.
-esc();
+// Escape closes the playlist before it would close the card. The enlarged card asks the
+// card first (a cancelable `zentral-video-escape` event), exactly as ZentralVideoEnlarge does.
+const escapeInCard = () => {
+  const ev = new Ev('keydown', { key: 'Escape' });
+  ev.stopImmediatePropagation = () => { ev.immediateStopped = true; };
+  const probe = new Ev('zentral-video-escape');
+  box.dispatchEvent(probe);
+  if (probe.defaultPrevented) return { panelClosed: panel.hidden };
+  for (const k of [...keys]) if (!ev.immediateStopped) k.fn(ev);
+  return { panelClosed: panel.hidden };
+};
+escapeInCard();
 assert.equal(panel.hidden, true);
 assert.equal(box.hasAttribute('data-playlist-menu'), false);
 assert.equal(box.hasAttribute('data-enlarged'), true, 'the first Escape does not collapse the big card');

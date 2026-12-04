@@ -3764,15 +3764,19 @@
             if (!Number.isInteger(index) || !queueView.snapshot().items[index]) return;
             queueView.jump(index);
           });
-          // Escape closes this panel before the enlarged card; while the queue itself is
-          // big, Escape returns it to the sidebar. Registered once, removed on teardown.
+          // Escape ordering: this card answers the enlarged preview's own question
+          // ("does an inner surface want Escape?") so the panel closes first and only
+          // then the big preview. Every listener here is removed with the view.
+          const onEscapeProbe = (event) => {
+            if (!closeMenu()) return;
+            event.preventDefault();
+          };
+          box.addEventListener("zentral-video-escape", onEscapeProbe);
+          // While the queue itself is big, Escape returns it to the sidebar.
           const onKey = (event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
-            if (closeMenu()) {
-              event.preventDefault(); event.stopImmediatePropagation(); return;
-            }
             if (watchCard?.hasAttribute("data-enlarged")) {
-              event.preventDefault(); event.stopImmediatePropagation();
+              event.preventDefault();
               setQueueBig(false); watchControls();
             }
           };
@@ -3784,6 +3788,7 @@
           playQueueOff = () => {
             window.removeEventListener("keydown", onKey, true);
             window.removeEventListener("zentral-video-enlarge-return", onReturn);
+            box.removeEventListener("zentral-video-escape", onEscapeProbe);
           };
           playQueue = {
             ui: { toggle, panel, name, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },

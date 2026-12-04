@@ -3260,6 +3260,23 @@ const __zentralEmbeddedLoader = (function () {
         // Pointermove/up are observed at the window capture phase until capture.
         // This also leaves ordinary focus and double-click delivery intact.
       };
+      // Ask the card's own surfaces whether Escape belongs to them. A listener
+      // answers by cancelling the event; nothing here knows what they contain.
+      function innerSurfaceTookEscape(source) {
+        if (!box || typeof CustomEvent !== "function") return false;
+        try {
+          const probe = new CustomEvent("zentral-video-escape", {
+            bubbles: false,
+            cancelable: true,
+            detail: { key: source.key, code: source.code },
+          });
+          box.dispatchEvent(probe);
+          return probe.defaultPrevented;
+        } catch (error) {
+          console.warn("[Zentral video] Escape hand-off failed", error);
+          return false;
+        }
+      }
       function syncControls() {
         box.toggleAttribute(
           "data-hover-controls",
@@ -3428,11 +3445,13 @@ const __zentralEmbeddedLoader = (function () {
             window,
             "keydown",
             (event) => {
-              if (opened && event.key === "Escape") {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                fullscreen ? exitFullscreen() : close();
-              }
+              if (!opened || event.key !== "Escape") return;
+              // An inner surface (the queue playlist panel) gets Escape first; it
+              // cancels this event while it has something of its own to close.
+              if (innerSurfaceTookEscape(event)) return;
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              fullscreen ? exitFullscreen() : close();
             },
             true,
           );
@@ -11417,15 +11436,19 @@ __zentralShim.register = function (def) {
             if (!Number.isInteger(index) || !queueView.snapshot().items[index]) return;
             queueView.jump(index);
           });
-          // Escape closes this panel before the enlarged card; while the queue itself is
-          // big, Escape returns it to the sidebar. Registered once, removed on teardown.
+          // Escape ordering: this card answers the enlarged preview's own question
+          // ("does an inner surface want Escape?") so the panel closes first and only
+          // then the big preview. Every listener here is removed with the view.
+          const onEscapeProbe = (event) => {
+            if (!closeMenu()) return;
+            event.preventDefault();
+          };
+          box.addEventListener("zentral-video-escape", onEscapeProbe);
+          // While the queue itself is big, Escape returns it to the sidebar.
           const onKey = (event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
-            if (closeMenu()) {
-              event.preventDefault(); event.stopImmediatePropagation(); return;
-            }
             if (watchCard?.hasAttribute("data-enlarged")) {
-              event.preventDefault(); event.stopImmediatePropagation();
+              event.preventDefault();
               setQueueBig(false); watchControls();
             }
           };
@@ -11437,6 +11460,7 @@ __zentralShim.register = function (def) {
           playQueueOff = () => {
             window.removeEventListener("keydown", onKey, true);
             window.removeEventListener("zentral-video-enlarge-return", onReturn);
+            box.removeEventListener("zentral-video-escape", onEscapeProbe);
           };
           playQueue = {
             ui: { toggle, panel, name, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },

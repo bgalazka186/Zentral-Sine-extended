@@ -506,6 +506,23 @@
         // Pointermove/up are observed at the window capture phase until capture.
         // This also leaves ordinary focus and double-click delivery intact.
       };
+      // Ask the card's own surfaces whether Escape belongs to them. A listener
+      // answers by cancelling the event; nothing here knows what they contain.
+      function innerSurfaceTookEscape(source) {
+        if (!box || typeof CustomEvent !== "function") return false;
+        try {
+          const probe = new CustomEvent("zentral-video-escape", {
+            bubbles: false,
+            cancelable: true,
+            detail: { key: source.key, code: source.code },
+          });
+          box.dispatchEvent(probe);
+          return probe.defaultPrevented;
+        } catch (error) {
+          console.warn("[Zentral video] Escape hand-off failed", error);
+          return false;
+        }
+      }
       function syncControls() {
         box.toggleAttribute(
           "data-hover-controls",
@@ -674,11 +691,13 @@
             window,
             "keydown",
             (event) => {
-              if (opened && event.key === "Escape") {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                fullscreen ? exitFullscreen() : close();
-              }
+              if (!opened || event.key !== "Escape") return;
+              // An inner surface (the queue playlist panel) gets Escape first; it
+              // cancels this event while it has something of its own to close.
+              if (innerSurfaceTookEscape(event)) return;
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              fullscreen ? exitFullscreen() : close();
             },
             true,
           );
