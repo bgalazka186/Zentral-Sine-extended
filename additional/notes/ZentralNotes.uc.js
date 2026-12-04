@@ -2743,6 +2743,23 @@
     // A bare address becomes the embed on its own line (nothing else can carry the brackets). Everything the reader
     // may show as a link is covered, which matters: the previous version only handled the first two shapes and gave up
     // silently on a bare address, on a line with an earlier `[`, and on a second link on the same line.
+    function noteWatchEntries(body, opts = {}) {
+      const entries = [];
+      function visit(node) {
+        if (!node || typeof node !== "object") return;
+        if (node.t === "youtube") {
+          const t = node.twitch;
+          entries.push({ title: node.alt || t?.label || "YouTube video", url: t
+            ? "https://www.twitch.tv/" + (t.channel || "videos/" + t.video)
+            : "https://youtu.be/" + node.videoId });
+        } else if (node.t === "embed") {
+          const spec = parseEmbedTarget(node.target);
+          if (spec?.youtube || spec?.twitch) entries.push({ url: spec.target, title: spec.twitch?.label || "YouTube video" });
+        } else for (const child of Object.values(node)) visit(child);
+      }
+      visit(parseBlocks(hideFrontMatter(body), false, opts));
+      return entries;
+    }
     function mediaEmbedLine(href) {
       return "![](" + String(href || "").trim() + ")";
     }
@@ -17365,7 +17382,7 @@
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -17608,6 +17625,10 @@
       browser.setAttribute("class", "zn-video-frame");
       browser.setAttribute("aria-label", title);
       browser.setAttribute("nodefaultsrc", "true");
+      window.ZentralVideoPreview?.watchQueue?.unload();
+      window.__zentralInlineVideoStop?.();
+      env.playerSession?.stop();
+      const poster = card.firstChild;
       card.replaceChildren(browser, fallback);
       try {
         const options = { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) };
@@ -17618,6 +17639,11 @@
           options.referrerInfo = info;
         }
         browser.loadURI(Services.io.newURI(src), options);
+        env.playerSession?.start({ browser, card, poster, fallback, watchUrl });
+        // Optional Video integration: only a mounted, explicitly activated player is a source.
+        const announce = () => browser.dispatchEvent(new Event("zentral-notes-player-start", { bubbles: true }));
+        announce();
+        browser.addEventListener("DOMAudioPlaybackStarted", announce);
       } catch (error) {
         console.warn("[ZentralNotes] Could not start " + provider + " player", error);
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
@@ -17639,6 +17665,7 @@
         const query = embed.kind === "channel" ? "channel=" + embed.channel : "video=v" + embed.video;
         mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&parent=player.twitch.tv&autoplay=true", "Twitch", url, env);
       });
+      card.dataset.playerUrl = url;
       card.append(poster);
       parent.append(card);
     }
@@ -17661,6 +17688,7 @@
         mountProviderPlayer(card, title, "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1",
           "YouTube", "https://www.youtube.com/watch?v=" + videoId, env);
       });
+      card.dataset.playerUrl = "https://www.youtube.com/watch?v=" + videoId;
       card.append(poster);
       parent.append(card);
     }
@@ -19728,8 +19756,49 @@
       };
       // Draws only the blocks that changed since the last draw (see diffSigs). A note switch or a
       // changed read option starts from scratch.
+      // One live player per sheet. Keep its browsing context connected during read-pane
+      // rebuilds; ordinary appendChild/reparenting would reload the provider document.
+      let playing = null, playerParking = null;
+      const playerSession = {
+        stop() {
+          if (!playing) return;
+          const { browser, card, poster } = playing;
+          playing = null;
+          if (window.__zentralInlineVideoStop === playerSession.stop) delete window.__zentralInlineVideoStop;
+          browser.remove();
+          card.replaceChildren(poster);
+          window.dispatchEvent?.(new Event("zentral-notes-player-stop"));
+        },
+        start(session) {
+          const unload = h("button", { type: "button", class: "zn-btn" }, "Unload video");
+          unload.addEventListener("click", event => {
+            event.stopPropagation();
+            playerSession.stop();
+          });
+          playing = { ...session, unload, noteId: currentId };
+          window.__zentralInlineVideoStop = playerSession.stop;
+          session.card.append(unload);
+        },
+        park(container) {
+          if (!playing || !container.contains(playing.browser)) return;
+          if (typeof root.moveBefore !== "function" || !playing.browser.isConnected) return playerSession.stop();
+          if (!playerParking) { playerParking = h("div", { hidden: true }); root.append(playerParking); }
+          playerParking.moveBefore(playing.browser, null);
+        },
+        restore() {
+          if (!playing || currentId !== playing.noteId || !playerParking?.contains(playing.browser)) return;
+          const card = Array.from(readEl.querySelectorAll(".zn-video-embed")).find(el => el.dataset.playerUrl === playing.watchUrl);
+          if (!card) return;
+          playing.poster = card.firstChild;
+          playing.card = card;
+          card.moveBefore(playing.browser, playing.poster);
+          playing.poster.remove();
+          card.append(playing.fallback, playing.unload);
+        },
+      };
       function resetRead() {
         flushReadCleanups();
+        playerSession.park(readEl);
         readEl.replaceChildren();
         readSigs = [];
         readNodes = [];
@@ -19775,6 +19844,7 @@
       function renderRead() {
         renderReadInner();
         renderFront();
+        playerSession.restore();
         tagHeadings();
         paintLinked();
         scheduleOutline();
@@ -19798,7 +19868,7 @@
           return;
         }
         const tail = readNodes.slice(readNodes.length - suffix);
-        for (const nodes of readNodes.slice(prefix, readNodes.length - suffix)) for (const nd of nodes) nd.remove();
+        for (const nodes of readNodes.slice(prefix, readNodes.length - suffix)) for (const nd of nodes) { playerSession.park(nd); nd.remove(); }
         const anchor = tail.find((nodes) => nodes.length)?.[0] || null;
         const fresh = [];
         const readEnv = Object.assign(Object.create(env), { onReadCleanup: (fn) => { if (typeof fn === "function") readCleanups.push(fn); } });
@@ -20219,6 +20289,7 @@
 
       // Delegates to the caller's env (live: later changes to it stay visible) and only adds the two lookups.
       env = Object.assign(Object.create(env), {
+        playerSession,
         openAssetPictureMenu: (event, rel) => showAssetPictureMenu(event, rel),
         // 2.3: a link's own menu adds one row for a video address: "Embed video".
         openLinkMenu: (event, href, embed) => showLinkMenu(event, href, embed),
@@ -27770,6 +27841,7 @@
       function installDemoNotes() {
         let made = 0;
         const folder = store.meta.folders.some((f) => f.id === DEMO_FOLDER) ? DEMO_FOLDER : store.addFolder("Help") || "";
+        if (store.ensureNote("zn-demo-watch-queue", "# Watch queue demo\n\n![First clip](https://youtu.be/jNQXAC9IVRw)\n\n![Second clip](https://youtu.be/aqz-KE-bpKQ)\n\n![](https://www.twitch.tv/monstercat)\n\n[Plain link, not queued](https://youtu.be/dQw4w9WgXcQ)", folder, {}).created) made++;
         const installedDemoIds = DEMO_NOTES.filter((d) => store.get(d.id)).map((d) => d.id);
         for (const row of demoNoteColorPlan(DEMO_NOTES, installedDemoIds))
           if (store.ensureNote(row.id, row.body, folder, { color: row.color }).created) made++;
@@ -30149,6 +30221,12 @@
             items.push({ icon: "trash", label: "Move to trash", danger: true, action: () => askNoteTrash(n.id, () => { currentId = ""; showEditor(); }) });
           }
         }
+        const queue = window.ZentralVideoPreview?.watchQueue;
+        if (queue && !n.trashed && n.body.includes("!")) {
+          const entries = noteWatchEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
+          if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries) });
+        }
+        if (window.__zentralInlineVideoStop) items.unshift({ icon: "play", label: "Unload playing Notes video", action: window.__zentralInlineVideoStop });
         return noteHeader.length ? [...noteHeader, ...items] : items;
       };
       listen(btnMore, "click", () => showMenu(btnMore, moreItems()));
@@ -32536,6 +32614,7 @@
         resources.disposeAll();
         dropReveal();
         dropPill();
+        playerSession.stop();
         root.remove();
       }
       // A read option (blank lines, line breaks, Setext) changed: draw the read pane again.
@@ -39073,6 +39152,11 @@
           if (cui.getWidget?.(TOOLBAR_WIDGET_ID)?.provider) return;
         }
       }
+      // Read only the installed DEMO fixture; never expose or modify the personal vault for diagnostics.
+      window.__zentralDemoWatchEntries = () => {
+        const demo = store.get("zn-demo-watch-queue");
+        return demo && !demo.trashed ? noteWatchEntries(demo.body) : [];
+      };
       window.__zentralNotesToggle = () => {
         if (!disposed && enabledNow()) toggleFromShortcut();
       };
@@ -39083,6 +39167,7 @@
         try {
           document.getElementById("zentral-notes-toolbar-style")?.remove();
         } catch (_) {}
+        delete window.__zentralDemoWatchEntries;
         delete window.__zentralNotesToggle;
         delete window.__zentralNotesClaimWidget;
       });

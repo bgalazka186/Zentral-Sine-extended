@@ -971,3 +971,7 @@
 :root[zentral-video-standalone] #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-compact-card] .zentral-video-preview-bar > button:is([title="Next detected source"], [title="Open source tab"]) {
   display: none !important;
 }
+
+#zentral-video-watch-queue { padding: 6px; border-radius: 8px; background: var(--toolbar-bgcolor); min-width: 0; }
+#zentral-video-watch-queue browser { display: block; width: 100%; aspect-ratio: 16 / 9; }
+#zentral-video-watch-queue .zvp-queue-controls { font-size: .85em; overflow-wrap: anywhere; }

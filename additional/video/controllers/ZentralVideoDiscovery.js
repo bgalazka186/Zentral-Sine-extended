@@ -97,7 +97,7 @@
       }
       function sourceLabel(source) {
         const host = source.panel
-          ? source.browser._bgalazkaAppId || "Panel"
+          ? source.browser._bgalazkaAppId || (source.browser.matches?.("browser[class~='zn-video-frame']") ? "Notes" : "Panel")
           : source.tab?.label || "Tab";
         const size = ` · ${source.data.width}×${source.data.height}`;
         return `${source.data.paused ? "Paused" : "Playing"}${source.data.muted ? " · muted" : ""} · ${host} · ${source.data.label}${size} · #${source.data.id}`;
@@ -132,6 +132,20 @@
         }
         const rect = element.getBoundingClientRect?.();
         if (!rect) return false;
+        // The player can still be inside the window but entirely scrolled out of
+        // the Notes reader. Only treat complete clipping as certainly hidden.
+        if (element.matches?.("browser[class~='zn-video-frame']")) {
+          let { left, right, top, bottom } = rect;
+          for (let node = element.parentElement; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            const clips = value => ["auto", "scroll", "hidden", "clip"].includes(value);
+            if (!clips(style.overflowX) && !clips(style.overflowY)) continue;
+            const bounds = node.getBoundingClientRect();
+            if (clips(style.overflowX)) { left = Math.max(left, bounds.left); right = Math.min(right, bounds.right); }
+            if (clips(style.overflowY)) { top = Math.max(top, bounds.top); bottom = Math.min(bottom, bounds.bottom); }
+            if (left >= right || top >= bottom) return true;
+          }
+        }
         return (
           rect.width < 1 ||
           rect.height < 1 ||
@@ -732,7 +746,7 @@
           // native Zen media toolbar. Include them without changing that toolbar.
           const known = new Set(items.map((item) => item.browser));
           for (const browser of document.querySelectorAll(
-            "#zen-app-panel-slider browser, #bgalazka-super-panel browser",
+            "#zen-app-panel-slider browser, #bgalazka-super-panel browser, browser[class~='zn-video-frame']",
           )) {
             if (!known.has(browser)) {
               known.add(browser);

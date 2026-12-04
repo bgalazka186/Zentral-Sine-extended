@@ -539,6 +539,14 @@
                 if (panel && container && group) {
                   let tabs = this.getDirectTabs(group);
                   container.replaceChildren();
+                  const queue = window.ZentralVideoPreview?.watchQueue;
+                  const entries = queue ? tabs.map(tab => ({ title: tab.label, url: tab.linkedBrowser?.currentURI?.spec })).filter(queue.eligible) : [];
+                  if (entries.length) {
+                    const play = document.createElement("button"); play.type = "button";
+                    play.textContent = "▶  Play group in Video";
+                    play.addEventListener("click", () => { if (queue.start(entries)) panel.hidePopup?.(); });
+                    container.appendChild(play);
+                  }
                   if (tabs.length === 0) {
                     const div = document.createElement("div");
                     div.textContent = "No tabs";

@@ -3585,9 +3585,95 @@
 
         // SECTION 6: Scheduling, preference transitions and teardown.
 
+        // The queue is window state, not tab state. Game Mode can suspend discovery
+        // intervals without destroying the player, its end listener or this snapshot.
+        let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchOff = null;
+        function watchEntry(item) {
+          let u; try { u = new URL(item.url); } catch (_) { return null; }
+          if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;
+          let id, src;
+          if (u.hostname === 'youtu.be') id = u.pathname.slice(1);
+          else if (['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(u.hostname))
+            id = u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(?:embed|shorts|live|v)\/([^/]+)\/?$/.exec(u.pathname)?.[1];
+          if (/^[\w-]{11}$/.test(id || '')) src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1';
+          else if (['www.twitch.tv','twitch.tv','m.twitch.tv'].includes(u.hostname)) {
+            const channel = /^\/(\w{1,25})\/?$/.exec(u.pathname), vod = /^\/videos?\/(\d{1,20})\/?$/.exec(u.pathname);
+            if (channel || vod) src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
+          }
+          return src ? { src, title: String(item.title || u.pathname).slice(0,160) } : null;
+        }
+        function unloadWatch() {
+          watchOff?.(); watchOff = null;
+          watchBrowser?.remove(); watchBrowser = null;
+        }
+        function closeWatch() {
+          unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+        }
+        function watchControls(status = '') {
+          if (!watchCard) return;
+          watchCard.querySelector('.zvp-queue-controls')?.remove();
+          const row = document.createElement('div'); row.className = 'zvp-queue-controls';
+          const item = watchItems[watchIndex];
+          const label = document.createElement('div'); label.textContent = `${watchIndex+1}/${watchItems.length} · ${item.title}${status ? ' · '+status : ''}`;
+          row.append(label);
+          const button = (text, action, disabled) => {
+            const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.disabled = !!disabled;
+            b.addEventListener('click', action); row.append(b);
+          };
+          button('Previous', () => playWatch(watchIndex-1), !watchIndex);
+          button(watchBrowser ? 'Unload video' : 'Play', () => { if (watchBrowser) { unloadWatch(); watchControls(); } else playWatch(watchIndex); });
+          button('Next', () => playWatch(watchIndex+1), watchIndex+1 >= watchItems.length);
+          button('Close queue', closeWatch);
+          watchCard.append(row);
+        }
+        function playWatch(index) {
+          if (!enabled() || !watchItems[index]) return false;
+          mount();
+          if (!box?.parentNode) return false;
+          if (!watchCard) {
+            watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
+            watchCard.setAttribute('aria-label','Watch queue'); box.after(watchCard);
+          }
+          window.__zentralInlineVideoStop?.();
+          unloadWatch(); watchIndex = index;
+          const entry = watchItems[index];
+          try {
+            const b = document.createXULElement('browser'); watchBrowser = b;
+            b.setAttribute('type','content'); b.setAttribute('remote','true'); b.setAttribute('nodefaultsrc','true');
+            b.setAttribute('aria-label',entry.title); watchCard.append(b);
+            const options = { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) };
+            if (entry.src.startsWith('https://www.youtube-nocookie.com/')) {
+              const info = Components.classes['@mozilla.org/referrer-info;1'].createInstance(Components.interfaces.nsIReferrerInfo);
+              info.init(Components.interfaces.nsIReferrerInfo.ORIGIN, true, Services.io.newURI('https://io.github.bgalazka186.zentral/'));
+              options.referrerInfo = info;
+            }
+            b.loadURI(Services.io.newURI(entry.src),options);
+            const mm = b.messageManager;
+            if (mm) {
+              const name = 'Zentral:QueueVideoEnded';
+              const ended = () => { if (b !== watchBrowser) return; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
+              mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
+              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
+              mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script),true);
+            }
+            watchControls(); return true;
+          } catch (error) { unloadWatch(); watchControls('Player unavailable'); console.warn('[ZentralVideo] queue', error); return false; }
+        }
+        const watchQueue = {
+          eligible: item => !!watchEntry(item),
+          start(items) {
+            const entries = items.map(watchEntry).filter(Boolean);
+            if (!entries.length || !enabled()) return false;
+            closeWatch(); watchItems = entries; return playWatch(0);
+          },
+          next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
+          unload() { unloadWatch(); watchControls(); }, close: closeWatch,
+          state: () => ({ length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
+        };
+
         const onPref = () => {
           if (enabled()) start();
-          else stop();
+          else { closeWatch(); stop(); }
           syncCompactVisibility();
           injectSetting();
         };
@@ -3596,6 +3682,35 @@
           methodState.actor = "waiting";
           if (enabled()) start();
           injectSetting();
+        };
+        // Player documents create their media asynchronously (sometimes muted). Bypass
+        // negative discovery cache during startup, without polling an idle Notes sheet.
+        const playerRetries = new Set();
+        let inlineControl = null;
+        const onNotesPlayerStop = () => {
+          inlineControl?.remove(); inlineControl = null;
+          queueDiscovery();
+        };
+        const onNotesPlayer = event => {
+          const browser = event.target;
+          if (!browser?.matches?.("browser[class~='zn-video-frame']") || !enabled()) return;
+          // Keep an escape hatch even if remote media inspection fails or the player is parked.
+          mount();
+          if (box?.parentNode && !inlineControl && window.__zentralInlineVideoStop) {
+            inlineControl = document.createElement('button'); inlineControl.type = 'button';
+            inlineControl.textContent = 'Unload Notes video';
+            inlineControl.addEventListener('click', () => window.__zentralInlineVideoStop?.());
+            box.after(inlineControl);
+          }
+          queueDiscovery(browser);
+          for (const delay of [1500, 5000, 12000]) {
+            const timer = setTimeout(() => {
+              playerRetries.delete(timer);
+              if (browser.isConnected && !sources.some(s => s.browser === browser && s.data.kind === "video"))
+                queueDiscovery(browser);
+            }, delay);
+            playerRetries.add(timer);
+          }
         };
         const onTab = (event) => {
           if (liveBridgeEnabled() && event.type === "TabSelect") {
@@ -3796,6 +3911,8 @@
           "TabAttrModified",
         ])
           gBrowser.tabContainer.addEventListener(type, onTab);
+        window.addEventListener("zentral-notes-player-start", onNotesPlayer);
+        window.addEventListener("zentral-notes-player-stop", onNotesPlayerStop);
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
         });
@@ -3869,6 +3986,7 @@
         window.addEventListener("scroll", onVisibilityWake, true);
         function destroy() {
           if (disposed) return;
+          closeWatch();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the
           // property if it is still OUR getter — a newer instance may have replaced it.
           if (sourceTabGetterInstalled) {
@@ -3926,6 +4044,11 @@
             "TabAttrModified",
           ])
             gBrowser.tabContainer.removeEventListener(type, onTab);
+          window.removeEventListener("zentral-notes-player-start", onNotesPlayer);
+          window.removeEventListener("zentral-notes-player-stop", onNotesPlayerStop);
+          inlineControl?.remove(); inlineControl = null;
+          for (const timer of playerRetries) clearTimeout(timer);
+          playerRetries.clear();
           window.removeEventListener("unload", destroy);
           settingsHookCleanup?.();
           settingsHookCleanup = null;
@@ -3978,6 +4101,7 @@
           });
         }
         window.ZentralVideoPreview = {
+          watchQueue,
           destroy,
           refresh: scan,
           // OW-113: the same live getter Boost reads from the window, useful for diagnostics too.

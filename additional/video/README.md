@@ -49,3 +49,9 @@ The actor resource alias resolves the installed Sine chrome path to its file or 
 Definite actor query failures stop automatic actor discovery for that document. Navigation creates a fresh document and allows another attempt; explicitly running video diagnostics also retries. Timeouts and document-destruction cancellations do not disable the actor. This recovery adds no polling or retry timers. Requests from an obsolete scan or navigated document cannot publish sources or overwrite discovery diagnostics.
 
 Temporary enlarged preview is owned by `controllers/ZentralVideoEnlarge.js`; see that folder's README for UI actions, compact-sidebar behavior and capability fallback. No separate stream, Apps dependency or OS Picture-in-Picture window is created.
+
+### Watch queue
+
+Use **Play group in Video** on the group's hover card, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
+
+For an opt-in check, install the DEMO notes and paste `tools/console/watch-queue-demo.js` into the Browser Console. Try the Watch queue demo through Game Mode entry and exit as well. For later resource comparisons use `tools/console/watch-queue-cost.js`; confirm the same VOD is actually playing at the same resolution before sampling. A successful DOM check does not prove playback, audio silence, or lower process memory.

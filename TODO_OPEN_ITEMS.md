@@ -14,6 +14,10 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 3. **Queue core [ME].** Snapshot ordered titles and allow-listed URLs from metadata only. Start with play/next/previous and an end-of-item signal; advance only in explicit playlist mode. No remote thumbnails, preload or full-site fallback. Keep watched tabs by default; shuffle and watched markers can follow after the basic queue works.
 4. **Groups card [ME].** Add a compact, keyboard-accessible **Play group in Video** action *on the existing Zentral group card*, beside its other actions, only for eligible groups. Use this group's order, not every YouTube tab in the window. Building/advancing the queue must not select, wake or close source tabs. Test mixed URLs, sleeping tabs and an empty group.
 5. **Notes as a second input [ME].** Offer **Play embeds in Video** in the note menu. Feed the same queue from explicit embeds in reading order; ordinary links stay links. A normal poster click plays only that item. Reuse an already playing item rather than starting another decoder.
+**Game Mode invariant (steps 1–5):** keep the current player, queue order, position and controls through entry and exit. Next/previous and end-of-item advance must work while periodic discovery is suspended. Do not wake sleeping source tabs or start an idle queue.
+
+**Owner regression:** audio kept playing and consuming RAM with no visible embed or Video source. Verify background playback remains discoverable and explicitly unloadable even if source inspection fails. After unload verify silence and zero managed browser elements.
+
 6. **DEMO and console regression [ME → OWNER].** Add an opt-in DEMO watchlist with two distinct YouTube VODs, a Twitch embed and a plain link as a negative control. Build a Browser Console scenario that opens only the fixture, starts the queue, switches notes, checks Video's source, advances, unloads and reopens. Assert zero players before click/after unload, one during playback, no tab wakeups, no queue entry for the plain link. Report structural failures separately from provider/network SKIPs. Restore prior view and clean up test-owned state even on failure; don't interrupt an existing session.
 7. **Resource acceptance [ME → OWNER].** Provide a separate opt-in console A/B run: same VOD, resolution, playback period and player visibility, full watch tab vs embedded player, with other group tabs asleep in both runs. Sample an idle baseline, warm up, measure process memory and CPU-time deltas over equal windows, then measure after unload. Repeat in reversed order. Report medians, loaded-tab/player counts and unavailable counters. Compare *playing* runs, not a blocked player vs a playing site. This tests the savings hypothesis; it needn't wait for §1.11's Task Manager investigation.
 
@@ -224,7 +228,7 @@ Options to compare (research first, **[DECIDE]** before building):
 - (b) **Embedded minimal player page**: `youtube-nocookie.com/embed/<id>` and Twitch `player.twitch.tv`, in a small Zentral panel or the Video sidebar
   card, with the rest of the site never loaded. Risk to check: Twitch requires a `parent` that matches the embedding site, which a chrome page does not have.
 - (c) **Audio-only mode** (stream audio, no video) for gaming; (d) Firefox's own Picture-in-Picture from a light tab.
-Design points: a play queue; "mini" and "audio" modes; pause when a game starts (Boost Game Mode hook); no account sign-in inside the player; allow-list of hosts.
+Design points: a play queue; "mini" and "audio" modes; preserve playback and the queue when Game Mode starts; no account sign-in inside the player; allow-list of hosts.
 
 ### 2.2 Tab-group hook: a YouTube folder becomes a playlist (owner request)
 
