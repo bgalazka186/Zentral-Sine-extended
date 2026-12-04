@@ -13724,6 +13724,42 @@ __zentralShim.register = function (def) {
             queueBig: !!watchCard?.hasAttribute("data-enlarged"),
             queue: { ...watchQueue.state() },
           }),
+          // Read-only, side-effect free: everything the big window does, as numbers. This is
+          // what tools/console/big-view-probe.js prints, so the owner's paste and this code
+          // cannot disagree about what "the window" means. It reads; it writes nothing -- no
+          // pref, no geometry, no class, no player.
+          bigViewProbe() {
+            try {
+              const rectOf = (node) => {
+                const r = node?.getBoundingClientRect?.();
+                return r ? { x: Math.round(r.left), y: Math.round(r.top),
+                  w: Math.round(r.width), h: Math.round(r.height) } : null;
+              };
+              const card = watchCard;
+              const stored = queueBigStored();
+              return {
+                open: !!card?.hasAttribute('data-enlarged'),
+                rect: rectOf(card),
+                stage: rectOf(card?.querySelector?.('.zvp-queue-stage')),
+                browser: rectOf(watchBrowser),
+                // The scale the provider's own UI is drawn at, and the one the owner chose.
+                zoom: queueBigZoom,
+                // Where the window WOULD go next time (remembering on) and whether the two
+                // agree -- a disagreement is a stale stored rect, not a display bug.
+                remembered: stored ? stored.rect : null,
+                remembering: queueBigRemembering(),
+                moved: !!queueBigRect,
+                gesture: !!queueBigDrag || queueBigPending !== null || queueBigTick !== null,
+                playlist: { host: playlistHostVisible(), open: menuOpen() },
+                availability: {
+                  big: !card?.hasAttribute('data-big-unavailable'),
+                  audioOnly: watchAudioOnly,
+                },
+                viewport: { w: window.innerWidth, h: window.innerHeight },
+                keep: { x: QUEUE_BIG_KEEP_X, y: QUEUE_BIG_KEEP_Y },
+              };
+            } catch (error) { return { error: String(error).slice(0, 120) }; }
+          },
           async continueForGame(isWanted, permitted, afterTransfer) {
             const candidates=sources.filter(s=>!s.data?.muted && handoffEntry(s));
             if(candidates.length!==1 || !permitted(candidates[0].tab)) return false;

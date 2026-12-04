@@ -843,10 +843,26 @@ placement across two rules — both are now stated in the test rather than assum
 Today: centred, `min(1280px, 100vw-32px)`. The clone opens bottom-left-ish at its remembered
 size. One question, one answer: same corner as the clone, or always centred the first time?
 
-### 6j.9 [todo] One paste that proves the window behaves live
+### 6j.9 [done] One paste that proves the window behaves live
 `tools/console/big-view-probe.js`: after moving and resizing the card, print the resolved rect,
 the stage height, the embed zoom, whether the playlist host is visible, and whether any grip is
 under a pointer. Same shape as `embed-geometry.js`, so the numbers are comparable.
+
+Shipped as a pair, because a paste that reads a private variable is a paste that goes stale:
+- `ZentralVideoPreview.bigViewProbe()` — read-only, side-effect free, the single definition of
+  "what the window is doing": `open, rect, stage, browser, zoom, remembered, remembering, moved,
+  gesture, playlist{host,open}, availability{big,audioOnly}, viewport, keep`;
+- `tools/console/big-view-probe.js` — prints those numbers as `ok` / `!!` lines and one
+  `RESULT:` line that is diffable between two pastes. It answers the round-8 words directly:
+  "move it around" (rect + kept-on-screen strip), "small borders" (eight edges present, none
+  wider than 14 px, grip bar height), "do something else in my browser" (stage height, browser
+  inside the stage), plus the playlist rule as one boolean and the stored place next to the live
+  one.
+Writing the test changed the probe: audio-only's zero-height stage was printed as a `!!` line,
+which teaches the owner to ignore `!!` lines. It is a pass **with a reason** now.
+Proof: `tests/big-view-probe-snippet.test.cjs` (9 passed) — healthy, panel-on-hidden-host,
+off-screen corner, missing edges, fat edge, audio only, closed, throwing probe, and a check that
+the module actually publishes every field the paste reads (and writes nothing).
 
 ### Proposals (mine, cheapest first)
 - **P1. [next] One "window" abstraction.** The clone's controller already has drag/resize/
