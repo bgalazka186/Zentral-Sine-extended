@@ -1263,6 +1263,23 @@
 #zentral-video-watch-queue[data-enlarged][data-big-moved] .zvp-queue-stage > .zvp-queue-browser {
   height: 100% !important;
 }
+/* ---- THE WINDOW BLOCK: ONE VISUAL LANGUAGE FOR BOTH ENLARGED SURFACES --------------------- */
+/* There are two enlarged surfaces and the owner treats them as one thing ("make embedded video
+   big mode more in line with video preview one"): the enlarged PREVIEW card (the native clone,
+   handles `.zentral-video-enlarge-*`, see the rules above) and the enlarged QUEUE card (the
+   embed, handles `.zvp-queue-*`, below). They were written by different hands, so the shared
+   properties are stated here once and `tests/window-frame-parity.test.cjs` holds both surfaces
+   to them -- a future tweak to either cannot quietly give him two windows that behave
+   differently again:
+     frame    1 px hairline + one shadow, never a bezel or a padding ring;
+     edges    eight of them (four sides, four corners), 6-14 px thick, on the frame;
+     picture  NO handle over the middle. The queue's stage is a remote <browser> which eats
+              pointer events; the clone's picture is its own hit zone. Both are drag surfaces
+              that cannot be a *handle*, so neither pretends to be one;
+     scale    a small trio on the head (smaller / fit / bigger), quiet until hovered;
+     place    CSS variables, written by the drag, clamped to the viewport.
+   The class names stay different on purpose: they belong to two controllers. Parity is about
+   what the owner can grab and see, not about identical source. */
 /* ---- the window's own handles: small, and never over the picture -------------------------- */
 /* The middle of the stage is a remote <browser>: it composites above HTML and swallows pointer
    events, so a drag started on the picture cannot reach us. The grips are therefore a grip bar

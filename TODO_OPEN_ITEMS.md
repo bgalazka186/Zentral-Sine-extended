@@ -819,10 +819,25 @@ that overlays the stage with the drag layer for the duration of the gesture (the
 its position, only the overlay takes the pointer). **[ask]** do you want this, or is the grip
 bar enough?
 
-### 6j.7 [todo] The enlarged preview and the enlarged queue card should look the same
+### 6j.7 [done] The enlarged preview and the enlarged queue card should look the same
 Same hairline frame, same grip affordance, same 6 px edges. Today the clone's handles are its
 own controller's and the card's are mine; two visual languages for one action. One shared CSS
 class set (`zvp-window-frame`) used by both, and a test that asserts both surfaces carry it.
+
+Shipped, with one deliberate difference from the plan: **no shared class names.** The clone's
+handles belong to its controller and the card's to the queue module; renaming one to match the
+other buys nothing and breaks a controller for a cosmetic reason. What shipped instead is the
+thing the owner actually sees:
+- one documented **window block** in `ZentralVideoPreview.css` that states the five shared
+  properties (frame, edges, "no handle over the picture", scale trio, place-by-variable) once,
+  with the reason each exists;
+- `tests/window-frame-parity.test.cjs` (5 passed), which holds both surfaces to those properties
+  by merging the rules that style each element — so a window can add its frame in one rule and
+  its placement in another and still pass, but cannot grow a bezel, a padding ring, a missing
+  edge, or a handle over the middle without failing.
+Writing the test found two real things about the stylesheet worth knowing: the preview's frame
+rule is doubled (`#id#id`, to outrank appearance presets) and the queue card splits frame from
+placement across two rules — both are now stated in the test rather than assumed.
 
 ### 6j.8 [ask] Where should the big view open by default
 Today: centred, `min(1280px, 100vw-32px)`. The clone opens bottom-left-ish at its remembered

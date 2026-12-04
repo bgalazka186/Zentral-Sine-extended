@@ -126,11 +126,11 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 825 | 20 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-controls` |
 | additional/video/ZentralVideoPreview.css | 863 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
 | additional/video/ZentralVideoPreview.css | 1072 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
-| additional/video/ZentralVideoPreview.css | 1275 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
-| additional/video/ZentralVideoPreview.css | 1279 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1284 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1335 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1377 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1292 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
+| additional/video/ZentralVideoPreview.css | 1296 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
+| additional/video/ZentralVideoPreview.css | 1301 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1352 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1394 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 405 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

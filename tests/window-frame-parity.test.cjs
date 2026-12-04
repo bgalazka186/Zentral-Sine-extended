@@ -1,0 +1,128 @@
+'use strict';
+/* TWO SURFACES, ONE WINDOW (TODO 6j.7, the cheap first step of P1).
+ *
+ * The owner: "make embedded video big mode more in line with video preview one -- being able to
+ * move it around smoothly across screen, and make its borders and unnecessary elements small".
+ *
+ * There are two enlarged surfaces and they were written by two different hands:
+ *   - the enlarged PREVIEW card (the native clone), handles `.zentral-video-enlarge-*`, driven by
+ *     controllers/ZentralVideoEnlarge.js;
+ *   - the enlarged QUEUE card (the embed), handles `.zvp-queue-*`, driven by the preview module.
+ * They are one thing to the owner, so they have to be one thing in the stylesheet too: the same
+ * hairline frame, the same eight thin edges, the same "nothing over the picture" rule. This file
+ * pins that, so a future change to either surface cannot silently give the owner two windows
+ * that behave differently again. It deliberately does NOT require identical class names -- the
+ * clone's handles are its controller's and the card's are the queue's; what must match is what
+ * the owner sees and can grab.
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const css = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.css'), 'utf8');
+const enlarge = fs.readFileSync(path.join(root, 'additional/video/controllers/ZentralVideoEnlarge.js'), 'utf8');
+let passed = 0;
+const ok = (name) => { passed++; console.log('ok -', name); };
+
+// Every `#selector { ... }` rule body, by selector prefix, so a rule is read as a whole.
+// Comments are stripped from the selector: a `/* ... */` above a rule belongs to the rule and
+// must not be read as part of its name (it made an exact selector match fail once already).
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .map((m) => ({ selector: m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(), body: m[2] }))
+  .filter((r) => /zentral-video/.test(r.selector));
+const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
+
+// ---- 1. both surfaces are framed the same way ----------------------------------------------
+{
+  // All the rules that style the ELEMENT itself (not a descendant), merged: a window can add
+  // its frame in one rule and its placement in another and still be one window.
+  const frameFor = (id) => rules
+    .filter((r) => new RegExp('^#zentral-video-' + id + '(?:#zentral-video-' + id + ')?\\[data-enlarged\\](?:\\[[a-z-]+\\])*$').test(r.selector))
+    .map((r) => r.body).join('\n');
+  const preview = frameFor('preview');
+  const queue = frameFor('watch-queue');
+  assert.ok(preview.length > 100 && queue.length > 100, 'both enlarged surfaces have their own rules');
+
+  assert.match(preview, /position:\s*fixed/, 'preview: the big view is a window, not a modal');
+  assert.match(queue, /position:\s*fixed/, 'queue: the big view is a window, not a modal');
+  for (const [name, body] of [['preview', preview], ['queue', queue]]) {
+    assert.match(body, /border(?:-width)?:\s*(?:1px solid|1px)/, name + ': a hairline frame, not chrome');
+    assert.match(body, /box-shadow:/, name + ': the same lifted-off-the-page language');
+    assert.match(body, /z-index:\s*\d{4,}/, name + ': above the page, below nothing else');
+    assert.match(body, /!important/, name + ': a user sheet, so appearance presets cannot win');
+    // Nothing bigger than a hairline-plus-a-few-pixels: "borders and unnecessary elements small".
+    assert.ok(!/border(?:-width)?:\s*(?:[2-9]|\d\d+)px/.test(body), name + ': never a thick bezel');
+    assert.ok(!/padding:\s*(?:1[0-9]|[2-9]\d)px/.test(body), name + ': never a ring of padding');
+  }
+  ok('both enlarged surfaces carry the same hairline frame and shadow');
+}
+
+// ---- 2. eight edges on both, and they are thin ----------------------------------------------
+{
+  const sides = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
+  const previewEdges = ruleFor('.zentral-video-enlarge-resize[data-edge=');
+  const queueEdges = ruleFor('.zvp-queue-grip[data-edge=');
+  for (const [name, found] of [['preview', previewEdges], ['queue', queueEdges]]) {
+    assert.equal(found.length, sides.length, name + ': four sides plus four corners');
+    for (const s of sides) {
+      assert.ok(found.some((r) => r.selector.includes('data-edge="' + s + '"')),
+        name + ': the ' + s + ' edge exists');
+    }
+    // "borders and unnecessary elements small": an edge a few px wide, never a bar of chrome.
+    for (const r of found) {
+      const w = /(?:^|[\s;])width:\s*(\d+)px/.exec(r.body)?.[1];
+      const h = /(?:^|[\s;])height:\s*(\d+)px/.exec(r.body)?.[1];
+      const size = Math.max(Number(w || 0), Number(h || 0));
+      assert.ok(size > 0 && size <= 14,
+        name + ': an edge is hittable but not chrome (' + r.selector + ' → ' + size + 'px)');
+    }
+  }
+  ok('both windows are resized from eight thin edges');
+}
+
+// ---- 3. nothing handles the picture itself --------------------------------------------------
+{
+  // The queue card: the grip bar sits on the HEAD, never over the stage.
+  const mover = rules.find((r) => /\.zvp-queue-mover$/.test(r.selector));
+  assert.ok(mover, 'the queue card has its grip bar');
+  assert.match(mover.body, /top:\s*0/, 'and it is on the top edge, over the head');
+  assert.ok(!/bottom:|inset:\s*0/.test(mover.body), 'not stretched over the stage');
+  assert.ok(!/height:\s*(?:1\d\d|[2-9]\d\d)px/.test(mover.body), 'not a full-height drag layer');
+  // The clone: its drag zone is the picture, which the embed cannot use (a remote <browser>
+  // composites above HTML). That asymmetry is real; hiding it would be worse than naming it.
+  assert.match(enlarge, /zentral-video-enlarge-hit/, 'the clone drags from its hit zone');
+  assert.match(css, /\.zentral-video-enlarge-hit\[hidden\]/, 'and can be hidden when it would lie');
+  ok('no handle sits over the middle of the picture');
+}
+
+// ---- 4. and the handles are actually there when enlarged ------------------------------------
+{
+  // A later "hide it unless hovering" rule must not leave the owner with nothing to grab.
+  for (const name of ['zvp-queue-grip', 'zvp-queue-mover', 'zvp-queue-bigscale']) {
+    const shown = rules.filter((r) => r.selector.includes(name) && /display:\s*(block|flex)/.test(r.body));
+    assert.ok(shown.some((r) => r.selector.includes('[data-enlarged]')),
+      name + ' is shown on the enlarged card, not only on hover');
+  }
+  const resize = rules.filter((r) => r.selector.includes('.zentral-video-enlarge-resize') && /display:\s*block/.test(r.body));
+  assert.ok(resize.length > 0, 'the clone\'s resize handles are display:block when enlarged');
+  ok('every handle exists while the window is open');
+}
+
+// ---- 5. the card keeps the parts the owner asked for ---------------------------------------
+{
+  // Smaller / Fit / Bigger: one press back to the default, without a menu.
+  const scale = rules.find((r) => /\[data-enlarged\] \.zvp-queue-bigscale$/.test(r.selector));
+  assert.ok(scale, 'the queue card has its scale trio');
+  assert.match(scale.body, /top:/, 'in the corner of the head');
+  assert.match(scale.body, /opacity:/, 'and quiet until the pointer is on the window');
+  assert.match(css, /\[data-enlarged\]:hover[^{]*\.zvp-queue-bigscale[\s\S]{0,80}opacity:\s*1/,
+    'it comes back on hover: small, not missing');
+  const card = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+  assert.match(card, /queueBigZoomBy\(-QUEUE_BIG_Z\.step\)/, 'smaller');
+  assert.match(card, /queueBigZoomBy\(QUEUE_BIG_Z\.step\)/, 'bigger');
+  assert.match(card, /queueBigReset/, 'fit');
+  ok('the card keeps grip bar, scale trio and reset');
+}
+
+console.log('window-frame-parity (' + passed + ' passed)');
