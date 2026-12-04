@@ -114,3 +114,58 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   ok('a moved card always keeps a grabbable edge on screen');
 }
 console.log('big-view-paths (' + passed + ' passed)');
+
+// ---- 8. audio only: the Big button must not promise an empty window ------------------------
+{
+  const at = card.indexOf('function syncBigAvailability()');
+  assert.ok(at > 0, 'there is one place that decides whether Big can show anything');
+  const body = card.slice(at, at + 1200);
+  assert.match(body, /const empty = watchAudioOnly && !!watchBrowser;/,
+    'an audio-only queue has no picture to enlarge');
+  assert.match(body, /canFallBack = !!\(queueVideoSource\(\)/,
+    'unless the preview can draw the clone, which is a picture');
+  assert.match(body, /button\.disabled = !allowed/,
+    'the button is disabled rather than silently doing nothing');
+  assert.match(body, /Audio only: show the picture first/,
+    'and it says why, in words the owner can read');
+  assert.match(body, /data-big-unavailable/,
+    'the card records the state, so CSS and a probe can see it too');
+  // And every route that changes the answer has to re-run it.
+  assert.match(card, /function setAudioOnly\(on\)[\s\S]{0,700}syncBigAvailability\(\)/,
+    'switching audio only re-decides it');
+  // The call is at the end of the function, past the placement block: take the function body
+  // rather than a fixed number of characters, which is what a growing function breaks.
+  const bigAt = card.indexOf('function setQueueBig(on)');
+  const bigBody = card.slice(bigAt, card.indexOf('function syncBigAvailability()', bigAt));
+  assert.match(bigBody, /syncBigAvailability\(\)/,
+    'and so does entering or leaving the big view');
+  ok('Big cannot open an empty window in audio only');
+}
+
+// ---- 9. the playlist invariant: closed, never merely hidden behind a collapsed host -------
+{
+  const at = card.indexOf('function playlistHostVisible()');
+  assert.ok(at > 0, 'the host rule has one definition');
+  const host = card.slice(at, card.indexOf('function syncPlaylistSurface()'));
+  assert.match(host, /!box\?\.isConnected/, 'a detached card cannot host the panel');
+  assert.match(host, /hasAttribute\('data-enlarged'\)/, 'nor a card that is not enlarged');
+  assert.match(host, /hasAttribute\('data-yielded-to-queue'\)/,
+    'nor one the queue has collapsed to its header');
+  const sync = card.slice(card.indexOf('function syncPlaylistSurface()'));
+  const syncBody = sync.slice(0, 700);
+  assert.match(syncBody, /ui\.panel\.hidden = true/, 'an orphaned panel is closed, not hidden');
+  assert.match(syncBody, /aria-expanded/, 'and the toggle stops claiming it is open');
+  assert.match(syncBody, /removeAttribute\('data-playlist-menu'\)/, 'and the host attribute goes with it');
+
+  // Every writer of the yield flag re-checks the invariant.
+  const yieldAt = card.indexOf("if (ours) box.setAttribute('data-yielded-to-queue','true')");
+  const yieldBlock = card.slice(yieldAt, yieldAt + 900);
+  assert.match(yieldBlock, /syncPlaylistSurface\(\)/,
+    'the moment the card stops yielding, the panel is re-checked');
+  // And the panel is closed before its card is torn down.
+  const closeWatch = card.slice(card.indexOf('function closeWatch()'));
+  assert.match(closeWatch.slice(0, 400), /playQueue\?\.close\(\)/,
+    'the panel is closed while its host still exists');
+  ok('no path can leave the playlist open on a surface that is not showing');
+}
+console.log('big-view-paths (' + passed + ' passed)');

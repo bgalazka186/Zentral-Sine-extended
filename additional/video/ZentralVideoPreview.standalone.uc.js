@@ -11402,6 +11402,9 @@ __zentralShim.register = function (def) {
           watchControls();
         }
         function closeWatch() {
+          // Order matters: the panel is closed while its host still exists, so nothing is left
+          // holding a detached surface.
+          try { playQueue?.close(); } catch (_) {}
           sleepOffer=null; unloadWatch();
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
@@ -11816,6 +11819,46 @@ __zentralShim.register = function (def) {
           applyQueueBigRect();
           return true;
         }
+        // The Big button must never promise a picture it cannot show. In audio only the queue
+        // card has no picture; there is something to enlarge only if the preview can draw the
+        // clone, which is exactly what `enterBigPreview()` requires.
+        function syncBigAvailability() {
+          const card = watchCard;
+          if (!card) return false;
+          const button = card.querySelector('button[data-zvp-action="big"]');
+          const empty = watchAudioOnly && !!watchBrowser;
+          const canFallBack = !!(queueVideoSource() && typeof openEnlarged === 'function');
+          const allowed = !empty || canFallBack || card.hasAttribute('data-enlarged');
+          if (button) {
+            button.disabled = !allowed;
+            button.title = allowed ? t("Big queue view") : t("Audio only: show the picture first");
+            button.setAttribute('aria-label', button.title);
+          }
+          card.toggleAttribute('data-big-unavailable', !allowed);
+          return allowed;
+        }
+        // THE PLAYLIST LIVES ON THE ENLARGED PREVIEW CARD. It may only be open while that card
+        // is connected, enlarged, and not collapsed by the queue. This runs on every change of
+        // those three facts, so no path -- a console call, a mode switch, a teardown -- can
+        // leave the panel attached to a surface that is not showing. That was the owner's
+        // "playlist element crashes or is unavailable".
+        function playlistHostVisible() {
+          if (!box?.isConnected) return false;
+          if (!box.hasAttribute('data-enlarged')) return false;
+          // The queue collapses this card to its header while it owns the picture -- except in
+          // audio only, where the clone is the picture (see audio-only-one-picture).
+          if (box.hasAttribute('data-yielded-to-queue')) return false;
+          return true;
+        }
+        function syncPlaylistSurface() {
+          const ui = playQueue?.ui;
+          if (!ui || ui.panel.hidden) return false;
+          if (playlistHostVisible()) return false;
+          ui.panel.hidden = true;
+          ui.toggle.setAttribute('aria-expanded', 'false');
+          box?.removeAttribute('data-playlist-menu');
+          return true;
+        }
         function queueBigDragStart(event, mode, edge) {
           const card = watchCard;
           if (!card || !card.hasAttribute('data-enlarged') || event.button !== 0) return;
@@ -11975,6 +12018,11 @@ __zentralShim.register = function (def) {
             try { applyQueueBigRect(); } catch (_) {}
             if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
           }
+          // AUDIO ONLY DRAWS NO PICTURE (its stage is height 0), so enlarging the CARD would
+          // open a window with a header, a toolbar and nothing else -- and every playlist
+          // control on it would look broken. `syncBigAvailability` says so on the button
+          // instead, and 6j.3 keeps the panel off a surface that cannot show it.
+          syncBigAvailability();
           try { watchControls(); } catch (_) {}
           return true;
         }
@@ -12577,6 +12625,8 @@ __zentralShim.register = function (def) {
           // hands the picture back to the clone (so the card must stop yielding), and leaving
           // it takes the picture back for the embed (so the clone must stop drawing).
           try { syncWatchSurface(window.ZentralMediaPlayer?.current || null); } catch (_) {}
+          // And the Big button now has to say whether it can show anything.
+          try { syncBigAvailability(); } catch (_) {}
           if (watchAudioOnly && watchLease) {
             // Entering: the preview draws again, so it must be alive again.
             try { window.ZentralVideoPreview?.previewAgain?.(); } catch (_) {}
@@ -13259,6 +13309,8 @@ __zentralShim.register = function (def) {
               // the only picture, so it must not be collapsed even if the flag is stale.
               if (lease?.owner === 'queue' && watchAudioOnly) box.setAttribute('data-queue-audio-only','true');
               else box.removeAttribute('data-queue-audio-only');
+              // The panel's host has just changed visibility; keep the invariant.
+              try { syncPlaylistSurface(); } catch (_) {}
               // The card's own ±10 s strips are 22%-wide invisible hit zones: while the queue
               // owns the picture they must be hidden, not merely covered by CSS. Re-arrange
               // the moment the slot changes hands, not on the next unrelated refresh.

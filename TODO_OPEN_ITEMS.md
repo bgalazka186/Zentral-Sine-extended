@@ -702,3 +702,131 @@ that exactly two places in the card construct a YouTube embed URL.
 works in a fake DOM and fails in the live window (an embed parameter that YouTube ignores, a
 provider overlay that eats a click) still needs the owner's paste. That is what
 `tools/console/*.js` are for, and what the OWNER GATE lines in `TODO_notes_roadmap.md` say.
+
+---
+
+## 6j. Owner round 7 — "the big view is a window", and the playlist must survive it
+
+The owner asked for four things in one message, and then asked for them to be split:
+*"track all ways where I could for example click enlarge in audio only mode and it causes the
+video preview to enlarge and most importantly it causes playlist element to crash or be
+unavailable … make so embedded video in sidebar also goes into big mode when doubleclicked and
+make embedded video big mode more in line with video preview one, things like being able to
+move it around smoothly across screen, and make its borders and unnecessary elements small …
+you can also give few your own proposals."*
+
+Status key: **[done]** committed, **[next]** the very next thing, **[todo]** split and scoped,
+**[ask]** needs an owner answer or a live paste before code is written.
+
+### 6j.0 What is already in (`21fbaec`)
+| Change | Proof |
+| --- | --- |
+| Big view with an embed playing enlarges the **card**, not the clone | `big-view-paths` (red on the commit before it), `video-one-slot` rewritten |
+| The enlarged card is placed by `--zvp-big-x/y/w/h`, stage takes the leftover height | `video-one-slot` |
+| Grip bar + eight 6–12 px edges + smaller/fit/bigger, because the `<browser>` eats pointer events | `big-view-paths` |
+| Playlist panel closed on enlarge, and CSS refuses it on the queue card | `big-view-paths` |
+| Double-click on stage/head toggles big (not on the `<browser>` — documented) | `big-view-paths` |
+
+### 6j.1 Enlarge paths — the inventory (asked for; this is the list)
+Every way into the enlarged state, and what each one does to the playlist:
+
+| # | Path | Guard today |
+| --- | --- | --- |
+| 1 | Queue row **⛶ Big** | card enlarges; playlist closed **[done]** |
+| 2 | Double-click the queue stage / head | same path as 1 **[done]** |
+| 3 | Playlist **≡** on the enlarged preview | falls back to the big queue view when the preview cannot enlarge **[done]** |
+| 4 | Playlist **≡** while audio only | the Big button disables itself with a reason («Audio only: show the picture first»), and no empty window opens — 6j.2 **[done]** |
+| 5 | The preview card's own enlarge button | `canOpen()` refuses when `previewMode` is empty, so an audio-only card cannot enlarge **[done]** |
+| 6 | Double-click the sidebar preview picture | same `canOpen()` guard **[done]** |
+| 7 | `Escape` / back from the big view | restores the card, `data-superseded` cleared **[done]** |
+| 8 | Enlarging while the queue holds the lease and the preview is collapsed | `syncPlaylistSurface()` runs on every yield-flag write and on `closeWatch()`, so the panel closes instead of hanging off a collapsed card — 6j.3 **[done]** |
+| 9 | Window resize / compact mode while enlarged | enlarged controller coalesces; queue card not re-clamped → 6j.5 **[todo]** |
+| 10 | `watchQueue.big(true)` from the console, any state | `setQueueBig` ends with `syncBigAvailability()` + `syncPlaylistSurface()` via the yield write, so a console call lands in the same guarded state as a click — 6j.2/6j.3 **[done]**, re-clamp still 6j.5 **[todo]** |
+
+**The playlist rule, written down:** the panel lives on the *enlarged preview card*. It may only
+be open while that card is (a) connected, (b) `data-enlarged`, (c) not collapsed by
+`data-yielded-to-queue`. Any state that breaks those three must CLOSE the panel, not hide the
+card under it. Since 6j.3 the three facts are re-checked on every change, not at open time.
+
+### 6j.2 [done] Audio only must not enlarge an empty frame
+Audio only sets `.zvp-queue-stage { height: 0 }`. Enlarging the card then shows a header, a
+toolbar and no picture, and every playlist button on it looks broken. Fix: in audio only,
+**⛶ Big enlarges the preview/clone** (the picture the owner actually has) and, when there is
+no clone to enlarge, the button disables itself with a title saying why, instead of opening an
+empty window. Tests: `big-view-paths` grows two cases (audio + clone available, audio + none).
+
+### 6j.3 [done] The playlist invariant, as a check rather than a hope
+One function `syncPlaylistSurface()` that runs whenever the card's `data-enlarged`,
+`data-yielded-to-queue` or the queue's `data-enlarged` changes, and closes the panel when the
+surface it belongs to is no longer visible. Tests: a table of attribute combinations, each
+asserting `panel.hidden === true` or "open and its host is visible" — no combination may leave
+the panel attached to a collapsed card. This is the direct fix for *"playlist element crashes or
+is unavailable"*.
+
+Shipped in `SyncBigAvailability`/`syncPlaylistSurface` form: `syncBigAvailability()` disables
+`button[data-zvp-action="big"]` with the title «Audio only: show the picture first» when the card
+has no picture and the preview cannot draw the clone, and sets `data-big-unavailable` on the
+card. `syncPlaylistSurface()` closes the panel (and clears `aria-expanded` /
+`data-playlist-menu`) whenever the host is disconnected, not `data-enlarged`, or
+`data-yielded-to-queue`; it is called from the yield-flag write and `playQueue?.close()` moved to
+the top of `closeWatch()`. Proof: `tests/big-view-paths.test.cjs` cases 8 and 9 (9 passed; case 8
+verified red on `21fbaec`, where the parse had read the new call sites).
+A test-only defect surfaced with this round: `tests/video-actor-contract.test.cjs` scanned for
+`action\s*=\s*"…"` and matched the `data-zvp-action="big"` selector inside
+`syncBigAvailability`, inventing a Control action the actor does not implement. Fixed with a
+lookbehind so only a real assignment counts — the guard still catches a genuinely dead action.
+
+### 6j.4 [todo] Remember the window's place, like the enlarged clone does
+The clone already persists `enlarged_position` / `enlarged_width|height` through preferences.
+The queue card uses CSS variables only, so it forgets on every close. Reuse the same two
+preferences (the owner's rule: no new settings) behind the existing `enlarged_remember_position`
+flag, and add a "reset" path (the Fit button already exists). Tests: the value round-trips
+through a fake `Services.prefs`, and a corrupt stored value falls back to the default placement
+instead of throwing.
+
+### 6j.5 [todo] Clamp on resize, compact mode and multiple windows
+A card placed at 1200×700 near the right edge stays there when the window shrinks to 700 px
+wide, so it hangs off screen. Add one `resize` handler that re-runs `queueBigBounds`, the same
+way `ZentralVideoEnlarge` coalesces its own geometry, and skip it while a gesture is in flight.
+Tests: shrink, grow, and a card pinned in each corner keeps ≥48 px visible.
+
+### 6j.6 [todo] Dragging the picture itself — possible only if the panel loses the browser
+The honest limitation, restated: a drag started on the `<browser>` never reaches HTML. Making
+the *picture* draggable would mean moving the player into a sibling that the card can cover
+with a transparent drag layer — i.e. a real re-architecture of the one-slot rule. Cheap
+alternative, which I propose instead: hold `Alt` anywhere on the stage to arm a "move mode"
+that overlays the stage with the drag layer for the duration of the gesture (the browser keeps
+its position, only the overlay takes the pointer). **[ask]** do you want this, or is the grip
+bar enough?
+
+### 6j.7 [todo] The enlarged preview and the enlarged queue card should look the same
+Same hairline frame, same grip affordance, same 6 px edges. Today the clone's handles are its
+own controller's and the card's are mine; two visual languages for one action. One shared CSS
+class set (`zvp-window-frame`) used by both, and a test that asserts both surfaces carry it.
+
+### 6j.8 [ask] Where should the big view open by default
+Today: centred, `min(1280px, 100vw-32px)`. The clone opens bottom-left-ish at its remembered
+size. One question, one answer: same corner as the clone, or always centred the first time?
+
+### 6j.9 [todo] One paste that proves the window behaves live
+`tools/console/big-view-probe.js`: after moving and resizing the card, print the resolved rect,
+the stage height, the embed zoom, whether the playlist host is visible, and whether any grip is
+under a pointer. Same shape as `embed-geometry.js`, so the numbers are comparable.
+
+### Proposals (mine, cheapest first)
+- **P1. [next] One "window" abstraction.** The clone's controller already has drag/resize/
+  remember/fullscreen; the card has a subset. Extracting them would remove a whole class of
+  "the two surfaces disagree" bugs. Cheap first step: share the CSS classes (6j.7) before
+  sharing code.
+- **P2. The player's own bar should shrink, not disappear, when the card is small.** The owner
+  has asked for "shrink, never a second row" twice; the seek row is still 10 px type and a
+  separate line. Folding elapsed/duration into the seek row's ends on a narrow card would give
+  the picture ~20 px back.
+- **P3. Remember the zoom too**, next to the position (6j.4), so a resized card keeps the scale
+  the owner chose for the provider's UI.
+- **P4. A visible "pinned" affordance.** The card is `position: fixed` in the big view; a
+  double-click on the head could pin it above other windows. Proposed, not started — say the
+  word and it becomes a task.
+- **P5. Retire the queue's own big view** once the enlarged preview can host the embed
+  directly (it cannot today: a popover never carries a remote `<browser>`). Written down so the
+  duplication is a decision, not an accident.

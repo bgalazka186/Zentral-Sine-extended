@@ -33,7 +33,7 @@ const actorCases = new Set([...controlBody.matchAll(/case "([A-Za-z]+)"/g)].map(
 // Actions the sidebar/queue/enlarge code can send to Control.
 const sentActions = new Set();
 for (const m of source.matchAll(/action:\s*["']([a-z][A-Za-z]*)["']/g)) sentActions.add(m[1]);
-for (const m of source.matchAll(/action:\s*command\.action|action\s*=\s*["']([a-z][A-Za-z]*)["']/g)) {
+for (const m of source.matchAll(/action:\s*command\.action|(?<![\w.$-])action\s*=\s*["']([a-z][A-Za-z]*)["']/g)) {
   if (m[1]) sentActions.add(m[1]);
 }
 // queueControl maps its own verbs onto actor actions; read that map too.
