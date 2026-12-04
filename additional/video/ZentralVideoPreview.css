@@ -1134,23 +1134,29 @@
    groups live inside it, so no rule can apply twice and nothing wraps. 26 px targets. */
 #zentral-video-watch-queue .zvp-queue-controls {
   order: 3; display: flex; gap: 4px; align-items: center;
-  /* Wrap between the groups, never inside one: at sidebar width the second group used to
-     be clipped (the owner's "the ♪ icon gets pushed out"). */
-  flex-wrap: wrap; row-gap: 3px;
+  /* ONE ROW, ALWAYS. The owner's rule: when the width runs out the controls must get
+     smaller, not move to a second row that pushes the card down and hides the row under
+     the picture. `nowrap` here and on both groups, and `flex-shrink: 1` on the buttons. */
+  flex-wrap: nowrap;
 }
 #zentral-video-watch-queue .zvp-queue-row-main,
 #zentral-video-watch-queue .zvp-queue-row-more {
   display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 #zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; }
 /* The big view is 1280 px wide: there, the whole toolbar is one line again. */
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { flex-wrap: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls button {
-  flex: 0 0 auto; width: 26px; height: 26px; min-width: 0; padding: 0;
+  /* Shrinkable, not fixed: 26 px at sidebar width, smaller (never below 16 px) when the row
+     is full. `flex-basis` is the 26 px ideal and `flex-shrink` is what keeps one row. */
+  flex: 0 1 26px; width: 26px; height: 26px; min-width: 16px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden;
   border-radius: var(--zl-radius,4px); font: 500 12px/1 system-ui;
 }
+/* Glyphs stay inside the button instead of spilling out of it when it shrinks. */
+#zentral-video-watch-queue .zvp-queue-controls button > * { max-width: 100%; overflow: hidden; }
 #zentral-video-watch-queue .zvp-queue-controls button[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-controls button[aria-pressed="true"] {
   background: color-mix(in srgb,currentColor 24%,transparent);

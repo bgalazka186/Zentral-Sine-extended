@@ -1160,7 +1160,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       live: media.duration === Infinity,
       paused: !!media.paused,
-      ended: ZentralVideoActor.finished(media),
+      ended: ZentralVideoBridgeChild.finished(media),
       muted: !!media.muted,
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,

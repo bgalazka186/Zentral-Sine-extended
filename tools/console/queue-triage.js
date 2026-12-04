@@ -41,6 +41,16 @@
         ? 'the bar has a duration to draw'
         : 'duration is 0: the actor is not reading the embed\'s video at all');
     }
+    // The embed's zoom: YouTube's own chrome is drawn at this scale, so a value still at 1
+    // means the provider's buttons are full-size inside a 320 px stage (too big to click).
+    if (queue) {
+      const embed = queue.querySelector('browser');
+      let zoom = null;
+      try { zoom = embed?.browsingContext?.fullZoom ?? null; } catch (_) {}
+      say(zoom !== null && zoom < 0.95,
+        'Z: embed zoom ' + (zoom === null ? 'unreadable' : Math.round(zoom * 100) + '%') +
+        ' (YouTube\'s own buttons are drawn at this size)');
+    }
 
     // ---- C. what the actor sees for the embed --------------------------------------
     const ping = async () => {
@@ -122,8 +132,13 @@
         const hidden = buttons.filter((b) => b.hidden).map((b) => b.title || b.textContent);
         const bottom = Math.max(0, ...buttons.map((b) => b.getBoundingClientRect().bottom));
         const rows = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size;
-        say(rows <= 2, 'E: ' + buttons.length + ' controls in ' + rows + ' row(s), ' +
-          Math.round(box ? box.height : 0) + ' px tall, ' + Math.round(box ? box.width : 0) + ' px wide' +
+        // Shrinking is the owner's rule: when the width runs out the buttons get smaller, they
+        // never move to a second row. So one row is the pass condition, and the tallest button
+        // is the number to read (26 px ideal, smaller when the row is full).
+        const tallest = Math.round(Math.max(0, ...buttons.map((b) => b.getBoundingClientRect().height)));
+        say(rows <= 1, 'E: ' + buttons.length + ' controls in ' + rows + ' row(s), tallest ' +
+          tallest + ' px, block ' + Math.round(box ? box.height : 0) + ' px tall, ' +
+          Math.round(box ? box.width : 0) + ' px wide' +
           (hidden.length ? ' · hidden: ' + hidden.join(', ') : ''));
         const clipped = buttons.filter((b) => b.getBoundingClientRect().bottom > bottom + 1 ||
           b.getBoundingClientRect().right > (box ? box.right + 1 : Infinity));

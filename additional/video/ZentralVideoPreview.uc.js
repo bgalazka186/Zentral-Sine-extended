@@ -4666,6 +4666,10 @@
             const b = watchBrowser = watchLease.browser;
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
+            // YouTube's own UI is drawn at the child document's zoom, so the picture is fitted
+            // by zooming the browser OUT rather than by cropping the stage: its buttons get
+            // smaller too, which is the whole point (the owner could not hit them at 320 px).
+            applyQueueZoom(b);
             // The embed is a picture, not a form: it must never take focus. Otherwise it
             // swallows every keystroke in the window — Space stops toggling playback, and
             // typing in a panel never reaches the field (owner report).
@@ -4685,6 +4689,42 @@
             return false;
           }
         }
+        // Fit the embed by zoom, not by growing the stage: at 46vh/320 px the provider's own
+        // chrome is drawn as if the surface were full-screen, so its play button sits outside
+        // the visible box. Zooming the browser down shrinks the chrome with the picture, which
+        // is what makes it clickable. `ZoomManager` is the browser-window global the panel and
+        // the app surfaces already use for exactly this; the queue never invents a pref.
+        // 62 % at sidebar width, 75 % in the big view: YouTube's own buttons are then small
+        // enough to hit inside a 320 px stage (the owner's "too large to click"), while the
+        // picture still fills the stage because the box grows by the same factor.
+        const QUEUE_ZOOM = { small: 0.62, big: 0.75 };
+        function applyQueueZoom(browser) {
+          const target = browser || watchBrowser;
+          if (!target) return false;
+          let zoom = QUEUE_ZOOM.small;
+          try {
+            const host = target.parentNode?.getBoundingClientRect?.();
+            if (host && host.width >= 340) zoom = QUEUE_ZOOM.big;
+            if (typeof ZoomManager !== 'undefined' && ZoomManager?.setZoomForBrowser) {
+              ZoomManager.setZoomForBrowser(target, zoom);
+            } else {
+              // Fallback for a build without the global: `fullZoom` on the browsing context is
+              // the same number and is honoured by the same code path.
+              const context = target.browsingContext;
+              if (context) context.fullZoom = zoom;
+            }
+          } catch (error) { watchFailed('could not zoom the embed', error); return false; }
+          // Zoom alone would leave the picture in the top-left corner with dead space around
+          // it. Growing the box by 1/zoom means the visible window still shows a full frame
+          // (a 100 % picture) while every glyph the provider draws is at `zoom`. The stage
+          // clips the overflow; the video itself is not cropped.
+          try {
+            target.style.width = (100 / zoom) + '%';
+            target.style.height = (100 / zoom) + '%';
+          } catch (_) {}
+          return true;
+        }
+
         // controls=0 is the only way to a bare video surface: YouTube keeps its own
         // keyboard and quality menu out of the picture, and our icons drive the result.
         function cleanPlayerSrc(src) {
@@ -5523,6 +5563,29 @@
             const lease = window.ZentralMediaPlayer?.current;
             const source = lease && sources.find(s => s.browser === lease.browser && s.data.kind === "video");
             return { owner: lease?.owner || null, detected: !!source, playing: !!source && !source.data.paused };
+          },
+          // Read-only, side-effect free: what the audio-only rule and the fallback decision are
+          // looking at right now, so a live question is answered with numbers instead of a
+          // guess. Touches nothing: no prefs, no tabs, no URLs, no player.
+          audioOnlyProbe() {
+            try {
+              return {
+                source: { kind: current?.data?.kind || null, paused: current?.data?.paused ?? null },
+                preview: {
+                  mode: previewMode || null,
+                  requested: rendererChoice(),
+                  fallbackReason: previewTransitionReason || "",
+                  picture: !!previewBrowser,
+                },
+                queue: { ready: !!watchMedia, size: watchMedia ? 1 : 0 },
+                enlarged: !!watchCard?.hasAttribute('data-enlarged'),
+                yielded: !!box?.hasAttribute('data-yielded-to-queue'),
+                cardSize: (() => {
+                  const rect = box?.getBoundingClientRect?.();
+                  return rect ? { w: Math.round(rect.width), h: Math.round(rect.height) } : null;
+                })(),
+              };
+            } catch (error) { return { error: String(error).slice(0, 120) }; }
           },
           destroy,
           refresh: scan, discoverOnce,

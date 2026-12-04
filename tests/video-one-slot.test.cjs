@@ -298,15 +298,17 @@ sources.length = 0;
   assert.ok(/const rowMain = el\('div','zvp-queue-row-main'\)/.test(source),
     'the transport group is not also a toolbar block');
   assert.ok(/const rowMore = el\('div','zvp-queue-row-more'\)/.test(source));
-  // One block, two groups. At sidebar width the block wraps BETWEEN the groups (the owner's
-  // "the ♪ icon gets pushed out": the second group had nowhere to go and was clipped); a
-  // group never wraps inside itself, and the big view is one line again.
-  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: wrap/.test(css),
-    'the toolbar wraps between its groups at sidebar width');
+  // One block, two groups, ONE ROW. This used to assert `flex-wrap: wrap` on the block — the
+  // fix for "the ♪ icon gets pushed out" — but wrapping was itself the defect the owner then
+  // reported: the second group moved to its own row and pushed the card's other controls off
+  // screen. The rule now is "shrink the buttons, never wrap"; see
+  // tests/queue-actor-registration.test.cjs for the shrink half.
+  assert.ok(!/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: wrap/.test(css),
+    'the toolbar never wraps to a second row');
+  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: nowrap/.test(css),
+    'it is one row at any width');
   assert.ok(/#zentral-video-watch-queue \.zvp-queue-row-main,\n#zentral-video-watch-queue \.zvp-queue-row-more \{[^}]*flex-wrap: nowrap/.test(css),
-    'a group never wraps inside itself');
-  assert.ok(/#zentral-video-watch-queue\[data-enlarged\] \.zvp-queue-controls \{ flex-wrap: nowrap; \}/.test(css),
-    'the big view is one row');
+    'a group never wraps inside itself either');
   // (b) the seek must send the argument the actor reads, or nothing moves.
   const seekSend = previewSrc.slice(previewSrc.indexOf("if (kind === 'seek') return sendTransport"), previewSrc.indexOf("if (kind === 'toggle')"));
   assert.ok(!/time:/.test(seekSend), 'a seek never sends `time`: the actor reads `value`');

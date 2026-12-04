@@ -121,8 +121,15 @@ console.log(`video-actor-contract (${passed} passed)`);
   assert.match(body, /media\.ended\) return true/, 'the element flag still counts');
   assert.match(body, /media\.paused/,
     'and so does a paused element at the very end: a provider embed ends that way');
-  assert.match(actorSrc, /ended: ZentralVideoActor\.finished\(media\)/,
-    'the State reply uses that rule, so the queue advances on it');
+  // This assertion used to name `ZentralVideoActor`, a class that does not exist in this file,
+  // so it was protecting a ReferenceError: every `State` threw inside the child and the queue
+  // read duration 0 in the embed. Match the call by shape, then prove the callee is defined.
+  const stateCall = actorSrc.match(/ended:\s*([A-Za-z_$][\w$]*)\.finished\(media\)/);
+  assert.ok(stateCall, 'the State reply uses the finished() rule, so the queue advances on it');
+  assert.ok(
+    new RegExp(`(?:class|const|let|var|function)\\s+${stateCall[1]}\\b`).test(actorSrc),
+    `the State reply calls ${stateCall[1]}.finished(), and that name must exist in this module`,
+  );
   ok('a provider end (paused at the end, no flag) is reported as finished');
 }
 // (b) "our play button does not work": an audible play() from a message is refused, a muted

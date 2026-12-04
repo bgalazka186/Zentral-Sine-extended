@@ -20,6 +20,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const card = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.css'), 'utf8');
 let passed = 0;
 const ok = (name) => { passed++; console.log('ok -', name); };
 
@@ -74,6 +75,37 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   assert.match(card, /aria-disabled', String\(!ready\)/,
     'with no player the strips are marked unusable rather than pretending');
   ok('the ±10 strips are present and honest before a player exists');
+}
+
+
+// ---- the owner's round-6 rules, each one a defect that shipped ------------------------------
+// (a) ONE ROW: the toolbar must shrink its buttons, never wrap to a second row. The rule used
+// to be `flex-wrap: wrap` on the toolbar and `flex: 0 0 auto` on every button, which is exactly
+// "a second row appears and the row under it is pushed off screen".
+{
+  const block = css.slice(css.indexOf(".zvp-queue-controls {"), css.indexOf(".zvp-queue-seek-row {"));
+  assert.ok(block.length > 200, "the toolbar rules are where this test can read them");
+  assert.ok(!/flex-wrap:\s*wrap/.test(block),
+    "the toolbar never wraps: a second row pushes the card's other controls off screen");
+  assert.match(block, /flex-wrap:\s*nowrap/, "it is explicitly one row");
+  const button = css.slice(css.indexOf(".zvp-queue-controls button {"));
+  const rule = button.slice(0, button.indexOf("}"));
+  assert.match(rule, /flex:\s*0 1 26px/, "the button starts at 26 px and may shrink");
+  assert.match(rule, /min-width:\s*16px/, "shrink has a floor: a 4 px target is not a control");
+  ok("the toolbar shrinks instead of wrapping to a second row");
+}
+// (b) Zoom: the provider's own UI is drawn at the child document's zoom, so the embed is fitted
+// by zooming the browser out (the owner could not click YouTube's own play button at 320 px).
+{
+  assert.match(card, /function applyQueueZoom\(browser\)/, "the queue owns one zoom entry point");
+  const zoomAt = card.indexOf("const QUEUE_ZOOM = {");
+  const body = card.slice(zoomAt, zoomAt + 1800);
+  assert.match(body, /ZoomManager\.setZoomForBrowser\(/, "it uses the browser-window zoom, as the panels do");
+  assert.match(body, /QUEUE_ZOOM = \{ small: 0\.\d+, big: 0\.\d+ \}/, "both values are below 1: that is the point");
+  assert.match(body, /100 \/ zoom/, "the box grows by the same factor, so the picture still fills the stage");
+  const open = card.slice(card.indexOf("const b = watchBrowser = watchLease.browser;"));
+  assert.match(open.slice(0, 900), /applyQueueZoom\(b\)/, "and applies it the moment the embed opens");
+  ok("the embed is zoomed out so the provider's own controls are clickable");
 }
 
 console.log('queue-actor-registration (' + passed + ' passed)');
