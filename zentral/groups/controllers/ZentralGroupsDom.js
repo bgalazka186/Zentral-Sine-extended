@@ -547,22 +547,14 @@
                   "zentral-tabgroup-tooltip-container",
                 );
                 if (panel && container && group) {
-                  let tabs = this.getDirectTabs(group);
-                  container.replaceChildren();
-                  const queue = window.ZentralVideoPreview?.watchQueue;
+                  const tabs = this.getDirectTabs(group);
+                  const content = document.createDocumentFragment();
                   const urls = new Map(tabs.map(tab => [tab, cardTabURL(tab)]));
-                  const entries = queue ? tabs.map(tab => ({ title: tab.label, url: urls.get(tab) })).filter(queue.eligible) : [];
-                  if (entries.length) {
-                    const play = document.createElement("button"); play.type = "button";
-                    play.textContent = "▶  Play group in Video";
-                    play.addEventListener("click", () => { if (queue.start(entries)) panel.hidePopup?.(); });
-                    container.appendChild(play);
-                  }
                   if (tabs.length === 0) {
                     const div = document.createElement("div");
                     div.textContent = "No tabs";
                     div.style.color = "var(--text-color, inherit)";
-                    container.appendChild(div);
+                    content.appendChild(div);
                   } else {
                     tabs.forEach((tab) => {
                       const row = document.createElement("div");
@@ -586,7 +578,7 @@
                         row.setAttribute("data-unloaded", "true");
                       }
 
-                      lifecycle.listen(row, "click", (e) => {
+                      row.addEventListener("click", (e) => {
                         if (e.target.closest(".zentral-tooltip-close-btn"))
                           return;
                         e.preventDefault();
@@ -651,7 +643,7 @@
                           `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>`,
                         ),
                       );
-                      lifecycle.listen(closeBtn, "click", (e) => {
+                      closeBtn.addEventListener("click", (e) => {
                         e.preventDefault();
                         e.stopPropagation();
                         if (window.gBrowser && tab) {
@@ -679,11 +671,13 @@
                           row.style.marginBottom = "0";
                         });
                         setTimeout(() => {
+                          if (row.parentNode !== container) return;
                           row.remove();
                           if (
                             container.querySelectorAll(".zentral-tooltip-row")
                               .length === 0
                           ) {
+                            container.replaceChildren();
                             const div = document.createElement("div");
                             div.textContent = "No tabs";
                             div.style.color = "var(--text-color, inherit)";
@@ -695,9 +689,10 @@
                       row.appendChild(icon);
                       row.appendChild(textCol);
                       row.appendChild(closeBtn);
-                      container.appendChild(row);
+                      content.appendChild(row);
                     });
                   }
+                  container.replaceChildren(content);
                   if (panel.openPopup)
                     panel.openPopup(
                       labelContainer,

@@ -158,7 +158,7 @@
         );
       }
       function flushGesture() {
-        clearTimeout(gestureTick);
+        if (gestureTick !== null) window.cancelAnimationFrame(gestureTick);
         gestureTick = null;
         if (!pendingRect) return;
         rect = pendingRect;
@@ -174,7 +174,7 @@
         const previous = drag;
         const canceled = ["pointercancel", "blur"].includes(event?.type);
         if (canceled) {
-          clearTimeout(gestureTick);
+          if (gestureTick !== null) window.cancelAnimationFrame(gestureTick);
           gestureTick = null;
           pendingRect = null;
         } else flushGesture();
@@ -659,7 +659,7 @@
                     y: drag.start.y + dy,
                   });
               if (gestureTick === null)
-                gestureTick = setTimeout(flushGesture, 32);
+                gestureTick = window.requestAnimationFrame(flushGesture);
             },
             true,
           );

@@ -157,12 +157,12 @@
         close() {},
         destroy() {},
       };
-      let feedbackTimer = null, finishResize = null,
+      let pictureSettle = null, feedbackTimer = null, finishResize = null,
         seeking = false,
         progressTimer = null;
       function cancelResize(destroy = false) {
         if (destroy) {
-          clearTimeout(feedbackTimer);
+          clearTimeout(feedbackTimer); clearTimeout(pictureSettle);
           enlarged.destroy();
           clearTimeout(progressTimer);
           progressTimer = null;
@@ -217,10 +217,17 @@
           deps.picture.appendChild(deps.previewModeNotice);
           deps.pictureObserver = new ResizeObserver(() => {
             if (deps.box?.hasAttribute("data-window-resizing")) return;
-            captionLayout.invalidate(deps.captionNode);
-            if (deps.featureOn(deps.DISPLAY_CAP_PREF))
-              deps.nextStillCapture = 0;
-            wakePaint();
+            clearTimeout(pictureSettle);
+            if (!deps.current || deps.disposed) return;
+            // CSS scales the existing surface during a sidebar animation. Only request
+            // a newly sized capture once the box settles, not once per observer delivery.
+            pictureSettle = setTimeout(() => {
+              pictureSettle = null;
+              if (deps.disposed || !deps.current || deps.box?.hasAttribute("data-window-resizing")) return;
+              captionLayout.invalidate(deps.captionNode);
+              if (deps.featureOn(deps.DISPLAY_CAP_PREF)) deps.nextStillCapture = 0;
+              wakePaint();
+            }, 100);
           });
           deps.pictureObserver.observe(deps.picture);
           deps.sourceList = document.createElement("div");
@@ -313,17 +320,22 @@
             } catch (_) {
               return;
             }
+            let frame = null, nextHeight = null;
+            const flush = () => {
+              frame = null;
+              if (nextHeight !== null && deps.heightPx !== nextHeight) { deps.heightPx = nextHeight; fitPicture(); }
+            };
             const move = (e) => {
               if (e.pointerId !== pointerId) return;
-              deps.heightPx = Math.round(
-                Math.max(90, Math.min(800, initial + e.clientY - startY)),
-              );
-              fitPicture();
+              nextHeight = Math.round(Math.max(90, Math.min(800, initial + e.clientY - startY)));
+              if (frame === null) frame = window.requestAnimationFrame(flush);
             };
             const end = (e) => {
               if (e?.pointerId != null && e.pointerId !== pointerId) return;
               if (finishResize !== end) return;
               finishResize = null;
+              if (frame !== null) window.cancelAnimationFrame(frame);
+              if (!e?.cancel) flush();
               grip.removeEventListener("pointermove", move);
               grip.removeEventListener("lostpointercapture", end);
               grip.removeEventListener("pointerup", end);
@@ -333,7 +345,7 @@
                 if (grip.hasPointerCapture(pointerId))
                   grip.releasePointerCapture(pointerId);
               } catch (_) {}
-              if (e?.cancel) return;
+              if (e?.cancel || nextHeight === null) return;
               deps.Services.prefs.setIntPref(deps.HEIGHT_PREF, deps.heightPx);
               deps.injectSetting();
             };

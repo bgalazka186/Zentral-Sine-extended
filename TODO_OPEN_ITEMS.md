@@ -7,12 +7,12 @@ Section 8 collects every question; section 9 has the assistant's own proposals.
 
 ## Next up: one lightweight watch queue (first in execution order)
 
-Goal: watch a video without running its full site or waking the other tabs. “Group” here means **the YouTube group Zentral already creates**, not an arbitrary Zen folder. These slices bring §§2.1–2.3 together. Verify each before starting the next.
+Goal: watch a video without running its full site or waking the other tabs. “Group” here means **the YouTube normal-tabs section created by oom333’s external Tab Groups 1.6**, not an arbitrary Zen folder. These slices bring §§2.1–2.3 together. Verify each before starting the next.
 
 ### Combined owner run (implementation and console tools are on the branch)
 
 1. **Playback and visibility [OWNER].** Open **Watch queue demo** in Read/Split (the optional handoff check runs in paste 2 below). Confirm opening, leaving and returning keeps one player. Scroll it partially and fully out of view, then close/reopen Notes. When you can hear it, confirm Video still lists it. After **Unload video**, confirm silence. Automated DOM checks cannot establish audibility.
-2. **Groups [OWNER].** Use **Play group in Video** on a group containing sleeping YouTube tabs and a non-video URL. Confirm order, no wakeups, Next/Previous, and automatic advance at the end of a VOD. Expand **Playlist** to jump, shuffle the upcoming items or mark watched. Nothing should remove or reorder tabs in the source group.
+2. **Groups [OWNER].** Use **Play YouTube group** on a group containing sleeping YouTube tabs and a non-video URL. Confirm order, no wakeups, Next/Previous, and automatic advance at the end of a VOD. Expand **Playlist** to jump, shuffle the upcoming items or mark watched. Nothing should remove or reorder tabs in the source group.
 3. **Game Mode [OWNER].** Enter and exit with a playing video; repeat with an unloaded queue. The playing source stays available in Video, the idle queue stays idle, and controls keep working while periodic discovery is suspended.
 4. **Resource acceptance [OWNER, after functional checks].** Use the two-paste runbook in `additional/video/README.md`: `live-check.js` for UI and window state, then `video-ab.js` for the automated idle, site/embed, embed/site and unloaded sequence. Exclude blocked, paused or different-quality runs. Keep §1.11 (Task Manager discrepancy) separate. Do not claim savings from DOM counts.
 
@@ -221,7 +221,7 @@ Design points: a play queue; "mini" and "audio" modes; preserve playback and the
 
 ### 2.2 Tab-group hook: a YouTube folder becomes a playlist (owner request)
 
-Use the existing Zentral YouTube group card as the entry point. See **Next up**, steps 3–4, for delivery order and sleeping-tab guarantees. No folder naming or colour convention is required.
+Use the external Tab Groups 1.6 YouTube header as the entry point. See **Next up**, steps 3–4, for delivery order and sleeping-tab guarantees. No folder naming or colour convention is required.
 
 ### 2.3 Video pasted into a note (owner request)
 
@@ -382,7 +382,7 @@ For the remaining machine-specific work, use the same first paste with two norma
 - Q7. Is hardware acceleration on, and which GPU and Windows version?
 - Q8. Which Transparent Zen features are on (blur, animations, compact sidebar type)? Which Arc blur values do you use?
 - Q9. Mini player: may it need an external program (mpv + yt-dlp), or must everything live inside the browser?
-- Q10. Playlist entry point settled: the existing Zentral YouTube group card. Proposed default: keep watched tabs; any destructive cleanup is a separate explicit action.
+- Q10. Playlist entry point settled: the external Tab Groups 1.6 YouTube header. Proposed default: keep watched tabs; any destructive cleanup is a separate explicit action.
 - Q11. Priority: performance, mini player, video in notes, export with pictures, translation: which order? (The proposed order is at the top.)
 - Q12. Hardcore mode: for "core functionality" I propose to keep reminders scheduling, panels open/close, Triple View recovery, the cheap layout pass, the Settings window and Notes editing, and switch off the rest. Agree?
 - Q13. Light profile: may Boost change the other mods' preferences (with a visible list and one-click undo)?

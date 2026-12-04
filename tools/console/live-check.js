@@ -320,6 +320,18 @@
     const tools = document.querySelector("#zentral-video-preview .zvp-tools > summary");
     return !tools || !runtime?.settingsText ? {skip:"Video tools not mounted"} : tools.textContent === runtime.settingsText("Video controls") || "Video tools retained a stale label";
   });
+  check("video", "playlist buttons belong only to external Tab Groups headers", () => {
+    const buttons=Array.from(document.querySelectorAll(".zvp-site-play"));
+    if(!buttons.length) return {skip:"no external YouTube group button mounted in this window"};
+    const parents=new Set();
+    for(const b of buttons) {
+      const h=b.parentElement;
+      if(!h?.matches('.zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"][data-label]') || parents.has(h))
+        return "misplaced or duplicate group button";
+      parents.add(h);
+    }
+    return true;
+  });
   check("video", "one managed player agrees with the live DOM", () => {
     const owner = window.ZentralMediaPlayer;
     if (!owner) return { skip: "no shared player owner in this window" };

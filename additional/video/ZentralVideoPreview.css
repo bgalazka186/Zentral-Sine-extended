@@ -1052,3 +1052,11 @@
 /* Discovery is visible in the empty card without having to open the controls. */
 #zentral-video-preview#zentral-video-preview > button.zvp-find-video { width: auto !important; max-width: none !important; height: auto !important; }
 #zentral-video-preview > .zvp-find-video::after { content: attr(data-zvp-label); margin-inline-start: .35em; }
+/* Keep each hit target in the layout and reachable by Tab, without displaying
+   either arrow just because the pointer is elsewhere over the picture or bar. */
+:root #zentral-video-preview#zentral-video-preview#zentral-video-preview button.zentral-video-preview-skip:not(:hover):not(:focus-visible) {
+  opacity: 0 !important;
+}
+.zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"] > .zvp-site-play { flex: 0 0 auto; align-self: center; appearance: none; border: none; border-radius: 4px; padding: 1px 4px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.zen-workspace-normal-tabs-section > .zsg-header[zsg-empty] > .zvp-site-play { display: none; }
+.zen-workspace-normal-tabs-section > .zsg-header > .zvp-site-play:is(:hover,:focus-visible) { background: color-mix(in srgb,currentColor 15%,transparent); }

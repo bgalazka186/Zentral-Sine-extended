@@ -2912,7 +2912,7 @@ const __zentralEmbeddedLoader = (function () {
         );
       }
       function flushGesture() {
-        clearTimeout(gestureTick);
+        if (gestureTick !== null) window.cancelAnimationFrame(gestureTick);
         gestureTick = null;
         if (!pendingRect) return;
         rect = pendingRect;
@@ -2928,7 +2928,7 @@ const __zentralEmbeddedLoader = (function () {
         const previous = drag;
         const canceled = ["pointercancel", "blur"].includes(event?.type);
         if (canceled) {
-          clearTimeout(gestureTick);
+          if (gestureTick !== null) window.cancelAnimationFrame(gestureTick);
           gestureTick = null;
           pendingRect = null;
         } else flushGesture();
@@ -3413,7 +3413,7 @@ const __zentralEmbeddedLoader = (function () {
                     y: drag.start.y + dy,
                   });
               if (gestureTick === null)
-                gestureTick = setTimeout(flushGesture, 32);
+                gestureTick = window.requestAnimationFrame(flushGesture);
             },
             true,
           );
@@ -5526,12 +5526,12 @@ const __zentralEmbeddedLoader = (function () {
         close() {},
         destroy() {},
       };
-      let feedbackTimer = null, finishResize = null,
+      let pictureSettle = null, feedbackTimer = null, finishResize = null,
         seeking = false,
         progressTimer = null;
       function cancelResize(destroy = false) {
         if (destroy) {
-          clearTimeout(feedbackTimer);
+          clearTimeout(feedbackTimer); clearTimeout(pictureSettle);
           enlarged.destroy();
           clearTimeout(progressTimer);
           progressTimer = null;
@@ -5586,10 +5586,17 @@ const __zentralEmbeddedLoader = (function () {
           deps.picture.appendChild(deps.previewModeNotice);
           deps.pictureObserver = new ResizeObserver(() => {
             if (deps.box?.hasAttribute("data-window-resizing")) return;
-            captionLayout.invalidate(deps.captionNode);
-            if (deps.featureOn(deps.DISPLAY_CAP_PREF))
-              deps.nextStillCapture = 0;
-            wakePaint();
+            clearTimeout(pictureSettle);
+            if (!deps.current || deps.disposed) return;
+            // CSS scales the existing surface during a sidebar animation. Only request
+            // a newly sized capture once the box settles, not once per observer delivery.
+            pictureSettle = setTimeout(() => {
+              pictureSettle = null;
+              if (deps.disposed || !deps.current || deps.box?.hasAttribute("data-window-resizing")) return;
+              captionLayout.invalidate(deps.captionNode);
+              if (deps.featureOn(deps.DISPLAY_CAP_PREF)) deps.nextStillCapture = 0;
+              wakePaint();
+            }, 100);
           });
           deps.pictureObserver.observe(deps.picture);
           deps.sourceList = document.createElement("div");
@@ -5682,17 +5689,22 @@ const __zentralEmbeddedLoader = (function () {
             } catch (_) {
               return;
             }
+            let frame = null, nextHeight = null;
+            const flush = () => {
+              frame = null;
+              if (nextHeight !== null && deps.heightPx !== nextHeight) { deps.heightPx = nextHeight; fitPicture(); }
+            };
             const move = (e) => {
               if (e.pointerId !== pointerId) return;
-              deps.heightPx = Math.round(
-                Math.max(90, Math.min(800, initial + e.clientY - startY)),
-              );
-              fitPicture();
+              nextHeight = Math.round(Math.max(90, Math.min(800, initial + e.clientY - startY)));
+              if (frame === null) frame = window.requestAnimationFrame(flush);
             };
             const end = (e) => {
               if (e?.pointerId != null && e.pointerId !== pointerId) return;
               if (finishResize !== end) return;
               finishResize = null;
+              if (frame !== null) window.cancelAnimationFrame(frame);
+              if (!e?.cancel) flush();
               grip.removeEventListener("pointermove", move);
               grip.removeEventListener("lostpointercapture", end);
               grip.removeEventListener("pointerup", end);
@@ -5702,7 +5714,7 @@ const __zentralEmbeddedLoader = (function () {
                 if (grip.hasPointerCapture(pointerId))
                   grip.releasePointerCapture(pointerId);
               } catch (_) {}
-              if (e?.cancel) return;
+              if (e?.cancel || nextHeight === null) return;
               deps.Services.prefs.setIntPref(deps.HEIGHT_PREF, deps.heightPx);
               deps.injectSetting();
             };
@@ -11445,7 +11457,78 @@ __zentralShim.register = function (def) {
           if(typeof gBrowser.explicitUnloadTabs!=='function' || (await gBrowser.explicitUnloadTabs([tab]))===false) return false;
           if(sleepOffer===offer) { sleepOffer=null; watchControls(); } return true;
         }
+        // oom333/zen-tab-groups v1.6.0: makeHeader/updateHeader/groupTabs. The mod
+        // marks a section header and its individual members; it does not use a Firefox
+        // group as its card. No fallback to Zentral groups, folder labels or all tabs.
+        const siteSection = ".zen-workspace-normal-tabs-section";
+        const siteHeader = '.zsg-header[context="zsg-header-menu"][data-label]';
+        const groupObservers = new Map();
+        function youtubeHeader(h) {
+          if (!h.matches?.(siteHeader) || !h.parentElement?.matches(siteSection)) return false;
+          const site=h.getAttribute("data-site"), label=h.getAttribute("data-label");
+          if (site) return /^(?:www\.)?(?:youtube\.com|youtu\.be)(?:\/|$)/i.test(site);
+          // Configured sections lack data-site. Support renamed site sections via the
+          // provider's configuration; the shipped default is labelled YouTube.
+          try {
+            const sections=JSON.parse(Services.prefs.getStringPref("zen.sitegroups.sections","null"));
+            if(Array.isArray(sections)) {
+              const match=sections.find(s=>s.name?.trim()===label);
+              if(match) return match.sites?.some(v=>/^(?:www\.)?(?:youtube\.com|youtu\.be)(?:\/|$)/i.test(v));
+            }
+          } catch (_) {}
+          return /^youtube$/i.test(label);
+        }
+        function playSiteGroup(h) {
+          if (!enabled() || !h.isConnected || !youtubeHeader(h)) return "";
+          if (watchItems.length || window.ZentralMediaPlayer?.current || handoffBusy) return t("Close the current player or queue first");
+          const label=h.getAttribute("data-label"), items=[];
+          for (const child of h.parentElement.children) {
+            // Only split wrappers explicitly stamped by the external mod can contribute children.
+            const members=child.getAttribute("zsg-split")===label ? child.querySelectorAll("tab[zsg-group]") : [child];
+            for (const tab of members) {
+              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
+              let url;
+              if(tab.discarded || tab.hasAttribute("pending") || tab.hasAttribute("discarded") || (tab.hasAttribute("zen-dormant") && tab.getAttribute("zen-dormant")!=="false")) {
+                try { url=tab.__SS_lazyData?.url || (window.SessionStore || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore).getLazyTabValue(tab,"url"); } catch (_) {}
+              } else url=tab.linkedBrowser?.currentURI?.spec;
+              const item={url,title:tab.label};
+              if(watchEntry(item)?.src.startsWith("https://www.youtube-nocookie.com/embed/")) items.push(item);
+            }
+          }
+          if(!items.length) return t("No YouTube videos in this group");
+          return watchQueue.start(items) ? "" : t("Player unavailable");
+        }
+        function decorateSiteHeader(h) {
+          if(!h.matches?.(siteHeader)) return;
+          const old=h.querySelector(".zvp-site-play");
+          if(!youtubeHeader(h)) { old?.remove(); return; }
+          if(old) return;
+          const button=document.createElement("button"); button.type="button"; button.className="zvp-site-play";
+          button.textContent="▶"; button.title=t("Play YouTube group"); button.setAttribute("aria-label",button.title);
+          for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
+          button.addEventListener("click",e=>{e.stopPropagation(); button.title=playSiteGroup(h) || t("Play YouTube group");});
+          h.append(button);
+        }
+        function clearSiteGroups() {
+          for(const [section,observer] of groupObservers) {
+            observer.disconnect(); section.querySelectorAll(".zvp-site-play").forEach(b=>b.remove());
+          }
+          groupObservers.clear();
+        }
+        function syncSiteGroups() {
+          if(disposed || !enabled()) { clearSiteGroups(); return; }
+          for(const [section,observer] of groupObservers) if(!section.isConnected) { observer.disconnect(); groupObservers.delete(section); }
+          for(const section of document.querySelectorAll(siteSection)) {
+            if(groupObservers.has(section)) continue;
+            section.querySelectorAll(":scope > " + siteHeader).forEach(decorateSiteHeader);
+            const observer=new MutationObserver(records=>{
+              for(const rec of records) for(const el of rec.addedNodes) decorateSiteHeader(el);
+            });
+            observer.observe(section,{childList:true}); groupObservers.set(section,observer);
+          }
+        }
         const onPref = () => {
+          syncSiteGroups();
           if (enabled()) start();
           else { closeWatch(); stop(); }
           syncCompactVisibility();
@@ -11662,6 +11745,9 @@ __zentralShim.register = function (def) {
         };
         const onLanguageChange = () => {
           box?._translateTools?.();
+          for(const section of groupObservers.keys()) for(const b of section.querySelectorAll(".zvp-site-play")) {
+            b.title=t("Play YouTube group"); b.setAttribute("aria-label",b.title);
+          }
           const ui = watchCard?._controls;
           if (ui) {
             ui.name.textContent = t("Watch queue"); watchCard.setAttribute("aria-label",ui.name.textContent);
@@ -11763,6 +11849,7 @@ __zentralShim.register = function (def) {
         window.addEventListener("scroll", onVisibilityWake, true);
         function destroy() {
           if (disposed) return;
+          clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           closeWatch();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the
           // property if it is still OUR getter — a newer instance may have replaced it.
@@ -11946,6 +12033,8 @@ __zentralShim.register = function (def) {
               !!box?.isConnected && !box.hidden && !nativePreviewDeferred(),
           }),
         };
+        window.addEventListener("ZenWorkspacesUIUpdate",syncSiteGroups); syncSiteGroups();
+        window.gZenWorkspaces?.promiseInitialized?.then?.(() => { if (!disposed) syncSiteGroups(); }, () => {});
         hookSettings();
         syncCompactVisibility();
         // OW-94: the shared pause switch drives the discovery/caption/visibility intervals through `scanIntervalMs`.

@@ -55,6 +55,7 @@
     }
   ],
   "externalPrefs": [
+    "zen.sitegroups.sections",
     "zen.tabs.vertical.right-side",
     "zen.workspace.bgalazka.panel_retry_limit",
     "ui.mouse.double_click_interval"
