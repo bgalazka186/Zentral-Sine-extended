@@ -11767,18 +11767,26 @@ __zentralShim.register = function (def) {
         let queueBigDrag = null;
         let queueBigTick = null;
         let queueBigPending = null;
+        // A GRIP'S WORTH, NOT A HAIR'S BREADTH. 28 px of card left at the bottom is 28 px of
+        // picture and no toolbar: the owner could see a sliver and still not reach a single
+        // control, which is the same dead end as being off screen. Every edge therefore keeps
+        // at least a grip plus the card's head (a reachable button) visible, on a card that is
+        // at least that big to begin with.
+        const QUEUE_BIG_KEEP_X = 48, QUEUE_BIG_KEEP_Y = 40;
         function queueBigBounds(next) {
           const margin = 4;
           const maxW = Math.max(160, window.innerWidth - margin * 2);
           const maxH = Math.max(120, window.innerHeight - margin * 2);
           const w = Math.min(Math.max(160, next.w), maxW);
           const h = Math.min(Math.max(120, next.h), maxH);
+          const keepX = Math.min(QUEUE_BIG_KEEP_X, w);
+          const keepY = Math.min(QUEUE_BIG_KEEP_Y, h);
           return {
             w, h,
-            // Keep at least a grip's worth of the card on screen: a card dragged fully past an
-            // edge could never be grabbed back.
-            x: Math.min(Math.max(margin - w + 48, next.x), window.innerWidth - 48),
-            y: Math.min(Math.max(0, next.y), window.innerHeight - 28),
+            // A card dragged fully past an edge could never be grabbed back; a card shrunken
+            // into a sliver could be seen but never used.
+            x: Math.min(Math.max(margin - w + keepX, next.x), window.innerWidth - keepX),
+            y: Math.min(Math.max(margin - h + keepY, next.y), window.innerHeight - keepY),
           };
         }
         function applyQueueBigRect() {
@@ -11810,10 +11818,12 @@ __zentralShim.register = function (def) {
             Math.round((queueBigZoom + delta) * 100) / 100));
           if (watchBrowser) applyQueueZoom(watchBrowser);
           if (watchCard) watchCard.setAttribute('data-big-zoom', String(Math.round(queueBigZoom * 100)));
+          queueBigSave();
           return queueBigZoom;
         }
         function queueBigReset() {
           queueBigRect = null; queueBigZoom = 1;
+          queueBigForget();
           if (watchCard) watchCard.removeAttribute('data-big-zoom');
           if (watchBrowser) applyQueueZoom(watchBrowser);
           applyQueueBigRect();
@@ -11858,6 +11868,105 @@ __zentralShim.register = function (def) {
           ui.toggle.setAttribute('aria-expanded', 'false');
           box?.removeAttribute('data-playlist-menu');
           return true;
+        }
+        // ---- remembering the window's place (6j.4) ---------------------------------------
+        // NO NEW SETTING. `enlarged_remember_position` already means "put the enlarged video
+        // back where I left it", and `enlarged_width|height|position` already hold that place,
+        // so the queue card -- the other enlarged window -- reads and writes the same three.
+        // Reading is gated on the flag (default off: centred every time, exactly as before) and
+        // writing happens only while the flag is on, so a card that is never remembered can
+        // never overwrite the clone's own place. The zoom travels INSIDE the position object as
+        // an extra field: the clone's parser reads x/y and ignores what it does not know, so a
+        // remembered scale costs nobody a new preference.
+        const QUEUE_BIG_PREF = 'zen.workspace.zentral.video_preview.';
+        function queueBigRemembering() {
+          try {
+            return !!Services.prefs.getBoolPref(QUEUE_BIG_PREF + 'enlarged_remember_position', false);
+          } catch (_) { return false; }
+        }
+        function queueBigStored() {
+          if (!queueBigRemembering()) return null;
+          try {
+            const prefs = Services.prefs;
+            const w = Number(prefs.getIntPref(QUEUE_BIG_PREF + 'enlarged_width', 1280));
+            const h = Number(prefs.getIntPref(QUEUE_BIG_PREF + 'enlarged_height', 720));
+            if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+            // An empty or corrupt value is the normal state of a fresh profile, not an error:
+            // it falls back to the default placement instead of throwing on the way in.
+            const pos = JSON.parse(prefs.getStringPref(QUEUE_BIG_PREF + 'enlarged_position', '') || 'null');
+            if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return null;
+            const zoom = Number.isFinite(pos.zoom)
+              ? Math.min(QUEUE_BIG_Z.max, Math.max(QUEUE_BIG_Z.min, pos.zoom))
+              : 1;
+            // A place remembered on a bigger screen is CLAMPED, not trusted -- the same reason
+            // a dragged card keeps a grab-able edge on screen.
+            return { rect: queueBigBounds({ x: pos.x, y: pos.y, w, h }), zoom };
+          } catch (_) { return null; }
+        }
+        function queueBigRestore() {
+          if (queueBigRect) return false;   // moved in this session: never snap it back
+          const stored = queueBigStored();
+          if (!stored) return false;
+          queueBigRect = stored.rect;
+          queueBigZoom = stored.zoom;
+          if (watchCard && queueBigZoom !== 1)
+            watchCard.setAttribute('data-big-zoom', String(Math.round(queueBigZoom * 100)));
+          return true;
+        }
+        function queueBigSave() {
+          if (!queueBigRect || !queueBigRemembering()) return false;
+          try {
+            const prefs = Services.prefs;
+            const rect = queueBigBounds(queueBigRect);
+            prefs.setIntPref(QUEUE_BIG_PREF + 'enlarged_width', Math.max(1, Math.round(rect.w)));
+            prefs.setIntPref(QUEUE_BIG_PREF + 'enlarged_height', Math.max(1, Math.round(rect.h)));
+            prefs.setStringPref(QUEUE_BIG_PREF + 'enlarged_position', JSON.stringify({
+              version: 2, x: Math.round(rect.x), y: Math.round(rect.y), zoom: queueBigZoom,
+            }));
+            return true;
+          } catch (_) { return false; }
+        }
+        // ---- the window follows the browser window (6j.5) --------------------------------
+        // A card placed at 1200x700 near the right edge used to stay there when the window
+        // shrank: half the picture and every right-hand grip ended up off screen. One
+        // coalesced pass re-runs the same `queueBigBounds` the drag uses, so the window never
+        // ends up somewhere its own clamp would not allow -- and it SKIPS while a gesture is in
+        // flight, because re-clamping mid-drag fights the pointer that is moving the card.
+        let queueBigClampTick = null;
+        function queueBigClampNow() {
+          queueBigClampTick = null;
+          const card = watchCard;
+          if (!card || !card.hasAttribute('data-enlarged') || !queueBigRect) return false;
+          if (queueBigDrag || queueBigPending) return false;
+          const next = queueBigBounds(queueBigRect);
+          const same = ['x', 'y', 'w', 'h'].every((k) => Math.round(next[k]) === Math.round(queueBigRect[k]));
+          // Write the clamped value back too: otherwise the stored geometry stays off screen and
+          // the very next drag starts from a rect the pointer cannot reach.
+          if (!same) {
+            queueBigRect = next;
+            applyQueueBigRect();
+            queueBigSave();
+          }
+          return !same;
+        }
+        function queueBigClamp() {
+          if (queueBigClampTick !== null) return false;
+          if (typeof window.requestAnimationFrame !== 'function') return queueBigClampNow();
+          // One pass per frame, not one per resize event: a window drag emits dozens.
+          queueBigClampTick = window.requestAnimationFrame(queueBigClampNow);
+          return true;
+        }
+        function queueBigForget() {
+          // Reset is "back to the default place", so the remembered place has to go with it --
+          // otherwise the next open would put the card straight back where it was reset from.
+          if (!queueBigRemembering()) return false;
+          try {
+            const prefs = Services.prefs;
+            prefs.setIntPref(QUEUE_BIG_PREF + 'enlarged_width', 1280);
+            prefs.setIntPref(QUEUE_BIG_PREF + 'enlarged_height', 720);
+            prefs.setStringPref(QUEUE_BIG_PREF + 'enlarged_position', '');
+            return true;
+          } catch (_) { return false; }
         }
         function queueBigDragStart(event, mode, edge) {
           const card = watchCard;
@@ -11916,6 +12025,7 @@ __zentralShim.register = function (def) {
           if (!drag.moved) return;
           try { drag.target.releasePointerCapture(drag.id); } catch (_) {}
           applyQueueBigRect();
+          queueBigSave();
         }
         function mountQueueBigGrips() {
           const card = watchCard;
@@ -12009,6 +12119,7 @@ __zentralShim.register = function (def) {
             // A second, different meaning for the big view: it is a window now, so it takes the
             // stored geometry (or the default placement) and the provider's UI is scaled by the
             // one zoom value instead of being pinned at 100 %.
+            try { queueBigRestore(); } catch (_) {}
             try { applyQueueBigRect(); } catch (_) {}
             if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
             // The playlist is a preview surface; with the embed enlarged it would open behind
@@ -13326,6 +13437,8 @@ __zentralShim.register = function (def) {
         try { if (watchCard) syncWatchSurface(window.ZentralMediaPlayer?.current || null); } catch (_) {}
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
+          // Compact mode narrows the sidebar, which makes the viewport narrower too.
+          try { queueBigClamp(); } catch (_) {}
         });
         compactObserver.observe(document.documentElement, {
           attributes: true,
@@ -13387,6 +13500,12 @@ __zentralShim.register = function (def) {
           mount();
           runVisibilityWake();
         };
+        // The big card is a window in the viewport, so it follows the viewport -- including a
+        // compact-mode squeeze, which arrives as the same attribute change the observer above
+        // already watches. Both are coalesced into one frame.
+        const onBigViewportChange = () => { try { queueBigClamp(); } catch (_) {} };
+        window.addEventListener("sizemodechange", onBigViewportChange);
+        window.addEventListener("resize", onBigViewportChange);
         window.addEventListener("sizemodechange", onVisibilityWake);
         window.addEventListener("resize", onVisibilityWake);
         window.addEventListener(
@@ -13431,6 +13550,9 @@ __zentralShim.register = function (def) {
           visibilityObserver = null;
           window.removeEventListener("sizemodechange", onVisibilityWake);
           window.removeEventListener("resize", onVisibilityWake);
+          window.removeEventListener("resize", onBigViewportChange);
+          window.removeEventListener("sizemodechange", onBigViewportChange);
+          if (queueBigClampTick !== null) { try { window.cancelAnimationFrame(queueBigClampTick); } catch (_) {} queueBigClampTick = null; }
           window.removeEventListener(
             "zentral-video-enlarge-return",
             onVisibilityWake,

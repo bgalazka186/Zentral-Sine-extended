@@ -740,8 +740,8 @@ Every way into the enlarged state, and what each one does to the playlist:
 | 6 | Double-click the sidebar preview picture | same `canOpen()` guard **[done]** |
 | 7 | `Escape` / back from the big view | restores the card, `data-superseded` cleared **[done]** |
 | 8 | Enlarging while the queue holds the lease and the preview is collapsed | `syncPlaylistSurface()` runs on every yield-flag write and on `closeWatch()`, so the panel closes instead of hanging off a collapsed card — 6j.3 **[done]** |
-| 9 | Window resize / compact mode while enlarged | enlarged controller coalesces; queue card not re-clamped → 6j.5 **[todo]** |
-| 10 | `watchQueue.big(true)` from the console, any state | `setQueueBig` ends with `syncBigAvailability()` + `syncPlaylistSurface()` via the yield write, so a console call lands in the same guarded state as a click — 6j.2/6j.3 **[done]**, re-clamp still 6j.5 **[todo]** |
+| 9 | Window resize / compact mode while enlarged | one rAF-coalesced `queueBigClamp()` on `resize` / `sizemodechange` / the compact observer re-runs `queueBigBounds` and writes the clamped place back, skipping a gesture in flight — 6j.5 **[done]** |
+| 10 | `watchQueue.big(true)` from the console, any state | `setQueueBig` ends with `syncBigAvailability()` + `syncPlaylistSurface()` via the yield write, and entering restores the remembered place through the same clamp, so a console call lands in the same guarded state as a click — 6j.2/6j.3/6j.5 **[done]** |
 
 **The playlist rule, written down:** the panel lives on the *enlarged preview card*. It may only
 be open while that card is (a) connected, (b) `data-enlarged`, (c) not collapsed by
@@ -776,7 +776,7 @@ A test-only defect surfaced with this round: `tests/video-actor-contract.test.cj
 `syncBigAvailability`, inventing a Control action the actor does not implement. Fixed with a
 lookbehind so only a real assignment counts — the guard still catches a genuinely dead action.
 
-### 6j.4 [todo] Remember the window's place, like the enlarged clone does
+### 6j.4 [done] Remember the window's place, like the enlarged clone does
 The clone already persists `enlarged_position` / `enlarged_width|height` through preferences.
 The queue card uses CSS variables only, so it forgets on every close. Reuse the same two
 preferences (the owner's rule: no new settings) behind the existing `enlarged_remember_position`
@@ -784,11 +784,31 @@ flag, and add a "reset" path (the Fit button already exists). Tests: the value r
 through a fake `Services.prefs`, and a corrupt stored value falls back to the default placement
 instead of throwing.
 
-### 6j.5 [todo] Clamp on resize, compact mode and multiple windows
+Shipped: `queueBigRemembering()` reads the existing `enlarged_remember_position` flag (default
+off, so nothing changes for anyone who never turned it on), `queueBigStored()` reads
+`enlarged_width|height|position` and clamps them, `queueBigRestore()` runs on entering the big
+view but never over a card already placed this session, and `queueBigSave()` (drag end, zoom
+change) writes back only while the flag is on — so a card that is never remembered can never
+overwrite the clone's own place. The scale rides inside the position JSON as a `zoom` field the
+clone's parser ignores, which is how P3 shipped without a new preference. `queueBigReset()` also
+`queueBigForget()`s, otherwise the next open returns to the place you just reset from.
+Proof: `tests/queue-big-remember.test.cjs` (7 passed) — the flag gates both directions, the
+round-trip, the corrupt-value table (including a throwing pref reader) and "no new setting".
+
+### 6j.5 [done] Clamp on resize, compact mode and multiple windows
 A card placed at 1200×700 near the right edge stays there when the window shrinks to 700 px
-wide, so it hangs off screen. Add one `resize` handler that re-runs `queueBigBounds`, the same
-way `ZentralVideoEnlarge` coalesces its own geometry, and skip it while a gesture is in flight.
-Tests: shrink, grow, and a card pinned in each corner keeps ≥48 px visible.
+wide, so it hangs off screen. Shipped as `queueBigClamp()` → one `requestAnimationFrame` → `queueBigClampNow()`, wired to
+`resize`, `sizemodechange` and the existing compact observer (a compact squeeze narrows the
+viewport too); it returns early while `queueBigDrag` or `queueBigPending` is live, skips a
+same-rect pass, and **writes the clamped rect back** so the stored geometry is never off screen.
+Two changes came out of writing the test:
+- the bottom bound was 28 px, which after a shrink is a sliver of picture with **no toolbar** —
+  visible and unusable. The bounds are now named constants, 48×40, applied on all four sides
+  (`QUEUE_BIG_KEEP_X` / `_Y`), so the kept part is a grip *and* a head with a button.
+- the corners now bound `x`/`y` symmetric to the existing `margin`, so a card cannot be pushed
+  above the viewport either.
+Proof: `tests/queue-big-remember.test.cjs` case 7 (shrink, no-op, grow, four corners, gesture in
+flight) and `big-view-paths` case 7 (the source contract).
 
 ### 6j.6 [todo] Dragging the picture itself — possible only if the panel loses the browser
 The honest limitation, restated: a drag started on the `<browser>` never reaches HTML. Making

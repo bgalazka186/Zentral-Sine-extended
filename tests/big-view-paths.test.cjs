@@ -106,12 +106,27 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 
 // ---- 7. a dragged card can always be grabbed again -----------------------------------------
 {
-  const at = card.indexOf('function queueBigBounds(next)');
-  const body = card.slice(at, at + 700);
-  assert.match(body, /margin - w \+ 48/, 'the card cannot be dragged entirely off the left');
-  assert.match(body, /window\.innerWidth - 48/, 'nor the right');
-  assert.match(body, /window\.innerHeight - 28/, 'nor the bottom');
-  ok('a moved card always keeps a grabbable edge on screen');
+  // The constants sit just above the function, so the slice starts at them.
+  const body = card.slice(card.indexOf('const QUEUE_BIG_KEEP_X = 48,'),
+    card.indexOf('function applyQueueBigRect()', card.indexOf('function queueBigBounds(next)')));
+  // A grip's worth of the card on every side. The height is a head with a button (40 px), not
+  // a hairline: 28 px of picture and no toolbar is a card you can see and not use.
+  assert.match(body, /const QUEUE_BIG_KEEP_X = 48, QUEUE_BIG_KEEP_Y = 40;/, 'two named constants');
+  assert.match(body, /margin - w \+ keepX/, 'the card cannot be dragged entirely off the left');
+  assert.match(body, /window\.innerWidth - keepX/, 'nor the right');
+  assert.match(body, /margin - h \+ keepY/, 'nor above the top');
+  assert.match(body, /window\.innerHeight - keepY/, 'nor below the bottom');
+  // And the bound is applied on the way in, not only while dragging (6j.5).
+  assert.match(card, /function queueBigClampNow\(\)/, 'one function re-applies the bound');
+  assert.match(card, /queueBigClampTick = window\.requestAnimationFrame\(queueBigClampNow\)/,
+    'coalesced to one pass per frame, because a window drag emits dozens of resizes');
+  assert.match(card, /if \(queueBigDrag \|\| queueBigPending\) return false;/,
+    'the pass is skipped while a gesture is in flight');
+  assert.match(card, /window\.addEventListener\("resize", onBigViewportChange\)/,
+    'the window follows the browser window');
+  assert.match(card, /compactObserver[\s\S]{0,220}queueBigClamp\(\)/,
+    'and a compact-mode squeeze counts as a viewport change');
+  ok('a moved card always keeps a grabbable edge on screen, and follows the window');
 }
 console.log('big-view-paths (' + passed + ' passed)');
 
