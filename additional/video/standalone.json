@@ -3,13 +3,15 @@
   "themeId": "zentral-video-preview",
   "name": "Zentral Sidebar Video Preview",
   "description": "Video preview card in Zen's sidebar: pick a playing video from any tab, see it live, control playback, captions and a temporary enlarged view. Standalone part of Zentral Extended.",
-  "version": "3.5.1",
+  "version": "3.5.2",
   "entry": "ZentralVideoPreview.uc.js",
   "output": "ZentralVideoPreview.standalone.uc.js",
   "settings": "settings.json",
   "css": "ZentralVideoPreview.css",
   "loader": "__zentralVideoLoader",
-  "sharedSources": ["loader/ZentralMediaPlayer.js"],
+  "sharedSources": [
+    "loader/ZentralMediaPlayer.js"
+  ],
   "include": [
     "controllers/ZentralVideoCaptionLayout.js",
     "controllers/ZentralVideoCaptions.js",

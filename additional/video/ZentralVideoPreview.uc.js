@@ -3120,7 +3120,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-10-04-25-regression-fix";
+        const BUILD = "video-preview-2026-12-02-26-window-and-twitch";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3640,7 +3640,14 @@
           if (/^[\w-]{11}$/.test(id || '')) src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1';
           else if (['www.twitch.tv','twitch.tv','m.twitch.tv'].includes(u.hostname)) {
             const channel = /^\/(\w{1,25})\/?$/.exec(u.pathname), vod = /^\/videos?\/(\d{1,20})\/?$/.exec(u.pathname);
-            if (channel || vod) src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
+            // A one-word path is a channel UNLESS it is one of Twitch's own pages: "/directory"
+            // is a page, not a streamer, and queueing it would autoplay a channel that does not
+            // exist. This list is Twitch's reserved top-level paths, not a preference.
+            const reserved = new Set(['directory','videos','settings','subscriptions','inventory','wallet',
+              'drops','search','p','downloads','jobs','turbo','friends','following','store','prime','legal',
+              'privacy','about','jobs','creatorcamp','security','collections','product','purchases','messages','popout']);
+            if ((channel || vod) && !(channel && reserved.has(channel[1].toLowerCase())))
+              src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
           }
           if (!src) { watchFailed('no supported player for this page', u.hostname + u.pathname.slice(0, 60)); return null; }
           // The original page, kept for "open the full site" when an embed refuses to play.
@@ -3735,6 +3742,21 @@
           editing: false,
         };
 
+        // 2.3b: the queue writes itself into a note. The notes sheet owns the store, so this is one
+        // custom event with a reply written back into `detail` -- no direct call into another mod,
+        // and a missing or refusing sheet is a sentence the owner reads, not a silent no-op.
+        function saveQueueToNote() {
+          if (!watchItems.length) return false;
+          const detail = {
+            items: watchItems.map(entry => ({ url: entry.url || entry.src, title: entry.title })),
+            title: t("Watch queue"),
+          };
+          try { window.dispatchEvent(new CustomEvent("zentral-notes-save-playlist", { detail })); }
+          catch (error) { watchFailed('could not hand the queue to Notes', error); return false; }
+          if (detail.ok) { notifyQueue(t("Playlist saved to a note")); return true; }
+          notifyQueue(t("Notes did not take the playlist"));
+          return false;
+        }
         // The Queue owns playback; this is a second view of the same window-local list,
         // mounted only on the enlarged card. Nothing here creates a player or a lease.
         let playQueue = null, playQueueOff = null;
@@ -3771,16 +3793,18 @@
           const mark = button("", "✓", () => queueView.mark(), "mark");
           const shuffle = button("", "⇄", () => queueView.shuffle(), "shuffle");
           const big = button("", "⛶", () => setQueueBig(true), "big");
+          const toNote = button("", "✎", () => saveQueueToNote(), "to-note");
           const closeQueue = button("", "✕", () => queueView.close(), "close");
           const iconTitles = { prev:t("Previous"), play:t("Play"), next:t("Next"), edit:t("Reorder playlist"),
             earlier:t("Move earlier"), later:t("Move later"), mark:t("Mark watched"),
-            shuffle:t("Shuffle upcoming"), big:t("Big queue view"), close:t("Close queue") };
+            shuffle:t("Shuffle upcoming"), big:t("Big queue view"), toNote:t("Save playlist to a note"),
+            close:t("Close queue") };
           for (const [key, title] of Object.entries(iconTitles))
-            { const node = { prev, play, next, edit, earlier, later, mark, shuffle, big, close: closeQueue }[key];
+            { const node = { prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, close: closeQueue }[key];
               node.title = title; node.setAttribute("aria-label", title); }
           transport.append(prev, play, next);
           reorder.append(edit, earlier, later, mark, shuffle);
-          queue.append(big, closeQueue);
+          queue.append(big, toNote, closeQueue);
           panel.append(head, list, transport, reorder, queue);
           bar.append(toggle);
           box.append(panel);
@@ -3866,7 +3890,7 @@
             box.removeEventListener("zentral-video-escape", onEscapeProbe);
           };
           playQueue = {
-            ui: { toggle, panel, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },
+            ui: { toggle, panel, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, closeQueue, revision: -1, session: -1 },
             isOpen: () => !panel.hidden,
             refresh: () => refreshMenu(),
             toggle: () => toggleMenu(),
@@ -4067,8 +4091,14 @@
         // buttons -- not centred over the middle of the page where it covers what you were
         // doing. This is a PLACEMENT, not a state: it is recomputed from the viewport on every
         // apply, so it always fits and never needs storing.
-        const QUEUE_BIG_NOMINAL = { w: 1280, h: 720 };
+        // A NARROWER CLIP THAN 1280 (owner: "by default it is very wide"). The clone opens a
+        // video-sized window; the queue card carries a head and a toolbar under the same picture,
+        // so at 1280 it reads as a wall and covers the page. It opens at the sidebar's own width
+        // plus a margin -- wide enough for the picture, narrow enough to leave the page usable --
+        // and the owner can still size it to anything with the edges.
+        const QUEUE_BIG_NOMINAL = { w: 960, h: 540 };
         const QUEUE_BIG_TRIM_H = 74;   // head + toolbar, the same trim the stage height uses
+        const QUEUE_BIG_MAX_H = 0.72;  // never taller than 72 % of the viewport
         function queueBigSidebarRight() {
           try {
             const root = document.documentElement;
@@ -4076,6 +4106,18 @@
             if (root.hasAttribute('zen-sidebar-right') && root.getAttribute('zen-sidebar-right') !== 'false') return true;
             return !!Services.prefs.getBoolPref('zen.tabs.vertical.right-side', false);
           } catch (_) { return false; }
+        }
+        // How wide the sidebar itself is, so "narrower" is relative to the window the owner is in
+        // rather than a number picked here. Falls back to a third of the viewport.
+        function queueBigSidebarWidth() {
+          try {
+            for (const id of ['#tabbrowser-tabs', '#vertical-tabs', '#zen-tabbox-wrapper']) {
+              const node = document.querySelector?.(id);
+              const w = node?.getBoundingClientRect?.().width || 0;
+              if (w > 40) return w;
+            }
+          } catch (_) {}
+          return 0;
         }
         function queueBigDefaultRect() {
           const gap = Math.min(12, window.innerWidth / 4, window.innerHeight / 4);
@@ -4094,11 +4136,20 @@
             }
           } catch (_) {}
           bottomGap = Math.min(bottomGap, window.innerHeight / 3);
+          // The target width: the clip, softly capped by the viewport and never more than
+          // "the sidebar's width + the picture" -- a window that leaves the page readable.
+          const sideW = queueBigSidebarWidth();
+          const targetW = sideW > 40
+            ? Math.min(QUEUE_BIG_NOMINAL.w + 220, Math.max(620, sideW + 320))
+            : Math.min(QUEUE_BIG_NOMINAL.w, Math.round(window.innerWidth * 0.55));
           const scale = Math.min(1,
-            (window.innerWidth - gap * 2) / QUEUE_BIG_NOMINAL.w,
-            (window.innerHeight - gap - bottomGap - QUEUE_BIG_TRIM_H) / QUEUE_BIG_NOMINAL.h);
-          const w = Math.max(320, Math.round(QUEUE_BIG_NOMINAL.w * scale));
-          const h = Math.max(220, Math.round(QUEUE_BIG_NOMINAL.h * scale + QUEUE_BIG_TRIM_H));
+            (window.innerWidth - gap * 2) / targetW,
+            (window.innerHeight - gap - bottomGap - QUEUE_BIG_TRIM_H) / (targetW * QUEUE_BIG_NOMINAL.h / QUEUE_BIG_NOMINAL.w));
+          const w = Math.max(320, Math.round(targetW * scale));
+          // 16:9 for the picture, exactly the ratio the sidebar stage uses, plus the trim.
+          const h = Math.max(220, Math.min(
+            Math.round(window.innerHeight * QUEUE_BIG_MAX_H),
+            Math.round((w * QUEUE_BIG_NOMINAL.h) / QUEUE_BIG_NOMINAL.w + QUEUE_BIG_TRIM_H)));
           const right = queueBigSidebarRight();
           return queueBigBounds({
             x: right ? window.innerWidth - w - gap : gap,
@@ -5478,22 +5529,28 @@
             // The same gate the ↪ button uses, so this cannot offer what the button would refuse.
             if (!canContinue(source)) return false;
             closingOffer = { source, at: Date.now() };
-            if (watchCard) {
-              watchCard.setAttribute('data-closing-offer', 'true');
-              if (watchCard._controls?.handoff) {
-                watchCard._controls.handoff.hidden = false;
-                watchCard._controls.handoff.title = t("Keep this video after the tab closes");
-                watchCard._controls.handoff.setAttribute('aria-label', watchCard._controls.handoff.title);
-              }
-              watchControls(t("Keep the video"));
-            }
+            // The offer is the SIDEBAR's ↪ button, which `refreshCard()` shows while the offer
+            // lives (it is the only surface with that control; the queue card has its own).
+            // Writing a title onto `watchCard._controls.handoff` reached a node that does not
+            // exist -- the offer appeared nowhere, which is how 6l.1a could ship unreadable.
+            let cardVisible = false;
+            try { if (box) { cardVisible = true; refreshCard(); } } catch (_) {}
+            watchCard?.setAttribute('data-closing-offer', 'true');
+            if (cardVisible) watchControls(t("Keep the video"));
+            // An offer is a window, not a state: after 30 s the tab is long gone and a stale ↪
+            // would promise a video nothing can retake.
+            if (closingOfferTimer != null) clearTimeout(closingOfferTimer);
+            closingOfferTimer = setTimeout(() => { closingOfferTimer = null; clearClosingOffer(); }, 30000);
             return true;
           } catch (error) { watchFailed('could not offer the closing video', error); return false; }
         }
         function clearClosingOffer() {
           if (closingOfferTimer != null) { clearTimeout(closingOfferTimer); closingOfferTimer = null; }
+          const had = !!closingOffer;
           closingOffer = null;
           watchCard?.removeAttribute('data-closing-offer');
+          // The ↪ it was shown on goes back to its normal rule in the same pass.
+          if (had && !disposed) { try { if (box) refreshCard(); } catch (_) {} }
         }
         async function continueClosing() {
           const offer = closingOffer;
@@ -5519,20 +5576,68 @@
         const siteSection = ".zen-workspace-normal-tabs-section";
         const siteHeader = '.zsg-header[context="zsg-header-menu"][data-label]';
         const groupObservers = new Map();
-        function youtubeHeader(h) {
-          if (!h.matches?.(siteHeader) || !h.parentElement?.matches(siteSection)) return false;
+
+        // WHICH GROUPS GET A ▶. One table, two providers, and `watchEntry` stays the only thing
+        // that decides whether a tab can play: this list only decides whether the header is
+        // offered a button and what the button says. A group whose site is not in this table
+        // (or whose members do not all resolve through watchEntry) gets no button at all --
+        // there is nothing to press and nothing to explain.
+        // Twitch is the owner's ask: "twitch tabs have to get into the playlist too... a Tab-group
+        // button shown on a group that is dedicated to twitch.tv just like it is for youtube now".
+        // Matched against a HOST (no scheme, no path): the mod's `data-site` is a host, a user's
+        // configured `sites` entry may be a full URL, so `siteGroupHost` strips one either way.
+        // Anchored, so `twitch.tv.evil.example` is not Twitch.
+        const SITE_GROUPS = [
+          { key: "youtube", label: "YouTube", host: /^(?:www\.|m\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/i },
+          { key: "twitch", label: "Twitch", host: /^(?:www\.|m\.)?twitch\.tv$/i },
+        ];
+        function siteGroupHost(value) {
+          const raw=String(value||"").trim();
+          const m=/^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]+)/i.exec(raw);
+          return m ? m[1].replace(/^[^@]*@/,"").replace(/:\d+$/,"").toLowerCase() : "";
+        }
+        // A tab's page as the queue sees it -- live URI, or the lazily stored one for a dormant /
+        // discarded tab (same reading the queue has always done).
+        function siteGroupTabUrl(tab) {
+          if(tab.discarded || tab.hasAttribute("pending") || tab.hasAttribute("discarded") || (tab.hasAttribute("zen-dormant") && tab.getAttribute("zen-dormant")!=="false")) {
+            try { return tab.__SS_lazyData?.url || (window.SessionStore || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore).getLazyTabValue(tab,"url"); } catch (_) { return undefined; }
+          }
+          return tab.linkedBrowser?.currentURI?.spec;
+        }
+        function siteGroupProvider(h) {
+          if (!h.matches?.(siteHeader) || !h.parentElement?.matches(siteSection)) return null;
           const site=h.getAttribute("data-site"), label=h.getAttribute("data-label");
-          if (site) return /^(?:www\.)?(?:youtube\.com|youtu\.be)(?:\/|$)/i.test(site);
+          const fromHost=(v)=>{ const host=siteGroupHost(v); return host ? SITE_GROUPS.find(p=>p.host.test(host))||null : null; };
+          const direct=site?fromHost(site):null;
+          if (direct) return direct;
           // Configured sections lack data-site. Support renamed site sections via the
-          // provider's configuration; the shipped default is labelled YouTube.
+          // provider's configuration; the shipped defaults are labelled YouTube and Twitch.
           try {
             const sections=JSON.parse(Services.prefs.getStringPref("zen.sitegroups.sections","null"));
             if(Array.isArray(sections)) {
               const match=sections.find(s=>s.name?.trim()===label);
-              if(match) return match.sites?.some(v=>/^(?:www\.)?(?:youtube\.com|youtu\.be)(?:\/|$)/i.test(v));
+              const found=match?.sites?.map(fromHost).find(Boolean);
+              if(found) return found;
             }
           } catch (_) {}
-          return /^youtube$/i.test(label);
+          const named=SITE_GROUPS.find(p=>p.label.toLowerCase()===String(label||"").trim().toLowerCase());
+          return named || null;
+        }
+        // Kept as the name the rest of the file reads: "is this header one we decorate".
+        function youtubeHeader(h) { return !!siteGroupProvider(h); }
+        // True when every member of this group resolves to a player. Decides the button's title
+        // before it is pressed, and keeps "No videos in this group" from being a surprise.
+        function siteGroupHasVideos(h) {
+          const label=h.getAttribute("data-label");
+          for (const child of h.parentElement.children) {
+            const members=child.getAttribute("zsg-split")===label ? child.querySelectorAll("tab[zsg-group]") : [child];
+            for (const tab of members) {
+              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
+              const url=siteGroupTabUrl(tab);
+              if(url && watchEntry({url, title:tab.label})) return true;
+            }
+          }
+          return false;
         }
         // Pressing the group header again replaces the queue, so a closed and reopened
         // playlist always lands back on a poster instead of on a silent refusal.
@@ -5557,35 +5662,41 @@
             const members=child.getAttribute("zsg-split")===label ? child.querySelectorAll("tab[zsg-group]") : [child];
             for (const tab of members) {
               if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
-              let url;
-              if(tab.discarded || tab.hasAttribute("pending") || tab.hasAttribute("discarded") || (tab.hasAttribute("zen-dormant") && tab.getAttribute("zen-dormant")!=="false")) {
-                try { url=tab.__SS_lazyData?.url || (window.SessionStore || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore).getLazyTabValue(tab,"url"); } catch (_) {}
-              } else url=tab.linkedBrowser?.currentURI?.spec;
+              const url=siteGroupTabUrl(tab);
               const item={url,title:tab.label};
-              if(watchEntry(item)?.src.startsWith("https://www.youtube-nocookie.com/embed/")) items.push(item);
+              // The validator decides, not the host: whatever `watchEntry` can build a player
+              // for (YouTube embed, Twitch channel/VOD) goes into the queue.
+              if(url && watchEntry(item)) items.push(item);
             }
           }
-          if(!items.length) return t("No YouTube videos in this group");
+          if(!items.length) return t("No videos in this group");
           return watchQueue.start(items) ? "" : t("Player unavailable");
+        }
+        // "Play YouTube group" / "Play Twitch group": the header's own provider, named.
+        function siteGroupPlayTitle(provider) {
+          return provider?.key === "twitch" ? t("Play Twitch group") : t("Play YouTube group");
         }
         function decorateSiteHeader(h) {
           if(disposed || !enabled() || !h.matches?.(siteHeader)) return;
           const old=h.querySelector(".zvp-site-play");
-          if(!youtubeHeader(h)) { old?.remove(); return; }
-          if(old) return;
+          const provider=siteGroupProvider(h);
+          if(!provider || !siteGroupHasVideos(h)) { old?.remove(); return; }
+          if(old) { const want=siteGroupPlayTitle(provider); if(old.title!==want) { old.title=want; old.setAttribute("aria-label",want); } return; }
           const button=document.createElement("button"); button.type="button"; button.className="zvp-site-play";
-          button.textContent="▶"; button.title=t("Play YouTube group"); button.setAttribute("aria-label",button.title);
+          button.dataset.provider=provider.key;
+          button.textContent="▶"; button.title=siteGroupPlayTitle(provider); button.setAttribute("aria-label",button.title);
           for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
           button.addEventListener("click",e=>{
             e.stopPropagation();
             const refusal = playSiteGroup(h);
             // Never write the refusal over the label: the next press has to look pressable.
-            button.title = refusal || t("Play YouTube group");
+            const normal = siteGroupPlayTitle(siteGroupProvider(h) || provider);
+            button.title = refusal || normal;
             button.setAttribute("aria-label", button.title);
             if (refusal) {
               clearTimeout(button._zvpTitleTimer);
               button._zvpTitleTimer = setTimeout(() => {
-                button.title = t("Play YouTube group");
+                button.title = normal;
                 button.setAttribute("aria-label", button.title);
               }, 2500);
             }

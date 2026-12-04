@@ -16,7 +16,11 @@ const find = (file, re) => {
 const settings = find("extension/settings/styles/ZentralSettingsFoundation.css", /zentral-settings-modal/);
 const rss = find("additional/rss/ZentralRssDisplay.css", /bgalazka-rss-card/);
 const notes = find("additional/notes/ZentralNotes.css", /data-host="float"/);
-const big = find("additional/video/ZentralVideoPreview.css", /data-enlarged/);
+// TWO enlarged surfaces, two numbers: the clone (a popover, fallback 2147483643) and the queue
+// card (a plain fixed window, 2147483644). The card's used to be 10000, which lost to every
+// panel, the Notes sheet and the RSS card -- "z-height is too low, it is easily obscured".
+const big = find("additional/video/ZentralVideoPreview.css", /zentral-video-preview.*data-enlarged/);
+const queueBig = find("additional/video/ZentralVideoPreview.css", /zentral-video-watch-queue\[data-enlarged\]/);
 const panelRoot = find("zentral/apps/styles/ZentralAppsInjected.css", /zen-app-panel-root/);
 const edge = find("extension/appearance/ZentralAppearance.css", /reveal-edge/);
 const pillShield = find("extension/panels/floating/ZentralFloatingPanels.css", /drag-shield/);
@@ -35,6 +39,14 @@ test("normal layers: settings > RSS card > Notes card > Big Preview fallback > p
   assert.ok(settings > rss, "settings window above RSS card");
   assert.ok(rss > notes && notes > big, "RSS card > Notes card > Big Preview");
   assert.ok(big > pillShield && pillShield >= edge && edge > panelRoot, "Big Preview > pill/edge helpers > panel root");
+});
+test("the queue's big window sits above every panel and below the two cards it must defer to", () => {
+  assert.ok(queueBig > panelRoot, "above the panel root (" + panelRoot + ")");
+  assert.ok(queueBig > pillShield && queueBig > edge, "above the pill/edge helpers");
+  assert.ok(queueBig < notes, "below the Notes floating card, which can be focused over it");
+  assert.ok(queueBig < rss, "and below the RSS card");
+  // The clone's own fallback must stay under the card: two windows, one order.
+  assert.equal(queueBig, big + 1, "the card is exactly one step above the clone's fallback layer");
 });
 test("RSS, Notes, and Agenda hover cards share the top-layer popover engine that re-enters on every show", () => {
   const engine = fs.readFileSync(path.join(root, "loader/ZentralRuntime.js"), "utf8");

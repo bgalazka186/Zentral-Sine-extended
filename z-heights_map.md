@@ -56,6 +56,7 @@ when the ordering rules below are broken.
 | 2147483645 | Notes floating card (standalone / shortcut) | `.zentral-notes-reveal` | additional/notes/ZentralNotes.css:1246 |
 | 2147483645 | Notes floating card (standalone / shortcut) | `.zentral-notes-sheet .zn-cal-bigpicture-backdrop` | additional/notes/ZentralNotes.css:3362 |
 | 2147483645 | Notes floating card (standalone / shortcut) | `.zentral-notes-sheet[data-big-picture="true"] .zn-menu:not([popover]), .zentral-notes-sheet[data-big-picture="true"] .zn-dialog:not([popover])` | additional/notes/ZentralNotes.css:3486 |
+| 2147483644 |  | `#zentral-video-watch-queue[data-enlarged]` | additional/video/ZentralVideoPreview.css:1244 |
 | 2147483643 | Big Preview (fallback only; see Top layer) | `.zentral-notes-shield` | additional/notes/ZentralNotes.css:1969 |
 | 2147483643 | Big Preview (fallback only; see Top layer) | `#zentral-video-preview#zentral-video-preview[data-enlarged]` | additional/video/ZentralVideoPreview.css:521 |
 | 2147483642 | Dock ghost while a floating panel is dragged | `.zentral-notes-ghost` | additional/notes/ZentralNotes.css:1963 |
@@ -76,7 +77,6 @@ when the ordering rules below are broken.
 | 2147483500 | Autohidden vertical bar | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar` | zentral/apps/styles/ZentralVerticalBarLayout.css:121 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="right"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:383 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="left"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:499 |
-| 10000 |  | `#zentral-video-watch-queue[data-enlarged]` | additional/video/ZentralVideoPreview.css:1237 |
 | 1000 |  | `#zentral-settings-modal #zs-panel-bgalazka .zs-custom-select-menu` | extension/settings/styles/ZentralSettingsFoundation.css:1223 |
 | 1000 |  | `.zs-custom-select-menu` | extension/settings/styles/ZentralSettingsInjected.css:1151 |
 
@@ -126,12 +126,12 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 825 | 20 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-controls` |
 | additional/video/ZentralVideoPreview.css | 863 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
 | additional/video/ZentralVideoPreview.css | 1072 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
-| additional/video/ZentralVideoPreview.css | 1292 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
-| additional/video/ZentralVideoPreview.css | 1296 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1307 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1338 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
-| additional/video/ZentralVideoPreview.css | 1393 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1435 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1299 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
+| additional/video/ZentralVideoPreview.css | 1303 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
+| additional/video/ZentralVideoPreview.css | 1314 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1345 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
+| additional/video/ZentralVideoPreview.css | 1400 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1442 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 405 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

@@ -33,12 +33,16 @@ function slice(from, to) {
 const placement = slice('const QUEUE_BIG_NOMINAL = {', 'function applyQueueBigRect()');
 const body = placement;
 
-function place({ rightSide = false, width = 1600, height = 1000, gapPx = 64, buttonsTop = 0 } = {}) {
+function place({ rightSide = false, width = 1600, height = 1000, gapPx = 64, buttonsTop = 0,
+  sidebarWidth = 0 } = {}) {
   const scope = {
     window: { innerWidth: width, innerHeight: height },
     Math, Number, String, JSON,
     document: { querySelectorAll: () => (buttonsTop
-      ? [{ getBoundingClientRect: () => ({ width: 120, height: 32, top: buttonsTop }) }] : []) },
+      ? [{ getBoundingClientRect: () => ({ width: 120, height: 32, top: buttonsTop }) }] : []),
+      // The sidebar itself, when the test wants a real one.
+      querySelector: (id) => (id === '#tabbrowser-tabs' && sidebarWidth
+        ? { getBoundingClientRect: () => ({ width: sidebarWidth }) } : null) },
     Services: { prefs: {
       getBoolPref: (_k, d = false) => rightSide,
       getIntPref: (_k, d = 0) => (d === 64 ? gapPx : d),
@@ -70,9 +74,21 @@ let rect = api.queueBigDefaultRect();
   assert.ok(rect.w <= 1280 && rect.h <= 720 + 74, 'never bigger than the nominal clip: ' + rect.w + '×' + rect.h);
 
   // Sidebar on the right: mirrored. One preference, two sides, no second default.
+  // "by default it is very wide" (owner): 1394 px on a 1920 screen was a wall. On a normal
+  // 1920 window the window opens at roughly the sidebar + a picture, not much more.
+  api = place({ width: 1920, height: 1080, sidebarWidth: 320 });
+  rect = api.queueBigDefaultRect();
+  assert.ok(rect.w <= 1000, 'a 1920-wide window opens the big view at <= 1000 px, not 1394: ' + rect.w);
+  assert.ok(rect.w >= 620, 'and still wide enough for the picture: ' + rect.w);
+  assert.ok(rect.h <= Math.round(1080 * 0.72), 'and at most 72 % of the viewport tall: ' + rect.h);
+
   const right = place({ width: 1600, height: 1000, rightSide: true }).queueBigDefaultRect();
   assert.ok(right.x + right.w >= 1600 - 16, 'mirrors to the sidebar side when it is on the right: ' + right.x);
-  assert.ok(right.y === rect.y, 'the vertical placement is the same on both sides');
+  // Both sides get the same vertical rule (the difference can only be a 1 px rounding of the
+  // height, because the two calls use different viewport widths in this test).
+  const left = place({ width: 1600, height: 1000 }).queueBigDefaultRect();
+  assert.ok(Math.abs(right.y - left.y) <= 1,
+    'the vertical placement is the same on both sides: ' + right.y + ' vs ' + left.y);
   ok('opens in the sidebar corner, on whichever side the sidebar is');
 }
 

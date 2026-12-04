@@ -1,0 +1,135 @@
+"use strict";
+/* Round 9, §2.3 second half: "also make the playlist into a note". TODO 2.3 covered ONE pasted
+ * link becoming one embedded player. A queue is the thing the owner actually keeps -- and a note is
+ * the only surface that survives a restart -- so a queue has to be writable as Markdown and
+ * readable back as a queue.
+ *
+ * The design decision this test holds: NO new syntax. The note is a title line, an optional
+ * italic date and `1. [title](address)` per entry, so every existing export, the parser and the
+ * reader already handle it. Addresses go through the same allow-list as an embed, in both
+ * directions, so a saved line is always playable and a hand-edited note cannot smuggle a URL in.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
+const notes = readNotesSource();
+const video = fs.readFileSync(path.join(__dirname, "..", "additional", "video", "ZentralVideoPreview.uc.js"), "utf8");
+
+// The pure functions are at the notes module's top level, next to the other 2.3 helpers.
+function grab(name) {
+  const at = notes.indexOf("    function " + name + "(");
+  assert.ok(at > 0, name + " is missing from ZentralNotes.uc.js");
+  // Up to the next top-level function of the same indentation, INCLUDING the comments above it
+  // (the module documents each helper right before it, and a slice that starts at "function"
+  // leaves those comments attached to the previous helper).
+  const start = notes.lastIndexOf("\n    //", at);
+  const rest = notes.slice(at + 10);
+  const offset = rest.search(/\n    (?:\/\/|function )/);
+  assert.ok(offset > 0, name + " has no end");
+  const from = start > 0 ? start : at;
+  return notes.slice(from, at + 10 + offset);
+}
+
+const src = [
+  grab("parseYouTubeUrl"),
+  grab("parseTwitchUrl"),
+  grab("parseMediaEmbed"),
+  grab("playlistNoteBody"),
+  grab("playlistNoteEntries"),
+].join("\n");
+
+// The module's helpers are declarations, so they are returned by the wrapper's own tail -- a bare
+// `({a, b})` as a statement would be parsed as a block, not an object.
+const wrap = "return (function () {\n" + src + "\nreturn { playlistNoteBody, playlistNoteEntries, parseMediaEmbed };\n}());";
+
+// The only things the four pure functions need from their module.
+const api = new Function("URL", wrap)(URL);
+
+const items = [
+  { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "A talk" },
+  { url: "https://www.twitch.tv/somestreamer", title: "Live: someone" },
+  { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "A talk, again" }, // duplicate
+  { url: "https://evil.example/watch?v=aaaaaaaaaaa", title: "Not allowed" },
+  { url: "https://www.twitch.tv/videos/123456789", title: "A VOD" },
+];
+
+{
+  const body = api.playlistNoteBody(items, { title: "Watch queue", at: Date.UTC(2026, 11, 2) });
+  assert.ok(body, "a queue with playable entries becomes a body");
+  const lines = body.trim().split("\n");
+  assert.equal(lines[0], "Watch queue", "the first line is the note's title");
+  assert.equal(lines[1], "", "then a blank line");
+  assert.match(lines[2], /^\*.*\*$/, "then an italic date line: " + lines[2]);
+  props: {
+    const numbered = lines.filter((l) => /^\d+\.\s/.test(l));
+    assert.equal(numbered.length, 3, "three playable, de-duplicated entries: " + numbered.join(" | "));
+    assert.match(numbered[0], /^1\. \[A talk\]\(https:\/\/www\.youtube\.com\/watch\?v=aaaaaaaaaaa\)$/);
+    assert.match(numbered[1], /somestreamer/);
+    assert.match(numbered[2], /videos\/123456789/);
+  }
+  assert.ok(!body.includes("evil.example"), "an address outside the allow-list is never written");
+  assert.ok(!body.includes("again"), "a duplicate address is written once");
+  console.log("ok - a queue becomes a plain Markdown list, allow-listed and de-duplicated");
+}
+
+{
+  const body = api.playlistNoteBody(items, { title: "Watch queue" });
+  const back = api.playlistNoteEntries(body);
+  assert.equal(back.length, 3, "the note is a queue again");
+  assert.deepEqual(back.map((e) => e.title), ["A talk", "Live: someone", "A VOD"], "in the written order");
+  assert.equal(back[0].url, "https://www.youtube.com/watch?v=aaaaaaaaaaa", "addresses are unchanged");
+  console.log("ok - reading the note back gives the same queue, in the same order");
+}
+
+{
+  // A hand-edited list: a bad address is skipped, an unknown title is kept, other prose is ignored.
+  const hand = [
+    "My evening",
+    "",
+    "1. [Someone](https://www.twitch.tv/someone)",
+    "2. [Nope](https://not-video.example/1)",
+    "3. [Nice](https://youtu.be/bbbbbbbbbbb)",
+    "not a list item https://youtu.be/ccccccccccc",
+  ].join("\n");
+  const back = api.playlistNoteEntries(hand);
+  assert.equal(back.length, 2, "only numbered, allow-listed lines: " + JSON.stringify(back));
+  assert.equal(back[0].title, "Someone");
+  assert.equal(back[1].url, "https://youtu.be/bbbbbbbbbbb");
+  console.log("ok - a hand-written playlist note is read with the same allow-list");
+}
+
+{
+  assert.equal(api.playlistNoteBody([], { title: "x" }), null, "an empty queue writes nothing");
+  assert.equal(api.playlistNoteBody([{ url: "https://example.com/1" }], { title: "x" }), null,
+    "a queue with no playable entry writes nothing rather than an empty note");
+  console.log("ok - nothing playable means no note at all, not an empty one");
+}
+
+{
+  // The two directions are wired, on both sides of the seam.
+  const save = video.slice(video.indexOf("function saveQueueToNote()"), video.indexOf("// The Queue owns playback"));
+  assert.match(save, /zentral-notes-save-playlist/, "the video card announces the queue");
+  assert.match(save, /items: watchItems\.map/, "with every item's address and title");
+  assert.match(save, /detail\.ok/, "and it reads the reply instead of assuming success");
+  assert.match(save, /notifyQueue\(/, "so the owner is told what happened");
+  assert.match(video, /Save playlist to a note/, "the row is named");
+  assert.match(video, /queue\.append\(big, toNote, closeQueue\)/, "and it is in the queue panel");
+
+  const listener = notes.slice(notes.indexOf('"zentral-notes-save-playlist", (event)'),
+    notes.indexOf("// Link support for the read pane"));
+  assert.match(listener, /playlistNoteBody\(/, "the sheet builds the body with the pure helper");
+  assert.match(listener, /store\.create\(/, "and creates ONE note");
+  assert.match(listener, /detail\.ok = true/, "writing the reply the sender reads");
+  assert.match(listener, /reason = "nothing-playable"/, "and the refusal, with a reason");
+  assert.match(listener, /reason = "write-failed"/, "including a failed write");
+
+  const play = notes.slice(notes.indexOf("// 2.3b: a playlist saved in this note is a queue again"),
+    notes.indexOf("// 2.3b: a playlist saved in this note is a queue again") + 700);
+  assert.match(play, /playlistNoteEntries\(n\.body\)/, "and a saved playlist is offered back to the player");
+  assert.match(play, /Play this playlist in Video/);
+  console.log("ok - both ends of the seam exist and neither assumes the other succeeded");
+}
+
+console.log("\nvideo-playlist-note (5 passed)");

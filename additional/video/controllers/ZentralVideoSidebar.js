@@ -540,6 +540,7 @@
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
           }); deps.box._handoff=handoff;
+          bar.append(handoff);
           const discover = document.createElement("button"); discover.type = "button";
           discover.textContent = "↻"; discover.className = "zvp-find-video";
           const scanResult = document.createElement("span"); scanResult.setAttribute("role", "status");
@@ -552,6 +553,10 @@
             } catch (_) { scanResult.textContent = t("Scan unavailable"); }
             finally { discover.disabled = false; }
           });
+          // The two icon controls at the end of the row. Both are hidden by refreshCard until
+          // they have something to do (a source to enable / something to enlarge), so they are
+          // appended unconditionally -- an element that is never appended can never be pressed.
+          bar.append(discover, enlarge);
           const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video");
@@ -890,6 +895,9 @@
           // is its own reason for the button to be visible -- and its own title, in words that
           // say what happened rather than what the button usually does.
           const offered = !!deps.hasClosingOffer?.();
+          // A queue video owns the card (canContinue requires an EMPTY card), so ↪ would be
+          // present and refuse; hidden is the honest state. The closing-tab offer is the one
+          // case where a hidden `canContinue` is still usable, and `offered` covers it.
           deps.box._handoff.hidden = !(offered || deps.canContinue(deps.current));
           const label = offered
             ? t("Keep the video after the tab closes")

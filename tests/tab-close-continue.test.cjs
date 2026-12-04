@@ -69,8 +69,15 @@ function slice(from, to) {
 // ---- 3. one press, not a popup --------------------------------------------------------------
 {
   const offer = slice('function offerClosingVideo(', 'function clearClosingOffer(');
-  assert.match(offer, /watchCard\._controls\.handoff\.hidden = false/, 'the offer shows the card button');
-  assert.match(offer, /Keep this video after the tab closes/, 'and names what the press will do');
+  // The offer is the SIDEBAR's ↪ (the only card that has one). Round 9 fixed this: the offer
+  // used to write a title onto `watchCard._controls.handoff`, a node that does not exist, so the
+  // button the owner was told to press stayed invisible.
+  assert.match(offer, /refreshCard\(\)/, 'the offer makes the card show its button');
+  const offerCode = offer.replace(/\/\/[^\n]*/g, "");
+  assert.ok(!/_controls\.handoff/.test(offerCode), 'and stops decorating a node that does not exist');
+  // The words live where the button lives (the sidebar), and the card line says the short form.
+  assert.match(sidebar, /Keep the video after the tab closes/, 'the button names what the press will do');
+  assert.match(offer, /Keep the video/, 'and the card says the short form');
   assert.ok(!/confirm\(|prompt\(|alert\(|openPopup/.test(offer), 'nothing modal is opened');
   // It does not start playback by itself: closing a tab is not asking to play something.
   assert.ok(!/playWatch\(|continueHere\(|continueClosing\(/.test(offer),

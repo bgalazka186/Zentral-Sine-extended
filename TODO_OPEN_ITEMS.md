@@ -309,6 +309,11 @@ together, on `navigator-toolbox`) in a test fixture; decide whether to retire th
 
 ### 2.1 Lightweight player for YouTube and Twitch ("mpv-like"), so you can game and watch without loading the full site (owner request)
 
+**BLOCKED (owner, round 9, 2026-12-02): "block the mini player for now." Do not start it, do not design
+it, do not add a pref for it.** The research below is kept because it is the record of what would be
+built; nothing in it is scheduled. The embed the card already uses (2.2/2.3 and the queue) is the
+player in the meantime.
+
 Goal: watch YouTube or Twitch with far less memory and CPU than a full site tab, while gaming.
 Options to compare (research first, **[DECIDE]** before building):
 - (a) **External mpv** (plus yt-dlp): lowest cost, a real player; needs both installed, and Zentral starting a process from chrome code. Cannot be the only option.
@@ -321,11 +326,35 @@ Design points: a play queue; "mini" and "audio" modes; preserve playback and the
 
 Use the external Tab Groups 1.6 YouTube header as the entry point. See **Next up**, steps 3–4, for delivery order and sleeping-tab guarantees. No folder naming or colour convention is required.
 
+**Round 9:** the header button is no longer YouTube-only. `SITE_GROUPS` in `ZentralVideoPreview.uc.js` lists the
+providers this build can play (`youtube.com`/`youtu.be`/`youtube-nocookie.com`, `twitch.tv`), the header gate
+accepts a group whose `data-site` (or configured `sites` entry) is one of them, and the member filter no longer
+asks for a `youtube-nocookie` src: **`watchEntry` is the only validator**, so a Twitch channel or VOD tab joins
+the same queue in the same press. The button says "Play Twitch group"/"Play YouTube group", a group with nothing
+playable gets no button at all, and the refusal reads "No videos in this group". Twitch's own reserved paths
+(`/directory`, `/videos`, …) are refused by `watchEntry`, so a directory tab can never autoplay a 404 channel.
+Proof: `tests/video-site-group-providers.test.cjs` (6 passed, red before the change).
+
 ### 2.3 Video pasted into a note (owner request)
 
 A pasted YouTube or Twitch link gets, in its link options, **"Embed video"**; nothing loads until the owner clicks it (privacy and cost), then a
 sandboxed iframe is created. Allow-list only: `youtube.com`, `youtu.be`, `youtube-nocookie.com`, `twitch.tv`; anything else is never embedded. The embed is a
 view feature: the note's Markdown keeps the plain link, so exports and other apps are unaffected. Tests: allow-list, no load before the click, sandbox flags, export keeps the link.
+
+**Round 9 — a whole playlist, not just one link.** The owner: *"also make the playlist into a note"*. Two
+directions, both through the same allow-list and **no new syntax**:
+- **queue → note:** the Video card's playlist panel has a ✎ row, **"Save playlist to a note"**. It announces
+  `zentral-notes-save-playlist` on the window with `{items,title}` and reads the reply written back into
+  `detail`. Notes builds the body with the pure `playlistNoteBody()`: the title line (so `titleOf()` names the
+  note), an optional italic date, then `1. [title](address)` per entry — de-duplicated, in queue order,
+  allow-listed, and nothing at all if no entry is playable. The card cannot write a note (no store) and Notes
+  cannot read a queue (no player), so one event with a reply is the seam.
+- **note → queue:** a note whose numbered list holds two or more playable entries offers **"Play this
+  playlist in Video"** (`playlistNoteEntries()`), in the written order.
+
+Tests: `tests/video-playlist-note.test.cjs` (5 passed: the exact Markdown, the round trip, a hand-written list,
+an unplayable-only list writing nothing, and both ends of the seam) — red before the change. The `-o`/`-1`
+syntaxes, a checklist form and front-matter keys are deliberately **not** supported: a note is a note.
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 3. NOTES
@@ -989,6 +1018,17 @@ Proposed split (cheap → expensive):
   offer is made, that it shares the gate instead of copying its rules, that it is one press and
   never plays anything by itself, that every path clears it, and that no new button appeared).
   Red before the change: nothing offers a closing tab. 401/401.
+- **6l.1a2 [done]** Round 9's owner report — *"the continue in video button does not seem to work"* — was
+  literal: the ↪ **was never inserted into the card**. `ZentralVideoSidebar.js` created it, gave it a click
+  listener and a title, stored it on `deps.box._handoff`, and `refreshCard()` then set `.hidden`/`title` on a
+  node with no parent. The same was true of the enlarge (⛶) and find (↻) controls. Fixed: `bar.append(handoff)`
+  and `bar.append(discover, enlarge)`. A second fault in the same feature: `offerClosingVideo()` wrote the
+  offer's title onto `watchCard._controls.handoff`, a node that does not exist, so the tab-closed offer could
+  never appear either; it now calls `refreshCard()` (the sidebar's ↪ is the button that shows the offer), marks
+  the queue card with `data-closing-offer`, and the offer **expires after 30 s** so a stale ↪ cannot promise a
+  video that is gone. Proof: `tests/video-card-controls.test.cjs` (every created button must be appended to the
+  bar; red on the pre-fix file with "created but never appended, so unpressable: enlarge, handoff, discover")
+  and the updated `tests/tab-close-continue.test.cjs` (5 passed). 404/404.
 - **6l.1b** The tab context menu item, which is the discoverable version of the same action.
   **[DECIDE]** one entry ("Play in sidebar") or two ("Play" / "Play audio only")?
 - **6l.1c** "Take the video out of a tab and close it" as one press, i.e. `↪` then
@@ -1000,11 +1040,22 @@ Proposed split (cheap → expensive):
 | # | Item | State | Note |
 | :-- | :--- | :--- | :--- |
 | 6 | Video into a note ("Embed video", allow-listed, click to load) — `TODO 2.3` | **[missing]** | `"Embed video"` appears nowhere in `additional/notes`; the plan exists, the code does not |
-| 7 | Mini/lightweight player — `TODO 2.1` | **[blocked]** | needs the owner's Q9 answer (external mpv or in-browser); do not start before it |
-| 8 | A group becomes a playlist — `TODO 2.2` | **[half]** | `Play YouTube group` exists in the video module; the external Tab Groups 1.6 header entry point that the plan names has not been wired |
+| 7 | Mini/lightweight player — `TODO 2.1` | **[blocked]** | **owner's hold, round 9: \"block the mini player for now\"** — the Q9 choice is not asked for until he lifts it |
+| 8 | A group becomes a playlist — `TODO 2.2` | **[have]** | the external Tab Groups 1.6 header entry point is wired (`syncSiteGroups`/`decorateSiteHeader`), and round 9 made it provider-agnostic: a **Twitch** group gets the same ▶ |
 | 9 | Picture-in-Picture of the *clone* | **[missing]** | the clone has its own enlarged window; Firefox's PiP is not used. Probably **not** wanted now that the big view exists — listed so it is a decision, not an omission |
 | 10 | The big window's resize knob is drawn but the picture stops drag on `Alt` | **[have, deliberate]** | 6j.6 closed this as the owner chose; listed so nobody re-opens it as a bug |
 | 11 | The idle `@title`/`@aria-label` writes the probe showed | **[have]** | fixed in 6k; the *next* probe is the check, and `decorateSiteHeader`/`syncSiteGroups` is the next suspect if a count survives |
 | 12 | `docs/perf-probe-2026-12-02.md` "video holds two content processes while idle" | **[open observation]** | not a defect yet: needs one measurement with the card closed vs open before it becomes a task |
 
 Rule for this section: a row only becomes a numbered task when it has a test that fails today.
+
+### 6l.3 Round 9: the big window's own defects (owner-reported, fixed)
+
+| # | Report (owner) | Cause | Fix and proof |
+| :-- | :--- | :--- | :--- |
+| 13 | **"z-height of big picture embedded player is too low, it is easily obscured"** | the queue card's enlarged rule was `z-index: 10000` — under the panel root, the Notes sheet, the RSS card and every hover card. (The clone's big view is a `popover` top-layer element and never had this problem.) | `2147483644`: above every panel and helper, one step under the Notes card (2147483645) and the RSS card (2147483646), so a focused card can still be put over it. A later popover still wins over a plain fixed element **by design**: that is the top layer, not a z-index. Guard: `tests/z-heights.test.cjs` asserts the exact chain and that the card is exactly one step above the clone's fallback; `z-heights_map.md` regenerated. |
+| 14 | **"by default it is very wide"** | `QUEUE_BIG_NOMINAL` was 1280×720 and ignored the window: 1394 px on a 1920 screen | nominal 960×540, then the width is chosen from the **sidebar it opens next to** (`min(960+220, max(620, sidebar+320))`) or 55 % of the viewport when there is no sidebar, with a 72 %-viewport height cap and the existing bottom-gap rule. Never wider than it needs to be, and the edges still resize it to anything. Guards: `tests/big-view-placement.test.cjs` (≤ 1000 px on a 1920×1080 window, ≥ 620, ≤ 72 % tall). |
+| 15 | Two pastes of `tools/console/big-view-probe.js` said **`!! edge(s) wider than 14 px: 1368,1368` / `9 ok, 1 problems`** on a healthy window | the probe measured every grip's **width**. A west/east grip is 6 px wide and full height, so its *length* was reported as chrome. The probe asked the wrong question, and the window frame was fine. | thickness is now measured **across the edge the grip sits on** (height for n/s, width for w/e, and a corner's own side), the length is printed as a fact, and only a straight edge can be "too short". Guards: `tests/big-view-probe-snippet.test.cjs` — the owner's exact 1394×592 shape must report `0 problems`, a 20 px side grip is still caught, a 10×10 corner is not. Red before the change. |
+
+**Not changed, on purpose:** nothing was widened or added to a pref allow-list for any of the three; the big
+window still opens where its trigger is, still moves by its grip bar and still resizes by its eight edges.

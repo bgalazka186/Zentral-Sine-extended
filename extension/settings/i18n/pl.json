@@ -7,7 +7,12 @@
  "Move later": "Przenieś później",
  "Play YouTube group": "Odtwórz grupę YouTube",
  "Close the current player or queue first": "Najpierw zamknij bieżący odtwarzacz lub kolejkę",
- "No YouTube videos in this group": "Brak filmów YouTube w tej grupie",
+ "Play Twitch group": "Odtwórz grupę Twitch",
+ "Save playlist to a note": "Zapisz playlistę w notatce",
+ "Playlist saved to a note": "Playlista zapisana w notatce",
+ "Notes did not take the playlist": "Notatki nie przyjęły playlisty",
+ "Watch queue": "Kolejka odtwarzania",
+ "No videos in this group": "Brak filmów w tej grupie",
  "Find videos now": "Znajdź filmy teraz",
  "Searching…": "Wyszukiwanie…",
  "Sources found": "Znalezione źródła",
@@ -1433,7 +1438,6 @@
  "Bigger": "Większy",
  "Reset size and position": "Przywróć rozmiar i położenie",
  "Audio only: show the picture first": "Tylko dźwięk: najpierw pokaż obraz",
- "Keep this video after the tab closes": "Zachowaj to wideo po zamknięciu karty",
  "Keep the video after the tab closes": "Zachowaj wideo po zamknięciu karty",
  "Keep the video": "Zachowaj wideo"
 }

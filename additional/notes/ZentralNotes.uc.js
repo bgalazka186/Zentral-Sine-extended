@@ -2760,6 +2760,55 @@
       visit(parseBlocks(hideFrontMatter(body), false, opts));
       return entries;
     }
+    // 2.3b: a QUEUE into a note. The owner: "also make the playlist into a note". A note is the
+    // one place that survives a restart, so a queue that is worth keeping must be writable as
+    // Markdown the reader already understands. That means NO new syntax: the playlist is an H2 and
+    // one `1. [title](address)` line per entry, so it round-trips through every export the notes
+    // have and a queue can be rebuilt by reading the list back. Addresses are normalised through
+    // the SAME allow-list as an embed, so a line in this list can always be played.
+    function playlistNoteBody(items, opts = {}) {
+      const title = String(opts.title || "Watch queue").trim().slice(0, 120) || "Watch queue";
+      const at = Number.isFinite(opts.at) ? new Date(opts.at) : null;
+      // `titleOf()` reads the FIRST non-empty line as the note's name, so the title is the note's
+      // title line and the day is the paragraph under it. No heading level is borrowed, so the
+      // saved queue never shows up in the note's outline as a section of its own.
+      const lines = [title];
+      if (at && !Number.isNaN(at.getTime())) {
+        // Local calendar day, not an ISO stamp: this is a note a person reads.
+        const day = at.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+        lines.push("", "*" + day + "*");
+      }
+      lines.push("");
+      const seen = new Set();
+      let n = 0;
+      for (const item of Array.isArray(items) ? items : []) {
+        const url = String(item?.url || "").trim();
+        if (!url || seen.has(url)) continue;
+        const spec = parseMediaEmbed(url);
+        if (!spec) continue;              // never write a line that cannot be played
+        seen.add(url);
+        n += 1;
+        const label = String(item?.title || spec.label || "Video").replace(/\s+/g, " ").trim().slice(0, 160) || "Video";
+        lines.push(n + ". [" + label.replace(/([\[\]])/g, "\\$1") + "](" + url + ")");
+      }
+      if (!n) return null;
+      return lines.join("\n") + "\n";
+    }
+    // The reverse: the entries of a playlist note, read back through the same allow-list. Used by
+    // "Play this note in Video" so a saved queue is a queue again, in its written order.
+    function playlistNoteEntries(body, opts = {}) {
+      const out = [];
+      const seen = new Set();
+      for (const line of String(body || "").split(/\r?\n/)) {
+        const m = /^\s*\d+[.)]\s+\[[^\]]*\]\((\S+?)\)\s*$/.exec(line);
+        if (!m || seen.has(m[1])) continue;
+        if (!parseMediaEmbed(m[1])) continue;
+        seen.add(m[1]);
+        const label = /^\s*\d+[.)]\s+\[([^\]]*)\]/.exec(line)[1];
+        out.push({ url: m[1], title: label || "Video" });
+      }
+      return out;
+    }
     function mediaEmbedLine(href) {
       return "![](" + String(href || "").trim() + ")";
     }
@@ -17382,7 +17431,7 @@
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        noteWatchEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -20177,6 +20226,35 @@
         });
         renderBlocks(content, selected, childEnv, () => {});
       }
+      // 2.3b: "Save this playlist as a note", offered by the Video card. The card cannot write a
+      // note (it has no store), and the notes sheet cannot read a queue (it has no player), so the
+      // seam is one custom event with a `detail` the sender can read back:
+      //   in  { items: [{url,title}], title? }
+      //   out { ok, noteId?, count? , reason? }
+      // The body itself is built by the pure `playlistNoteBody`, so what lands on disk is the same
+      // in every path that calls it.
+      listen(window, "zentral-notes-save-playlist", (event) => {
+        const detail = event?.detail;
+        if (!detail || typeof detail !== "object") return;
+        if (destroyed) { detail.ok = false; detail.reason = "closed"; return; }
+        const items = Array.isArray(detail.items) ? detail.items : [];
+        const body = playlistNoteBody(items, { title: detail.title, at: Date.now() });
+        if (!body) { detail.ok = false; detail.reason = "nothing-playable"; return; }
+        try {
+          const created = store.create(body, "");
+          // A note with no title line would be called "Untitled" in every list; the body always has
+          // one, so the folder's own naming takes it from there.
+          detail.ok = true;
+          detail.noteId = created?.id || "";
+          detail.count = items.length;
+          if (view === "list") scheduleList();
+          flash("Saved " + items.length + " videos to a note");
+        } catch (error) {
+          warn(error);
+          detail.ok = false;
+          detail.reason = "write-failed";
+        }
+      });
       // Link support for the read pane: the sheet adds what it alone knows (the open store) to env.
       const noteInfo = (id) => {
         const t = store.get(id);
@@ -30211,6 +30289,14 @@
         if (queue && !n.trashed && n.body.includes("!")) {
           const entries = noteWatchEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
           if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries, { autoplay: true }) });
+        }
+        // 2.3b: a playlist saved in this note is a queue again, in the order it was written.
+        // `playlistNoteEntries` reads only the allow-listed addresses, so a hand-edited list is
+        // still a list of playable things (or it is not offered at all).
+        if (queue && !n.trashed) {
+          const queued = playlistNoteEntries(n.body);
+          if (queued.length > 1)
+            items.unshift({ icon: "play", label: "Play this playlist in Video", action: () => queue.start(queued, { autoplay: true }) });
         }
         return noteHeader.length ? [...noteHeader, ...items] : items;
       };

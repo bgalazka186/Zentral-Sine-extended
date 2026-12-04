@@ -1234,7 +1234,14 @@
    --zvp-big-x/y/w/h (written by the grip bar and the eight edges), falls back to a sensible
    centred default, and keeps its chrome to a hairline so the picture is what you see. */
 #zentral-video-watch-queue[data-enlarged] {
-  position: fixed !important; z-index: 10000 !important; margin: 0 !important;
+  /* THE WINDOW IS ABOVE EVERYTHING THAT IS NOT A POPOVER. 10000 lost to the Notes sheet
+     (2147483645), the RSS card (2147483646), the hover cards and every panel: the owner's "z-height
+     of big picture embedded player is too low, it is easily obscured". 2147483644 is the one slot
+     between the two things it must sit under (the Notes card 2147483645 and the RSS card/top-layer
+     cards, 2147483646+) and the Big Preview fallback (2147483643) it replaces here. The top layer
+     still wins over this, by design: a popover shown later is above a plain fixed element.
+     Guarded by tests/z-heights.test.cjs and written down in z-heights_map.md. */
+  position: fixed !important; z-index: 2147483644 !important; margin: 0 !important;
   left: 50% !important; top: 50% !important;
   transform: translate(-50%, -50%);
   width: min(1280px, calc(100vw - 32px)) !important;

@@ -78,8 +78,26 @@
   say(missing.length === 0, missing.length
     ? 'missing ' + missing.length + ' edge(s): ' + missing.join(',')
     : 'all eight edges present, 6-12 px thick');
-  const thick = grips.map((g) => Math.round(g.getBoundingClientRect().width)).filter((n) => n > 14);
-  say(thick.length === 0, thick.length ? 'edge(s) wider than 14 px: ' + thick.join(',') : 'no edge is chrome');
+  // THICKNESS IS THE SHORT SIDE OF A GRIP, NOT ITS WIDTH. A north or south grip is wide and 6-12 px
+  // tall; a west or east grip is 6-12 px wide and full height. Reading .width for all eight called a
+  // normal full-height side grip (1368 px) "chrome", which is what round 9's two pastes reported.
+  // Each grip is measured across the frame edge it sits on; its length is reported as a fact.
+  const thick = [];
+  const side = (e) => (e === 'w' || e === 'e' ? 'width' : 'height');
+  for (const g of grips) {
+    const box = g.getBoundingClientRect();
+    const edgeName = g.dataset.edge || '?';
+    const across = Math.round(box[side(edgeName)]);
+    const along = Math.round(box[side(edgeName) === 'width' ? 'height' : 'width']);
+    if (across > 14)
+      thick.push((edgeName + ' ' + across + ' px ' + side(edgeName) + ' · ' + along + ' px long'));
+    // A corner is a small square by design; only a straight edge must run long enough to grab.
+    else if (edgeName.length === 1 && along < 24)
+      thick.push(edgeName + ' grip is only ' + along + ' px along the frame');
+  }
+  say(thick.length === 0, thick.length
+    ? 'edge(s) too thick or too short: ' + thick.join(' ; ')
+    : 'no edge is chrome: all across-measures 6-12 px, every grip long enough to grab');
   const mover = card?.querySelector('.zvp-queue-mover');
   const moverBox = mover?.getBoundingClientRect?.();
   say(!!mover && !!moverBox && moverBox.height <= 24,
