@@ -71,6 +71,16 @@ function collect() {
   }
   // The native-browser settings panel edits real Zen/Firefox prefs by design.
   const nativePanel = code.find((entry) => entry.file.endsWith("ZentralNativeBrowserSettings.js"));
+  // Third half of §10.7: schema `defaultValue` vs the fallback the code passes to its reader. The
+  // checker already exists and is reused, not rewritten: a user whose pref is unset sees the
+  // schema value in the UI, so a different code fallback means the UI lies.
+  const drift = (() => {
+    try {
+      return require("./check-default-drift.cjs").scan();
+    } catch (error) {
+      return [{ key: "(default-drift check failed)", code: String(error && error.message) }];
+    }
+  })();
 
   // TWO QUESTIONS, TWO SETS. They were one set in my first version, and the tool then reported
   // 224 "settings nothing reads" while `ZentralAppearance.js` names `show_chevron` at line 27.
@@ -164,7 +174,7 @@ function collect() {
     nativePanel ? [...nativePanel.text.matchAll(PREF)].map((m) => m[1]) : [],
   );
 
-  return { code, owned, external, reads, mentions, readKinds, orphanReads, unknownDead, dynamicDead, nativePanelPrefs };
+  return { code, owned, external, reads, mentions, readKinds, orphanReads, unknownDead, dynamicDead, nativePanelPrefs, drift };
 }
 
 function classify(data) {
@@ -183,10 +193,12 @@ function classify(data) {
       orphans: orphans.length,
       unknownDead: data.unknownDead.length,
       dynamicDead: data.dynamicDead.length,
+      drift: data.drift.length,
     },
     orphans,
     unknownDead: data.unknownDead,
     dynamicDead: data.dynamicDead,
+    drift: data.drift,
   };
 }
 
@@ -204,6 +216,7 @@ function markdown(result) {
     "| A: read, owned by no schema, not declared external | " + result.totals.orphans + " |",
     "| B: schema row with no evidence of a read (open each one) | " + result.totals.unknownDead + " |",
     "| B (dynamic): leaf name appears, so the key is built at runtime | " + result.totals.dynamicDead + " |",
+    "| C: declared default differs from the code fallback | " + result.totals.drift + " |",
     "",
     "## A. Read by code, declared nowhere",
     "",
@@ -243,6 +256,20 @@ function markdown(result) {
       .sort((a, b) => a.pref.localeCompare(b.pref))
       .map((row) => "| `" + row.pref + "` | " + row.owner + " | " + row.via.slice(0, 3).join("<br>") + " |"),
     "",
+    "## C. Declared default differs from the code fallback",
+    "",
+    "From `tools/check-default-drift.cjs` (the same check the build loop runs). The schema",
+    "`defaultValue` is what the Settings window shows for a pref the user never touched, so a",
+    "different fallback in code means the window promises one thing and the feature does another.",
+    "",
+    "| pref | in schema | in code | where |",
+    "| :-- | :-- | :-- | :-- |",
+    ...(result.drift.length
+      ? result.drift.map((row) =>
+          "| `" + row.key + "` | `" + JSON.stringify(row.schema) + "` | `" + JSON.stringify(row.code) + "` | " +
+          (row.file ? row.file + ":" + row.line : "check failed") + " |")
+      : ["| (none) | — | — | defaults agree |"]),
+    "",
   ];
   return lines.join("\n");
 }
@@ -260,6 +287,7 @@ if (process.argv.includes("--json")) {
     " (" + result.orphans.filter((row) => row.kind === "native-panel").length + " are the native settings panel)");
   console.log("B  schema rows with no evidence of a read: " + t.unknownDead + " (open each; leaf hits listed in the report)");
   console.log("B* dynamic (leaf present, key built at runtime): " + t.dynamicDead);
+  console.log("C  declared default differs from the code fallback: " + t.drift);
   if (process.argv.includes("--verbose")) for (const row of [...result.orphans, ...result.unknownDead]) console.log("  " + (row.kind || "B") + " " + row.pref);
   console.log("run with --write to regenerate " + REPORT);
 }

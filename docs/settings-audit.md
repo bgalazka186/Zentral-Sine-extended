@@ -10,6 +10,7 @@ deleted, renamed or edited**. Every row is a place to open and check.
 | A: read, owned by no schema, not declared external | 27 |
 | B: schema row with no evidence of a read (open each one) | 2 |
 | B (dynamic): leaf name appears, so the key is built at runtime | 97 |
+| C: declared default differs from the code fallback | 0 |
 
 ## A. Read by code, declared nowhere
 
@@ -166,3 +167,13 @@ Listed so the counts add up and so nobody re-reports them as dead. Example:
 | `zen.workspace.zentral.video_preview.enlarged_keep_aspect` | additional/video/settings.json | leaf quoted in additional/video/controllers/ZentralVideoEnlarge.js |
 | `zen.workspace.zentral.video_preview.enlarged_keyboard_controls` | additional/video/settings.json | leaf quoted in additional/video/controllers/ZentralVideoPlayerInput.js |
 | `zen.workspace.zentral.video_preview.enlarged_remember_position` | additional/video/settings.json | leaf quoted in additional/video/ZentralVideoPreview.uc.js<br>leaf quoted in additional/video/controllers/ZentralVideoEnlarge.js |
+
+## C. Declared default differs from the code fallback
+
+From `tools/check-default-drift.cjs` (the same check the build loop runs). The schema
+`defaultValue` is what the Settings window shows for a pref the user never touched, so a
+different fallback in code means the window promises one thing and the feature does another.
+
+| pref | in schema | in code | where |
+| :-- | :-- | :-- | :-- |
+| (none) | — | — | defaults agree |

@@ -87,7 +87,17 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   ok('docs/settings-audit.md is generated from the current tree');
 }
 
-// ---- 5. the audit never edits a preference -----------------------------------------
+// ---- 5. the third half of §10.7 reuses the drift checker, it does not re-implement it --
+{
+  assert.equal(typeof data.totals.drift, 'number', 'C is reported as a count');
+  const drift = require('../tools/check-default-drift.cjs').scan();
+  assert.equal(data.totals.drift, drift.length,
+    'C must be exactly what check-default-drift reports, not a second opinion');
+  assert.match(report, /## C\. Declared default differs from the code fallback/);
+  ok('C reuses tools/check-default-drift.cjs (' + data.totals.drift + ' mismatch(es))');
+}
+
+// ---- 6. the audit never edits a preference -----------------------------------------
 {
   const src = fs.readFileSync(path.join(root, 'tools/audit-settings.cjs'), 'utf8');
   // The tool MENTIONS setter names on purpose (it classifies them); what it must never do is
