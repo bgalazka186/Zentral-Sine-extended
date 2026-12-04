@@ -15,9 +15,14 @@ const owner = {
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
 };
 const q = vm.runInNewContext(src.slice(src.indexOf('        const queueEndHooks ='), src.indexOf('        const onPref = () =>', src.indexOf('const queueEndHooks ='))) + '\nwatchQueue',
-  { t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
+  { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
 assert.equal(q.start(items), true);
+assert.equal(q.start(null),false);
+box.parentNode=null;
+assert.equal(q.start(items.slice(1)),false,'missing sidebar anchor cannot replace the working queue');
+assert.equal(q.state().length,4); assert.equal(starts,1);
+box.parentNode=root;
 const card = root.querySelector('#zentral-video-watch-queue');
 const btn = text => card.all().find(el => el.tag === 'button' && el.textContent === text);
 const details = card.querySelector('details'), list = card.querySelector('select');

@@ -14160,11 +14160,12 @@ __zentralShim.register = function (def) {
     observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
-    try { lease.onRelease?.(); } finally { notify(); }
+    try { lease.onRelease?.(); } catch (error) { console.warn("[ZentralMediaPlayer] release callback failed", error); } finally { notify(); }
     return true;
   }
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    if (!host || host.isConnected === false) throw Error('Player host disconnected');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.
     const old = current;
@@ -14178,13 +14179,19 @@ __zentralShim.register = function (def) {
         current = lease;
         try {
           old.onRelease?.();
+          if (current !== lease) throw Error("Player request superseded");
           browser.setAttribute('class', owner === 'notes' ? 'zn-video-frame' : '');
           browser.setAttribute('aria-label', title);
-          observeHost(); notify(); return lease;
+          observeHost(); notify();
+          if (current !== lease) throw Error("Player request superseded");
+          return lease;
         } catch (e) { release(lease); throw e; }
       }
     }
     release(current);
+    // onRelease and subscribers run synchronously. A newer owner may have opened a
+    // player in either callback. Never replace its lease without releasing its browser.
+    if (current) throw Error('Player request superseded');
     const browser = document.createXULElement('browser');
     const lease = Object.freeze({ browser, owner, src, onRelease });
     current = lease;
@@ -14202,7 +14209,9 @@ __zentralShim.register = function (def) {
       browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
       trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
-      observeHost(); notify(); return lease;
+      observeHost(); notify();
+      if (current !== lease) throw Error("Player request superseded");
+      return lease;
     } catch (e) { release(lease); throw e; }
   }
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
@@ -31832,14 +31841,18 @@ __zentralShim.register = function (def) {
         return;
       }
       const poster = card.firstChild;
+      let lease;
       try {
-        const lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
+        lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
           onRelease: () => env.playerSession?.released(card, poster),
         }, Services);
         poster.remove();
         card.append(fallback);
         env.playerSession?.start({ browser: lease.browser, lease, card, poster, fallback, watchUrl });
       } catch (error) {
+        if (lease) window.ZentralMediaPlayer.release(lease);
+        // A newer owner can have claimed this card during a synchronous callback.
+        if (card.contains(window.ZentralMediaPlayer.current?.browser || null)) return;
         console.warn("[ZentralNotes] Could not start " + provider + " player", error);
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
       }

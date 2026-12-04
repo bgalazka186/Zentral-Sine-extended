@@ -255,6 +255,7 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
       return el;
     };
     assert.ok(!read.all().some(e => e.tag === "browser"));
+    document.documentElement.append(sheetA.root.parent); // a click in real chrome targets a mounted sheet
     poster.click();
     const frame = read.all().find((e) => e.tag === "browser");
     assert.ok(frame);
@@ -267,7 +268,6 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     const fallback = read.all().find(e => e.tag === "button" && e.textContent === "Open on YouTube");
     fallback.click();
     assert.deepEqual(envCalls.at(-1), ["link", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
-    document.documentElement.append(sheetA.root.parent);
     El.prototype.moveBefore = El.prototype.insertBefore;
     sheetA.refreshRead();
     assert.equal(read.all().find(e => e.tag === "browser"), frame, "redrawing the note keeps the same player");

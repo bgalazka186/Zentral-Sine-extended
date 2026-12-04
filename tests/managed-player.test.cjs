@@ -45,3 +45,12 @@ assert.equal(transferred.browser,before.browser); assert.equal(owner.release(bef
 assert.equal(progressBefore, listener); listener({data:{seconds:37.4}});
 owner.release(transferred); owner.open(vod,services); assert.equal(navigated,vod.src+'&time=0h0m37s');
 console.log('PASS same-item transfer retains browser and checkpoints across owners');
+const safe=owner.current;
+assert.throws(()=>owner.open({...opts,host:{isConnected:false}},services),/disconnected/);
+assert.equal(owner.current,safe,'reject detached destination before releasing the playing source');
+let newest;
+owner.open({...opts,onRelease(){newest=owner.open(vod,services);}},services);
+assert.throws(()=>owner.open(opts,services),/superseded/);
+assert.equal(owner.current,newest);assert.equal(live,1);assert.equal(high,1);
+owner.release(newest);assert.equal(live,0);
+console.log('PASS reentrant replacement never orphans a remote browser');

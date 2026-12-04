@@ -17620,14 +17620,18 @@
         return;
       }
       const poster = card.firstChild;
+      let lease;
       try {
-        const lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
+        lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
           onRelease: () => env.playerSession?.released(card, poster),
         }, Services);
         poster.remove();
         card.append(fallback);
         env.playerSession?.start({ browser: lease.browser, lease, card, poster, fallback, watchUrl });
       } catch (error) {
+        if (lease) window.ZentralMediaPlayer.release(lease);
+        // A newer owner can have claimed this card during a synchronous callback.
+        if (card.contains(window.ZentralMediaPlayer.current?.browser || null)) return;
         console.warn("[ZentralNotes] Could not start " + provider + " player", error);
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
       }
