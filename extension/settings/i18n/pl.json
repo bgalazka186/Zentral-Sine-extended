@@ -1,4 +1,10 @@
 {
+ "Original tab could not be unloaded": "Nie udało się uśpić oryginalnej karty",
+ "Done reordering": "Zakończ zmianę kolejności",
+ "Reorder playlist": "Zmień kolejność odtwarzania",
+ "Choose an item to move": "Wybierz pozycję do przeniesienia",
+ "Move earlier": "Przenieś wcześniej",
+ "Move later": "Przenieś później",
  "Play YouTube group": "Odtwórz grupę YouTube",
  "Close the current player or queue first": "Najpierw zamknij bieżący odtwarzacz lub kolejkę",
  "No YouTube videos in this group": "Brak filmów YouTube w tej grupie",

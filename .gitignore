@@ -23,6 +23,7 @@ docs/*
 !docs/PLAN_CODING_AGENT.md
 !docs/PLAN_CODING_AGENT_FOLLOWUP_GAME_MODE.md
 !docs/PLAN_CODING_AGENT_FOLLOWUP_RESTORE.md
+!docs/video-audit-checklist.md
 !docs/PLAN_DIAGNOSTICS.md
 !docs/ADDING_A_LANGUAGE.md
 !docs/MENU_BASELINE.md

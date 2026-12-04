@@ -11236,7 +11236,7 @@ __zentralShim.register = function (def) {
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
         const queueEndHooks = new WeakSet();
-        let sleepOffer = null, watchSession = 0;
+        let sleepOffer = null, watchSession = 0, listRevision = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (_) { return null; }
@@ -11265,17 +11265,24 @@ __zentralShim.register = function (def) {
             const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
             [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
           }
-          watchControls();
+          listRevision++; watchControls();
         }
         function fillQueueList(ui) {
           if (!ui.details.open) return;
-          const items = document.createDocumentFragment();
-          watchItems.forEach((entry, i) => {
-            const option = document.createElement('option'); option.value = String(i);
-            option.textContent = `${entry.watched ? '✓ ' : ''}${i+1}. ${entry.title}`;
-            items.append(option);
-          });
-          ui.list.replaceChildren(items); ui.list.value = String(watchIndex);
+          if (ui.revision !== listRevision) {
+            const items = document.createDocumentFragment();
+            watchItems.forEach((entry, i) => {
+              const option = document.createElement('option'); option.value = String(i);
+              option.textContent = `${entry.watched ? '✓ ' : ''}${i+1}. ${entry.title}`;
+              items.append(option);
+            });
+            ui.list.replaceChildren(items);
+            ui.revision = listRevision;
+          }
+          const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
+          ui.list.value = String(selected);
+          ui.up.disabled = selected <= 0; ui.down.disabled = selected < 0 || selected >= watchItems.length-1;
+
         }
         function watchControls(status = '') {
           if (!watchCard) return;
@@ -11296,19 +11303,48 @@ __zentralShim.register = function (def) {
             const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
             const next = button(t("Next"), () => playWatch(watchIndex+1));
             const close = button(t("Close queue"), closeWatch);
-            const sleep = button(t("Sleep original tab"), async () => { try { if(!await sleepOriginal()) watchControls(t("Switch away from the original tab first")); } catch (_) {} });
+            const sleep = button(t("Sleep original tab"), async () => {
+              const offer=sleepOffer; sleep.disabled=true;
+              try { if(!await sleepOriginal() && offer && offer===sleepOffer) watchControls(t("Switch away from the original tab first")); }
+              catch (_) { if (offer && offer===sleepOffer) watchControls(t("Original tab could not be unloaded")); }
+              finally { sleep.disabled=false; }
+            });
             const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
             const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
-            list.addEventListener('change', () => playWatch(Number(list.value)));
+            const edit = el('button',''), up = el('button',''), down = el('button','');
+            for (const b of [edit,up,down]) b.type='button';
+            edit.addEventListener('click', () => {
+              ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls();
+            });
+            list.addEventListener('change', () => {
+              const index = Number(list.value);
+              if (!watchItems[index]) return;
+              if (!ui.editing) { if (index !== watchIndex || !watchBrowser) playWatch(index); return; }
+              ui.picked = watchItems[index]; up.disabled = !index; down.disabled = index === watchItems.length-1;
+            });
+            const move = delta => {
+              if (!ui.editing || watchCard?._controls !== ui) return;
+              const from = watchItems.indexOf(ui.picked), to = from+delta;
+              if (from<0 || to<0 || to>=watchItems.length) return;
+              const currentEntry = watchItems[watchIndex];
+              [watchItems[from],watchItems[to]] = [watchItems[to],watchItems[from]];
+              watchIndex = watchItems.indexOf(currentEntry); listRevision++; watchControls();
+            };
+            up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
             const mark = el('button', ''); mark.type = 'button';
-            mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; watchControls(); });
+            mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; listRevision++; watchControls(); });
             const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = t("Shuffle upcoming");
             shuffle.addEventListener('click', shuffleUpcoming);
-            details.append(summary, list, mark, shuffle);
-            details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
+            details.append(summary, edit, list, up, down, mark, shuffle);
+            details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else { list.replaceChildren(); ui.revision = undefined; } });
             watchCard.append(head, label, row, details);
-            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary, sleep };
+            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary, sleep, edit, up, down, editing:false, picked:null };
           }
+          ui.edit.textContent = ui.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.setAttribute('aria-pressed',String(ui.editing));
+          ui.list.setAttribute('aria-label',ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
+          ui.up.textContent=t("Move earlier"); ui.down.textContent=t("Move later");
+          ui.up.hidden=ui.down.hidden=!ui.editing; ui.shuffle.hidden=ui.mark.hidden=ui.editing;
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease!==watchLease;
           ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
           ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
@@ -11338,7 +11374,7 @@ __zentralShim.register = function (def) {
             const mm = b.messageManager;
             if (mm) {
               const name = 'Zentral:QueueVideoEnded';
-              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls(t("Finished")); } };
+              const ended = () => { if (b !== watchBrowser || entry !== watchItems[watchIndex]) return; entry.watched = true; listRevision++; if (watchItems[watchIndex+1]) playWatch(watchIndex+1); else { unloadWatch(); watchControls(t("Finished")); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument===content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {
@@ -11769,7 +11805,7 @@ __zentralShim.register = function (def) {
             ui.name.textContent = t("Watch queue"); watchCard.setAttribute("aria-label",ui.name.textContent);
             ui.sleep.textContent=t("Sleep original tab"); ui.prev.textContent = t("Previous"); ui.next.textContent = t("Next"); ui.close.textContent = t("Close queue");
             ui.summary.textContent = t("Playlist"); ui.shuffle.textContent = t("Shuffle upcoming");
-            ui.list.setAttribute("aria-label", t("Play a playlist item")); watchControls();
+            watchControls(); // updates edit labels and the select aria-label for the current mode
           }
           if (box) refreshCard();
         };
