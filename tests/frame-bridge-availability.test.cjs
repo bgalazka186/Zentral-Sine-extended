@@ -178,7 +178,13 @@ function videoSource({ frameChannel = false } = {}) {
         get currentWindowGlobal() {
           return {
             isClosed: false, innerWindowId: 30,
-            getActor: () => ({ async sendQuery(kind, data) { sent.push({ kind, data: { ...data } }); return { ok: true }; } }),
+            // FAKE-SUBSET: Preview only. This section proves which CHANNEL `canvas-stream` takes,
+            // so the actor records the request and answers with the shape the parent checks
+            // (`ok`); it does not model the other twelve kinds.
+            getActor: () => ({ async sendQuery(kind, data) {
+              sent.push({ kind, data: { ...data } });
+              return kind === "Preview" ? { ok: true } : null;
+            } }),
           };
         },
       },

@@ -11,7 +11,7 @@ const media = { id: 1, kind: 'video', currentTime: 0, duration: 100, paused: fal
 // A resolution that lands on the spot: the real query is async, but these assertions are
 // written in order, so the fixture answers synchronously instead of adding microtasks.
 const now = (value) => ({ then(run) { run(value); return { catch() {} }; } });
-const actor = { sendQuery(name) {
+const actor = { sendQuery(name, data = {}) {
   if (name === 'State') {
     const snapshot = { ...media, ended: endedOnce };
     endedOnce = false;
@@ -22,7 +22,13 @@ const actor = { sendQuery(name) {
     endedOnce = false;
     return now([snapshot]);
   }
-  if (name === 'Control') return now({ currentTime: media.currentTime, duration: media.duration, paused: media.paused });
+  // FAKE-SUBSET: Control reads the action, like the real switch. A fake that answered every
+  // action the same way let `{type:'toggle'}` pass a whole suite (round 11's Pause bug).
+  if (name === 'Control') {
+    if (data.action === 'seek' && Number.isFinite(data.value)) media.currentTime = data.value;
+    if (data.action === 'toggle') media.paused = !media.paused;
+    return now({ currentTime: media.currentTime, duration: media.duration, paused: media.paused });
+  }
   return now(null);
 } };
 // One-shot: the embed reports "ended" for exactly one read, like a real document that then

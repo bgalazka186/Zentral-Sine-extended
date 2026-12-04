@@ -25,8 +25,16 @@ assert.match(src, /registration never ran/, 'and "no actor on this document"');
 // ---- and the section is reachable: it runs and reports, rather than throwing -----------------
 function world({ state = null, hasActor = true, videos = 0 } = {}) {
   const out = [];
+  // FAKE-SUBSET: State only. The paste under test asks the actor one question -- what the embed's
+  // player looks like -- and this fake answers that and nothing else. Answering every name with
+  // the same object (the previous version) modelled an actor that always has a video, which is
+  // the exact confusion the paste exists to diagnose. Unknown kinds answer `null`, as the real
+  // switch does when it falls through.
   const actor = hasActor
-    ? { sendQuery: async () => state }
+    ? {
+        sendQuery: async (name) =>
+          name === "State" ? state : null,
+      }
     : null;
   const embed = {
     browsingContext: { currentWindowGlobal: { isClosed: false, getActor: () => actor } },
