@@ -243,13 +243,24 @@ assert.match(active.src, /controls=0/, 'the default surface removes the provider
 assert.match(active.src, /modestbranding=1/);
 assert.match(active.src, /iv_load_policy=3/, 'no annotations over the picture either');
 // Asking for YouTube's own UI is what changes the surface, and it enlarges first.
+// The round-10 report was literal: pressing this button reloaded the same URL and the
+// provider's chrome never came back. `controls` is the ONE parameter that decides whether
+// YouTube draws its own buttons, so the toggle must change it -- not a boolean next to it.
 byAction('youtube-ui').click();
 assert.equal(starts, 2, 'switching surfaces re-opens the same slot, not a second player');
-assert.ok(!/controls=0/.test(active.src), 'the provider UI is opt-in');
+assert.match(active.src, /[?&]controls=1(&|$)/, 'the provider UI is opt-in and says so in the URL');
+assert.ok(!/[?&]controls=0/.test(active.src), 'and the clean flag is gone, not both at once');
 assert.ok(card().hasAttribute('data-enlarged'), 'the provider UI opens in a size where its menu is usable');
+// The same id, the same position: this is one surface switched, not a new video.
+assert.equal(q.watchQueue.state().index, 0, 'the switch never moves the queue');
+// And the published state agrees with the URL the player was actually given: the live paste
+// compares exactly these two, so a flag that diverges from the lease is caught by a run.
+assert.equal(q.watchQueue.state().providerUI, true, 'the card says the provider UI is on');
 // Back to the clean surface in the same lease.
 byAction('youtube-ui').click();
-assert.match(active.src, /controls=0/);
+assert.match(active.src, /[?&]controls=0(&|$)/);
+assert.equal(q.watchQueue.state().providerUI, false, 'and says the clean surface is on');
+assert.equal(starts, 3, 'each switch re-opens the one slot, never a second player');
 
 // ---- 6. YouTube's own Next is reported, never silently obeyed -------------------------
 sent.length = 0;
@@ -273,6 +284,67 @@ assert.equal(resync.hidden, false, 'one click offers the way back');
 resync.click();
 assert.equal(starts, 4, 'resync reloads the queued entry, not a new player');
 assert.equal(q.watchQueue.state().diverged, false);
+
+// ---- 5a. EVERY PRESS ON THE PLAY/PAUSE BUTTON REACHES THE ACTOR -----------------------
+// Owner, round 10: "Pause button stopped working, few commits ago not sure when but it
+// doesnt do anything when I click it". The button sent `{ type: 'toggle' }` while
+// `sendTransport` reads `command.action`, and the actor's `control()` switches on `action`;
+// an unknown action falls through to the return statement, which reports the player's
+// UNCHANGED `paused`, so the card looked like it accepted the press and then quietly
+// reverted. Every path that presses this button is checked here against the fake actor's
+// own case labels: the button, the poster (which toggles while a player is up) and the
+// published `togglePlay` used by the console and the live paste.
+{
+  const actorCases = new Set(
+    [...vm.runInNewContext('(' + JSON.stringify(previewSrc) + ')', {})
+      .matchAll(/case "([A-Za-z]+)":/g)].map((m) => m[1]));
+  // (The regex above is over the preview source, not the actor; read the actor directly.)
+  const actorSrc = fs.readFileSync(require.resolve('../additional/video/content/ZentralVideoActor.sys.mjs'), 'utf8');
+  const controlBody = actorSrc.slice(actorSrc.indexOf('  control({ id, action'));
+  const labels = new Set([...controlBody.matchAll(/case "([A-Za-z]+)"/g)].map((m) => m[1]));
+  assert.ok(labels.has('toggle'), 'the actor implements toggle');
+
+  // Every sendTransport call site in the card must carry `action`, never a bare `type`.
+  const calls = [...previewSrc.matchAll(/sendTransport\(\{([^}]*)\}\)/g)].map((m) => m[1]);
+  assert.ok(calls.length >= 6, 'the card sends transport commands: ' + calls.length);
+  for (const args of calls) {
+    assert.ok(/action:/.test(args), 'a transport command without `action` is a silent no-op: {' + args + '}');
+    assert.ok(!/(?:^|[,{\s])type:/.test(args), 'the actor reads `action`, never `type`: {' + args + '}');
+    const name = /action:\s*["']([a-z][A-Za-z]*)["']/.exec(args)?.[1];
+    if (name) assert.ok(labels.has(name), 'the actor has no case for "' + name + '"');
+  }
+
+  // …and the button really toggles the player through that path.
+  q.watchQueue.start([{ title: 'Pause test', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
+  await drain();
+  assert.equal(q.watchQueue.state().playing, true, 'a player is up');
+  media.paused = false;
+  q.watchQueue.poll?.(); await drain();
+  q.watchQueue.poll?.(); await drain();
+  assert.equal(q.watchQueue.state().paused, false, 'the fake player is playing');
+  actorQueries.length = 0;
+  byAction('play').click();
+  const command = actorQueries.filter((m) => m.name === 'Control').pop();
+  assert.ok(command, 'the button sends a Control message');
+  assert.equal(command.data.action, 'toggle', 'with the action the actor switches on');
+  assert.equal(media.paused, true, 'and the media element really paused');
+  await drain();
+  assert.equal(q.watchQueue.state().paused, true, 'the card shows the paused state');
+  // The published control (console + live paste) takes the same path.
+  actorQueries.length = 0;
+  q.watchQueue.togglePlay();
+  const again = actorQueries.filter((m) => m.name === 'Control').pop();
+  assert.equal(again?.data.action, 'toggle', 'togglePlay sends the same action');
+  assert.equal(media.paused, false, 'and it resumes');
+  await drain();
+  // Hand the card back exactly as this section found it: the three-entry queue at its
+  // first item, playing, so the sections below test what they were written to test.
+  q.watchQueue.start(items, { autoplay: true });
+  await drain();
+  assert.equal(q.watchQueue.state().length, items.length, 'the queue is restored');
+  assert.equal(q.watchQueue.state().index, 0);
+  assert.equal(q.watchQueue.state().playing, true);
+}
 
 // ---- 5b. THE BIG VIEW IS THE EMBED ITSELF, AND IT IS A WINDOW -------------------------
 // This asserted the opposite until the owner asked for it: "make so embedded video in sidebar
@@ -422,6 +494,31 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   assert.equal(q.watchQueue.state().index, middleIndex, 'a pause in the middle is just a pause');
 }
 
+// ---- 5d. the ⚙ is only offered where a chrome switch exists ---------------------------
+// The other half of the round-10 report: on a Twitch channel there is no `controls` flag, so
+// pressing ⚙ could only reload the same URL and restart the stream while looking unchanged.
+// The button says nothing there, and the press is a no-op rather than a restart.
+{
+  // A fresh YouTube entry: the switch is there.
+  q.watchQueue.start([{ title: 'Title 0', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
+  await drain();
+  assert.equal(starts > 0 && !!active, true, 'a YouTube entry has a player');
+  assert.equal(byAction('youtube-ui').hidden, false, 'a YouTube entry offers the surface switch');
+  // A Twitch channel in the same slot: the button goes away, and pressing it anyway (a stale
+  // click, a keyboard user, the console) changes nothing and restarts nothing.
+  const startsBefore = starts;
+  q.watchQueue.start([{ title: 'Channel', url: 'https://www.twitch.tv/somestreamer' }], { autoplay: true });
+  await drain();
+  assert.match(active.src, /player\.twitch\.tv/, 'the Twitch entry opened its own player');
+  assert.equal(byAction('youtube-ui').hidden, true, 'and the ⚙ is not offered: there is nothing to switch');
+  byAction('youtube-ui').click();
+  assert.equal(starts, startsBefore + 1, 'a press never re-opens (or restarts) the stream');
+  assert.match(active.src, /player\.twitch\.tv/, 'and the URL is exactly what it was');
+  // Back to a YouTube entry: the switch is offered again.
+  q.watchQueue.start([{ title: 'Title 0', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
+  await drain();
+  assert.equal(byAction('youtube-ui').hidden, false, 'a YouTube entry gets its switch back');
+}
 // ---- 7. one surface at a time ----------------------------------------------------------
 // The queue taking the lease stops a preview receiver that was drawing into this card, so a
 // clone and an embed can never be visible together.

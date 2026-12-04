@@ -399,6 +399,60 @@
     }
     return missed.length ? "Covered/clipped: " + missed.join(", ") : reached.length ? true : { skip: "no exposed controls" };
   });
+  /* ---- round 10: the three owner-reported mistakes, each with a live question ---- */
+  check("video", "the big window's grip bar is on screen, so the window can always be dragged back", () => {
+    const card = document.getElementById("zentral-video-watch-queue");
+    if (!card) return { skip: "watch queue not mounted" };
+    if (!card.hasAttribute("data-enlarged")) return { skip: "big window not open (open it and paste again)" };
+    const mover = card.querySelector(".zvp-queue-mover");
+    if (!mover) return "no .zvp-queue-mover: the big view is a window you can see and cannot move";
+    const box = mover.getBoundingClientRect();
+    if (!box.width || !box.height) return "the grip bar has no box to hit";
+    const run = Math.min(box.width, 60);           // the bound keeps a grabbable run of it
+    const insideX = Math.min(box.right, window.innerWidth) - Math.max(box.left, 0);
+    const insideY = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+    if (insideY < box.height - 1)
+      return "the grip bar is cut off vertically (" + Math.round(insideY) + " of " + Math.round(box.height) + " px)";
+    return insideX >= run - 1 ||
+      "only " + Math.round(Math.max(0, insideX)) + " px of the grip bar is on screen (want " + Math.round(run) + ")";
+  });
+  check("video", "the ±10 s strips leave the provider's own corner controls alone", () => {
+    const card = document.getElementById("zentral-video-watch-queue");
+    if (!card) return { skip: "watch queue not mounted" };
+    const stage = card.querySelector(".zvp-queue-stage");
+    if (!stage) return { skip: "no picture slot in the card" };
+    const strips = Array.from(card.querySelectorAll(".zvp-queue-edge"));
+    if (!strips.length) return "no .zvp-queue-edge strips in the card";
+    const s = stage.getBoundingClientRect();
+    if (!s.height) return { skip: "the picture slot is collapsed (audio only, or no player yet)" };
+    const bad = [];
+    for (const strip of strips) {
+      const r = strip.getBoundingClientRect();
+      if (!r.height) continue;
+      const topInset = (r.top - s.top) / s.height, bottomInset = (s.bottom - r.bottom) / s.height;
+      // A full-height column is the old shape: it reached the provider's title row and the
+      // control bar in the corners. A middle band clears both by a third of the picture.
+      if (topInset < 0.25 || bottomInset < 0.25)
+        bad.push(Math.round(topInset * 100) + "% top / " + Math.round(bottomInset * 100) + "% bottom");
+      if (r.width > 34) bad.push(Math.round(r.width) + " px wide");
+    }
+    return !bad.length || "a strip still reaches a corner: " + bad.join("; ");
+  });
+  check("video", "the ⚙ button really asks for a different surface, not the same URL again", () => {
+    const quality = window.ZentralVideoPreview?.watchQueue;
+    const owner = window.ZentralMediaPlayer;
+    if (!quality || !owner) return { skip: "video pack not loaded in this window" };
+    const lease = owner.current;
+    if (!lease || lease.owner !== "queue") return { skip: "no queue player loaded (press play in the queue and paste again)" };
+    const before = String(lease.src || "");
+    // The visible state, which is what the owner sees: the ⚙ is only offered for a YouTube
+    // embed, and the queue's own state says which of the two surfaces is asked for.
+    const state = quality.state?.() || {};
+    if (!/youtube-nocookie\.com\/embed\//.test(before)) return { skip: "the provider's own chrome is YouTube-only (this is " + before.split("/")[2] + ")" };
+    const want = state.providerUI === true ? "controls=1" : "controls=0";
+    return before.includes(want) ||
+      "the player is loaded with " + (before.split("controls=")[1]?.split("&")[0] || "no controls flag") + " but the card says " + want;
+  });
   if (typeof runtime?.sampleFrameHealth === "function") {
     const frame = await runtime.sampleFrameHealth();
     record("performance", "2 s window frame intervals", frame.frames ? "pass" : "skip", JSON.stringify(frame));

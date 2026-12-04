@@ -4064,26 +4064,55 @@
         let queueBigDrag = null;
         let queueBigTick = null;
         let queueBigPending = null;
-        // A GRIP'S WORTH, NOT A HAIR'S BREADTH. 28 px of card left at the bottom is 28 px of
-        // picture and no toolbar: the owner could see a sliver and still not reach a single
-        // control, which is the same dead end as being off screen. Every edge therefore keeps
-        // at least a grip plus the card's head (a reachable button) visible, on a card that is
-        // at least that big to begin with.
+        // BEING GRABBABLE IS NOT THE SAME AS BEING USABLE. The old bound kept 48x40 px of the
+        // card on screen, and then the whole card *body* could sit outside: the grip bar lives in
+        // the head's top-left, and when the card was dragged past the top or left edge the head
+        // went with it and only a strip of picture remained -- the owner's "drag area on embedded
+        // big pic can get stuck outside of window". 40 px of picture with no grip bar, no head
+        // and no controls is a window you can see and cannot move, which is the same dead end.
+        // Now the bound keeps the WHOLE GRIP BAR inside on every side: `queueBigBarSpan()` below
+        // says where it is, so the head, the drag handle and the small scale trio are always
+        // reachable, and a card can never be parked in a corner where nothing can be pressed.
         const QUEUE_BIG_KEEP_X = 48, QUEUE_BIG_KEEP_Y = 40;
+        function queueBigBarSpan() {
+          // Where the grip bar sits inside the card, from the stylesheet:
+          //   #zentral-video-watch-queue[data-enlarged] .zvp-queue-mover { top:0; left:12px; right:96px; height:18px }
+          // plus a couple of pixels of frame/outline, and grown rather than shrunk: a bound
+          // derived from a box slightly LARGER than the bar keeps the bar inside even if the
+          // outline or a hairline border is drawn outside it. tests/big-view-placement.test.cjs
+          // reads the rule above and fails if these three numbers drift apart from it, so this
+          // is a checked copy of the stylesheet, not a guess. The bar is the ONLY way to move
+          // the window, so the bound below is written in terms of it.
+          return { left: 13, right: 97, height: 21 };
+        }
         function queueBigBounds(next) {
           const margin = 4;
           const maxW = Math.max(160, window.innerWidth - margin * 2);
           const maxH = Math.max(120, window.innerHeight - margin * 2);
           const w = Math.min(Math.max(160, next.w), maxW);
           const h = Math.min(Math.max(120, next.h), maxH);
-          const keepX = Math.min(QUEUE_BIG_KEEP_X, w);
-          const keepY = Math.min(QUEUE_BIG_KEEP_Y, h);
+          const bar = queueBigBarSpan();
+          // THE WHOLE GRIP BAR STAYS INSIDE, AND ITS NUMBER IS WHAT DECIDES -- not "a corner of
+          // the card". A window dragged past an edge used to keep 48x40 px of itself visible and
+          // could still lose the bar: 40 px of picture at the bottom, or a card whose head had
+          // gone off the top, is a window you can see and cannot move. The owner's words:
+          // "drag area on embedded big pic can get stuck outside of window".
+          // A grabbable run of the bar, never more than the bar is long: a 160 px card's bar is
+          // 50 px, and demanding 60 of it would make the bound unsatisfiable.
+          const barRun = Math.max(0, w - bar.left - bar.right);
+          const minVisibleBar = Math.min(barRun, 60);
+          const xMin = margin - bar.left;                        // bar's left end at the margin
+          const xMax = window.innerWidth - bar.left - minVisibleBar;
+          const yMin = margin;                                   // the head never leaves the top
+          // The bar (21 px) plus, when the card is taller, a head's worth of card under it, so a
+          // card parked at the bottom still shows the row the bar and the scale trio live in.
+          const yMax = window.innerHeight - Math.min(h, Math.max(QUEUE_BIG_KEEP_Y, bar.height + margin));
           return {
             w, h,
-            // A card dragged fully past an edge could never be grabbed back; a card shrunken
-            // into a sliver could be seen but never used.
-            x: Math.min(Math.max(margin - w + keepX, next.x), window.innerWidth - keepX),
-            y: Math.min(Math.max(margin - h + keepY, next.y), window.innerHeight - keepY),
+            // Written as a clamp, not as a clamp of a clamp: whatever comes in, what comes out
+            // always has the bar and the head inside the window.
+            x: Math.round(Math.min(Math.max(xMin, next.x), Math.max(xMin, xMax))),
+            y: Math.round(Math.min(Math.max(yMin, next.y), Math.max(yMin, yMax))),
           };
         }
         // WHERE IT OPENS (6j.8, owner: "i rather have it in corner where it was opened ... OR open
@@ -4829,7 +4858,7 @@
           poster.addEventListener('click', () => {
             // Poster click is the owner's first gesture: it starts the very same lease
             // the queue uses. It never creates a second player.
-            if (watchBrowser) { sendTransport({ type:'toggle' }); return; }
+            if (watchBrowser) { sendTransport({ action:'toggle' }); return; }
             playWatch(watchIndex);
           });
           stage.append(poster);
@@ -4865,7 +4894,10 @@
             return node;
           };
           const prev = button('','⏮',() => playWatch(watchIndex-1),'previous');
-          const toggle = button('','▶',() => watchBrowser ? sendTransport({type:'toggle'}) || 0 : playWatch(watchIndex),'play');
+          // `action`, never `type`: the actor switches on `action`, and a command with no
+          // action falls through to its reply untouched -- a press that looks accepted and
+          // changes nothing (the owner's "Pause button stopped working").
+          const toggle = button('','▶',() => watchBrowser ? sendTransport({action:'toggle'}) || 0 : playWatch(watchIndex),'play');
           const next = button('','⏭',() => playWatch(watchIndex+1),'next');
           const close = button('','✕',() => closeWatch(),'close');
           const sleep = button('','☾',() => {},'sleep');
@@ -5097,7 +5129,8 @@
             ui.audio.title = audioTitle;
             setIfChanged(ui.audio, 'aria-label', audioTitle);
           }
-          setFlag(ui.source, 'hidden', !ready);
+          // The ⚙ exists only where it can change something (see hasSurfaceSwitch).
+          setFlag(ui.source, 'hidden', !ready || !hasSurfaceSwitch(entry));
           setIfChanged(ui.source, 'aria-pressed', String(watchYouTubeControls));
           // The title says what the press will do, and the picture explains why the mode
           // exists: YouTube's own chrome hides the play button at sidebar width.
@@ -5163,17 +5196,30 @@
           fillQueueList(ui);
           refreshMenu();
         }
-        // Clean picture is YouTube's own controls=0 surface: the same browser, the same
-        // lease, no second player. Audio-only hides the picture and keeps the sound.
+        // Clean picture is the `controls=0` surface; YouTube's own controls are `controls=1`.
+        // The same browser, the same lease, no second player -- the URL is what changes, and
+        // `cleanPlayerSrc(src, providerUI)` is the one place that writes it. Audio-only hides
+        // the picture and keeps the sound.
         function setCleanPicture(on) {
           // Kept as one entry point for the console and the live test: clean picture and
           // "YouTube's own controls" are the two ends of the same switch.
           return setYouTubeControls(!on);
         }
+        // YouTube's `controls=` flag is the only chrome switch in this card. Twitch has no
+        // twin (its player draws its own chrome and takes no such parameter), so a Twitch
+        // channel has nothing to switch: offering ⚙ there would be the round-10 report in
+        // miniature -- a button that reloads and looks the same.
+        function hasSurfaceSwitch(entry) {
+          try { return new URL(entry?.src || '').hostname === 'www.youtube-nocookie.com'; }
+          catch (_) { return false; }
+        }
         function setYouTubeControls(on) {
           watchYouTubeControls = !!on;
           watchClean = !watchYouTubeControls;
           if (!watchBrowser) { watchControls(); return false; }
+          // No reload for a provider that cannot honour it: `open()` with an unchanged src is
+          // an atomic move, so the press would restart playback and change nothing.
+          if (!hasSurfaceSwitch(watchItems[watchIndex])) { watchControls(); return false; }
           // At 175 px the provider's own header and share overlays cover the play button.
           // That mode therefore lives in the big view, where the gear menu is usable.
           if (watchYouTubeControls && !watchCard?.hasAttribute('data-enlarged')) {
@@ -5226,9 +5272,10 @@
         }
         function openWatch(entry, startSeconds) {
           if (!entry) return false;
-          const src = watchClean || !watchYouTubeControls
-            ? cleanPlayerSrc(entry.src)
-            : entry.src;
+          // One builder for both surfaces: `cleanPlayerSrc` writes `controls=0` or
+          // `controls=1` (round 10; before that the provider-UI branch handed back the
+          // entry URL unchanged, so the press could never reload anything).
+          const src = cleanPlayerSrc(entry.src, !!watchYouTubeControls);
           // One surface: never leave a clone attached behind the queue's embed -- EXCEPT in
           // audio only, where the queue's picture is not drawn at all. There, tearing the
           // clone down left the owner with no picture anywhere ("the clone player disappears
@@ -5324,9 +5371,15 @@
           return true;
         }
 
-        // controls=0 is the only way to a bare video surface: YouTube keeps its own
-        // keyboard and quality menu out of the picture, and our icons drive the result.
-        function cleanPlayerSrc(src) {
+        // THE SURFACE IS THE URL. `controls=0` is a bare video (YouTube keeps its own keyboard
+        // and quality menu out of the picture, our icons drive the result); `controls=1` is the
+        // provider's own chrome, which the owner asks for with the ⚙ button. The round-10
+        // report — "the Clean picture / YouTube controls button only reloads the video" — was
+        // literal: the flag was flipped, this builder ignored it, and the player re-opened the
+        // SAME URL, which `ZentralMediaPlayer.open()` turns into an atomic move with no reload.
+        // So the one parameter that decides the surface has to be written here, and it is the
+        // only thing that differs between the two URLs.
+        function cleanPlayerSrc(src, providerUI) {
           let url; try { url = new URL(src); } catch (_) { return src; }
           if (url.hostname !== 'www.youtube-nocookie.com') return src;
           const id = /^\/embed\/([\w-]{11})$/.exec(url.pathname)?.[1];
@@ -5336,8 +5389,12 @@
           // fails the whole URL with "Invalid player URL" — which is how the queue broke
           // every embed once. Only the flags this card controls are ever sent. Resume adds
           // `start=` at load time (ZentralMediaPlayer.resumeURL), not here.
+          // `controls=1` keeps the provider's buttons, so `disablekb` is not sent with it: the
+          // keyboard belongs to a surface that has something to focus.
+          const controls = providerUI === true ? '1' : '0';
           return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1' +
-            '&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3';
+            '&controls=' + controls + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3' +
+            (providerUI === true ? '' : '&disablekb=1');
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
@@ -5360,13 +5417,18 @@
           startPlaying: (index = watchIndex) => playWatch(index),
           seek: (seconds) => queueControl('seek', seconds),
           seekRelative: (seconds) => queueControl('seekRelative', seconds),
-          togglePlay: () => sendTransport({ type:'toggle' }),
+          togglePlay: () => sendTransport({ action:'toggle' }),
           cleanPicture: (on) => setCleanPicture(on === undefined ? !watchClean : on),
           audioOnly: (on) => setAudioOnly(on === undefined ? !watchAudioOnly : on),
           state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex,
             playing: !!watchBrowser, poster: !watchBrowser,
             time: watchState.time, duration: watchState.duration, paused: watchState.paused,
             quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
+            // Which of the two surfaces was ASKED for. The live paste compares this with the
+            // URL the player actually loaded: the round-10 bug was a button that changed this
+            // flag while the loaded URL stayed the same, so a state that disagrees with the
+            // lease is the report, in one line.
+            providerUI: !!watchYouTubeControls,
             diverged: watchDiverged() }),
           poll: () => refreshQueueClock(),
           playlist: {
@@ -6056,7 +6118,19 @@
         const onVisibilityWake = (event) => {
           // The enlarged controller coalesces window geometry and owns its final
           // refresh; avoid a second mount/visibility/capture pass per resize event.
-          if (event?.type === "resize" && box?.hasAttribute("data-enlarged"))
+          // THE QUEUE'S BIG WINDOW IS THE SAME CASE, and it was the one missing (owner, round
+          // 10: "resizing window with it on is very laggy" -- resizing the embed itself was
+          // fine). A resize while the embed's window is open ran `mount()` + a visibility check
+          // + `wakePaint()` for every event of a window drag, i.e. the capture pipeline woke up
+          // for a picture the viewer was in the middle of resizing. The window's own placement
+          // is one coalesced frame (`queueBigClamp`), and that is all a resize needs there.
+          if (event?.type === "resize" &&
+              (box?.hasAttribute("data-enlarged") ||
+                watchCard?.hasAttribute("data-enlarged")))
+            return;
+          // While the window manager itself is resizing that window, the geometry is not ours
+          // to re-derive either: the settled pass at the end of the gesture is.
+          if (event?.type === "resize" && watchCard?.hasAttribute("data-window-resizing"))
             return;
           if (event?.type === "zentral-video-enlarge-return")
             syncCompactVisibility();

@@ -1068,8 +1068,17 @@
 /* Above the poster (z-index 1) so the strips exist the moment the card does, not only once
    a player is up: the owner's "no +10 button to click" came from strips buried under the
    poster, which is the state a mode-poster card sits in. */
+/* A MIDDLE BAND, NOT A FULL COLUMN. The owner: "our +10 -10 click areas can obscure embedded
+   player controls, make them smaller in height and move closer to middle area". The old strip
+   ran the whole height of the picture at 44 px wide, so it reached into both corner rows where
+   YouTube (and Twitch) paint their own chrome. It is now a band across the middle third: 34 %
+   of the stage height, 28 px wide, centred, touching neither the top third nor the bottom
+   third. This is placed by the owner's instruction, NOT by a measurement of the provider's
+   bar -- nothing here claims to know YouTube's control height, and no test asserts it. What is
+   asserted (tests/queue-actor-registration.test.cjs) is the geometry itself: centred, shorter
+   than half the picture, inset by a third on both sides, narrower than the old column. */
 #zentral-video-watch-queue .zvp-queue-edge {
-  position: absolute; top: 0; bottom: 0; width: 44px; z-index: 3;
+  position: absolute; top: 33%; bottom: 33%; width: 28px; z-index: 3;
   display: flex; align-items: center; justify-content: center;
   border: 0; background: transparent; color: #fff; cursor: pointer;
   font: 600 20px/1 system-ui; opacity: 0;
@@ -1079,8 +1088,9 @@
 #zentral-video-watch-queue .zvp-queue-edge[aria-disabled="true"] { pointer-events: none; opacity: 0 !important; }
 #zentral-video-watch-queue .zvp-queue-edge-back { left: 0; }
 #zentral-video-watch-queue .zvp-queue-edge-forward { right: 0; }
-/* Only the strip itself reveals itself. It stays hit-testable (it is a transparent 44 px
-   edge), so moving onto it is what shows the arrow; hovering the picture does nothing. */
+/* Only the strip itself reveals itself. It stays hit-testable (a transparent band over the
+   middle of the picture), so moving onto it is what shows the arrow; hovering the picture
+   does nothing. */
 #zentral-video-watch-queue .zvp-queue-edge:is(:hover,:focus-visible) {
   opacity: .92;
 }

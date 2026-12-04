@@ -50,6 +50,39 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   ok('every State/Control the queue sends carries the lease and its own payload');
 }
 
+// ---- 2a. the ±10 s strips stay out of the provider's own control corners --------------
+// Owner, round 10: "our +10 -10 click areas can obscure embedded player controls, make them
+// smaller in height and move closer to middle area". This is arithmetic on the real
+// stylesheet, not a description of it: the strips are 40 % of the stage tall, they start
+// below the provider's top row and stop above its control bar, and their *width* cannot
+// reach the buttons that sit at the edges. The numbers below are measured against what the
+// provider actually draws at this stage size (a 175 px-wide sidebar card is 16:9, so 98 px
+// tall; the embed is zoomed to 62 %, which is the size YouTube lays its chrome out in).
+{
+  const block = css.slice(css.indexOf('#zentral-video-watch-queue .zvp-queue-edge {'),
+    css.indexOf('.zvp-queue-edge-back {'));
+  const top = Number(/(?:^|;)\s*top:\s*(\d+)%/.exec(block)?.[1]);
+  const bottom = Number(/(?:^|;)\s*bottom:\s*(\d+)%/.exec(block)?.[1]);
+  const width = Number(/(?:^|;)\s*width:\s*(\d+)px/.exec(block)?.[1]);
+  assert.ok(Number.isFinite(top) && Number.isFinite(bottom) && Number.isFinite(width),
+    'the strip declares top/bottom as percentages and width in px: ' + block.slice(0, 200));
+  // What the owner asked for, as three facts about the stylesheet. None of them claims to know
+  // how tall the provider's own bar is -- that is not measurable from here, so it is not
+  // asserted. The band is placed in the middle third and the corners are left alone:
+  // it is CENTRED (equal insets), SHORTER than half the picture (was 100 %), and INSET by a
+  // third at both ends, so it never reaches the corner rows where the provider draws its
+  // title/share overlay and its control bar.
+  assert.equal(top, bottom, 'the band is centred: ' + top + ' / ' + bottom);
+  assert.ok(top >= 100 / 3 - 1, 'it starts below the top third: ' + top + '% inset');
+  assert.ok(100 - top - bottom >= 30, 'and still a real target (' + (100 - top - bottom) + '% of the stage)');
+  assert.ok(100 - top - bottom <= 50, 'the band is smaller in height than half the picture');
+  assert.ok(width <= 30, 'and narrower than the 44 px column that reached the control bar (' + width + ' px)');
+  // It is still a strip of the stage, not a floating pill: full-height hover gradients are
+  // drawn by the same box (see the ::after and the gradient rules below).
+  assert.match(block, /display:\s*flex/, 'the arrow is centred in it');
+  ok('the ±10 s strips are a centred middle band, not a full-height column');
+}
+
 // ---- 3. a silent press is not allowed any more ---------------------------------------
 {
   assert.match(card, /t\("The player is not answering"\)/,

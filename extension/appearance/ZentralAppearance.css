@@ -151,6 +151,23 @@
   background: #282c3a !important;
   color: #f4f4f5 !important;
 }
+/* ONE LAYER FOR THE WHOLE ZENTRAL PANEL.
+ *
+ * Owner, round 10: "z height is still off, zentral panel is above bigpic embeded video".
+ * Round 9 lifted the queue's big window above `#zen-app-panel-root` and stopped there. That
+ * number settles the order between the panel root and a fixed window ONLY if the root is a
+ * single stacking context: its descendants climb much higher inside it than the root's own
+ * 2147483600 (the vertical-bar trigger alone is 2147483550, and a 999999 helper inside a
+ * transformed child creates yet another context), so a panel PART could still paint over a
+ * window that is 44 layers above the root. `isolation: isolate` makes the root the one
+ * context its whole subtree is flattened into, which is what makes the promise behind the
+ * card's number true. It changes no size, position or look -- only the paint order, and only
+ * for the panel's own children, which are already drawn in this order among themselves
+ * (guarded by tests/z-heights.test.cjs). */
+#zen-app-panel-root {
+  isolation: isolate;
+}
+
 /* Optional extension-owned toolbars otherwise inherit a space-dependent
  * surface and can retain the text color from the previous space. */
 :root[bgalazka-webtoolbar="true"] #zen-app-panel-toolbar,

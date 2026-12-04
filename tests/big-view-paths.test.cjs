@@ -112,10 +112,15 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   // A grip's worth of the card on every side. The height is a head with a button (40 px), not
   // a hairline: 28 px of picture and no toolbar is a card you can see and not use.
   assert.match(body, /const QUEUE_BIG_KEEP_X = 48, QUEUE_BIG_KEEP_Y = 40;/, 'two named constants');
-  assert.match(body, /margin - w \+ keepX/, 'the card cannot be dragged entirely off the left');
-  assert.match(body, /window\.innerWidth - keepX/, 'nor the right');
-  assert.match(body, /margin - h \+ keepY/, 'nor above the top');
-  assert.match(body, /window\.innerHeight - keepY/, 'nor below the bottom');
+  // The bound is written in terms of the GRIP BAR, not "a corner of the card": the owner could
+  // still lose the bar with 48x40 px of card on screen, because the bar lives in the head's
+  // top-left ("drag area ... can get stuck outside of window").
+  assert.match(body, /const bar = queueBigBarSpan\(\)/, 'the bound reads where the bar is');
+  assert.match(body, /const xMin = margin - bar\.left/, 'the bar cannot leave on the left');
+  assert.match(body, /const yMin = margin;/, 'nor above the top');
+  assert.match(body, /window\.innerWidth - bar\.left - minVisibleBar/, 'nor past the right with less than a grabbable run of it');
+  assert.match(body, /window\.innerHeight - Math\.min\(h, Math\.max\(QUEUE_BIG_KEEP_Y, bar\.height \+ margin\)\)/,
+    'nor below the bottom: the bar and a head under it stay inside');
   // And the bound is applied on the way in, not only while dragging (6j.5).
   assert.match(card, /function queueBigClampNow\(\)/, 'one function re-applies the bound');
   assert.match(card, /queueBigClampTick = window\.requestAnimationFrame\(queueBigClampNow\)/,

@@ -48,6 +48,37 @@ test("the queue's big window sits above every panel and below the two cards it m
   // The clone's own fallback must stay under the card: two windows, one order.
   assert.equal(queueBig, big + 1, "the card is exactly one step above the clone's fallback layer");
 });
+test("the panel itself, not only its root, cannot paint over the queue's big window", () => {
+  // OWNER, round 10: "z height is still off, zentral panel is above bigpic embedded video".
+  // Round 9 put the card above `#zen-app-panel-root` (2147483600) and stopped there. A paint
+  // order is decided between the two STACKING CONTEXTS, though, and the panel root's own
+  // descendants climb far higher inside it: the vertical-bar trigger at 2147483550 is only
+  // 50 below the root, and any descendant z-index creates another context of its own. The
+  // rule that makes the promise true is the root's whole subtree being flattened into ONE
+  // context below the card, whatever a descendant asks for.
+  const appearance = fs.readFileSync(path.join(root, 'extension/appearance/ZentralAppearance.css'), 'utf8');
+  // Our own rule, by name (the file also mentions the root in unrelated selectors).
+  const at = appearance.indexOf('#zen-app-panel-root {\n  isolation');
+  assert.ok(at > 0, 'ZentralAppearance.css isolates the panel root');
+  const body = appearance.slice(at, appearance.indexOf('}', at));
+  assert.match(body, /isolation:\s*isolate/, 'the panel root is an isolated stacking context: ' + body);
+  // Its layer is still the one the panel itself sets, and still below the card.
+  assert.equal(panelRoot, 2147483600, 'the root keeps its layer');
+  // The card's number must stay above that root.
+  assert.ok(queueBig > panelRoot, 'card above the panel root');
+  // And every layer the panel puts INSIDE it must be flattened by the isolation, not win by
+  // its number: the shortcut prompt is a modal that is deliberately top-most (2147483647),
+  // and it is only harmless because nothing of the panel can escape the root's context.
+  // That is exactly why the isolation is the fix rather than a bigger number on the card.
+  const panelCss = fs.readFileSync(path.join(root, 'extension/panels/ZentralPanels.css'), 'utf8');
+  assert.match(panelCss, /#zentral-app-shortcut-prompt\.zas-backdrop \{[^}]*z-index:\s*2147483647/,
+    'the prompt is deliberately the top-most modal inside the panel');
+  const promptHost = fs.readFileSync(path.join(root, 'extension/panels/interaction/ZentralAppShortcuts.js'), 'utf8');
+  assert.match(promptHost, /document\.getElementById\("browser"\) \|\|\s*\n?\s*document\.body/,
+    'and it is mounted inside the browser box, i.e. inside the isolated context');
+  console.log('ok - the Zentral panel is one isolated layer, and the big window is above it');
+});
+
 test("RSS, Notes, and Agenda hover cards share the top-layer popover engine that re-enters on every show", () => {
   const engine = fs.readFileSync(path.join(root, "loader/ZentralRuntime.js"), "utf8");
   assert.match(engine, /function createSidebarHoverCard\(/);

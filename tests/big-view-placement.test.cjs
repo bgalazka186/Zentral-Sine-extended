@@ -92,6 +92,76 @@ let rect = api.queueBigDefaultRect();
   ok('opens in the sidebar corner, on whichever side the sidebar is');
 }
 
+// ---- 1b. THE GRIP BAR CAN NEVER BE THE THING THAT LEAVES THE WINDOW -------------------------
+// Owner, round 10: "the drag area on the embedded big picture gets stuck outside of the
+// window". The bound used to keep 48x40 px of the CARD on screen and said nothing about the
+// bar, which lives in the head's top-left: dragged up or left, the head (and with it every way
+// to move the window back) went off screen and only a strip of picture remained. The bound is
+// now written in terms of the bar, so this evaluates the REAL `queueBigBounds` against every
+// extreme a pointer can produce and asks where the bar ends up. It reads the bar's geometry
+// FROM THE STYLESHEET, so the constants in the script cannot drift from the rule that draws it.
+{
+  const rule = css.slice(css.indexOf('#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover {'));
+  const ruleBody = rule.slice(0, rule.indexOf('}'));
+  const num = (name) => {
+    const m = new RegExp('(?:^|[;{\\s])' + name + ':\\s*(-?\\d+)px').exec(ruleBody);
+    assert.ok(m, 'the mover rule declares ' + name + ': ' + ruleBody);
+    return Number(m[1]);
+  };
+  const drawn = { left: num('left'), right: num('right'), height: num('height') };
+  const boundsSrc = slice('const QUEUE_BIG_KEEP_X = 48', '// WHERE IT OPENS');
+  const spanSrc = slice('function queueBigBarSpan()', 'function queueBigBounds(next)');
+  for (const [width, height] of [[1920, 1080], [1280, 800], [800, 600], [600, 420]]) {
+    const scope = { window: { innerWidth: width, innerHeight: height }, Math };
+    const { queueBigBounds, queueBigBarSpan } = vm.runInNewContext(
+      boundsSrc + '\n({ queueBigBounds, queueBigBarSpan })', scope);
+    const bar = queueBigBarSpan();
+    // The checked copy must COVER the rule: at least as far in on both sides, at least as tall.
+    assert.ok(bar.left >= drawn.left, 'queueBigBarSpan.left covers the drawn left inset: ' + bar.left + ' vs ' + drawn.left);
+    assert.ok(bar.right >= drawn.right, 'queueBigBarSpan.right covers the drawn right inset: ' + bar.right + ' vs ' + drawn.right);
+    assert.ok(bar.height >= drawn.height, 'queueBigBarSpan.height covers the drawn height: ' + bar.height + ' vs ' + drawn.height);
+    assert.ok(bar.left - drawn.left <= 4 && bar.right - drawn.right <= 4 && bar.height - drawn.height <= 4,
+      'and does not inflate it into a different layout: ' + JSON.stringify({ bar, drawn }));
+
+    const barBox = (r) => ({
+      left: r.x + drawn.left, right: r.x + r.w - drawn.right,
+      top: r.y, bottom: r.y + drawn.height,
+    });
+    const inputs = [
+      { x: -5000, y: -5000, w: 900, h: 540 }, { x: 9999, y: 9999, w: 900, h: 540 },
+      { x: 9999, y: -9999, w: 900, h: 540 }, { x: -9999, y: 9999, w: 900, h: 540 },
+      { x: 0, y: 0, w: 160, h: 120 }, { x: 9999, y: 9999, w: 160, h: 120 },
+      { x: -9999, y: -9999, w: 160, h: 120 }, { x: 300, y: 200, w: 5000, h: 5000 },
+      { x: 40, y: 40, w: 960, h: 540 },
+    ];
+    for (const input of inputs) {
+      const r = queueBigBounds(input);
+      const box = barBox(r);
+      // A GRABBABLE RUN OF IT, not merely one pixel: the clamp promises min(run, 60) px.
+      const run = Math.max(0, r.w - drawn.left - drawn.right);
+      const need = Math.min(run, 60);
+      const tag = width + 'x' + height + ' ' + JSON.stringify(input) + ' -> ' + JSON.stringify(r);
+      // VERTICALLY the bar is whole: its head row and the scale trio next to it never leave
+      // the top or the bottom, which is what "the drag area is stuck outside the window" meant.
+      assert.ok(box.top >= 0, 'the bar starts inside the top edge: ' + tag);
+      assert.ok(box.bottom <= height, 'and ends inside the bottom edge: ' + tag);
+      // HORIZONTALLY its left end (where the grip dots start) is always on screen, and so is
+      // a grabbable run of it: the bar is long and the window may be narrower than the card,
+      // so "the whole bar" is not a bound one can keep -- "a run of it you can press" is.
+      assert.ok(box.left >= 0, 'the bar starts inside the left edge: ' + tag);
+      assert.ok(box.left <= width, 'and the bar is not entirely off to the right: ' + tag);
+      const overlap = Math.min(box.right, width) - Math.max(box.left, 0);
+      assert.ok(overlap >= Math.min(need, run) - 1,
+        'a grabbable run of the bar is inside the window (' + Math.round(overlap) + ' px, need ' +
+        Math.min(need, run) + '): ' + tag);
+      // And the card itself is not a sliver: at least the run of bar plus its own left margin.
+      assert.ok(Math.min(r.x + r.w, width) - Math.max(r.x, 0) >= Math.min(need, run),
+        'the card keeps at least the grabbable run on screen: ' + tag);
+    }
+  }
+  ok('the grip bar is inside the window at every extreme the drag can produce');
+}
+
 // ---- 2. it fits, and it never covers the sidebar's own buttons ------------------------------
 {
   // A small window: the clip scales down instead of hanging off the edge.
@@ -108,6 +178,31 @@ let rect = api.queueBigDefaultRect();
     lifted.y + ' vs ' + plain.y);
   assert.ok(lifted.y + lifted.h <= 900, 'and the window ends above it');
   ok('the default placement always fits, and clears the sidebar buttons');
+}
+
+// ---- 2b. A WINDOW RESIZE MOVES THE WINDOW; IT NEVER RESTARTS THE PICTURE -------------------
+// Owner, round 10: "resizing window with it on is very laggy" (resizing the embed itself is
+// fine). Two different `resize` listeners sat on this card: the queue's own one-frame clamp,
+// and the preview's wake, which mounts, re-checks visibility and wakes the capture pipeline on
+// every event. With the big window open, each event was a capture pass for a picture the
+// viewer was in the middle of resizing. The preview's wake now stands down while the queue's
+// big window is open, exactly as it already did for the enlarged clone.
+{
+  const at = card.indexOf('const onVisibilityWake = (event) => {');
+  assert.ok(at > 0, 'the preview wake is where this test expects it');
+  const body = card.slice(at, card.indexOf('window.addEventListener("sizemodechange", onBigViewportChange)', at));
+  assert.match(body, /if \(event\?\.type === "resize" &&\s*\n?\s*\(box\?\.hasAttribute\("data-enlarged"\) \|\|\s*\n?\s*watchCard\?\.hasAttribute\("data-enlarged"\)\)\)\s*\n?\s*return;/,
+    'a resize while either enlarged surface is open does not wake the capture pipeline');
+  assert.match(body, /if \(event\?\.type === "resize" && watchCard\?\.hasAttribute\("data-window-resizing"\)\)\s*\n?\s*return;/,
+    'and neither does the window manager own resize of the big window');
+  // The clamp itself stays one pass per frame: a window drag emits dozens of events.
+  const clamp = card.slice(card.indexOf('function queueBigClamp()'), card.indexOf('function queueBigForget()'));
+  assert.match(clamp, /if \(queueBigClampTick !== null\) return false;/, 'a burst is coalesced');
+  assert.match(clamp, /requestAnimationFrame\(queueBigClampNow\)/, 'into one frame');
+  // And nothing on the clamp path measures the layout before it writes: one rect read per pass.
+  const now = card.slice(card.indexOf('function queueBigClampNow()'), card.indexOf('function queueBigClamp()'));
+  assert.ok(!/getBoundingClientRect/.test(now), 'the clamp never re-measures the card it is placing');
+  console.log('ok - a window resize is one frame of placement, and it does not restart the picture');
 }
 
 // ---- 3. the placement is derived, so a resize re-derives it --------------------------------

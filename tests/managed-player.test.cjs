@@ -123,8 +123,11 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   const allowed = vm.runInNewContext(
     '(function(){' + body + '; return playerURLAllowed;})()', { Object });
 
-  // Run the REAL cleanPlayerSrc body, not a copy of its parameters.
-  const start = previewSrc.indexOf('function cleanPlayerSrc(src) {');
+  // Run the REAL cleanPlayerSrc body, not a copy of its parameters. Found by name, not by its
+  // exact parameter list: round 10 added the surface argument, and a stale signature here
+  // would have silently sliced the wrong text instead of failing.
+  const start = previewSrc.search(/function cleanPlayerSrc\(/);
+  assert.ok(start > 0, 'cleanPlayerSrc exists and is a named function');
   const end = previewSrc.indexOf('\n        }', start);
   const build = vm.runInNewContext(
     '(function(){' + previewSrc.slice(start, end + 10) + '; return cleanPlayerSrc;})()', { URL });
@@ -142,6 +145,39 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   // A parameter the allow-list does not know must fail here, not in the owner's console.
   const withExtra = build(cases[0]).replace('autoplay=1', 'autoplay=1&mute=1');
   assert.equal(allowed(withExtra), false, 'an unlisted key stays rejected');
+
+  // ---- the owner's ⚙ switch: `controls=0` and `controls=1` are TWO different URLs -------
+  // Round 10 report: "the Clean picture / YouTube controls button only reloads the video".
+  // The switch flipped a boolean and then rebuilt the same string, and the player turns an
+  // unchanged `src` into an atomic move (no reload, no new chrome). So the surface has to be
+  // in the URL, both surfaces have to pass the allow-list, and they must differ in exactly
+  // the parameter that YouTube reads.
+  for (const src of cases) {
+    const clean = build(src, false), provider = build(src, true);
+    assert.notEqual(clean, provider, 'the switch must ask for a different URL, not the same one');
+    assert.match(clean, /[?&]controls=0(&|$)/, 'clean surface: ' + clean);
+    assert.match(provider, /[?&]controls=1(&|$)/, 'provider surface: ' + provider);
+    // One flag each: both keys at once is the shape a provider resolves unpredictably.
+    assert.equal((clean.match(/controls=/g) || []).length, 1);
+    assert.equal((provider.match(/controls=/g) || []).length, 1);
+    for (const url of [clean, provider]) {
+      assert.equal(allowed(url), true, 'the queue builds a URL the player rejects: ' + url);
+      assert.ok(url.length <= 512, 'the allow-list has a length cap too: ' + url.length);
+    }
+    // Everything else is the same surface switch: same id, same flags, and resume still works
+    // on BOTH — `start=` is appended by the player, so the provider-UI URL must allow it too.
+    const keys = (url) => url.slice(url.indexOf('?') + 1).split('&').map((p) => p.split('=')[0])
+      .filter((k) => k !== 'controls' && k !== 'disablekb').sort().join(',');
+    assert.equal(keys(clean), keys(provider),
+      'only `controls` (and its keyboard flag) may differ between the two surfaces');
+    assert.equal(clean.slice(0, clean.indexOf('?')), provider.slice(0, provider.indexOf('?')),
+      'both surfaces are the same embed of the same video');
+    for (const url of [clean, provider]) assert.equal(allowed(url + '&start=42'), true, url);
+  }
+  // Twitch has no chrome flag at all: the switch must leave a Twitch URL exactly as it was.
+  const twitch = 'https://player.twitch.tv/?channel=test&parent=player.twitch.tv&autoplay=true';
+  assert.equal(build(twitch, true), twitch, 'a provider with no flag is never rewritten');
+  assert.equal(build(twitch, false), twitch);
   console.log('PASS every URL the queue builds passes the managed player allow-list');
 }
 
@@ -171,6 +207,50 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   // And the no-resume case must stay a valid URL too.
   for (const [src] of cases) assert.equal(allowed(build(src, null)), true, 'no-resume URL: ' + src);
   console.log('PASS every URL the player appends for resume passes its own allow-list');
+}
+
+// ---- WHY THE URL HAD TO CHANGE: the player reuses a browser for the SAME src -----------
+// This is the second half of the round-10 report. `open()` moves a live browser with
+// `moveBefore` when the src is byte-identical, which is exactly right for a handoff between
+// two owners and exactly wrong for a surface switch: the card flipped a boolean, built the
+// same URL again, and the browser was atomically moved instead of reloaded, so YouTube's
+// chrome could never appear. Two different `controls` values must therefore be two loads.
+{
+  let loads = 0, lives = 0;
+  const localWin = {};
+  const localDoc = {
+    createXULElement() {
+      lives += 1;
+      const browser = { connectedMoveCallback() {}, setAttribute() {}, addEventListener() {},
+        removeEventListener() {}, remove() { lives -= 1; } };
+      browser.loadURI = () => { loads += 1; };
+      return browser;
+    },
+  };
+  const localScope = { window: localWin, console, document: localDoc,
+    // A YouTube embed asks for a referrer info; the switch is about loads, not headers.
+    Cc: { '@mozilla.org/referrer-info;1': { createInstance: () => ({ init() {} }) } },
+    Ci: { nsIReferrerInfo: { ORIGIN: 1 } },
+    MutationObserver: class { observe() {} disconnect() {} } };
+  vm.runInNewContext(source, localScope);
+  const localOwner = localWin.ZentralMediaPlayer;
+  const host = { isConnected: true, append(b) { b.isConnected = true; b.parentNode = this; },
+    moveBefore(b) { b.parentNode = this; } };
+  const clean = 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1';
+  const provider = clean.replace('controls=0', 'controls=1').replace('&disablekb=1', '');
+  localOwner.open({ host, owner: 'queue', title: 'x', src: clean }, services);
+  assert.equal(loads, 1, 'the clean surface loads once');
+  // The same URL is a handoff, never a reload -- that is the behaviour the switch relied on.
+  localOwner.open({ host, owner: 'queue', title: 'x', src: clean }, services);
+  assert.equal(loads, 1, 'an unchanged src is an atomic move, not a navigation');
+  assert.equal(lives, 1, 'and still one browser');
+  // A different surface is a different document: this is what makes the ⚙ button work.
+  localOwner.open({ host, owner: 'queue', title: 'x', src: provider }, services);
+  assert.equal(loads, 2, 'the provider surface is a real load, not a moved browser');
+  assert.equal(lives, 1, 'still one browser in the slot');
+  localOwner.open({ host, owner: 'queue', title: 'x', src: clean }, services);
+  assert.equal(loads, 3, 'and back again is a real load too');
+  console.log('PASS a surface switch is a real navigation, an unchanged src is a move');
 }
 
 // ---- who builds a player URL? none other than cleanPlayerSrc, today --------------------

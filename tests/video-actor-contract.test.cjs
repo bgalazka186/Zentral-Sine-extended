@@ -144,8 +144,14 @@ console.log(`video-actor-contract (${passed} passed)`);
   // an unknown `mute=1` made EVERY embed fail with "Invalid player URL".
   assert.ok(!/mute=1/.test(previewSrc),
     'the clean URL carries no `mute`: the managed player would reject the whole URL');
-  assert.match(previewSrc, /return 'https:\/\/www\.youtube-nocookie\.com\/embed\/' \+ id \+ '\?autoplay=1' \+\s*\n?\s*'&controls=0/,
+  // Rebuilt from scratch: the builder starts at `?autoplay=1` and appends only the flags this
+  // card owns. Round 10 made `controls` a function of the requested surface (`0` clean, `1` the
+  // provider's own chrome), so the assertion pins the rewrite and the one flag, not the old
+  // hardcoded string -- and managed-player proves both surfaces against the real allow-list.
+  assert.match(previewSrc, /return 'https:\/\/www\.youtube-nocookie\.com\/embed\/' \+ id \+ '\?autoplay=1' \+\s*\n?\s*'&controls=' \+ controls/,
     'the clean URL is rebuilt from scratch, so no inherited parameter can fail the allow-list');
+  assert.match(previewSrc, /const controls = providerUI === true \? '1' : '0';/,
+    'and the only surface flag is the one the owner asked for');
   assert.match(previewSrc, /if \(watchBrowser && watchState\.muted\) \{ queueControl\('unmute'\); return; \}/,
     'the speaker control unmutes a muted embed instead of hiding the picture');
   ok('a refused play is retried muted and unmuted by an explicit press');

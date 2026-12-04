@@ -117,8 +117,9 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   on.api.queueBigRestore();
   const rect = on.api.rect();
   assert.ok(rect.w <= 1000 - 8 && rect.h <= 800 - 8, 'the size is clamped to this window');
-  assert.ok(rect.x <= 1000 - 48 && rect.x > 0, 'a grip of the card stays reachable on the right');
-  assert.ok(rect.y <= 800 - 28, 'and on the bottom');
+  // Round 9: it is the GRIP BAR that must stay, not merely a corner of the card.
+  assert.ok(rect.x <= 1000 - 48 && rect.x > -20, 'the bar stays reachable on the right');
+  assert.ok(rect.y + 21 <= 800, 'and the whole bar on the bottom: y=' + rect.y);
   ok('a place remembered on another screen cannot strand the card off screen');
 }
 
