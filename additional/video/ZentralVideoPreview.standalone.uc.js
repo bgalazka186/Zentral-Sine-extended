@@ -6200,15 +6200,21 @@ const __zentralEmbeddedLoader = (function () {
         for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
       function arrangeControls() {
-        // One row of square icon buttons in every state. The owner rejected the
-        // text grid this replaced: controls stay where the bar is, so nothing can
-        // sit under the picture or grow the card.
+        // One row of square icon buttons in every state. The owner rejected the text grid
+        // this replaced: controls stay where the bar is, so nothing can sit under the
+        // picture or grow the card. The two ±10 s buttons are the exception the owner
+        // asked for: they become the picture's own edge strips (arrow + label on hover).
         if (!deps.box._hideButton) return;
-        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton];
-        for (const button of skip)
-          if (button && button.previousSibling !== deps.playButton &&
-              button.previousSibling !== skip[0])
-            deps.playButton.after(...skip.filter((b) => b?.parentNode !== deps.controlBar));
+        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton].filter(Boolean);
+        const onPicture = deps.current?.data.kind === "video" && !deps.videoHidden;
+        for (const button of skip) {
+          if (!button) continue;
+          if (onPicture) {
+            if (button.parentNode !== deps.picture) deps.picture.append(button);
+          } else if (button.parentNode !== deps.controlBar) {
+            deps.controlBar.append(button);
+          }
+        }
       }
       function refreshCard() {
         if (!deps.box) return;
@@ -6366,12 +6372,12 @@ const __zentralEmbeddedLoader = (function () {
           const canSeek =
             Number.isFinite(deps.current?.data.duration) &&
             deps.current.data.duration > 0;
+          // In the enlarged preview the ±10 s strips are always offered; the sidebar keeps
+          // its own two preferences, which the owner already set.
           deps.box._skipBackButton.hidden =
-            !deps.current ||
-            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF));
+            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
           deps.box._skipForwardButton.hidden =
-            !deps.current ||
-            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF));
+            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&
@@ -11577,10 +11583,61 @@ __zentralShim.register = function (def) {
           ui.big.title = bigTitle; ui.big.setAttribute("aria-label", bigTitle);
           ui.big.textContent = watchCard?.hasAttribute("data-enlarged") ? "⇤" : "⛶";
         }
+        // ---- Big queue view: reuse the whole enlarged-preview pipeline (native clone,
+        // resize handles, framing, captions, ±10 s, fullscreen, Escape) on the queue's own
+        // video, so nothing about it is limited compared with a normal video. If the clone
+        // cannot attach, the fixed-position big card below is still the fallback.
+        let queueBigViaPreview = false, queueBigPreviousIndex = -1;
+        function queueVideoSource() {
+          // The queue's browser is in this window; discovery reports it as a panel source.
+          const browser = watchBrowser;
+          if (!browser) return null;
+          const list = typeof sources !== 'undefined' && Array.isArray(sources) ? sources : [];
+          return list.find(s => s.browser === browser && s.data?.kind === 'video') || null;
+        }
+        function enterBigPreview() {
+          const source = queueVideoSource();
+          if (!source || typeof openEnlarged !== 'function') return false;
+          try {
+            const list = typeof sources !== 'undefined' && Array.isArray(sources) ? sources : [];
+            queueBigPreviousIndex = list.indexOf(typeof current !== 'undefined' ? current : null);
+            select(source, false, false);
+            openEnlarged();
+            queueBigViaPreview = !!box?.hasAttribute('data-enlarged');
+          } catch (error) {
+            watchFailed('big view could not reuse the enlarged preview', error);
+            queueBigViaPreview = false;
+          }
+          return queueBigViaPreview;
+        }
+        function leaveBigPreview() {
+          if (!queueBigViaPreview) return false;
+          queueBigViaPreview = false;
+          try { closeEnlargedAction?.(); } catch (_) {}
+          const list = typeof sources !== 'undefined' && Array.isArray(sources) ? sources : [];
+          const previous = list[queueBigPreviousIndex];
+          queueBigPreviousIndex = -1;
+          try { if (previous) select(previous, false, false); } catch (_) {}
+          watchControls();
+          return true;
+        }
         function setQueueBig(on) {
           const card = watchCard;
           if (!card || disposed) return false;
           const big = !!on;
+          if (big) {
+            // One surface: leave the queue's clean embed before the clone takes over.
+            if (enterBigPreview()) {
+              card.setAttribute('data-enlarged-via-preview','true');
+              watchControls();
+              return true;
+            }
+          } else if (leaveBigPreview() || card.hasAttribute('data-enlarged-via-preview')) {
+            card.removeAttribute('data-enlarged-via-preview');
+            card.removeAttribute('data-enlarged');
+            watchControls();
+            return true;
+          }
           card.toggleAttribute("data-enlarged", big);
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
@@ -11801,13 +11858,19 @@ __zentralShim.register = function (def) {
           stage.append(edgeBack, edgeForward);
           // One icon row under the slot: every action is a small square button whose
           // whole explanation is its hover title. Never a text label, never over the video.
+          // Two rows: transport plus the two most used actions on the first, everything
+          // else on the second. A 175 px sidebar cannot hold ten 26 px targets in one line.
           const row = el('div','zvp-queue-controls');
+          const rowMain = el('div','zvp-queue-controls zvp-queue-row-main');
+          const rowMore = el('div','zvp-queue-controls zvp-queue-row-more');
+          row.append(rowMain, rowMore);
           const button = (cls, text, action, name) => {
             const node = el('button', cls, text);
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
-            row.append(node);
+            (name === 'previous' || name === 'play' || name === 'next' ||
+              name === 'big' || name === 'close' ? rowMain : rowMore).append(node);
             return node;
           };
           const prev = button('','⏮',() => playWatch(watchIndex-1),'previous');
@@ -12046,6 +12109,12 @@ __zentralShim.register = function (def) {
           const src = watchClean || !watchYouTubeControls
             ? cleanPlayerSrc(entry.src)
             : entry.src;
+          // One surface: never leave a clone attached behind the queue's embed.
+          try {
+            // The preview publishes this public hook; the queue never reaches into a module.
+            if (window.ZentralMediaPlayer?.current?.owner !== 'queue')
+              window.ZentralVideoPreview?.stopPreviewSurface?.();
+          } catch (error) { watchFailed('could not stop the preview surface', error); }
           try {
             watchLease = window.ZentralMediaPlayer.open({
               host: watchCard.querySelector('.zvp-queue-stage') || watchCard,
@@ -12264,9 +12333,23 @@ __zentralShim.register = function (def) {
           } catch (_) {}
           return /^youtube$/i.test(label);
         }
-        function playSiteGroup(h) {
+        // Pressing the group header again replaces the queue, so a closed and reopened
+        // playlist always lands back on a poster instead of on a silent refusal.
+        function playSiteGroup(h, retried = false) {
           if (disposed || !enabled() || !h.isConnected || !youtubeHeader(h)) return "";
-          if (watchItems.length || window.ZentralMediaPlayer?.current || handoffBusy) return t("Close the current player or queue first");
+          // Only a *foreign* player blocks: the queue's own lease is ours to replace.
+          const lease = window.ZentralMediaPlayer?.current;
+          if (lease && lease.owner !== 'queue') {
+            // The preview can hand the window's one surface over: stop it, then retry once.
+            if (!retried && typeof resetRendering === 'function') {
+              try { resetRendering(); } catch (_) {}
+              const still = window.ZentralMediaPlayer?.current;
+              // Freed: continue with this same press. Still held: say so, once, and say why.
+              if (!still || still.owner === 'queue') return playSiteGroup(h, true);
+            }
+            return t("Close the current player or queue first");
+          }
+          if (handoffBusy) return t("Close the current player or queue first");
           const label=h.getAttribute("data-label"), items=[];
           for (const child of h.parentElement.children) {
             // Only split wrappers explicitly stamped by the external mod can contribute children.
@@ -12292,7 +12375,20 @@ __zentralShim.register = function (def) {
           const button=document.createElement("button"); button.type="button"; button.className="zvp-site-play";
           button.textContent="▶"; button.title=t("Play YouTube group"); button.setAttribute("aria-label",button.title);
           for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
-          button.addEventListener("click",e=>{e.stopPropagation(); button.title=playSiteGroup(h) || t("Play YouTube group");});
+          button.addEventListener("click",e=>{
+            e.stopPropagation();
+            const refusal = playSiteGroup(h);
+            // Never write the refusal over the label: the next press has to look pressable.
+            button.title = refusal || t("Play YouTube group");
+            button.setAttribute("aria-label", button.title);
+            if (refusal) {
+              clearTimeout(button._zvpTitleTimer);
+              button._zvpTitleTimer = setTimeout(() => {
+                button.title = t("Play YouTube group");
+                button.setAttribute("aria-label", button.title);
+              }, 2500);
+            }
+          });
           h.append(button);
         }
         function forgetSiteSection(section, observer) {
@@ -12561,7 +12657,20 @@ __zentralShim.register = function (def) {
           "TabAttrModified",
         ])
           gBrowser.tabContainer.addEventListener(type, onTab);
-        const unsubscribePlayer = window.ZentralMediaPlayer?.subscribe(syncPlayer);
+        // OWN SURFACE COORDINATION. The queue and the preview both draw into this card, so
+        // exactly one may hold it: a live preview receiver is stopped when the queue takes the
+        // lease (through the public hook above), and the queue's browser is clipped while the
+        // preview keeps the lease.
+        function syncWatchSurface(lease) {
+          if (!watchCard) return;
+          const previewOwns = !!lease && lease.owner !== 'queue';
+          if (previewOwns) watchCard.setAttribute('data-foreign-player','true');
+          else watchCard.removeAttribute('data-foreign-player');
+        }
+        const unsubscribePlayer = window.ZentralMediaPlayer?.subscribe(lease => {
+          syncPlayer(lease);
+          syncWatchSurface(lease);
+        });
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
         });
@@ -12754,6 +12863,9 @@ __zentralShim.register = function (def) {
           watchQueue,
           // Return the big preview to its sidebar card without touching the queue.
           closeEnlarged: () => closeEnlargedAction?.(),
+          // Stop the preview's own receiver/clone. The queue calls this before it takes the
+          // lease, so a clone and an embed can never be visible at the same time.
+          stopPreviewSurface: () => { try { resetRendering(); return true; } catch (error) { watchFailed('could not stop the preview surface', error); return false; } },
           // Who owns the one managed player right now, and where the enlarged surfaces are.
           // Read-only: the live check uses this instead of guessing from the DOM.
           surfaceState: () => ({

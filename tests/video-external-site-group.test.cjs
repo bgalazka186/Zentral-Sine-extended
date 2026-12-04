@@ -12,9 +12,29 @@ Object.defineProperty(sleeping,'linkedBrowser',{get(){throw Error('woke sleeping
 const split=node('tab-split-view-wrapper',{'zsg-split':'Movies'});split.querySelectorAll=()=>[tab('bbbbbbbbbbb','Movies')];
 const native=node('tab-group');native.querySelectorAll=()=>{throw Error('traversed native group');};
 section.children=[head,tab('ccccccccccc','Other'),native,sleeping,split];
-const ctx={disposed:false,Services:{prefs:{getStringPref:()=>JSON.stringify([{name:'Movies',sites:['youtube.com']}])}},window:{},watchItems:[],handoffBusy:false,enabled:()=>true,t:x=>x,
+// The queue's OWN lease is ours to replace; a foreign one is what actually blocks.
+let lease=null;
+// The player owner hangs off `window`, exactly as it does in the browser.
+const win={};
+Object.defineProperty(win,'ZentralMediaPlayer',{get(){ return { get current(){ return lease; } }; }});
+const ctx={disposed:false,Services:{prefs:{getStringPref:()=>JSON.stringify([{name:'Movies',sites:['youtube.com']}])}},window:win,watchItems:[],handoffBusy:false,enabled:()=>true,t:x=>x,
  watchEntry:({url})=>{probes++;return {src:'https://www.youtube-nocookie.com/embed/'+url.split('/').pop()};},watchQueue:{start(items){queued=items.map(i=>i.title).join(',');return true;}}};
 const play=vm.runInNewContext(s.slice(s.indexOf('        const siteSection ='),s.indexOf('        function decorateSiteHeader'))+'\nplaySiteGroup',ctx);
 assert.equal(play(native),'');assert.equal(probes,0);assert.equal(play(head),'');assert.equal(queued,'aaaaaaaaaaa,bbbbbbbbbbb');
-ctx.watchItems.push({});assert.match(play(head),/Close/);assert.equal(probes,2);
-console.log('PASS external provider scope, renamed section, DOM order, folded/sleeping and split members, native group exclusion and occupied queue');
+// A queue opened by this very button is replaceable: a second press must never refuse.
+ctx.watchItems.push({});
+lease={owner:'queue'};assert.equal(play(head),'', 'our own queue is replaced, not refused');
+// A foreign player is handed over once: resetRendering releases it, then this press works.
+lease={owner:'notes'};ctx.resetRendering=()=>{ lease=null; };
+assert.equal(play(head),'', 'the preview hands its one surface over');
+ctx.resetRendering=()=>{};
+// (The fake window keeps its own lease value; the real one is released by resetRendering.)
+// A foreign player that refuses to go away still blocks, with a readable reason.
+lease={owner:'notes'};
+const stuckWin={};
+Object.defineProperty(stuckWin,'ZentralMediaPlayer',{get(){ return { get current(){ return { owner:'notes' }; } }; }});
+const stuck=vm.runInNewContext(
+  s.slice(s.indexOf('        const siteSection ='),s.indexOf('        function decorateSiteHeader'))+'\nplaySiteGroup',
+  { ...ctx, window:stuckWin, resetRendering() { /* the preview cannot free the lease */ } });
+assert.match(stuck(head),/Close/, 'a player that cannot be released is reported, not ignored');
+console.log('PASS external provider scope, renamed section, DOM order, folded/sleeping and split members, native group exclusion, own-queue replacement and a foreign lease handed over once');

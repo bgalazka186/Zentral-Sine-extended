@@ -186,6 +186,26 @@
           const browser = queueCard?.querySelector("browser");
           return !!browser && browser === owner.current?.browser || "the playing browser is not inside the queue card";
         });
+        check("surface", "one picture at a time", () => {
+          // A clone left running behind the queue's embed would be the "two players" report.
+          const card = doc.getElementById("zentral-video-preview");
+          const queueCard = doc.getElementById("zentral-video-watch-queue");
+          if (!card || !queueCard) return "no video card to inspect";
+          const cloned = [...card.querySelectorAll("video[data-zentral-preview-owned]")].length;
+          const lease = owner.current;
+          if (cloned && lease && lease.owner === "queue") return cloned + " cloned picture(s) behind the queue player";
+          return true;
+        });
+        check("surface", "the big view reuses the enlarged preview", () => {
+          if (!q.big) return { skip: "this build publishes no big-view handle" };
+          // Either surface counts: the enlarged preview (clone) or the fixed big card (fallback).
+          const openNow = () => !!doc.getElementById("zentral-video-preview")?.hasAttribute("data-enlarged") ||
+            !!doc.getElementById("zentral-video-watch-queue")?.hasAttribute("data-enlarged");
+          q.big(true);
+          const opened = openNow();
+          q.big(false);
+          return opened && !openNow() || "the big view did not open or close cleanly";
+        });
         check("playlist", "the big panel drives the same queue", () => {
           const before = q.state();
           if (!q.playlist || !q.big) return { skip: "this build publishes no playlist handles" };

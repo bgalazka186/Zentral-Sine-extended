@@ -811,15 +811,21 @@
         for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
       function arrangeControls() {
-        // One row of square icon buttons in every state. The owner rejected the
-        // text grid this replaced: controls stay where the bar is, so nothing can
-        // sit under the picture or grow the card.
+        // One row of square icon buttons in every state. The owner rejected the text grid
+        // this replaced: controls stay where the bar is, so nothing can sit under the
+        // picture or grow the card. The two ±10 s buttons are the exception the owner
+        // asked for: they become the picture's own edge strips (arrow + label on hover).
         if (!deps.box._hideButton) return;
-        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton];
-        for (const button of skip)
-          if (button && button.previousSibling !== deps.playButton &&
-              button.previousSibling !== skip[0])
-            deps.playButton.after(...skip.filter((b) => b?.parentNode !== deps.controlBar));
+        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton].filter(Boolean);
+        const onPicture = deps.current?.data.kind === "video" && !deps.videoHidden;
+        for (const button of skip) {
+          if (!button) continue;
+          if (onPicture) {
+            if (button.parentNode !== deps.picture) deps.picture.append(button);
+          } else if (button.parentNode !== deps.controlBar) {
+            deps.controlBar.append(button);
+          }
+        }
       }
       function refreshCard() {
         if (!deps.box) return;
@@ -977,12 +983,12 @@
           const canSeek =
             Number.isFinite(deps.current?.data.duration) &&
             deps.current.data.duration > 0;
+          // In the enlarged preview the ±10 s strips are always offered; the sidebar keeps
+          // its own two preferences, which the owner already set.
           deps.box._skipBackButton.hidden =
-            !deps.current ||
-            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF));
+            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
           deps.box._skipForwardButton.hidden =
-            !deps.current ||
-            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF));
+            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&

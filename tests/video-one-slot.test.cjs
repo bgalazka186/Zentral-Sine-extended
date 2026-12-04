@@ -88,8 +88,11 @@ const owner = {
 
 const fakeWindow = {
   ZentralMediaPlayer: owner,
+  // The preview publishes this hook; the queue stops a live clone through it.
+  ZentralVideoPreview: { stopPreviewSurface: () => { stopCalls += 1; return true; } },
   addEventListener() {}, removeEventListener() {},
 };
+let stopCalls = 0;
 document.createDocumentFragment = () => document.createElement('fragment');
 Object.getPrototypeOf(document.createElement('i')).toggleAttribute = function (name, force) {
   const on = force === undefined ? !this.hasAttribute(name) : !!force;
@@ -97,10 +100,15 @@ Object.getPrototypeOf(document.createElement('i')).toggleAttribute = function (n
   return on;
 };
 
+// The window's discovery list, and the two calls the big view reuses.
+let sources = [], selected = null, enlargeCalls = 0, closedEnlarges = 0;
 const scope = {
   disposed: false, t: (text) => text, window: fakeWindow, document, URL, enabled: () => true,
-  mount() {}, Services: {}, box, picture,
-  openEnlarged: () => {}, closeEnlargedAction: () => {},
+  mount() {}, Services: {}, box, picture, sources,
+  get current() { return selected; },
+  select: (source) => { selected = source; },
+  openEnlarged: () => { enlargeCalls += 1; box.setAttribute('data-enlarged', 'true'); },
+  closeEnlargedAction: () => { closedEnlarges += 1; box.removeAttribute('data-enlarged'); },
   Math: Object.assign(Object.create(Math), { random: () => 0 }),
   setTimeout: (fn, ms) => 0, clearTimeout: () => {},   // no wall-clock waits in a fake DOM
 };
@@ -197,10 +205,33 @@ resync.click();
 assert.equal(starts, 4, 'resync reloads the queued entry, not a new player');
 assert.equal(q.watchQueue.state().diverged, false);
 
+// ---- 7. one surface at a time ----------------------------------------------------------
+// The queue taking the lease stops a preview receiver that was drawing into this card, so a
+// clone and an embed can never be visible together.
+assert.ok(stopCalls >= 1, 'opening the queue stops the preview surface first');
+// A player owned by another surface clips the queue browser instead of sharing the screen.
+scope.window.ZentralMediaPlayer = owner;   // unchanged: the owner object is shared
+assert.equal(card().getAttribute('data-foreign-player'), null, 'the queue still owns the surface');
+// ---- 8. the big view reuses the enlarged preview when the queue's video is known -------
+const enlargeBefore = enlargeCalls;
+scope.sources.push({ browser: active.browser, data: { kind: 'video' } });
+q.watchQueue.big(false);        // leave the fallback big card first
+if (card().hasAttribute('data-enlarged')) q.watchQueue.big(false);
+q.watchQueue.big(true);
+assert.equal(enlargeCalls, enlargeBefore + 1, 'the queue video opens the enlarged preview, not a second one');
+assert.equal(selected, scope.sources[0], 'the preview renders the queue\'s own video');
+assert.ok(card().hasAttribute('data-enlarged-via-preview'), 'the card records which big view it is in');
+// Return: the enlarged preview closes and the queue keeps its lease and position.
+const leaseBefore = owner.current, indexBefore = q.watchQueue.state().index;
+q.watchQueue.big(false);
+assert.equal(closedEnlarges, 1, 'one click returns from the enlarged preview');
+assert.equal(owner.current, leaseBefore, 'the queue\'s player survives the round trip');
+assert.equal(q.watchQueue.state().index, indexBefore);
+
 // ---- cleanup: one lease, no leftovers -------------------------------------------------
 q.watchQueue.close();
 assert.equal(active, null);
 assert.equal(card(), undefined);
 assert.equal(enlarges, 0, 'nothing here needed the enlarged preview to act');
 
-console.log('PASS icons-only sidebar, poster-first slot, bounded card, embed-driven seek, hover edges, audio-only, Next notice');
+console.log('PASS icons-only sidebar, poster-first slot, bounded card, embed-driven seek, hover edges, audio-only, Next notice, one surface, big view via the enlarged preview');

@@ -1068,14 +1068,24 @@
 #zentral-video-watch-queue .zvp-queue-edge-forward:is(:hover,:focus-visible) {
   background: linear-gradient(to left, #000a, transparent);
 }
+/* Another owner (a notes player, a clone) holds the lease: the queue browser is clipped, so
+   two pictures can never be on screen at once. The lease itself is untouched. */
+#zentral-video-watch-queue[data-foreign-player] .zvp-queue-stage { height: 0; min-height: 0; aspect-ratio: auto; overflow: hidden; }
+#zentral-video-watch-queue[data-foreign-player] .zvp-queue-poster { position: static; }
 /* Audio only hides the picture, never the lease: the browser stays in the DOM, styled away. */
 #zentral-video-watch-queue[data-audio-only] .zvp-queue-stage { aspect-ratio: auto; height: 0; min-height: 0; }
 /* Clean picture: YouTube's own chrome removed; the same browser is the player. */
 #zentral-video-watch-queue[data-clean-picture] .zvp-queue-stage { aspect-ratio: 16 / 9; }
 /* One icon row under the slot. Small squares, hover titles only. */
 #zentral-video-watch-queue .zvp-queue-controls { order: 3; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+/* Two rows with 30 px targets: transport + big + close on the first, the rest on the
+   second. They wrap only if the sidebar is narrower than five of them. */
+#zentral-video-watch-queue .zvp-queue-controls { flex-direction: column; align-items: stretch; }
+#zentral-video-watch-queue .zvp-queue-row-main,
+#zentral-video-watch-queue .zvp-queue-row-more { display: flex; gap: 2px; align-items: center; }
+#zentral-video-watch-queue .zvp-queue-row-more { flex-wrap: wrap; }
 #zentral-video-watch-queue .zvp-queue-controls button {
-  flex: 0 0 auto; width: 26px; height: 26px; min-width: 0; padding: 0;
+  flex: 0 0 auto; width: 30px; height: 30px; min-width: 0; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--zl-radius,4px); font: 500 12px/1 system-ui;
 }
@@ -1140,29 +1150,42 @@
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
 
-/* The side zones are real focusable buttons. Only the centre handles double-click
-   enlarge; the native receiver and caption layer stay mounted underneath. */
-#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
+/* The side zones are real focusable buttons over the picture. Their arrows and their
+   "−10 s / +10 s" hint appear only while that zone is hovered or focused, so they never
+   obstruct the video. The centre keeps double-click (enlarge) and click (play/pause). */
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
   position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 7 !important;
   height: 100% !important; width: 22% !important; max-width: none !important; min-width: 0 !important;
   border: 0 !important; border-radius: 0 !important; background: transparent !important;
-  color: transparent !important; opacity: 1 !important; font: 600 0/1 system-ui !important;
+  color: transparent !important; opacity: 0 !important; font: 600 0/1 system-ui !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  transition: opacity .12s ease;
 }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-back { left: 0; }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward { right: 0; }
+/* Visible: hover/focus of the zone itself, or of the picture it sits on. */
+#zentral-video-preview .zentral-video-preview-picture:is(:hover,:focus-within)
+  > .zentral-video-preview-skip:not([hidden]),
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible) {
+  opacity: 1 !important;
+}
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip::before {
+  content: '‹'; color: #fff; font: 600 18px/1 system-ui;
+  background: #171717b3; border-radius: 50%; padding: 5px 9px;
+}
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward::before { content: '›'; }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible)::after {
-  content: '−10 s'; background: #171717cc; color: white; border-radius: 1em; padding: 4px 6px; font: 600 11px/1.2 system-ui;
+  content: '−10 s'; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  background: #171717cc; color: white; border-radius: 1em; padding: 3px 7px; font: 600 11px/1.2 system-ui;
 }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward:is(:hover,:focus-visible)::after { content: '+10 s'; }
+/* The enlarged preview shows them whenever its picture is under the pointer; it never
+   hides them behind the sidebar's button preferences. */
+#zentral-video-preview[data-enlarged] .zentral-video-preview-picture:is(:hover,:focus-within)
+  > .zentral-video-preview-skip:not([hidden]) { opacity: 1 !important; }
 /* Icon-only controls. The text grid that used to live here (`details.zvp-tools`,
    `data-zvp-label`, a 78px minimum per button) is gone by owner request: it doubled
    the card height and explained nothing that a hover title does not. */
-/* Keep edge targets above global Appearance/standalone square-button sizing. */
-:root #zentral-video-preview#zentral-video-preview#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > button.zentral-video-preview-skip:not([hidden]) {
-  width: 22% !important; height: 100% !important; max-width: none !important;
-  background: transparent !important; color: transparent !important; border: none !important;
-}
-
 #zentral-video-preview:not([data-enlarged]) .zvp-card-head strong::before {
   content: "▶"; font-size: .8em; margin-inline-end: 5px; color: var(--zen-primary-color,currentColor);
 }
@@ -1173,10 +1196,11 @@
   width: var(--zl-video-button-size, 26px) !important; max-width: var(--zl-video-button-size, 26px) !important;
   height: var(--zl-video-button-size, 26px) !important; flex: 0 0 auto !important;
 }
-/* Keep each hit target in the layout and reachable by Tab, without displaying
-   either arrow just because the pointer is elsewhere over the picture or bar. */
-:root #zentral-video-preview#zentral-video-preview#zentral-video-preview button.zentral-video-preview-skip:not(:hover):not(:focus-visible) {
-  opacity: 0 !important;
+/* Keep each hit target in the layout and reachable by Tab. The visible state is the
+   picture-hover rule above; nothing here can hide a strip the owner is pointing at. */
+:root #zentral-video-preview#zentral-video-preview#zentral-video-preview button.zentral-video-preview-skip:not([hidden]) {
+  width: 22% !important; height: 100% !important; max-width: none !important;
+  background: transparent !important; border: none !important;
 }
 .zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"] > .zvp-site-play { flex: 0 0 auto; align-self: center; appearance: none; border: none; border-radius: 4px; padding: 1px 4px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .zen-workspace-normal-tabs-section > .zsg-header[zsg-empty] > .zvp-site-play { display: none; }

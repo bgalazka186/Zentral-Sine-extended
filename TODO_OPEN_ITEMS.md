@@ -73,6 +73,25 @@ renderers, never both visible**. Nothing HTML can be drawn over a remote `<brows
 - YouTube Next detection: compare the frame's current video id with the queue entry; if they differ show
   "Playing a different video" + **Back to queue item** (reload) — no silent queue mutation.
 
+### 6b. Owner round 2 (2026-12-02): five more defects, all reproduced in the source
+1. **No ±10 s on a cloned video.** My own regression: `arrangeControls()` stopped moving the two skip
+   buttons onto the picture, but the CSS that makes them visible only styles `picture > button`, and the
+   global rule sets every `.zentral-video-preview-skip` to `opacity:0`. Owner decision: thin **edge strips**
+   on the clone picture, arrow + `−10 s`/`+10 s` on hover only, always visible in the big view.
+2. **A clone and an embed visible at once.** `syncPlayer()` reacts only to the managed lease, so a preview
+   clone that was live when the queue started is never stopped. Rule: one surface at a time — the queue
+   holding the lease stops the preview receiver; the preview holding it hides the queue browser.
+3. **"Create playlist, close, click again" does nothing.** `playSiteGroup()` returns a refusal and
+   **writes it into the button's own title**, so the button never shows its real label again; it also
+   refuses when *its own* queue exists. Fix: refuse only for a foreign lease, restore the title, and a
+   second press on the group header replaces the list and shows the poster.
+4. **Button positions cramped.** 26 px squares in a 175 px column. Fix: two icon rows with 30 px targets
+   (primary transport + big/close on the first, the rest on the second) and wrap only as a last resort.
+5. **Big queue view limited vs. the normal one.** Owner decision (*try the clone, fall back to the embed*):
+   the big view attaches the queue's own video as the preview source and opens the **enlarged preview**
+   (`openEnlarged`), which already carries seek, ±10 s, framing, captions, resize handles, fullscreen and
+   Escape. If the clone cannot attach, it falls back to today's fixed-position big card.
+
 ### 7. Verification (nothing is claimed without this)
 - Fake-DOM tests for 1–6 (no text labels, bounded height, poster→open on click, hide/big reachable, seek round-trip,
   Next notice + resync, audio-only keeps the lease).
