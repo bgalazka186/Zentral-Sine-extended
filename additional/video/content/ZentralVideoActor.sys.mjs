@@ -1100,6 +1100,9 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       return true;
     }
     if (message.name === "List") return this.list(message.data);
+    // The queue's clock. Deliberately NOT `List`: Discovery depends on its size/readyState/
+    // ended filters, and a finished or audio-only player must still report its state.
+    if (message.name === "State") return this.state();
     if (message.name === "Control") return this.control(message.data);
     if (message.name === "Capture") return this.capture(message.data);
     if (message.name === "Caption")
@@ -1112,6 +1115,57 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       return true;
     }
     return null;
+  }
+
+  // One video, whatever its size or state. This is what the sidebar polls: it must keep
+  // reporting after `ended` (so the queue can advance) and for a hidden/audio-only player
+  // (so the bar keeps moving). It registers the element with the same id scheme as list(),
+  // which is what lets `Control` act on the id we return.
+  state() {
+    const doc = this.document;
+    if (!doc) return null;
+    this.ids ??= new WeakMap();
+    this.elements ??= new Map();
+    this.nextId ??= 1;
+    const videos = [];
+    try {
+      for (const media of doc.querySelectorAll("video")) {
+        if (media.localName !== "video") continue;
+        if (media.hasAttribute("data-zentral-preview-owned")) continue;
+        videos.push(media);
+      }
+    } catch (_) {
+      return null;
+    }
+    if (!videos.length) return null;
+    // Prefer the one that is actually the player: playing first, then longest, then largest.
+    const score = (media) => {
+      const duration = Number.isFinite(media.duration) ? media.duration : 0;
+      return (media.paused ? 0 : 1e9) + duration * 1000 + (media.videoWidth || 0) * (media.videoHeight || 0) / 1000;
+    };
+    const media = videos.reduce((best, entry) => (score(entry) > score(best) ? entry : best), videos[0]);
+    let id = this.ids.get(media);
+    if (!id) {
+      id = this.nextId++;
+      this.ids.set(media, id);
+    }
+    this.elements.set(id, media);
+    return {
+      // The id is what `Control` uses; it is the same id list() would hand out.
+      id,
+      videoId: "",
+      pageMediaKey: pageMediaKey(media),
+      currentSrc: media.currentSrc || "",
+      currentTime: Number.isFinite(media.currentTime) ? media.currentTime : 0,
+      duration: Number.isFinite(media.duration) ? media.duration : 0,
+      live: media.duration === Infinity,
+      paused: !!media.paused,
+      ended: !!media.ended,
+      muted: !!media.muted,
+      volume: Number.isFinite(media.volume) ? media.volume : 1,
+      playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
+      readyState: media.readyState || 0,
+    };
   }
 
   list({ requireAudio = false, cacheAudio = true } = {}) {

@@ -11793,8 +11793,13 @@ __zentralShim.register = function (def) {
           return chan ? 'twitch:' + chan[1] : '';
         }
         function watchDiverged() {
-          return !!(watchState.videoId && watchBrowser && watchLease &&
-            watchState.videoId !== queueVideoId(watchLease.src));
+          // Compare the entry we asked for against where the browser is NOW. The lease's own
+          // `src` is frozen at open, so comparing to it could never report anything.
+          if (!watchState.videoId || !watchBrowser || !watchLease) return false;
+          let now = '';
+          try { now = watchBrowser.currentURI?.spec || ''; } catch (_) { now = ''; }
+          const idNow = queueVideoId(now);
+          return !!idNow && idNow !== watchState.videoId;
         }
         function notifyQueue(message) {
           watchNotice = message || null;
@@ -11876,25 +11881,27 @@ __zentralShim.register = function (def) {
           if (watchPollBusy) return;
           watchPollBusy = true;
           const browser = watchBrowser;
-          actorQuery('List', { requireAudio: false, cacheAudio: false }).then(list => {
+          // `State` answers for a finished player and for a hidden/audio-only one; `List`
+          // deliberately does neither (it feeds Discovery and applies its filters).
+          actorQuery('State').then(media => {
             watchPollBusy = false;
-            if (browser !== watchBrowser || !Array.isArray(list)) return;
-            const media = list.find(entry => entry.kind === 'video') || null;
-            if (!media) return;
+            if (browser !== watchBrowser || !media) return;
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
-            const idNow = queueVideoId(watchBrowser.currentURI?.spec || '');
-            if (media.videoId && watchState.videoId && media.videoId !== watchState.videoId) {
-              watchState.videoId = media.videoId;
-              notifyQueue(t("Playing a different video"));
-            } else if (idNow) watchState.videoId = idNow;
+            // Divergence is read from where the browser is now (see watchDiverged). The
+            // actor never reports a videoId, and YouTube's in-page Next does not change the
+            // embed URL — so that case can still be missed rather than guessed at.
             // Provider-side end: advance exactly like the old frame script did, once.
             if (media.ended === true && !watchEnded) {
+              // Reset with the NEXT player, not with the next poll: a new entry starts a new
+              // video, and its own end must advance the queue again.
               watchEnded = true;
               const entry = watchItems[watchIndex];
               if (entry) entry.watched = true;
               listRevision++;
               if (watchItems[watchIndex + 1]) playWatch(watchIndex + 1);
-              else { unloadWatch(); watchControls(t("Finished")); }
+              // The notice IS the message the owner sees: `watchControls(text)` only sets the
+              // poster line, which is hidden while a player is up.
+              else { unloadWatch(); notifyQueue(t("Finished")); }
               return;
             }
             if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
@@ -12055,7 +12062,10 @@ __zentralShim.register = function (def) {
           resync.type = 'button';
           resync.hidden = true;
           resync.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
-          notice.append(el('span','zvp-queue-notice-text',''), resync);
+          // Keep the node: a querySelector without the class dot silently returns null and
+          // every notice would be set on a detached element (it was).
+          const noticeText = el('span','zvp-queue-notice-text','');
+          notice.append(noticeText, resync);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -12078,7 +12088,7 @@ __zentralShim.register = function (def) {
           card.append(head, stage, seekRow, row, notice, label, details);
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
-            summary, edit, up, down, mark, shuffle, scrubbing: () => scrubbing,
+            summary, edit, up, down, mark, shuffle, noticeText, scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
           edit.addEventListener('click', () => { ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls(); });
           list.addEventListener('change', () => {
@@ -12170,7 +12180,7 @@ __zentralShim.register = function (def) {
           ui.total.textContent = duration > 0 ? clock(duration) : '';
           ui.seek.title = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
           // A notice is one line in normal flow, with the one action that fixes it.
-          const text = ui.notice.querySelector('.zvp-queue-notice-text');
+          const text = ui.noticeText || ui.notice.querySelector('.zvp-queue-notice-text');
           const resync = ui.resync;
           // A provider navigation is a notice with one fix, not a silent queue edit.
           const message = diverged ? t("Playing a different video") : (watchNotice || '');
@@ -12234,7 +12244,9 @@ __zentralShim.register = function (def) {
             try { mountPlayQueue(); } catch (error) { watchFailed('playlist view unavailable', error); }
             watchCard._controls = buildWatchCard(watchCard);
           }
-          unloadWatch(); watchIndex = index;
+          unloadWatch();
+          watchIndex = index;
+          watchEnded = false;          // a new entry is a new video: its end must count
           const entry = watchItems[index];
           watchCard.hidden = false;
           if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);

@@ -12,6 +12,11 @@ const media = { id: 1, kind: 'video', currentTime: 0, duration: 100, paused: fal
 // written in order, so the fixture answers synchronously instead of adding microtasks.
 const now = (value) => ({ then(run) { run(value); return { catch() {} }; } });
 const actor = { sendQuery(name) {
+  if (name === 'State') {
+    const snapshot = { ...media, ended: endedOnce };
+    endedOnce = false;
+    return now(snapshot);
+  }
   if (name === 'List') {
     const snapshot = { ...media, ended: endedOnce };
     endedOnce = false;

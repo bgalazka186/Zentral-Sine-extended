@@ -72,7 +72,13 @@ const media = { id: 7, kind: 'video', currentTime: 0, duration: 120, paused: fal
 const actor = {
   sendQuery(name, data) {
     actorQueries.push({ name, data });
-    if (name === 'List') return Promise.resolve([{ ...media }]);
+    // Real actor shapes: `State` reports the player whatever its state, `List` hides a
+    // finished (and a too-small) media element because Discovery depends on that.
+    if (name === 'State') return Promise.resolve({ ...media });
+    if (name === 'List') {
+      if (media.ended || media.videoWidth === 0) return Promise.resolve([]);
+      return Promise.resolve([{ ...media, kind: 'video' }]);
+    }
     if (name === 'Control') {
       // Same argument name the real actor reads (`value`), so a wrong name fails here too.
       if (data.action === 'seek' && Number.isFinite(data.value)) media.currentTime = data.value;
@@ -93,6 +99,8 @@ const owner = {
     // A browsing context with one current window global, like the real browser.
     browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => actor } };
     browser.currentURI = { spec: opts.src };
+    // A fresh document: the previous entry's "ended" does not carry over.
+    media.ended = false;
     return (active = { ...opts, browser });
   },
   release(lease) {
@@ -162,9 +170,11 @@ assert.equal(q.watchQueue.state().poster, false);
 assert.ok(poster.hidden, 'the poster yields the slot to the player');
 
 // ---- 5. one progress bar, driven by the embed's own clock ------------------------------
+// The fake actor behaves exactly like the real one: `seek` reads `value` and ignores `time`.
+const seekLanded = () => Math.round(media.currentTime * 10) / 10;
 // The clock is read from the actor (`List`), never from a frame script.
 // the first read settles on the next microtask
-assert.ok(actorQueries.some((entry) => entry.name === 'List'), 'the embed clock is read from the actor');
+assert.ok(actorQueries.some((entry) => entry.name === 'State'), 'the embed clock is read through State');
 // The read is async (a real actor query): drain it like the event loop would.
 const drain = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 media.currentTime = 30;
@@ -190,6 +200,12 @@ const skip = actorQueries.find((m) => m.name === 'Control');
 assert.ok(skip, 'the edge strip reaches the embed, not a dead message manager');
 // The press seeks from the clock it started with (state is updated by the same press).
 assert.equal(Math.round(skip.data.value), 70, 'the forward edge adds ten seconds to the live clock');
+assert.equal(seekLanded(), 70, 'the media element really moved');
+// The back edge is the same path with a negative step.
+actorQueries.length = 0;
+card().querySelector('.zvp-queue-edge-back').click();
+assert.equal(Math.round(actorQueries.find((m) => m.name === 'Control').data.value), 60);
+assert.equal(seekLanded(), 60, 'the back edge really moves the media element');
 assert.equal(skip.data.id, 7, 'the strip controls the actor-described media element');
 // Hover-only: the arrows are invisible until the stage is hovered.
 assert.ok(/#zentral-video-watch-queue \.zvp-queue-edge\s*\{[^}]*opacity:\s*0/.test(css),
@@ -227,7 +243,11 @@ assert.match(active.src, /controls=0/);
 // ---- 6. YouTube's own Next is reported, never silently obeyed -------------------------
 sent.length = 0;
 const before = q.watchQueue.state().index;
-media.currentTime = 2; media.duration = 200; media.videoId = 'zzzzzzzzzzz';
+// Divergence is read from the lease URL (the actor never reports a videoId): the player
+// navigated to another video without the queue moving.
+media.currentTime = 2; media.duration = 200;
+active.src = 'https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?autoplay=1';
+active.browser.currentURI = { spec: active.src };
 q.watchQueue.poll?.();
 await drain();
 q.watchQueue.poll?.();
@@ -286,6 +306,40 @@ sources.length = 0;
 // The queue moved to the registered actor; a frame-script call would silently do nothing.
 assert.ok(!/loadFrameScript/.test(previewSrc), 'the queue never installs frame scripts');
 assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message manager');
+
+// ---- 6c. end of video and audio-only, through State ------------------------------------
+{
+  // Audio-only (a 0x0 element) must keep reporting: List filters it out, State must not.
+  const statesBefore = actorQueries.length;
+  media.videoWidth = 0;
+  // A poll is single-flight: a second call while the first read is settling is a no-op.
+  q.watchQueue.poll?.();
+  await drain();
+  q.watchQueue.poll?.();
+  await drain();
+  assert.ok(actorQueries.slice(statesBefore).some((entry) => entry.name === 'State'),
+    'the clock keeps reading while the picture is hidden');
+  media.videoWidth = 1280;
+
+  // End of a middle item: the queue advances exactly once, even if State keeps saying ended.
+  const indexAtEnd = q.watchQueue.state().index;
+  const startsAtEnd = starts;
+  media.ended = true;
+  for (let i = 0; i < 4; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().index, indexAtEnd + 1, 'the queue advances at the end');
+  assert.equal(starts, startsAtEnd + 1, 'exactly one new player, not two');
+  assert.equal(q.watchQueue.state().playing, true);
+
+  // The last item: "Finished" once, and the player is really gone.
+  q.watchQueue.startPlaying(q.watchQueue.state().length - 1);
+  await drain();
+  media.ended = true;
+  for (let i = 0; i < 4; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().playing, false, 'the last item ends with no player');
+  const noticeAfter = card().querySelector('.zvp-queue-notice');
+  assert.equal(noticeAfter.hidden, false, 'the end is reported, once');
+  assert.match(noticeAfter.textContent, /Finished/);
+}
 
 // ---- 7. one surface at a time ----------------------------------------------------------
 // The queue taking the lease stops a preview receiver that was drawing into this card, so a
