@@ -3546,6 +3546,7 @@
   // OW-91: one tab policy for every module that unloads a tab (TabUnload and Boost). It is a plain component, so a
   // feature that needs it reads `window.ZentralTabPolicy` (standalone builds embed the same file verbatim).
   moduleLoader.load("loader/ZentralTabPolicy.js");
+  moduleLoader.load("loader/ZentralMediaPlayer.js");
   // OW-94: the pause switch every repeating feature subscribes to. Loaded here so the object exists before any feature
   // registers, and published on the runtime below under the plan's own name (`ZentralRuntime.performance`).
 

@@ -13,6 +13,7 @@
   "fullPackOnly": [
     "sidebarSafeBounds"
   ],
+  "sharedSources": ["loader/ZentralMediaPlayer.js"],
   "include": [
     "flavors/ZentralNotesFlavors.js",
     "flavors/ZentralNotesShortcuts.js",

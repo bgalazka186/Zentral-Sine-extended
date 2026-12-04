@@ -745,8 +745,13 @@
           // Zentral's floating panels are standalone <browser>s, invisible to the
           // native Zen media toolbar. Include them without changing that toolbar.
           const known = new Set(items.map((item) => item.browser));
+          const managed = window.ZentralMediaPlayer?.current?.browser;
+          if (managed?.isConnected && !known.has(managed)) {
+            known.add(managed);
+            items.push({ browser: managed, tab: null, panel: true });
+          }
           for (const browser of document.querySelectorAll(
-            "#zen-app-panel-slider browser, #bgalazka-super-panel browser, browser[class~='zn-video-frame']",
+            "#zen-app-panel-slider browser, #bgalazka-super-panel browser",
           )) {
             if (!known.has(browser)) {
               known.add(browser);
@@ -941,6 +946,7 @@
           }
           // Playback may start after TabSelect's scan. Prefer the selected
           // playing tab on each pass, while honoring manual and pinned choices.
+          const managedPlaying = deps.autoShowVideo() && deps.sources.find(s => s.browser === managed && s.data.kind === "video" && !s.data.paused);
           const selectedPlaying =
             deps.autoShowVideo() &&
             selectedItem &&
@@ -955,10 +961,10 @@
             deps.current = null;
             deps.resetRendering();
           } else if (
-            selectedPlaying &&
+            (managedPlaying || selectedPlaying) &&
             (deps.previewAutoSelected || !deps.current)
           )
-            deps.select(selectedPlaying, false, true);
+            deps.select(managedPlaying || selectedPlaying, false, true);
           else if (stillPlaying) deps.select(stillPlaying);
           else {
             deps.current = null;

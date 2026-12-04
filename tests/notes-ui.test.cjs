@@ -7,7 +7,7 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   path = require("node:path"),
   vm = require("node:vm");
-const source = readNotesSource();
+const source = fs.readFileSync(path.resolve(__dirname, "../loader/ZentralMediaPlayer.js"), "utf8") + "\n" + readNotesSource();
 
 const dom = require("./helpers/fake-dom.cjs")();
 const { El, Ev, document, raf } = dom;

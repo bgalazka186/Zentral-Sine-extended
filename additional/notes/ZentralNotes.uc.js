@@ -17615,35 +17615,18 @@
     // iframe in browser chrome. Never navigate this surface to a full watch page.
     function mountProviderPlayer(card, title, src, provider, watchUrl, env) {
       const fallback = providerLink(provider, watchUrl, env);
-      if (!document.createXULElement) {
+      if (!document.createXULElement || !env.playerSession || !window.ZentralMediaPlayer) {
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
         return;
       }
-      const browser = document.createXULElement("browser");
-      browser.setAttribute("type", "content");
-      browser.setAttribute("remote", "true");
-      browser.setAttribute("class", "zn-video-frame");
-      browser.setAttribute("aria-label", title);
-      browser.setAttribute("nodefaultsrc", "true");
-      window.ZentralVideoPreview?.watchQueue?.unload();
-      window.__zentralInlineVideoStop?.();
-      env.playerSession?.stop();
       const poster = card.firstChild;
-      card.replaceChildren(browser, fallback);
       try {
-        const options = { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) };
-        if (provider === "YouTube") {
-          // Direct WebView-style embed: identify the app, never the note, profile or active tab.
-          const info = Cc["@mozilla.org/referrer-info;1"].createInstance(Ci.nsIReferrerInfo);
-          info.init(Ci.nsIReferrerInfo.ORIGIN, true, Services.io.newURI("https://io.github.bgalazka186.zentral/"));
-          options.referrerInfo = info;
-        }
-        browser.loadURI(Services.io.newURI(src), options);
-        env.playerSession?.start({ browser, card, poster, fallback, watchUrl });
-        // Optional Video integration: only a mounted, explicitly activated player is a source.
-        const announce = () => browser.dispatchEvent(new Event("zentral-notes-player-start", { bubbles: true }));
-        announce();
-        browser.addEventListener("DOMAudioPlaybackStarted", announce);
+        const lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
+          onRelease: () => env.playerSession?.released(card, poster),
+        }, Services);
+        poster.remove();
+        card.append(fallback);
+        env.playerSession?.start({ browser: lease.browser, lease, card, poster, fallback, watchUrl });
       } catch (error) {
         console.warn("[ZentralNotes] Could not start " + provider + " player", error);
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
@@ -19762,36 +19745,35 @@
       const playerSession = {
         stop() {
           if (!playing) return;
-          const { browser, card, poster } = playing;
+          window.ZentralMediaPlayer.release(playing.lease);
+        },
+        released(card, poster) {
+          if (playing) { card = playing.card; poster = playing.poster; }
           playing = null;
-          if (window.__zentralInlineVideoStop === playerSession.stop) delete window.__zentralInlineVideoStop;
-          browser.remove();
           card.replaceChildren(poster);
-          window.dispatchEvent?.(new Event("zentral-notes-player-stop"));
         },
         start(session) {
           const unload = h("button", { type: "button", class: "zn-btn" }, "Unload video");
           unload.addEventListener("click", event => {
             event.stopPropagation();
-            playerSession.stop();
+            window.ZentralMediaPlayer.release(session.lease);
           });
           playing = { ...session, unload, noteId: currentId };
-          window.__zentralInlineVideoStop = playerSession.stop;
           session.card.append(unload);
         },
         park(container) {
           if (!playing || !container.contains(playing.browser)) return;
           if (typeof root.moveBefore !== "function" || !playing.browser.isConnected) return playerSession.stop();
           if (!playerParking) { playerParking = h("div", { hidden: true }); root.append(playerParking); }
-          playerParking.moveBefore(playing.browser, null);
+          try { playerParking.moveBefore(playing.browser, null); } catch (_) { playerSession.stop(); }
         },
         restore() {
           if (!playing || currentId !== playing.noteId || !playerParking?.contains(playing.browser)) return;
           const card = Array.from(readEl.querySelectorAll(".zn-video-embed")).find(el => el.dataset.playerUrl === playing.watchUrl);
-          if (!card) return;
+          if (!card) return playerSession.stop();
           playing.poster = card.firstChild;
           playing.card = card;
-          card.moveBefore(playing.browser, playing.poster);
+          try { card.moveBefore(playing.browser, playing.poster); } catch (_) { return playerSession.stop(); }
           playing.poster.remove();
           card.append(playing.fallback, playing.unload);
         },
@@ -30226,7 +30208,6 @@
           const entries = noteWatchEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
           if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries) });
         }
-        if (window.__zentralInlineVideoStop) items.unshift({ icon: "play", label: "Unload playing Notes video", action: window.__zentralInlineVideoStop });
         return noteHeader.length ? [...noteHeader, ...items] : items;
       };
       listen(btnMore, "click", () => showMenu(btnMore, moreItems()));

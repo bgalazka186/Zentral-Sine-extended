@@ -4,7 +4,7 @@
   const q = w?.ZentralVideoPreview?.watchQueue;
   const rows = w?.__zentralDemoWatchEntries?.();
   if (!q || rows?.length !== 3) return 'SKIP: enable Video and install an unmodified Watch queue demo';
-  if (q.state().length || w.__zentralInlineVideoStop) return 'SKIP: existing playback session';
+  if (q.state().length || w.ZentralMediaPlayer?.current) return 'SKIP: existing playback session';
   const count = () => w.document.querySelectorAll('#zentral-video-watch-queue browser').length;
   const sleepers = [...w.gBrowser.tabs].filter(t => t.hasAttribute('pending') || t.hasAttribute('discarded'));
   const check = (value, msg) => { if (!value) throw Error(msg); console.log('PASS:', msg); };

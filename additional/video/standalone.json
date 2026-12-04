@@ -9,6 +9,7 @@
   "settings": "settings.json",
   "css": "ZentralVideoPreview.css",
   "loader": "__zentralVideoLoader",
+  "sharedSources": ["loader/ZentralMediaPlayer.js"],
   "include": [
     "controllers/ZentralVideoCaptionLayout.js",
     "controllers/ZentralVideoCaptions.js",

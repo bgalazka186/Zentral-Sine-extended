@@ -2434,8 +2434,13 @@ const __zentralEmbeddedLoader = (function () {
           // Zentral's floating panels are standalone <browser>s, invisible to the
           // native Zen media toolbar. Include them without changing that toolbar.
           const known = new Set(items.map((item) => item.browser));
+          const managed = window.ZentralMediaPlayer?.current?.browser;
+          if (managed?.isConnected && !known.has(managed)) {
+            known.add(managed);
+            items.push({ browser: managed, tab: null, panel: true });
+          }
           for (const browser of document.querySelectorAll(
-            "#zen-app-panel-slider browser, #bgalazka-super-panel browser, browser[class~='zn-video-frame']",
+            "#zen-app-panel-slider browser, #bgalazka-super-panel browser",
           )) {
             if (!known.has(browser)) {
               known.add(browser);
@@ -2630,6 +2635,7 @@ const __zentralEmbeddedLoader = (function () {
           }
           // Playback may start after TabSelect's scan. Prefer the selected
           // playing tab on each pass, while honoring manual and pinned choices.
+          const managedPlaying = deps.autoShowVideo() && deps.sources.find(s => s.browser === managed && s.data.kind === "video" && !s.data.paused);
           const selectedPlaying =
             deps.autoShowVideo() &&
             selectedItem &&
@@ -2644,10 +2650,10 @@ const __zentralEmbeddedLoader = (function () {
             deps.current = null;
             deps.resetRendering();
           } else if (
-            selectedPlaying &&
+            (managedPlaying || selectedPlaying) &&
             (deps.previewAutoSelected || !deps.current)
           )
-            deps.select(selectedPlaying, false, true);
+            deps.select(managedPlaying || selectedPlaying, false, true);
           else if (stillPlaying) deps.select(stillPlaying);
           else {
             deps.current = null;
@@ -7348,6 +7354,65 @@ __zentralShim.register = function (def) {
     },
   });
 };
+// ---- shared: loader/ZentralMediaPlayer.js
+// Window-scoped owner of the single managed remote player. Hosts own their posters/controls,
+// never navigation or the browser lifetime. Loading both standalone bundles shares this slot.
+(() => {
+  if (window.ZentralMediaPlayer) return;
+  let current = null, observer = null;
+  const listeners = new Set();
+  function notify() {
+    for (const fn of listeners) try { fn(current); } catch (e) { console.warn('[ZentralMediaPlayer]', e); }
+  }
+  function changed() { if (current) notify(); }
+  function observeHost() {
+    observer?.disconnect();
+    if (!current || typeof MutationObserver !== 'function') return;
+    // Watch just the attachment chain. Atomic moves stay connected; removing an ancestor
+    // releases the lease even if the view that owned it forgot its cleanup callback.
+    observer ||= new MutationObserver(() => {
+      if (!current) return;
+      if (!current.browser.isConnected) release(current);
+      else observeHost();
+    });
+    for (let p = current.browser.parentNode; p; p = p.parentNode) observer.observe(p, { childList: true });
+  }
+  function release(lease) {
+    if (!lease || current !== lease) return false;
+    current = null;
+    observer?.disconnect();
+    lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
+    lease.browser.remove();
+    try { lease.onRelease?.(); } finally { notify(); }
+    return true;
+  }
+  function open({ host, owner, src, title, onRelease }, services) {
+    if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    release(current);
+    const browser = document.createXULElement('browser');
+    const lease = Object.freeze({ browser, owner, src, onRelease });
+    current = lease;
+    try {
+      browser.setAttribute('type','content'); browser.setAttribute('remote','true');
+      browser.setAttribute('aria-label',title); browser.setAttribute('nodefaultsrc','true');
+      if (owner === 'notes') browser.setAttribute('class','zn-video-frame');
+      host.append(browser);
+      const options = { triggeringPrincipal: services.scriptSecurityManager.createNullPrincipal({}) };
+      if (src.startsWith('https://www.youtube-nocookie.com/')) {
+        const info = Cc['@mozilla.org/referrer-info;1'].createInstance(Ci.nsIReferrerInfo);
+        info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
+        options.referrerInfo = info;
+      }
+      browser.loadURI(services.io.newURI(src),options);
+      browser.addEventListener('DOMAudioPlaybackStarted', changed);
+      observeHost(); notify(); return lease;
+    } catch (e) { release(lease); throw e; }
+  }
+  window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
+    subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
+  window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
+})();
+
 /*
  * ZENTRAL FILE GUIDE - additional/video/ZentralVideoPreview.uc.js
  *
@@ -10937,7 +11002,7 @@ __zentralShim.register = function (def) {
 
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
-        let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchOff = null;
+        let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (_) { return null; }
           if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;
@@ -10953,8 +11018,7 @@ __zentralShim.register = function (def) {
           return src ? { src, title: String(item.title || u.pathname).slice(0,160) } : null;
         }
         function unloadWatch() {
-          watchOff?.(); watchOff = null;
-          watchBrowser?.remove(); watchBrowser = null;
+          window.ZentralMediaPlayer?.release(watchLease);
         }
         function closeWatch() {
           unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
@@ -10984,20 +11048,13 @@ __zentralShim.register = function (def) {
             watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
             watchCard.setAttribute('aria-label','Watch queue'); box.after(watchCard);
           }
-          window.__zentralInlineVideoStop?.();
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
           try {
-            const b = document.createXULElement('browser'); watchBrowser = b;
-            b.setAttribute('type','content'); b.setAttribute('remote','true'); b.setAttribute('nodefaultsrc','true');
-            b.setAttribute('aria-label',entry.title); watchCard.append(b);
-            const options = { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) };
-            if (entry.src.startsWith('https://www.youtube-nocookie.com/')) {
-              const info = Components.classes['@mozilla.org/referrer-info;1'].createInstance(Components.interfaces.nsIReferrerInfo);
-              info.init(Components.interfaces.nsIReferrerInfo.ORIGIN, true, Services.io.newURI('https://io.github.bgalazka186.zentral/'));
-              options.referrerInfo = info;
-            }
-            b.loadURI(Services.io.newURI(entry.src),options);
+            watchLease = window.ZentralMediaPlayer.open({ host: watchCard, owner: 'queue', title: entry.title, src: entry.src,
+              onRelease() { watchOff?.(); watchOff = null; watchLease = null; watchBrowser = null; watchControls(); }
+            }, Services);
+            const b = watchBrowser = watchLease.browser;
             const mm = b.messageManager;
             if (mm) {
               const name = 'Zentral:QueueVideoEnded';
@@ -11036,22 +11093,12 @@ __zentralShim.register = function (def) {
         // Player documents create their media asynchronously (sometimes muted). Bypass
         // negative discovery cache during startup, without polling an idle Notes sheet.
         const playerRetries = new Set();
-        let inlineControl = null;
-        const onNotesPlayerStop = () => {
-          inlineControl?.remove(); inlineControl = null;
-          queueDiscovery();
-        };
-        const onNotesPlayer = event => {
-          const browser = event.target;
-          if (!browser?.matches?.("browser[class~='zn-video-frame']") || !enabled()) return;
-          // Keep an escape hatch even if remote media inspection fails or the player is parked.
-          mount();
-          if (box?.parentNode && !inlineControl && window.__zentralInlineVideoStop) {
-            inlineControl = document.createElement('button'); inlineControl.type = 'button';
-            inlineControl.textContent = 'Unload Notes video';
-            inlineControl.addEventListener('click', () => window.__zentralInlineVideoStop?.());
-            box.after(inlineControl);
-          }
+        const syncPlayer = lease => {
+          for (const timer of playerRetries) clearTimeout(timer);
+          playerRetries.clear();
+          if (!enabled()) return;
+          if (!lease) { queueDiscovery(); return; }
+          const browser = lease.browser;
           queueDiscovery(browser);
           for (const delay of [1500, 5000, 12000]) {
             const timer = setTimeout(() => {
@@ -11261,8 +11308,7 @@ __zentralShim.register = function (def) {
           "TabAttrModified",
         ])
           gBrowser.tabContainer.addEventListener(type, onTab);
-        window.addEventListener("zentral-notes-player-start", onNotesPlayer);
-        window.addEventListener("zentral-notes-player-stop", onNotesPlayerStop);
+        const unsubscribePlayer = window.ZentralMediaPlayer?.subscribe(syncPlayer);
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
         });
@@ -11394,9 +11440,7 @@ __zentralShim.register = function (def) {
             "TabAttrModified",
           ])
             gBrowser.tabContainer.removeEventListener(type, onTab);
-          window.removeEventListener("zentral-notes-player-start", onNotesPlayer);
-          window.removeEventListener("zentral-notes-player-stop", onNotesPlayerStop);
-          inlineControl?.remove(); inlineControl = null;
+          unsubscribePlayer?.();
           for (const timer of playerRetries) clearTimeout(timer);
           playerRetries.clear();
           window.removeEventListener("unload", destroy);
