@@ -1186,10 +1186,16 @@
 #zentral-video-watch-queue .zvp-queue-details[hidden] { display: none !important; }
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
-/* One line each: the title truncates, the position never wraps. */
+/* ONE LINE, AND THE POSITION IS NEVER THE THING THAT GIVES. `1/1` is one short token; if it
+   is the flex item that shrinks it is crushed to nothing and wraps to one character per line
+   ("1 / 1"), which is what the owner saw under a long title. So: the position takes whatever
+   width it needs and cannot shrink or wrap; the TITLE is the flexible item and truncates. */
 #zentral-video-watch-queue .zvp-queue-title {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   text-transform: none; letter-spacing: normal; font-weight: 600;
+}
+#zentral-video-watch-queue .zvp-card-head .zvp-card-meta {
+  flex: 0 0 auto; white-space: nowrap; overflow: visible;
 }
 #zentral-video-watch-queue .zvp-queue-title[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-item:empty { display: none !important; }
