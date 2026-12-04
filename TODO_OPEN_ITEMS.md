@@ -1204,7 +1204,7 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **Still open from R4:** the two extra diagnostics fields and the "Retry native cloning" menu
   item. Those are a UI decision (where the item lives), so they wait for the owner.
 
-### 10.7 Settings cleanup pass — [ME] diagnosis, [OWNER] decisions
+### 10.7 Settings cleanup pass — [done, `93da0a8` + `fd8c511`] diagnosis; decisions wait on the owner
 - **Approach:** read-only audit first, in two halves: (a) every pref **read** by code that no
   `settings.json`/`preferences.json` owns and is not in `externalPrefs`; (b) every pref **declared**
   that nothing reads. The build already refuses (a) inside a module (`build-standalone.cjs:295-303`),
@@ -1214,7 +1214,23 @@ Order is the owner's order. Each block states the approach and what stops it.
   "100% sure" in the owner's words means the row shows the file and line.
 - **Also:** `TODO_handoff.md` mentions preferences whose defaults drifted; `tools/check-default-drift.cjs`
   already exists and is run in the loop, so a third half (declared default ≠ code default) reuses it.
-- **Status:** ready, diagnosis only.
+- **Done:** `tools/audit-settings.cjs` + generated `docs/settings-audit.md` + `tests/settings-audit.test.cjs`
+  (6 passes). Numbers on this tree: owner schema rows 613, read via a pref call 276, named anywhere 572;
+  **A** 27 (11 of them the `ZentralNativeBrowserSettings.js` panel, which edits native Zen/Firefox prefs
+  by design), **B** 2, **B\*** 97, **C** 0.
+  - B is now short enough to open by hand, both rows in `additional/library/settings.json`:
+    `library_resize.minimum_content_width_px` (read by prefix: `number(".minimum_content_width_px", …)`,
+    `ZentralLibraryResize.uc.js:487`) and `library_resize.animate_content` (`:376`, `:526`).
+  - The tool's first draft had a real defect, now fixed and pinned by its test: it used ONE key set for
+    both questions, so it called 224 live settings unread while `ZentralAppearance.js:27` names
+    `tabgroups.show_chevron`. Reads and mentions are now counted separately; a `NAME: "pref"` constant,
+    a `+`-assembled key, a `tools/` scanner, a file name (`ui.json`) and a prefix (`….hide_`, `addObserver`)
+    are mentions, not reads. Red-first proved by restoring that one line (B jumps to 226).
+  - The `how` column is the classification a human needs and none of it is a guess: `getBoolPref` is a
+    toggle, `other` is data (JSON blobs such as `tabgroups.state`, `hybrid.placements`, the backup key list).
+- **Waiting on the owner (nothing deleted, renamed or edited):** for each **A** row, whether it gets an
+  owner schema row or an `externalPrefs` line; and for the two **B** rows, whether they should read the
+  full key. The rows are listed in `docs/settings-audit.md`.
 
 ### 10.8 "Red test triage" guide in `AGENTS.md` — [ME], needs the recovery plan text
 - **Approach:** a short section: what a red test means here (the test or the source, never the
