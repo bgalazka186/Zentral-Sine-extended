@@ -1,6 +1,8 @@
 # Video acceptance: test boundaries, not just the happy path
 
-Use `tools/console/live-check.js` for the state report and `tools/console/video-ab.js` for the separate cost comparison. The automated suite exercises transitions with fake browser objects. It does not run Sine, the real Tab Groups mod, a decoder, or uBlock Origin.
+Paste `tests/console/live-video-test.js` first: it is the single run for this feature (big-video playlist controls, the one-player rule, the active-entry invariant, the `zent`-visible failure label and a bounded CPU/memory row). It opens no tab, writes no preference and prints no URL. `tools/console/live-check.js` remains the whole-pack state report; `tools/console/video-ab.js` is the separate full-site vs. embedded cost comparison and opens temporary tabs. The automated suite exercises transitions with fake browser objects. It does not run Sine, the real Tab Groups mod, a decoder, or uBlock Origin.
+
+The failure label is part of the acceptance: type `zent` in the Browser Console's filter box and the run's deliberate `filter probe` line must still be visible. A failure that only appears with the filter cleared is a failure that a user filtering by `zent` would never see.
 
 | Setup | Action | Failure to look for |
 |---|---|---|
@@ -9,6 +11,7 @@ Use `tools/console/live-check.js` for the state report and `tools/console/video-
 | An existing queue, including an unloaded queue | Temporarily hide the sidebar or switch windows; try another playlist | A rejected start must not destroy the existing list or leave an invisible queue blocking the next attempt. |
 | Any queue, including the active item | Enter **Playlist → Reorder playlist**, select the active entry and another entry, then move them before and after; finish with **Done reordering** and let a VOD end | Active player reloads, source group/note tabs change, a watched mark follows the wrong item, the end callback advances to a stale successor, or the controls remain in edit mode after Done. |
 | Game Mode, two normal windows | Start a VOD; enter then immediately leave Game Mode. Repeat while navigating the original tab or manually seeking it. | Wrong window or tab paused, paused original plus no player, original slept after a user seek. Keep-host and selected-tab protections must still win. |
+| A live queue | Open the **Playlist** button on the enlarged Video card; jump, reorder, mark and shuffle from that panel; press **Big queue view**, then **Back to sidebar**; press Escape with the panel open | A second player or a second list, a jump that reloads the untouched entry, the active entry losing its player or position on a move, the panel surviving the card's return, or the big queue card staying enlarged after the queue closes. |
 | Playing VOD, then live channel | Drag the sidebar grip rapidly; cancel; animate the sidebar width; enlarge and drag; repeat using Tab | Geometry jumping after release, extra captures throughout the animation, controls clipped, seek controls on non-seekable media, or focus lost. Record a Gecko profile if it stutters. |
 | uBlock Origin enabled in the test profile | Check its logger for the embedded player document; compare the same video at the same quality in a normal tab | A quiet playback session alone cannot establish filtering. Do not interpret ads, autoplay refusal, a hidden player, or different resolutions as a resource saving. |
 

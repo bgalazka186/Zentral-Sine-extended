@@ -82,6 +82,12 @@
   .zentral-video-preview-sources:not([hidden]) {
   box-shadow: none !important;
 }
+#zentral-video-preview .zentral-video-playlist-panel {
+  box-shadow: none !important;
+}
+#zentral-video-watch-queue[data-enlarged] {
+  box-shadow: none !important;
+}
 
 /* ---- additional/widgets/ZentralWidgets.css ---- */
 #zentral-sidebar-widgets .zw-grip-menu {

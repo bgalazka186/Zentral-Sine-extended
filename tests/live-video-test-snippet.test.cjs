@@ -1,0 +1,146 @@
+'use strict';
+/* tests/console/live-video-test.js is the single paste the owner runs before a release: the big-video
+ * playlist, the one-player invariant, the `zent`-visible failure log and a bounded CPU/memory row.
+ *
+ * Real Zen cannot run here, so the snippet is replayed against a fake window in three states:
+ *   - a busy window (a player already live): it must SKIP the queue work and touch nothing;
+ *   - a healthy window: it must reach its summary with no failure, close only its own queue, and
+ *     produce the performance row;
+ *   - a broken window (a second player in the DOM, a queue that refuses to start): red, not silent.
+ * The fake process info is a real tick counter, so the CPU column is exercised rather than stubbed.
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const src = fs.readFileSync(path.join(__dirname, 'console', 'live-video-test.js'), 'utf8');
+let passed = 0;
+const test = async (name, fn) => { await fn(); passed += 1; console.log('ok -', name); };
+
+const el = (tag) => {
+  const node = {
+    tag, children: [], attrs: new Map(), hidden: false, disabled: false, dataset: {}, _classes: new Set(), listeners: [],
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }, getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; },
+    hasAttribute(k) { return this.attrs.has(k); }, removeAttribute(k) { this.attrs.delete(k); },
+    addEventListener(type, fn) { this.listeners.push({ type, fn }); }, removeEventListener() {},
+    append(...kids) { for (const k of kids) { k.parentNode = this; this.children.push(k); } },
+    remove() {}, click() { for (const l of this.listeners) if (l.type === 'click') l.fn({ target: this }); },
+    querySelector() { return null; }, querySelectorAll() { return []; },
+    getBoundingClientRect: () => ({ width: 100, height: 100, left: 0, top: 0 }),
+    classList: { contains: (name) => node._classes.has(name), add: (n) => node._classes.add(n) },
+  };
+  return node;
+};
+
+function world({ busy = false, refuse = false, doomed = false } = {}) {
+  const logs = [], tabs = [], prefs = new Map([['zen.workspace.zentral.video_preview.enabled', true]]);
+  let session = 0, live = busy ? { owner: 'notes', browser: el('browser') } : null;
+  const removals = [];
+  const queueCard = el('section'); queueCard.attrs.set('id', 'zentral-video-watch-queue');
+  const toggle = el('button'); toggle._classes.add('zentral-video-large-only');
+  const panel = el('div');
+  const bigAction = el('button'); bigAction.attrs.set('data-zvp-action', 'edit');
+  const moveAction = el('button'); moveAction.attrs.set('data-zvp-action', 'earlier');
+  panel.querySelector = (sel) => (sel.includes('playlist-panel') ? panel : sel.includes('[data-zvp-action="edit"]') ? bigAction : sel.includes('"earlier"') ? moveAction : null);
+  const card = el('div');
+  card.attrs.set('id', 'zentral-video-preview');
+  card.querySelector = (sel) => (sel.includes('playlist-toggle') ? toggle : sel.includes('playlist-panel') ? panel : null);
+  queueCard.querySelector = (sel) => (sel.includes('browser') ? live?.browser || null : null);
+  let bigOpen = false, playlistOpen = false;
+  const q = {
+    state: () => ({ session, length: session ? 3 : 0, index: 0, playing: !!live }),
+    start(list) {
+      if (refuse || !Array.isArray(list) || !list.length) return false;
+      session += 1; live = { owner: 'queue', browser: el('browser') }; doomed && (live.owner = 'notes');
+      return true;
+    },
+    close() { live = null; session = 0; },
+    playlist: { toggle: () => (playlistOpen = !playlistOpen), isOpen: () => playlistOpen, close: () => (playlistOpen = false) },
+    big: (on) => { bigOpen = on === undefined ? !bigOpen : !!on; bigOpen ? queueCard.attrs.set('data-enlarged', 'true') : queueCard.attrs.delete('data-enlarged'); return bigOpen; },
+    enlarged: () => bigOpen,
+    probeFailure: (text) => logs.push('[Zentral video] watch queue · ' + text + ' Error: live check probe'),
+  };
+  const owner = {
+    get current() { return live; },
+    release() { live = null; },
+  };
+  const doc = {
+    documentElement: el('html'),
+    getElementById: (id) => (id === 'zentral-video-preview' ? card : id === 'zentral-video-watch-queue' ? queueCard : null),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes('browser') ? (live ? [live.browser] : []) : []),
+    createElement: el,
+    styleSheets: [{ cssRules: [{ cssText: '#zentral-video-watch-queue[data-enlarged] { position: fixed }' }] }],
+  };
+  doc.documentElement.append = () => {};
+  const win = {
+    document: doc, gBrowser: null,
+    ZentralRuntime: { version: '3.5.0', settingsText: (text) => text },
+    ZentralVideoPreview: { watchQueue: q },
+    ZentralMediaPlayer: owner,
+  };
+  win.gBrowser = {
+    tabs: [],
+    removeTab(tab) { removals.push(tab); tab.isConnected = false; },
+  };
+  win.window = win;
+  let tick = 0;
+  const sandbox = {
+    window: win, globalThis: win, document: doc, console: { log: (...a) => logs.push(a.join(' ')) },
+    setTimeout: (fn, ms) => { tick += ms; fn(); return 0; }, clearTimeout() {},
+    performance: { now: () => tick },
+    Services: { wm: { getMostRecentWindow: () => win }, appinfo: { version: '161.0' }, prefs: { getBoolPref: (k, f) => (prefs.has(k) ? prefs.get(k) : f) } },
+    ChromeUtils: { async requestProcInfo() { return { pid: 1, memory: 400 * 1048576, cpuTime: tick * 2, children: [] }; } },
+    Cc: { '@mozilla.org/widget/clipboardhelper;1': { getService: () => ({ copyString() {} }) } },
+    Ci: {},
+    getComputedStyle: () => ({ display: 'none' }),
+    Date, JSON, Math, Number, String, Object, Array, Promise, Map, Set, RegExp, Boolean, Error, encodeURIComponent,
+  };
+  vm.createContext(sandbox);
+  return { run: () => vm.runInContext(src, sandbox, { filename: 'live-video-test.js' }), logs, removals, win, q };
+}
+
+(async () => {
+  await test('a healthy window reaches its summary with no failure and one performance row', async () => {
+    const w = world();
+    const answer = await w.run();
+    const report = w.logs.join('\n');
+    assert.match(report, /RESULT: \d+ pass, 0 fail, \d+ skip/);
+    assert.match(answer, /RESULT: \d+ pass, 0 fail, \d+ skip/);
+    assert.match(report, /ZENTRAL LIVE TEST/);
+    assert.match(report, /PASS  console/);
+    assert.match(report, /PASS  performance/);
+    assert.match(report, /\[Zentral video\] watch queue · filter probe \(expected, harmless\)/, 'the filter probe really goes through the module logger');
+    assert.equal(w.win.ZentralVideoPreview.watchQueue.state().length, 0, 'its own queue is closed again');
+    assert.equal(w.win.ZentralMediaPlayer.current, null, 'its own player is released again');
+  });
+
+  await test('a window already playing is skipped, not disturbed', async () => {
+    const w = world({ busy: true });
+    const answer = await w.run();
+    assert.match(answer, /RESULT: \d+ pass, 0 fail, \d+ skip/);
+    const report = w.logs.join('\n');
+    assert.match(report, /SKIP  queue +test queue — another player is playing/);
+    assert.equal(w.win.ZentralMediaPlayer.current.owner, 'notes', 'the playing lease is untouched');
+  });
+
+  await test('a second player or a queue that refuses to start is red, not silent', async () => {
+    const doomed = world({ doomed: true });
+    await doomed.run();
+    assert.match(doomed.logs.join('\n'), /FAIL  player +one browser, one lease, one owner/);
+    const refuse = world({ refuse: true });
+    await refuse.run();
+    assert.match(refuse.logs.join('\n'), /FAIL  queue +the queue starts through its public API/);
+    assert.match(refuse.logs.join('\n'), /RESULT: \d+ pass, [1-9]\d* fail/);
+  });
+
+  await test('it writes no preference, closes no tab it did not open, and prints no URL', async () => {
+    assert.doesNotMatch(src, /setBoolPref|setStringPref|setIntPref/);
+    assert.doesNotMatch(src, /removeTab|addTab|selectedTab\s*=/, 'it opens, selects and closes no tab at all');
+    assert.doesNotMatch(src, /currentURI|\.label\b|tab\.linkedBrowser/, 'no page URL or tab title is read');
+    assert.match(src, /__zentralLiveTestRunning/, 'a second paste in the same window is refused');
+  });
+
+  console.log(`\nlive-video-test-snippet (${passed} passed)`);
+})().catch((error) => { console.error(error); process.exitCode = 1; });

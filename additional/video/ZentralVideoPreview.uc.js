@@ -2342,6 +2342,22 @@
           set widthPercent(value) {
             widthPercent = value;
           },
+          // Lazy: the queue block (SECTION 6) is created after this controller.
+          get watchQueueView() {
+            return queueView;
+          },
+          get openEnlarged() {
+            return openEnlarged;
+          },
+          set openEnlarged(value) {
+            openEnlarged = value;
+          },
+          get closeEnlargedAction() {
+            return closeEnlargedAction;
+          },
+          set closeEnlargedAction(value) {
+            closeEnlargedAction = value;
+          },
         });
         const video_ZentralVideoCaptionsAvailable =
           window.ZentralModuleLoader.load(
@@ -3260,6 +3276,9 @@
           sourceTabGetterInstalled = true;
         } catch (_) {}
         let box = null;
+        // Set by the sidebar controller so the queue can open/close the same enlarged card
+        // without a second copy of the enlarge controller.
+        let openEnlarged = null, closeEnlargedAction = null;
         let canvas = null;
         let caption = null;
         let playButton = null;
@@ -3594,9 +3613,17 @@
         const queueEndHooks = new WeakSet();
         let sleepOffer = null, watchSession = 0, listRevision = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
+        // Every queue/playlist failure is reported once, under the same [Zentral video] label
+        // the enlarged preview uses, so the `zent` console filter shows both surfaces.
+        function watchFailed(where, error) {
+          console.warn('[Zentral video] watch queue · ' + where, error);
+        }
         function watchEntry(item) {
-          let u; try { u = new URL(item.url); } catch (_) { return null; }
-          if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;
+          let u; try { u = new URL(item.url); } catch (error) { watchFailed('unreadable item URL', error); return null; }
+          if (u.protocol !== 'https:' || u.port || u.username || u.password) {
+            watchFailed('item is not a plain https video page', u.protocol + '//' + u.host);
+            return null;
+          }
           let id, src;
           if (u.hostname === 'youtu.be') id = u.pathname.slice(1);
           else if (['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(u.hostname))
@@ -3606,14 +3633,266 @@
             const channel = /^\/(\w{1,25})\/?$/.exec(u.pathname), vod = /^\/videos?\/(\d{1,20})\/?$/.exec(u.pathname);
             if (channel || vod) src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
           }
-          return src ? { src, title: String(item.title || u.pathname).slice(0,160) } : null;
+          if (!src) { watchFailed('no supported player for this page', u.hostname + u.pathname.slice(0, 60)); return null; }
+          return { src, title: String(item.title || u.pathname).slice(0,160) };
         }
         function unloadWatch() {
           window.ZentralMediaPlayer?.release(watchLease);
         }
         function closeWatch() {
-          sleepOffer=null; unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          sleepOffer=null; unloadWatch();
+          const wasBig = !!watchCard?.hasAttribute('data-enlarged');
+          watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          // The playlist panel and the big queue card belong to this queue only.
+          playQueue?.close();
+          if (wasBig) setQueueBig(false);
+          refreshMenu();
         }
+        function queuePosition() {
+          return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
+        }
+        function queueJump(index) {
+          if (!watchItems[index]) return false;
+          // Same rule as the sidebar list: in reorder mode a pick only selects.
+          if (queueView.editing) {
+            queueView.pick = index;
+            playQueue?.refresh();
+            return true;
+          }
+          return playWatch(index);
+        }
+        function queueMove(delta) {
+          if (!watchItems.length) return false;
+          const from = queueView.editing ? queueView.pick : watchIndex;
+          const to = from + delta;
+          if (!watchItems[from] || to < 0 || to >= watchItems.length) return false;
+          const currentEntry = watchItems[watchIndex];
+          [watchItems[from], watchItems[to]] = [watchItems[to], watchItems[from]];
+          // The active entry keeps its player and position; only its array slot moves.
+          watchIndex = watchItems.indexOf(currentEntry);
+          queueView.pick = to;
+          listRevision++;
+          watchControls();
+          playQueue?.refresh();
+          return true;
+        }
+        // The big preview reads the queue; it never owns playback. Every snapshot is a copy,
+        // so a later queue change cannot leave a detached list behind in the enlarged card.
+        function queueSnapshot() {
+          return { session: watchSession, length: watchItems.length, index: watchIndex,
+            playing: !!watchBrowser, reorderOffered: watchItems.length > 1,
+            editing: !!queueView.editing, pick: queueView.editing ? queueView.pick : watchIndex,
+            items: watchItems.map(entry => ({ title: entry.title, watched: !!entry.watched })) };
+        }
+        const queueView = {
+          // The enlarged card is a view of this queue; these two say which view is on screen.
+          get big() { return !!playQueue?.isOpen?.(); },
+          get bigQueue() { return !!watchCard?.hasAttribute('data-enlarged'); },
+          snapshot: queueSnapshot,
+          position: queuePosition,
+          jump: queueJump,
+          play: index => playWatch(index),
+          previous: () => playWatch(watchIndex-1),
+          next: () => playWatch(watchIndex+1),
+          toggle: () => (watchBrowser ? unloadWatch() : playWatch(watchIndex)),
+          move: queueMove,
+          pick: 0,
+          setEditing(on) {
+            if (!watchItems.length) return false;
+            queueView.editing = !!on;
+            queueView.pick = watchIndex;
+            watchControls();
+            playQueue?.refresh();
+            return true;
+          },
+          mark: () => {
+            const item = watchItems[watchIndex];
+            if (!item) return false;
+            item.watched = !item.watched; listRevision++; watchControls(); playQueue?.refresh();
+            return true;
+          },
+          shuffle: () => { if (watchItems.length - watchIndex > 2) shuffleUpcoming(); },
+          unload: () => { unloadWatch(); watchControls(); playQueue?.refresh(); },
+          close: closeWatch,
+          editing: false,
+        };
+
+        // The Queue owns playback; this is a second view of the same window-local list,
+        // mounted only on the enlarged card. Nothing here creates a player or a lease.
+        let playQueue = null, playQueueOff = null;
+        function mountPlayQueue() {
+          if (playQueue) return playQueue;
+          if (disposed || !box || !picture) return null;
+          const bar = box.querySelector(".zentral-video-preview-bar");
+          if (!bar) return null;
+          const el = (tag, cls) => { const node = document.createElement(tag); if (cls) node.className = cls; return node; };
+          const button = (cls, text, action, name) => {
+            const node = el("button", cls); node.type = "button"; node.textContent = text;
+            if (name) node.dataset.zvpAction = name;
+            node.addEventListener("click", action); return node;
+          };
+          const toggle = button("zentral-video-large-only zentral-video-playlist-toggle", t("Playlist"), () => toggleMenu(), "playlist-toggle");
+          toggle.setAttribute("aria-haspopup", "true");
+          toggle.setAttribute("aria-expanded", "false");
+          const panel = el("div", "zentral-video-playlist-panel");
+          panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", t("Playlist"));
+          const head = el("div", "zentral-video-playlist-head");
+          const name = el("strong", ""); name.textContent = t("Playlist");
+          const position = el("span", "zentral-video-playlist-position");
+          head.append(name, position);
+          const list = el("select", ""); list.setAttribute("aria-label", t("Play a playlist item"));
+          const row = () => el("div", "zentral-video-playlist-row");
+          const transport = row(), reorder = row(), queue = row();
+          const prev = button("", t("Previous"), () => queueView.previous(), "previous");
+          const play = button("", t("Play"), () => queueView.toggle(), "play");
+          const next = button("", t("Next"), () => queueView.next(), "next");
+          const edit = button("", t("Reorder playlist"), () => queueView.setEditing(!queueView.editing), "edit");
+          const earlier = button("", t("Move earlier"), () => queueView.move(-1), "earlier");
+          const later = button("", t("Move later"), () => queueView.move(1), "later");
+          const mark = button("", t("Mark watched"), () => queueView.mark(), "mark");
+          const shuffle = button("", t("Shuffle upcoming"), () => queueView.shuffle(), "shuffle");
+          const big = button("", t("Big queue view"), () => setQueueBig(true), "big");
+          const closeQueue = button("", t("Close queue"), () => queueView.close(), "close");
+          transport.append(prev, play, next);
+          reorder.append(edit, earlier, later, mark, shuffle);
+          queue.append(big, closeQueue);
+          panel.append(head, list, transport, reorder, queue);
+          bar.append(toggle);
+          box.append(panel);
+          list.addEventListener("change", () => {
+            const index = Number(list.value);
+            if (!Number.isInteger(index) || !queueView.snapshot().items[index]) return;
+            queueView.jump(index);
+          });
+          // Escape closes this panel before the enlarged card; while the queue itself is
+          // big, Escape returns it to the sidebar. Registered once, removed on teardown.
+          const onKey = (event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (closeMenu()) {
+              event.preventDefault(); event.stopImmediatePropagation(); return;
+            }
+            if (watchCard?.hasAttribute("data-enlarged")) {
+              event.preventDefault(); event.stopImmediatePropagation();
+              setQueueBig(false); watchControls();
+            }
+          };
+          window.addEventListener("keydown", onKey, true);
+          // The enlarged card can also be closed by Return, double-click or fullscreen exit;
+          // its own onReturn hook is the one signal all of those share.
+          const onReturn = () => { closeMenu(); };
+          window.addEventListener("zentral-video-enlarge-return", onReturn);
+          playQueueOff = () => {
+            window.removeEventListener("keydown", onKey, true);
+            window.removeEventListener("zentral-video-enlarge-return", onReturn);
+          };
+          playQueue = {
+            ui: { toggle, panel, name, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },
+            isOpen: () => !panel.hidden,
+            refresh: () => refreshMenu(),
+            toggle: () => toggleMenu(),
+            close: () => closeMenu(),
+            destroy() {
+              playQueueOff?.(); playQueueOff = null;
+              closeMenu();
+              setQueueBig(false);
+              const opened = box?.hasAttribute("data-playlist-menu");
+              box?.removeAttribute("data-playlist-menu");
+              panel.remove(); toggle.remove();
+              if (opened) closeEnlargedAction?.();
+              playQueue = null;
+            },
+          };
+          return playQueue;
+        }
+        function menuOpen() {
+          return !!playQueue?.ui && !playQueue.ui.panel.hidden && !!box?.hasAttribute("data-enlarged");
+        }
+        function closeMenu() {
+          const ui = playQueue?.ui;
+          if (!ui || ui.panel.hidden) return false;
+          ui.panel.hidden = true;
+          ui.toggle.setAttribute("aria-expanded", "false");
+          box?.removeAttribute("data-playlist-menu");
+          return true;
+        }
+        function toggleMenu() {
+          const ui = playQueue?.ui;
+          if (!ui) return false;
+          if (!ui.panel.hidden) return closeMenu() || true;
+          if (!queueView.snapshot().length) return false;
+          // The playlist is a large-preview surface: open the card it belongs to.
+          openEnlarged?.();
+          if (!box?.hasAttribute("data-enlarged"))
+            // No preview source to enlarge (the queue plays without one): the big queue
+            // view carries the same Playlist controls, so the action still lands somewhere.
+            return setQueueBig(true);
+          ui.panel.hidden = false;
+          ui.toggle.setAttribute("aria-expanded", "true");
+          box.setAttribute("data-playlist-menu", "true");
+          refreshMenu();
+          return true;
+        }
+        function refreshMenu() {
+          const ui = playQueue?.ui;
+          if (!ui) return;
+          const snapshot = queueView.snapshot();
+          ui.toggle.hidden = !snapshot.length;
+          if (!snapshot.length && !ui.panel.hidden) closeMenu();
+          ui.toggle.setAttribute("aria-label", t("Playlist"));
+          ui.toggle.title = snapshot.length ? `${t("Playlist")} · ${queuePosition()}` : t("Playlist");
+          ui.position.textContent = queuePosition();
+          if (ui.panel.hidden) return;
+          if (ui.revision !== listRevision || ui.session !== snapshot.session) {
+            const options = document.createDocumentFragment();
+            snapshot.items.forEach((item, index) => {
+              const option = document.createElement("option");
+              option.value = String(index);
+              option.textContent = `${item.watched ? "✓ " : ""}${index+1}. ${item.title}`;
+              options.append(option);
+            });
+            ui.list.replaceChildren(options);
+            ui.revision = listRevision; ui.session = snapshot.session;
+          }
+          ui.list.value = String(snapshot.pick);
+          ui.list.setAttribute("aria-label", snapshot.editing ? t("Choose an item to move") : t("Play a playlist item"));
+          ui.prev.disabled = snapshot.index <= 0;
+          ui.next.disabled = snapshot.index + 1 >= snapshot.length;
+          ui.play.textContent = snapshot.playing ? t("Unload video") : t("Play");
+          ui.edit.textContent = snapshot.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.setAttribute("aria-pressed", String(snapshot.editing));
+          ui.edit.disabled = !snapshot.reorderOffered;
+          ui.earlier.hidden = !snapshot.editing;
+          ui.later.hidden = !snapshot.editing;
+          ui.earlier.disabled = !snapshot.editing || snapshot.pick <= 0;
+          ui.later.disabled = !snapshot.editing || snapshot.pick + 1 >= snapshot.length;
+          ui.mark.hidden = snapshot.editing;
+          ui.shuffle.hidden = snapshot.editing;
+          ui.mark.textContent = snapshot.items[snapshot.index]?.watched ? t("Mark unwatched") : t("Mark watched");
+          ui.shuffle.disabled = snapshot.length - snapshot.index < 3;
+          ui.big.hidden = !snapshot.length;
+          ui.big.textContent = watchCard?.hasAttribute("data-enlarged") ? t("Back to sidebar") : t("Big queue view");
+        }
+        function setQueueBig(on) {
+          const card = watchCard;
+          if (!card || disposed) return false;
+          const big = !!on;
+          card.toggleAttribute("data-enlarged", big);
+          let back = card.querySelector(".zvp-queue-back");
+          if (big) {
+            if (!back) {
+              back = document.createElement("button");
+              back.type = "button"; back.className = "zvp-queue-back";
+              back.dataset.zvpAction = "queue-back";
+              back.textContent = t("Back to sidebar");
+              back.addEventListener("click", () => { setQueueBig(false); watchControls(); });
+              card.querySelector(".zvp-card-head")?.append(back);
+            }
+            try { card.focus?.({ preventScroll: true }); } catch (_) {}
+            playQueue?.close();
+          } else back?.remove();
+          return true;
+        }
+
         function shuffleUpcoming() {
           // Fisher–Yates on the unplayed tail only. Neither the current lease nor
           // the source group/note is touched, and Previous still follows history.
@@ -3684,11 +3963,14 @@
               if (from<0 || to<0 || to>=watchItems.length) return;
               const currentEntry = watchItems[watchIndex];
               [watchItems[from],watchItems[to]] = [watchItems[to],watchItems[from]];
-              watchIndex = watchItems.indexOf(currentEntry); listRevision++; watchControls();
+              watchIndex = watchItems.indexOf(currentEntry);
+              queueView.pick = watchItems.indexOf(ui.picked);
+              listRevision++; watchControls();
             };
             up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
             const mark = el('button', ''); mark.type = 'button';
-            mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; listRevision++; watchControls(); });
+            // Shared with the big panel: both mark the same entry, in the same array.
+            mark.addEventListener('click', () => queueView.mark());
             const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = t("Shuffle upcoming");
             shuffle.addEventListener('click', shuffleUpcoming);
             details.append(summary, edit, list, up, down, mark, shuffle);
@@ -3711,6 +3993,7 @@
           ui.mark.textContent = watchItems[watchIndex].watched ? t("Mark unwatched") : t("Mark watched");
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
           fillQueueList(ui);
+          refreshMenu();
         }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
@@ -3719,9 +4002,11 @@
           if (!watchCard) {
             watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
             watchCard.setAttribute('aria-label',t("Watch queue")); box.after(watchCard);
+            try { mountPlayQueue(); } catch (error) { watchFailed('playlist view unavailable', error); }
           }
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
+          if (watchCard) watchCard.hidden = false;
           try {
             watchLease = window.ZentralMediaPlayer.open({ host: watchCard, owner: 'queue', title: entry.title, src: entry.src, startSeconds,
               onRelease() { sleepOffer=null; watchOff?.(); watchOff = null; watchLease = null; watchBrowser = null; watchControls(); }
@@ -3739,7 +4024,7 @@
               }
             }
             watchControls(); return true;
-          } catch (error) { unloadWatch(); watchControls(t("Player unavailable")); console.warn('[ZentralVideo] queue', error); return false; }
+          } catch (error) { unloadWatch(); watchControls(t("Player unavailable")); watchFailed('player could not open the entry', error); return false; }
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
@@ -3757,6 +4042,16 @@
           next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
           state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
+          playlist: {
+            toggle: () => toggleMenu(),
+            isOpen: () => menuOpen(),
+            close: () => closeMenu(),
+          },
+          big: (on) => setQueueBig(on === undefined ? !watchCard?.hasAttribute('data-enlarged') : on),
+          enlarged: () => !!box?.hasAttribute('data-enlarged'),
+          // Console only: writes one failure through the real helper, so the live check
+          // can prove the `zent` filter catches this module. No state, player or list.
+          probeFailure: (text) => watchFailed(String(text || 'probe'), new Error('live check probe')),
         };
 
         // A handoff only touches two known, already-loaded top-level documents. Never scan tabs or
@@ -4259,6 +4554,7 @@
           if (disposed) return;
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           closeWatch();
+          playQueue?.destroy();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the
           // property if it is still OUR getter — a newer instance may have replaced it.
           if (sourceTabGetterInstalled) {
@@ -4373,6 +4669,17 @@
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Return the big preview to its sidebar card without touching the queue.
+          closeEnlarged: () => closeEnlargedAction?.(),
+          // Who owns the one managed player right now, and where the enlarged surfaces are.
+          // Read-only: the live check uses this instead of guessing from the DOM.
+          surfaceState: () => ({
+            lease: window.ZentralMediaPlayer?.current?.owner || null,
+            previewEnlarged: !!box?.hasAttribute("data-enlarged"),
+            playlistPanel: menuOpen(),
+            queueBig: !!watchCard?.hasAttribute("data-enlarged"),
+            queue: { ...watchQueue.state() },
+          }),
           async continueForGame(isWanted, permitted, afterTransfer) {
             const candidates=sources.filter(s=>!s.data?.muted && handoffEntry(s));
             if(candidates.length!==1 || !permitted(candidates[0].tab)) return false;

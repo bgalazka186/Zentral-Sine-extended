@@ -792,6 +792,7 @@
             );
         },
         toggle,
+        open,
         close,
         toggleFullscreen,
         isOpen: () => opened,

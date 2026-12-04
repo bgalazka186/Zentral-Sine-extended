@@ -98,6 +98,12 @@
         },
       };
       let lastEnlargedState = false;
+      // VideoPreview functions only once its own file has evaluated, so the assignment is
+      // deferred until then. The queue uses these to open/close the same enlarged card.
+      const publishEnlargeHandles = () => {
+        deps.openEnlarged = () => enlarged.open?.();
+        deps.closeEnlargedAction = () => enlarged.close?.();
+      };
       const enlarged = window.ZentralModuleLoader.create(
         "video/enlarge",
         {
@@ -515,6 +521,7 @@
           const enlarge = document.createElement("button"); enlarge.type = "button";
           enlarge.textContent = "⛶"; enlarge.title = t("Enlarge");
           enlarge.addEventListener("click", () => enlarged.toggle?.());
+          publishEnlargeHandles();
           deps.box._enlargeAction = enlarge;
           const feedback = document.createElement("span"); feedback.className = "zvp-feedback";
           feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
@@ -1475,6 +1482,7 @@
         cancelResize,
         closeEnlarged: enlarged.close,
         mount,
+        openEnlarged: () => enlarged.open?.(),
         setButtonIcon,
         fitPicture,
         setAutoHeight,

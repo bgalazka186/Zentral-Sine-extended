@@ -703,6 +703,33 @@
   text-align: start !important;
 }
 
+/* Watch queue access from the large preview. The queue keeps the managed player;
+   this panel only controls that same queue. */
+#zentral-video-preview .zentral-video-playlist-panel {
+  display: none; position: absolute; z-index: 35; bottom: 42px; right: 8px; left: 8px;
+  max-width: 520px; margin-left: auto; max-height: min(62vh, 480px); overflow: auto;
+  padding: 8px; border-radius: 9px; background: var(--zl-popup, #25252c); color: var(--zl-video-text, #fff);
+  box-shadow: 0 10px 36px #000a; font: 500 11px/1.4 system-ui;
+}
+#zentral-video-preview[data-enlarged][data-playlist-menu] .zentral-video-playlist-panel:not([hidden]) { display: block; }
+#zentral-video-preview .zentral-video-playlist-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+#zentral-video-preview .zentral-video-playlist-position { opacity:.72; font-variant-numeric: tabular-nums; }
+#zentral-video-preview .zentral-video-playlist-panel select { width:100%; box-sizing:border-box; margin:4px 0; background:transparent; color:inherit; }
+#zentral-video-preview .zentral-video-playlist-row { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+#zentral-video-preview .zentral-video-playlist-panel button { min-width:0; padding:4px 6px; }
+#zentral-video-preview .zentral-video-playlist-panel button[hidden] { display:none !important; }
+#zentral-video-preview#zentral-video-preview[data-enlarged][data-playlist-menu]
+  .zentral-video-enlarge-controls { opacity:1 !important; pointer-events:auto !important; }
+#zentral-video-preview#zentral-video-preview[data-enlarged][data-playlist-menu]
+  .zentral-video-enlarge-controls * { pointer-events:auto !important; }
+#zentral-video-preview .zentral-video-playlist-panel:focus-within {
+  outline: 2px solid var(--zl-focus, #ffdf70) !important;
+  outline-offset: 1px;
+}
+#zentral-video-preview .zentral-video-playlist-toggle[aria-expanded="true"] {
+  background: color-mix(in srgb, currentColor 24%, transparent) !important;
+}
+
 /* Button visibility toggles. Appearance presets (e.g. the Atelier look) force
    `display:inline-flex !important` on every card button with a selector that
    outranks the plain [hidden] rules above, so a "hidden" button stayed visible
@@ -1005,6 +1032,24 @@
 #zentral-video-watch-queue button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 #zentral-video-watch-queue .zvp-queue-details { order: 4; min-width: 0; font: 500 11px/1.4 system-ui; }
+#zentral-video-watch-queue[data-enlarged] {
+  position: fixed !important; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%);
+  width: min(1280px, calc(100vw - 32px)) !important; max-height: calc(100vh - 32px) !important;
+  overflow: auto !important; z-index: 10000 !important; margin: 0 !important; padding: 10px !important;
+  background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor))) !important;
+  box-shadow: 0 18px 60px #000a !important; clip-path: none !important;
+}
+#zentral-video-watch-queue[data-enlarged] browser { width: 100% !important; aspect-ratio: 16 / 9 !important; max-height: calc(100vh - 180px) !important; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 2; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { order: 3; grid-template-columns: repeat(6,minmax(0,1fr)); }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-item { order: 2; white-space: normal; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { grid-template-columns: repeat(auto-fit,minmax(92px,1fr)); }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 4; font-size: 12px; }
+#zentral-video-watch-queue .zvp-queue-back {
+  flex: 0 0 auto; margin-left: auto; padding: 2px 7px;
+  font: 600 10px/1.4 system-ui; text-transform: none; letter-spacing: normal;
+}
+#zentral-video-watch-queue[data-enlarged] :is(select, summary) { pointer-events: auto; }
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
 
