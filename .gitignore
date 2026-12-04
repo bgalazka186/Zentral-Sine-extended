@@ -45,6 +45,7 @@ docs/*
 !docs/zen-125t-compat-audit.md
 !docs/zen-125b-compat-audit.md
 !docs/owner-mod-prefs.json
+!docs/settings-audit.md
 patches/
 zentral/upstream/
 
