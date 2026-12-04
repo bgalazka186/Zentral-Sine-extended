@@ -373,7 +373,14 @@
           );
         if (!browser?.isConnected)
           throw new Error("cancelled: Preview receiver removed");
-        if (mode === "native" || mode === "stream") {
+        // `canvas-stream` is implemented by the actor exactly like the other two, and it was
+        // missing from this branch: it went to `query()`/the frame-script channel instead, which
+        // this build does not have, so the one mode that draws its own pixels never started.
+        if (
+          mode === "native" ||
+          mode === "stream" ||
+          mode === "canvas-stream"
+        ) {
           if (!ensureActor()) throw new Error("Experimental actor unavailable");
           return limited(
             browser.browsingContext.currentWindowGlobal

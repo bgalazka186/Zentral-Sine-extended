@@ -52,9 +52,32 @@
   window.ZentralModuleLoader.define(
     "video/ZentralVideoRendering",
     function (deps) {
+      // THE ONLY MODES THAT NEED THE FRAME-SCRIPT BRIDGE. `frame-native` and `frame-stream` are
+      // the same two renderers as `native`/`stream`, reached through the browser's message
+      // manager instead of the content actor. Current Gecko has no message manager at all, so those two
+      // can never start there -- and `frame-native` is the FIRST entry of `LIVE_MODES`, i.e. the
+      // named first choice, so every attempt paid for it: `startLivePreview` built a receiver
+      // browser and waited out its 5 s readiness loop on a channel that cannot answer, then
+      // `bridge()` threw "Browser frame message manager unavailable", the paint loop recorded a
+      // renderer failure with a retry backoff, and the owner watched a still frame until the
+      // actor modes were tried. Name the build fact before a receiver exists; keep the modes and
+      // their settings so a Zen that still has the bridge keeps them.
+      const FRAME_TRANSPORT_MODES = ["frame-native", "frame-stream"];
+      function frameBridgePresent(source = deps.current) {
+        try {
+          // The same test `bridge()` makes before it loads the frame script.
+          return (
+            typeof source?.browser?.messageManager?.loadFrameScript === "function"
+          );
+        } catch (_) {
+          return false;
+        }
+      }
       function unavailableReason(mode, source = deps.current) {
         if (!deps.liveModeEnabled(mode) && deps.LIVE_MODES.includes(mode))
           return "Experimental Video Bridge disabled in settings";
+        if (FRAME_TRANSPORT_MODES.includes(mode) && !frameBridgePresent(source))
+          return "Frame bridge unavailable in this Zen (no message manager)";
         if (!source || source.data.kind !== "video")
           return "Choose a video source";
         const failures = deps.unavailableBySource.get(deps.sourceKey(source));
@@ -217,6 +240,13 @@
         if (!deps.liveModeEnabled(mode) || !deps.liveBridgeEnabled())
           throw new Error(
             "disabled: Experimental Video Bridge disabled in settings",
+          );
+        // BEFORE the receiver, and for diagnostics too: the "Test all" sweep calls this with
+        // `diagnostic = true` to bypass `unavailableReason`, and it used to spend the full 5 s
+        // readiness loop per frame mode on a channel this build does not have.
+        if (FRAME_TRANSPORT_MODES.includes(mode) && !frameBridgePresent(source))
+          throw new Error(
+            "capability: Frame bridge unavailable in this Zen (no message manager)",
           );
         const reason = unavailableReason(mode, source);
         if (reason && !diagnostic) throw new Error(reason);
