@@ -12448,13 +12448,15 @@ __zentralShim.register = function (def) {
               if (context) context.fullZoom = zoom;
             }
           } catch (error) { watchFailed('could not zoom the embed', error); return false; }
-          // Zoom alone would leave the picture in the top-left corner with dead space around
-          // it. Growing the box by 1/zoom means the visible window still shows a full frame
-          // (a 100 % picture) while every glyph the provider draws is at `zoom`. The stage
-          // clips the overflow; the video itself is not cropped.
+          // THE BOX STAYS THE SIZE OF THE STAGE. An earlier version grew it by 1/zoom to
+          // "keep a full frame" — but zoom already keeps the picture at the same on-screen
+          // size, so the box was a second, redundant enlargement: 1.6x the stage, clipped by
+          // it, and the owner saw a bigger picture cut off by the card. Clear any size a
+          // previous session left behind (this build could have written one) and let CSS own
+          // the geometry.
           try {
-            target.style.width = (100 / zoom) + '%';
-            target.style.height = (100 / zoom) + '%';
+            target.style.removeProperty('width');
+            target.style.removeProperty('height');
           } catch (_) {}
           return true;
         }

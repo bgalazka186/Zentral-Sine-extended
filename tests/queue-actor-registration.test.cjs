@@ -102,7 +102,13 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   const body = card.slice(zoomAt, zoomAt + 1800);
   assert.match(body, /ZoomManager\.setZoomForBrowser\(/, "it uses the browser-window zoom, as the panels do");
   assert.match(body, /QUEUE_ZOOM = \{ small: 0\.\d+, big: 0\.\d+ \}/, "both values are below 1: that is the point");
-  assert.match(body, /100 \/ zoom/, "the box grows by the same factor, so the picture still fills the stage");
+  // THE BOX vs THE ZOOM. Zoom already keeps the picture at the same on-screen size, so
+  // growing the box by 1/zoom enlarges it a second time: 1.6x the stage, clipped by the stage
+  // overflow, which is the owner's "the video is larger and cut off by our window". The box
+  // must be left to CSS, and any size written by an earlier session is cleared.
+  assert.ok(!/100 \/ zoom|100\/zoom/.test(body),
+    "the box must not be grown by 1/zoom: that is the enlargement that got clipped");
+  assert.match(body, /removeProperty\('width'\)/, "a size left behind by the old code is cleared");
   const open = card.slice(card.indexOf("const b = watchBrowser = watchLease.browser;"));
   assert.match(open.slice(0, 900), /applyQueueZoom\(b\)/, "and applies it the moment the embed opens");
   ok("the embed is zoomed out so the provider's own controls are clickable");
