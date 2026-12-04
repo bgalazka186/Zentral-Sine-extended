@@ -585,3 +585,23 @@ text so the fakes cannot drift back.
    without loading it. It is a console door, not a new panel: the Video panel is a settings
    modal mounted outside the card's closure, and adding a list inside it without a live check
    is how dead UI gets built.
+
+### 6f. Owner: "two forward/back buttons, visible all the time, not clickable"
+
+The pasted big-picture DOM showed literal `«` / `»` text inside the strips, and the owner
+reported clicks landing on something else. Two independent defects, both in the enlarged card:
+
+1. **The arrow was the button's text.** The sidebar set `textContent = "«"`, and the generic
+   rule that squares every bar button painted it in the picture, permanently — not
+   hover-gated. In the big view it also sat under the corner buttons (return / fullscreen)
+   with the same generic styling, which is the "two sets" the owner saw. The text is gone;
+   the arrow is a pseudo element that exists only on `:hover` / `:focus-visible`.
+2. **The strips were under the play/pause layer.** They are `z-index: 7`; the full-inset
+   `.zentral-video-enlarge-hit` is `z-index: 10` (6 in the sidebar). Every click on the left
+   or right edge of the picture therefore hit play/pause — the owner's "not clickable".
+   The strips are `z-index: 11` now, inset from the corners, 18 % wide (max 120 px).
+
+`tools/console/strip-probe.js` (with `tests/strip-probe-snippet.test.cjs`) reports, from the
+live window: which strips exist, whether each is hidden, its computed display/opacity, its
+painted glyph, its own text, and what `elementFromPoint` answers at its edge. It names a
+painted arrow and a covering layer separately.

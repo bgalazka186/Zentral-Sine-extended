@@ -99,5 +99,14 @@ console.log('PASS: no skip strip survives over the queue player');
     'no arrow is generated until the strip is hovered');
   assert.match(css, /\.zentral-video-preview-skip:is\(:hover,:focus-visible\)::before \{ content: '‹'; \}/);
   assert.match(css, /\.zentral-video-preview-skip::after \{ content: none; \}/);
+  // The strips must be above the full-inset play/pause layer (z-index 10 enlarged, 6 in the
+  // sidebar), or a click on the picture's edge never reaches them: "not clickable".
+  assert.match(css, /\.zentral-video-preview-skip:not\(\[hidden\]\) \{[\s\S]{0,220}z-index: 11 !important/,
+    'the strips sit above the play/pause hit layer');
+  assert.match(css, /\.zentral-video-preview-skip:not\(\[hidden\]\) \{[\s\S]{0,600}text-indent: -9999px !important/,
+    'the button\'s own « / » text can never paint over the picture');
+  const sidebar = fs.readFileSync(require.resolve('../additional/video/controllers/ZentralVideoSidebar.js'), 'utf8');
+  assert.match(sidebar, /button\.textContent = "";/,
+    'no arrow is set as text: the glyph is hover-gated CSS');
 }
 console.log('PASS one pair of skip strips, revealed only by their own hover');

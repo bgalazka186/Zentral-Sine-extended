@@ -497,7 +497,10 @@
               (seconds < 0
                 ? "zentral-video-preview-skip-back"
                 : "zentral-video-preview-skip-forward");
-            button.textContent = seconds < 0 ? "«" : "»";
+            // No text on purpose: the arrow is CSS, drawn only while the strip is hovered.
+            // As text it painted permanently and the generic 26 px button rule put it under
+            // the enlarge corner buttons (the owner: arrows "visible all the time").
+            button.textContent = "";
             button.title =
               seconds < 0 ? "Back 10 seconds" : "Forward 10 seconds";
             button.setAttribute("aria-label", button.title);

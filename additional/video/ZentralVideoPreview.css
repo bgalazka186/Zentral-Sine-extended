@@ -1210,20 +1210,27 @@
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
 
-/* The side zones are real focusable buttons over the picture. Their arrows and their
-   "−10 s / +10 s" hint appear only while that zone is hovered or focused, so they never
-   obstruct the video. The centre keeps double-click (enlarge) and click (play/pause). */
-/* Hidden always wins over the strip layout below: a hidden strip is not just invisible,
-   it is out of the picture, so it cannot sit over a picture this card does not own. */
+/* The side zones are real focusable buttons over the picture.
+ *
+ * Two things the owner saw in the big picture, both fixed here:
+ *  - the arrows are no longer the button's TEXT. The sidebar sets `textContent` to « and »
+ *    (which painted permanently, and collided with the corner buttons under the same
+ *    generic rule), so they are drawn as a pseudo element that exists only while the strip
+ *    is hovered or focused;
+ *  - the strips sit ABOVE the play/pause hit layer. They used to be z-index 7 against a
+ *    full-inset `z-index: 10` layer, so every click landed on play/pause: "not clickable".
+ * The centre keeps double-click (enlarge) and click (play/pause). */
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip[hidden] {
   display: none !important; width: 0 !important; height: 0 !important; pointer-events: none !important;
 }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
-  position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 7 !important;
-  height: 100% !important; width: 22% !important; max-width: none !important; min-width: 0 !important;
+  position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 11 !important;
+  height: 100% !important; width: 18% !important; max-width: 120px !important; min-width: 0 !important;
   border: 0 !important; border-radius: 0 !important; background: transparent !important;
   color: transparent !important; opacity: 0 !important; font: 600 0/1 system-ui !important;
+  text-indent: -9999px !important; overflow: hidden !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
+  pointer-events: auto !important;
   transition: opacity .12s ease;
 }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-back { left: 0; }
@@ -1233,9 +1240,8 @@
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible) {
   opacity: 1 !important;
 }
-/* The glyph does not exist until the strip is hovered or focused. Opacity alone was not
-   enough: any theme rule that raises opacity brought the arrows back over the picture, which
-   is what the owner kept seeing. There is nothing to show here, so nothing can leak. */
+/* The glyph does not exist until then. The button's own « / » text is made invisible
+   (transparent + off-canvas) rather than removed, because the sidebar owns that node. */
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip::before {
   content: none; color: #fff; font: 600 18px/1 system-ui;
   background: #171717b3; border-radius: 50%; padding: 5px 9px;
@@ -1248,6 +1254,12 @@
   background: #171717cc; color: white; border-radius: 1em; padding: 3px 7px; font: 600 11px/1.2 system-ui;
 }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward:is(:hover,:focus-visible)::after { content: '+10 s'; }
+/* The generic 26 px button rule must never reach a strip: it would restore the text, the
+   color and the small box, which is how « and » ended up painted under the corner buttons. */
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
+  width: 18% !important; height: 100% !important; max-width: 120px !important;
+  color: transparent !important; font-size: 0 !important;
+}
 /* Icon-only controls. The text grid that used to live here (`details.zvp-tools`,
    `data-zvp-label`, a 78px minimum per button) is gone by owner request: it doubled
    the card height and explained nothing that a hover title does not. */
@@ -1263,10 +1275,6 @@
 }
 /* Keep each hit target in the layout and reachable by Tab. The visible state is the
    picture-hover rule above; nothing here can hide a strip the owner is pointing at. */
-:root #zentral-video-preview#zentral-video-preview#zentral-video-preview button.zentral-video-preview-skip:not([hidden]) {
-  width: 22% !important; height: 100% !important; max-width: none !important;
-  background: transparent !important; border: none !important;
-}
 .zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"] > .zvp-site-play { flex: 0 0 auto; align-self: center; appearance: none; border: none; border-radius: 4px; padding: 1px 4px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .zen-workspace-normal-tabs-section > .zsg-header[zsg-empty] > .zvp-site-play { display: none; }
 .zen-workspace-normal-tabs-section > .zsg-header > .zvp-site-play:is(:hover,:focus-visible) { background: color-mix(in srgb,currentColor 15%,transparent); }
