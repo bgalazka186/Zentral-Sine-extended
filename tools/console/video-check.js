@@ -77,6 +77,30 @@ if (part === "setup") {
       (sidebarVisible && edgeStrips.length ? " — two pairs on one screen" : ""),
   );
 
+  // 2b. None of the sidebar's own strips may be reachable or painted while the queue owns
+  // the slot. The owner saw them over the playing video: they were un-hidden 22%-wide
+  // transparent zones, and their arrows came from a hover rule any theme could override.
+  {
+    const drawn = sidebarStrips.filter((b) => {
+      const box = b.getBoundingClientRect?.();
+      const own = getComputedStyle?.(b);
+      const glyph = getComputedStyle?.(b, "::before")?.content;
+      return !b.hidden && box && box.width > 4 && box.height > 4 &&
+        (own?.display !== "none") && !!glyph && glyph !== "none" && glyph !== "normal";
+    });
+    const yielded = previewBox?.hasAttribute("data-yielded-to-queue");
+    add(
+      !yielded || drawn.length === 0,
+      "strips",
+      yielded
+        ? (drawn.length
+            ? `${drawn.length} sidebar strip(s) still drawn over the queue picture: ` +
+              drawn.map((b) => b.className + " " + JSON.stringify(b.getBoundingClientRect?.().toJSON?.() || {})).join(" | ")
+            : "the card yielded: none of its strips is drawn or hittable over the queue picture")
+        : "the card owns the slot, so its strips may show on its own picture",
+    );
+  }
+
   // 3. Do they do anything? Click and ask the player where it is.
   const run = async () => {
     const wait = (ms) => new Promise((done) => setTimeout(done, ms));

@@ -6211,9 +6211,14 @@ const __zentralEmbeddedLoader = (function () {
         if (!deps.box._hideButton) return;
         const skip = [deps.box._skipBackButton, deps.box._skipForwardButton].filter(Boolean);
         const onPicture = deps.current?.data.kind === "video" && !deps.videoHidden;
+        // The card is not ours to decorate while the queue owns the lease: the whole card
+        // yields to it, so these strips go back to the bar instead of staying 22%-wide
+        // invisible hit zones over a picture this card no longer holds (the owner's "stop
+        // and the back/forward buttons are still over the video").
+        const yielded = deps.box.hasAttribute("data-yielded-to-queue");
         for (const button of skip) {
           if (!button) continue;
-          if (onPicture) {
+          if (onPicture && !yielded) {
             if (button.parentNode !== deps.picture) deps.picture.append(button);
           } else if (button.parentNode !== deps.controlBar) {
             deps.controlBar.append(button);
@@ -6378,10 +6383,13 @@ const __zentralEmbeddedLoader = (function () {
             deps.current.data.duration > 0;
           // In the enlarged preview the ±10 s strips are always offered; the sidebar keeps
           // its own two preferences, which the owner already set.
+          // Hidden means gone (CSS forces display:none). Leaving them un-hidden while the
+          // queue owns the slot kept two empty 22% stripes on top of the playing picture.
+          const yieldedHere = deps.box.hasAttribute("data-yielded-to-queue");
           deps.box._skipBackButton.hidden =
-            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
+            yieldedHere || !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
           deps.box._skipForwardButton.hidden =
-            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
+            yieldedHere || !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&
@@ -7578,37 +7586,18 @@ __zentralShim.register = function (def) {
   const listeners = new Set();
   // Keep timestamps, not paused players. Session-only (including private windows), bounded LRU.
   const positions = new Map();
-  let detachProgress = null;
-  const progressMessage = 'Zentral:ManagedVideoProgress';
-  function trackProgress({ browser, src }) {
-    const mm = browser.messageManager;
-    if (!mm?.loadFrameScript || !mm.addMessageListener || src.includes('?channel=')) return;
-    const receive = ({ data }) => {
-      if (current?.browser !== browser || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
-      positions.delete(src);
-      if (!data.ended && data.seconds > 0) positions.set(src, Math.floor(data.seconds));
-      if (positions.size > 256) positions.delete(positions.keys().next().value);
-    };
-    mm.addMessageListener(progressMessage, receive);
-    detachProgress = () => mm.removeMessageListener(progressMessage, receive);
-    // Listen in this player's document only. No timer, no tab inspection. One small IPC
-    // checkpoint per second of playback; seeks, pause and completion flush immediately.
-    function frame() {
-      let last = -1, played = false;
-      const report = event => {
-        const v = event.target;
-        if (!event.isTrusted || v?.localName !== 'video' || v.ownerDocument !== content.document ||
-            v.closest('.ad-showing, .ad-interrupting') || !Number.isFinite(v.duration)) return;
-        if (event.type === 'playing') { played = true; return; }
-        if (!played && event.type !== 'seeked') return;
-        const seconds = v.currentTime;
-        if (!Number.isFinite(seconds) || (event.type === 'timeupdate' && Math.floor(seconds) === last)) return;
-        last = Math.floor(seconds);
-        sendAsyncMessage('Zentral:ManagedVideoProgress', { seconds, ended: v.ended });
-      };
-      for (const type of ['playing','timeupdate','pause','seeked','ended']) addEventListener(type, report, true);
-    }
-    mm.loadFrameScript('data:application/javascript,' + encodeURIComponent('(' + frame.toString() + ')()'), true);
+  // Checkpoints come from the host that owns the clock (the queue's State poll). The
+  // frame-script listener that used to fill this map does not exist on current Gecko, so
+  // positions were never written and every resume started at 0.
+  function checkpoint(lease, seconds, ended) {
+    if (!lease || current !== lease) return false;
+    const src = lease.src;
+    if (typeof src !== 'string' || src.includes('?channel=')) return false;
+    if (!Number.isFinite(seconds) || seconds < 0) return false;
+    positions.delete(src);
+    if (!ended && seconds > 0) positions.set(src, Math.floor(seconds));
+    if (positions.size > 256) positions.delete(positions.keys().next().value);
+    return true;
   }
   function resumeURL(src, start) {
     if (src.includes("?channel=") || start === null) return src;
@@ -7640,8 +7629,6 @@ __zentralShim.register = function (def) {
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
-    try { detachProgress?.(); } catch (_) {}
-    detachProgress = null;
     observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
@@ -7729,7 +7716,6 @@ __zentralShim.register = function (def) {
         options.referrerInfo = info;
       }
       browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
-      trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify();
       if (current !== lease) throw Error("Player request superseded");
@@ -7737,6 +7723,8 @@ __zentralShim.register = function (def) {
     } catch (e) { release(lease); throw e; }
   }
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
+    // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
+    checkpoint,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
   window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
 })();
@@ -11382,7 +11370,8 @@ __zentralShim.register = function (def) {
             if (channel || vod) src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
           }
           if (!src) { watchFailed('no supported player for this page', u.hostname + u.pathname.slice(0, 60)); return null; }
-          return { src, title: String(item.title || u.pathname).slice(0,160) };
+          // The original page, kept for "open the full site" when an embed refuses to play.
+          return { src, url: u.href, title: String(item.title || u.pathname).slice(0,160) };
         }
         function unloadWatch() {
           detachTransport();
@@ -11885,7 +11874,19 @@ __zentralShim.register = function (def) {
           // deliberately does neither (it feeds Discovery and applies its filters).
           actorQuery('State').then(media => {
             watchPollBusy = false;
-            if (browser !== watchBrowser || !media) return;
+            if (browser !== watchBrowser) return;
+            if (!media) {
+              // No video element at all (embedding refused, region block, ad wall): the
+              // owner must be told once and offered a way out, not left with a blank slot.
+              if (watchPollCount++ > 3 && !watchPosterWarned) {
+                watchPosterWarned = true;
+                notifyQueue(t("Player did not start"));
+                // One line the owner can read in the browser console; the referrer is left
+                // exactly as it is until we know what the embed itself reports (Error 153?).
+                watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount });
+              }
+              return;
+            }
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
             // Divergence is read from where the browser is now (see watchDiverged). The
             // actor never reports a videoId, and YouTube's in-page Next does not change the
@@ -11904,12 +11905,23 @@ __zentralShim.register = function (def) {
               else { unloadWatch(); notifyQueue(t("Finished")); }
               return;
             }
+            // Resume position: the queue owns the embed's clock, so it reports it. A finished
+            // video clears its own checkpoint instead of leaving a stale one.
+            try {
+              if (watchLease && Number.isFinite(media.currentTime))
+                window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true);
+            } catch (_) {}
             if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
-            if (typeof media.paused === 'boolean') watchState.paused = media.paused;
+            if (typeof media.paused === 'boolean' && media.paused !== watchState.paused) {
+              watchState.paused = media.paused;
+              schedulePoll();      // a paused player is read less often
+            }
             if (!watchState.time && !watchState.duration && watchPollCount++ > 6 && !watchPosterWarned) {
               watchPosterWarned = true;
               notifyQueue(t("Player did not start"));
+              // Same single line: the element is there, the clock is not.
+              watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount, element: true });
             }
             watchControls();
           }).catch(() => { watchPollBusy = false; });
@@ -11919,7 +11931,26 @@ __zentralShim.register = function (def) {
           if (!lease?.browser) return;
           // One cheap read to learn the media id before the first press.
           refreshQueueClock();
-          watchPoll = setInterval(pollTransport, 1000);
+          schedulePoll();
+        }
+        // The whole point of this mode is being light: one self-rescheduling read, slower when
+        // it cannot help (paused) or cannot be seen (background window), never two at once.
+        // schedulePoll is both the timeout body and the re-arm, so the read and the next
+        // deadline are one function; it returns without arming when there is no player.
+        function pollDelay() {
+          if (!watchBrowser || !watchLease) return 0;
+          if (document.hidden) return 5000;
+          if (watchState.paused) return 2500;
+          return 1000;
+        }
+        function schedulePoll() {
+          if (watchPoll != null) clearTimeout(watchPoll);
+          watchPoll = null;
+          const delay = pollDelay();
+          if (!delay) return;
+          // One self-rescheduling read: nothing polls the player while the card is closed.
+          if (watchLease) refreshQueueClock();
+          watchPoll = setTimeout(schedulePoll, delay);
         }
         // The provider's header is gone in the clean surface; the bar's progress is the clock.
         function seekFromBar(fraction) {
@@ -11928,7 +11959,7 @@ __zentralShim.register = function (def) {
           return queueControl('seek', time);
         }
         function detachTransport() {
-          if (watchPoll != null) clearInterval(watchPoll);
+          if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
           watchPosterWarned = false; watchEnded = false;
         }
@@ -12065,7 +12096,28 @@ __zentralShim.register = function (def) {
           // Keep the node: a querySelector without the class dot silently returns null and
           // every notice would be set on a detached element (it was).
           const noticeText = el('span','zvp-queue-notice-text','');
-          notice.append(noticeText, resync);
+          // A dead embed needs a way out: retry the same entry, or open the page it came from.
+          const retry = el('button','zvp-queue-retry','↻');
+          retry.type = 'button'; retry.hidden = true;
+          retry.title = t("Try again"); retry.setAttribute('aria-label', retry.title);
+          retry.dataset.zvpAction = 'retry';
+          retry.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
+          const openSite = el('button','zvp-queue-open-site','↗');
+          openSite.type = 'button'; openSite.hidden = true;
+          openSite.title = t("Open the full site"); openSite.setAttribute('aria-label', openSite.title);
+          openSite.dataset.zvpAction = 'open-site';
+          openSite.addEventListener('click', () => {
+            const url = watchItems[watchIndex]?.url;
+            if (!url) return;
+            // The same principal Notes uses for its links; one tab, nothing else changes.
+            // The principal is optional: a build without it must still open the page.
+            let principal = null;
+            try { principal = Services?.scriptSecurityManager?.getSystemPrincipal?.() || null; } catch (_) {}
+            try {
+              window.gBrowser.addTab(url, principal ? { triggeringPrincipal: principal } : {});
+            } catch (error) { watchFailed('could not open the full site', error); }
+          });
+          notice.append(noticeText, retry, openSite, resync);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -12088,7 +12140,8 @@ __zentralShim.register = function (def) {
           card.append(head, stage, seekRow, row, notice, label, details);
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
-            summary, edit, up, down, mark, shuffle, noticeText, scrubbing: () => scrubbing,
+            summary, edit, up, down, mark, shuffle, noticeText, retry, openSite,
+            scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
           edit.addEventListener('click', () => { ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls(); });
           list.addEventListener('change', () => {
@@ -12186,6 +12239,10 @@ __zentralShim.register = function (def) {
           const message = diverged ? t("Playing a different video") : (watchNotice || '');
           text.textContent = message;
           ui.notice.hidden = !message;
+          // Retry / open-site belong to a failure, not to a provider navigation.
+          const failing = !diverged && !!message && /unavailable|did not start/i.test(message);
+          ui.retry.hidden = !failing;
+          ui.openSite.hidden = !failing;
           resync.hidden = !diverged;
           if (diverged) resync.title = t("Back to queue item");
           ui.details.hidden = !watchItems.length;
@@ -12832,8 +12889,14 @@ __zentralShim.register = function (def) {
           // itself is never touched.
           try {
             if (box) {
-              if (lease?.owner === 'queue') box.setAttribute('data-yielded-to-queue','true');
+              const ours = lease?.owner === 'queue';
+              const was = box.hasAttribute('data-yielded-to-queue');
+              if (ours) box.setAttribute('data-yielded-to-queue','true');
               else box.removeAttribute('data-yielded-to-queue');
+              // The card's own ±10 s strips are 22%-wide invisible hit zones: while the queue
+              // owns the picture they must be hidden, not merely covered by CSS. Re-arrange
+              // the moment the slot changes hands, not on the next unrelated refresh.
+              if (was !== ours) refreshCard();
             }
           } catch (_) {}
         }
@@ -13033,6 +13096,14 @@ __zentralShim.register = function (def) {
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Console/live-check only: every video tab the last scan found, so one sleeping tab
+          // can be played in the embed on its own: playUrl() with the url this returns.
+          scannedItems: () => sources.map(source => ({
+            url: source.browser?.currentURI?.spec || '',
+            title: source.tab?.label || '',
+            paused: !!source.data?.paused,
+            tab: source.tab || null,
+          })).filter(item => !!watchEntry(item)),
           // Console/live-check only: play exactly the URL given, through the same queue.
           playUrl: (url, title) => !!watchQueue.start([{ url, title: title || 'test' }], { autoplay: true }),
           // Console/live-check only. Reaches the embed through the registered content actor

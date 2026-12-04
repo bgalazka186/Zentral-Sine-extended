@@ -538,3 +538,50 @@ Two of these were the same bug as 6c, in a second place I had not looked:
    presses one and reports whether the clock moved, tests Space with a field focused, and
    looks for a clone left visible behind the embed. `tests/video-check-snippet.test.cjs`
    replays it against a healthy and a broken window, so it cannot report green falsely.
+
+## 6e. Owner round 5 — the actor contract (T1–T9 of the pasted plan)
+
+Root cause, stated once: the tests' fake actors did not behave like the real
+`ZentralVideoActor.sys.mjs`, so every green run hid dead controls. The fixes below are
+measured against the real actor, and `tests/video-actor-contract.test.cjs` reads that file as
+text so the fakes cannot drift back.
+
+1. **Back-strip seek sent nothing** (T1) — `Time: forward` vs `value`, and a landed-time
+   assertion on the return strip. *CONFIRMED (settled by T2/T3: the strip sent `value`, the
+   actor read `time` only where it had a handler at all).*
+2. **The actor contract is now a test** (T2) — actions, `value` payloads, reply fields, no
+   `videoId` branch, no frame scripts.
+3. **One clock for the card** (T3) — the actor answers a `State` query (`List` filters by
+   provider size; `State` describes the one video that is playing). The card polls that, not
+   a frame script. Divergence compares the live `currentURI` against that id.
+4. **Resume positions were dead** (T4) — `trackProgress()` returned immediately because
+   `browser.messageManager` is not a thing here, so `positions` never filled and every
+   reopen started at 0. Positions now come from the host that owns the clock:
+   `ZentralMediaPlayer.checkpoint(lease, seconds, ended)`, called from the queue's `State`
+   read. A stale lease and a live `?channel=` are refused; `ended` clears the item; the map
+   stays a 256-entry session LRU. **Known gap, on purpose:** the Notes embed
+   (`additional/notes/ZentralNotes.uc.js`, owner `"notes"`, ~line 17625) still does not
+   report its clock, so it resumes only from what the queue last saw. Giving Notes the same
+   report is a separate task, not a silent second system.
+5. **Poll hygiene** (T5) — one self-rescheduling timer, not a fixed 1 s interval: 1000 ms
+   playing and visible, 2500 ms paused, 5000 ms `document.hidden`; cancelled by
+   `detachTransport()`; never a read without a browser. A paused player is read less often
+   *because* the pause arrived from a read, so the cadence follows the player, not a guess.
+6. **A dead embed had no way out** (T6) — when the card says **Player did not start** /
+   **Player unavailable** it now also offers ↻ **Try again** (`playWatch`, same entry) and
+   ↗ **Open the full site** (the entry's own page, one tab, `triggeringPrincipal` when the
+   window has one). Both are hidden otherwise; opening the page never closes the queue.
+   The `Player did not start` notice also fires when the embed answers with no video element
+   at all, which used to leave a blank slot and no message. *SUSPECTED:* whether Error 153
+   appears before or instead of that state is the owner's live check (T7/T8 below).
+7. **Diagnostic, no fix** (T7) — one `watchFailed('embed did not start', { host, referrerSet,
+   polls })` on both failure paths. The referrer is unchanged until the owner reports what
+   the embed itself shows.
+8. **YouTube's own Next** (T8) — untouched. It may not change `currentURI` in-page, so no
+   behaviour is changed on a guess.
+9. **One item on its own** (the approved extra) — `ZentralVideoPreview.scannedItems()` lists
+   the video tabs the last scan found (url, title, paused) and `playUrl(url, title)` starts
+   the existing queue with that one entry, so a sleeping tab can be played in the embed
+   without loading it. It is a console door, not a new panel: the Video panel is a settings
+   modal mounted outside the card's closure, and adding a list inside it without a live check
+   is how dead UI gets built.

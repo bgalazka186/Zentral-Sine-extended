@@ -1152,7 +1152,14 @@
   border-radius: var(--zl-radius,4px); background: color-mix(in srgb,currentColor 10%,transparent);
   font: 500 11px/1.3 system-ui;
 }
-#zentral-video-watch-queue .zvp-queue-notice[hidden], #zentral-video-watch-queue .zvp-queue-resync[hidden] { display: none !important; }
+#zentral-video-watch-queue .zvp-queue-notice[hidden],
+#zentral-video-watch-queue .zvp-queue-resync[hidden],
+#zentral-video-watch-queue .zvp-queue-retry[hidden],
+#zentral-video-watch-queue .zvp-queue-open-site[hidden] { display: none !important; }
+#zentral-video-watch-queue :is(.zvp-queue-retry, .zvp-queue-open-site, .zvp-queue-resync) {
+  flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
 #zentral-video-watch-queue .zvp-queue-notice-text { flex: 1 1 auto; min-width: 0; }
 #zentral-video-watch-queue .zvp-queue-resync { flex: 0 0 auto; }
 #zentral-video-watch-queue .zvp-queue-edit { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
@@ -1206,6 +1213,11 @@
 /* The side zones are real focusable buttons over the picture. Their arrows and their
    "−10 s / +10 s" hint appear only while that zone is hovered or focused, so they never
    obstruct the video. The centre keeps double-click (enlarge) and click (play/pause). */
+/* Hidden always wins over the strip layout below: a hidden strip is not just invisible,
+   it is out of the picture, so it cannot sit over a picture this card does not own. */
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip[hidden] {
+  display: none !important; width: 0 !important; height: 0 !important; pointer-events: none !important;
+}
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
   position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 7 !important;
   height: 100% !important; width: 22% !important; max-width: none !important; min-width: 0 !important;
@@ -1221,11 +1233,16 @@
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible) {
   opacity: 1 !important;
 }
+/* The glyph does not exist until the strip is hovered or focused. Opacity alone was not
+   enough: any theme rule that raises opacity brought the arrows back over the picture, which
+   is what the owner kept seeing. There is nothing to show here, so nothing can leak. */
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip::before {
-  content: '‹'; color: #fff; font: 600 18px/1 system-ui;
+  content: none; color: #fff; font: 600 18px/1 system-ui;
   background: #171717b3; border-radius: 50%; padding: 5px 9px;
 }
-#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward::before { content: '›'; }
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible)::before { content: '‹'; }
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward:is(:hover,:focus-visible)::before { content: '›'; }
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip::after { content: none; }
 #zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible)::after {
   content: '−10 s'; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
   background: #171717cc; color: white; border-radius: 1em; padding: 3px 7px; font: 600 11px/1.2 system-ui;

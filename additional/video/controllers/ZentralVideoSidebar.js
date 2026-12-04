@@ -822,9 +822,14 @@
         if (!deps.box._hideButton) return;
         const skip = [deps.box._skipBackButton, deps.box._skipForwardButton].filter(Boolean);
         const onPicture = deps.current?.data.kind === "video" && !deps.videoHidden;
+        // The card is not ours to decorate while the queue owns the lease: the whole card
+        // yields to it, so these strips go back to the bar instead of staying 22%-wide
+        // invisible hit zones over a picture this card no longer holds (the owner's "stop
+        // and the back/forward buttons are still over the video").
+        const yielded = deps.box.hasAttribute("data-yielded-to-queue");
         for (const button of skip) {
           if (!button) continue;
-          if (onPicture) {
+          if (onPicture && !yielded) {
             if (button.parentNode !== deps.picture) deps.picture.append(button);
           } else if (button.parentNode !== deps.controlBar) {
             deps.controlBar.append(button);
@@ -989,10 +994,13 @@
             deps.current.data.duration > 0;
           // In the enlarged preview the ±10 s strips are always offered; the sidebar keeps
           // its own two preferences, which the owner already set.
+          // Hidden means gone (CSS forces display:none). Leaving them un-hidden while the
+          // queue owns the slot kept two empty 22% stripes on top of the playing picture.
+          const yieldedHere = deps.box.hasAttribute("data-yielded-to-queue");
           deps.box._skipBackButton.hidden =
-            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
+            yieldedHere || !deps.current || !canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF);
           deps.box._skipForwardButton.hidden =
-            !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
+            yieldedHere || !deps.current || !canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF);
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&

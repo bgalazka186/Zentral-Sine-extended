@@ -6,37 +6,18 @@
   const listeners = new Set();
   // Keep timestamps, not paused players. Session-only (including private windows), bounded LRU.
   const positions = new Map();
-  let detachProgress = null;
-  const progressMessage = 'Zentral:ManagedVideoProgress';
-  function trackProgress({ browser, src }) {
-    const mm = browser.messageManager;
-    if (!mm?.loadFrameScript || !mm.addMessageListener || src.includes('?channel=')) return;
-    const receive = ({ data }) => {
-      if (current?.browser !== browser || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
-      positions.delete(src);
-      if (!data.ended && data.seconds > 0) positions.set(src, Math.floor(data.seconds));
-      if (positions.size > 256) positions.delete(positions.keys().next().value);
-    };
-    mm.addMessageListener(progressMessage, receive);
-    detachProgress = () => mm.removeMessageListener(progressMessage, receive);
-    // Listen in this player's document only. No timer, no tab inspection. One small IPC
-    // checkpoint per second of playback; seeks, pause and completion flush immediately.
-    function frame() {
-      let last = -1, played = false;
-      const report = event => {
-        const v = event.target;
-        if (!event.isTrusted || v?.localName !== 'video' || v.ownerDocument !== content.document ||
-            v.closest('.ad-showing, .ad-interrupting') || !Number.isFinite(v.duration)) return;
-        if (event.type === 'playing') { played = true; return; }
-        if (!played && event.type !== 'seeked') return;
-        const seconds = v.currentTime;
-        if (!Number.isFinite(seconds) || (event.type === 'timeupdate' && Math.floor(seconds) === last)) return;
-        last = Math.floor(seconds);
-        sendAsyncMessage('Zentral:ManagedVideoProgress', { seconds, ended: v.ended });
-      };
-      for (const type of ['playing','timeupdate','pause','seeked','ended']) addEventListener(type, report, true);
-    }
-    mm.loadFrameScript('data:application/javascript,' + encodeURIComponent('(' + frame.toString() + ')()'), true);
+  // Checkpoints come from the host that owns the clock (the queue's State poll). The
+  // frame-script listener that used to fill this map does not exist on current Gecko, so
+  // positions were never written and every resume started at 0.
+  function checkpoint(lease, seconds, ended) {
+    if (!lease || current !== lease) return false;
+    const src = lease.src;
+    if (typeof src !== 'string' || src.includes('?channel=')) return false;
+    if (!Number.isFinite(seconds) || seconds < 0) return false;
+    positions.delete(src);
+    if (!ended && seconds > 0) positions.set(src, Math.floor(seconds));
+    if (positions.size > 256) positions.delete(positions.keys().next().value);
+    return true;
   }
   function resumeURL(src, start) {
     if (src.includes("?channel=") || start === null) return src;
@@ -68,8 +49,6 @@
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
-    try { detachProgress?.(); } catch (_) {}
-    detachProgress = null;
     observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
@@ -157,7 +136,6 @@
         options.referrerInfo = info;
       }
       browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
-      trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify();
       if (current !== lease) throw Error("Player request superseded");
@@ -165,6 +143,8 @@
     } catch (e) { release(lease); throw e; }
   }
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
+    // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
+    checkpoint,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
   window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
 })();

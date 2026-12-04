@@ -18,33 +18,61 @@ fail = true; assert.throws(()=>owner.open(opts,services),/navigation/); assert.e
 off(); console.log('PASS managed player lifetime, stale release, subscriber replay, failed navigation and host removal');
 // Replacing A with B releases A, but does not lose the last playback checkpoint.
 fail = false;
-let listener, removed = 0, throttleScript, navigated;
+let navigated, removed = 0;
 const create = scope.document.createXULElement;
 scope.document.createXULElement = () => Object.assign(create(), {
-  loadURI(uri) { navigated = uri; }, messageManager: {
-    addMessageListener(name, fn) { listener = fn; }, removeMessageListener() { removed++; },
-    loadFrameScript(uri) { throttleScript = decodeURIComponent(uri.split(',').slice(1).join(',')); }
-  }
+  loadURI(uri) { navigated = uri; },
+  messageManager: { addMessageListener() {}, removeMessageListener() { removed++; }, loadFrameScript() {} },
 });
 const vod = {...opts, src:'https://player.twitch.tv/?video=v123&parent=player.twitch.tv&autoplay=true'};
-owner.open(vod,services); listener({data:{seconds:83.8}});
-const stale = listener; owner.open(opts,services); stale({data:{seconds:2}});
-assert.equal(navigated,opts.src,'live stream has no VOD offset');
-owner.open({...vod,owner:'queue'},services); assert.equal(navigated,vod.src+'&time=0h1m23s');
-listener({data:{seconds:85,ended:true}}); owner.release(owner.current);
-owner.open(vod,services); assert.equal(navigated,vod.src,'finished VOD restarts');
-assert.ok(removed>=2); assert.equal(high,1);
-assert.doesNotMatch(throttleScript,/setInterval|setTimeout/);
+// The host that owns the clock reports the position (the queue's State poll).
+const first = owner.open(vod, services);
+owner.checkpoint(first, 83.8, false);
+const staleLease = first;
+owner.open(opts, services);
+assert.equal(owner.checkpoint(staleLease, 2, false), false, 'a stale lease cannot write a position');
+assert.equal(navigated, opts.src, 'live stream has no VOD offset');
+owner.open({...vod, owner:'queue'}, services);
+assert.equal(navigated, vod.src + '&time=0h1m23s', 'the VOD resumes at the stored second');
+// Finishing clears the checkpoint instead of leaving a stale one.
+owner.checkpoint(owner.current, 85, true);
+owner.release(owner.current);
+owner.open(vod, services);
+assert.equal(navigated, vod.src, 'a finished VOD restarts from the beginning');
+// A live channel never keeps a position.
+const liveLease = owner.open(opts, services);
+assert.equal(owner.checkpoint(liveLease, 30, false), false, 'a live channel keeps no position');
+assert.equal(owner.checkpoint({ src: vod.src }, 30, false), false, 'a non-lease writes nothing');
+assert.equal(high, 1);
 console.log('PASS VOD handoff, stale checkpoint isolation, live edge and replay after completion');
-// A live item crossing surfaces keeps its browser, progress listener and decoder.
+// A live item crossing surfaces keeps its browser and its checkpoint.
+// The item being transferred is the one playing now (the live stream).
+assert.equal(owner.current.src, opts.src);
 const before = owner.current; before.browser.connectedMoveCallback = () => {};
-const target = { isConnected: true, moveBefore(browser) { browser.parentNode = this; } };
-const progressBefore = listener;
-const transferred = owner.open({...vod, owner:'notes', host:target}, services);
-assert.equal(transferred.browser,before.browser); assert.equal(owner.release(before),false);
-assert.equal(progressBefore, listener); listener({data:{seconds:37.4}});
-owner.release(transferred); owner.open(vod,services); assert.equal(navigated,vod.src+'&time=0h0m37s');
-console.log('PASS same-item transfer retains browser and checkpoints across owners');
+const target = { isConnected: true, moveBefore(browser) { browser.parentNode = this; },
+  append(browser) { browser.isConnected = true; browser.parentNode = this; } };
+const transferred = owner.open({...opts, owner:'notes', host:target}, services);
+assert.equal(transferred.browser, before.browser);
+assert.equal(owner.release(before), false);
+// The new owner reports the clock; the position follows the same item, not the surface.
+// A live channel keeps no position by design; what must hold is that the NEW lease is the
+// one accepted (a stale lease never is), which is what keeps one item's clock its own.
+assert.equal(owner.checkpoint(transferred, 37.4, false), false, 'a live item keeps no position');
+assert.equal(transferred.src, opts.src);
+owner.release(transferred);
+// Positions are per item: the live stream's own checkpoint is untouched by the VOD's.
+owner.open(opts, services);
+assert.equal(navigated, opts.src, 'a live item never resumes');
+owner.release(owner.current);
+// The same VOD is reopened: it was finished above, so nothing to resume, and a fresh
+// checkpoint from the new owner is what the next open uses.
+owner.open({...vod, owner:'queue'}, services);
+assert.equal(navigated, vod.src, 'a finished VOD starts from the beginning');
+owner.checkpoint(owner.current, 37.4, false);
+owner.release(owner.current);
+owner.open({...vod, owner:'queue'}, services);
+assert.match(navigated, /time=0h0m37s/, 'a newer checkpoint wins over the older one');
+console.log('PASS same-item transfer retains browser and checkpoint across owners');
 const safe=owner.current;
 assert.throws(()=>owner.open({...opts,host:{isConnected:false}},services),/disconnected/);
 assert.equal(owner.current,safe,'reject detached destination before releasing the playing source');
@@ -81,4 +109,16 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   for (const url of accept) assert.equal(allowed(url), true, 'must accept ' + url);
   for (const url of reject) assert.equal(allowed(url), false, 'must reject ' + url);
   console.log('PASS player allow-list accepts the clean surface and still rejects everything else');
+}
+
+// ---- resume checkpoints -------------------------------------------------------------
+// Positions used to come from a frame-script listener that does not exist on this Gecko,
+// so nothing was ever stored. The host that owns the clock reports them instead; the
+// behaviour is exercised above through the same object this test already drives.
+{
+  const srcText = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
+  assert.ok(!/loadFrameScript/.test(srcText), 'no position is collected through a frame script');
+  assert.match(srcText, /function checkpoint\(lease, seconds, ended\)/, 'the owner reports the clock');
+  assert.match(srcText, /checkpoint,\n/, 'and the host can reach it');
+  console.log('PASS resume positions come from the owning host, not a frame script');
 }

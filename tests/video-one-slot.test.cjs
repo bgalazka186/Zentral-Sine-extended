@@ -134,8 +134,12 @@ const scope = {
   openEnlarged: () => { enlargeCalls += 1; box.setAttribute('data-enlarged', 'true'); },
   closeEnlargedAction: () => { closedEnlarges += 1; box.removeAttribute('data-enlarged'); },
   Math: Object.assign(Object.create(Math), { random: () => 0 }),
-  setTimeout: (fn, ms) => 0, clearTimeout: () => {},   // no wall-clock waits in a fake DOM
+  // A small timer table: the poll must schedule at most one read and stop on close.
+  setTimeout: (fn, ms) => { const id = ++timers.last; timers.map.set(id, { fn, ms }); return id; },
+  clearTimeout: (id) => { timers.map.delete(id); },
+  setInterval: () => { throw new Error('the queue must not use a fixed interval'); },
 };
+const timers = { last: 0, map: new Map() };
 const q = vm.runInNewContext(
   block + '\n({ watchQueue, watchControls, setCleanPicture, setAudioOnly, buildWatchCard })', scope);
 
@@ -302,6 +306,23 @@ sources.length = 0;
     'yielding is style-only, so the receiver and its lease survive');
 }
 
+// ---- 5d. poll hygiene: one timer, slower when idle, gone when closed --------------------
+{
+  assert.equal(timers.map.size, 1, 'exactly one pending clock read');
+  const pending = [...timers.map.values()][0];
+  assert.ok(pending.ms >= 1000 && pending.ms <= 5000, 'the delay is bounded: ' + pending.ms + ' ms');
+  // A paused player is read less often.
+  media.paused = true;
+  q.watchQueue.poll?.();
+  await drain();
+  q.watchQueue.poll?.();
+  await drain();
+  const delays = [...timers.map.values()].map((entry) => entry.ms);
+  assert.ok(delays.every((ms) => ms >= 1000 && ms <= 5000), 'every scheduled read is bounded');
+  assert.equal(timers.map.size <= 1, true, 'never two pending reads');
+  media.paused = false;
+}
+
 // ---- 6b. no dead transport API ---------------------------------------------------------
 // The queue moved to the registered actor; a frame-script call would silently do nothing.
 assert.ok(!/loadFrameScript/.test(previewSrc), 'the queue never installs frame scripts');
@@ -348,11 +369,52 @@ assert.ok(stopCalls >= 1, 'opening the queue stops the preview surface first');
 // A player owned by another surface clips the queue browser instead of sharing the screen.
 scope.window.ZentralMediaPlayer = owner;   // unchanged: the owner object is shared
 assert.equal(card().getAttribute('data-foreign-player'), null, 'the queue still owns the surface');
+// ---- 9. a dead embed has a way out -----------------------------------------------------
+{
+  const opened = [];
+  // The queue's own page, and a browser that never reports a video.
+  const dead = { sendQuery: () => Promise.resolve(null) };
+  const deadBrowser = { browsingContext: { currentWindowGlobal: { isClosed: false, getActor: () => dead } } };
+  const previous = owner.open;
+  owner.open = (opts) => {
+    starts += 1;
+    const browser = document.createElement('browser');
+    opts.host.append(browser);
+    Object.assign(browser, deadBrowser);
+    browser.currentURI = { spec: opts.src };
+    return (active = { ...opts, browser });
+  };
+  fakeWindow.gBrowser = { addTab: (url) => opened.push(url) };
+  q.watchQueue.start([{ title: 'Dead', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
+  await drain();
+  // Six silent reads: the queue says so, and offers both actions.
+  for (let i = 0; i < 8; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  const notice = card().querySelector('.zvp-queue-notice');
+  assert.equal(notice.hidden, false, 'a player that never starts is reported');
+  const retry = card().querySelector('.zvp-queue-retry');
+  const sites = card().querySelector('.zvp-queue-open-site');
+  assert.ok(retry && !retry.hidden, 'retry is offered');
+  assert.ok(sites && !sites.hidden, 'the full site is offered');
+  assert.match(sites.title, /full site/i, 'the action says what it opens (title)');
+  assert.equal(sites.getAttribute('aria-label'), sites.title, 'and is named for a screen reader');
+  assert.equal(retry.getAttribute('aria-label'), retry.title);
+  sites.click();
+  assert.deepEqual(opened, ['https://youtu.be/aaaaaaaaaaa'], 'it opens the entry page, once');
+  // Opening the page must not tear the queue down: the item is still there waiting.
+  assert.equal(q.watchQueue.state().length, 1, 'the queue survives opening the full site');
+  const startsBefore = starts;
+  retry.click();
+  assert.equal(starts, startsBefore + 1, 'retry reopens the same entry');
+  owner.open = previous;
+}
+
 // ---- cleanup: one lease, no leftovers -------------------------------------------------
 q.watchQueue.close();
 assert.equal(active, null);
 assert.equal(card(), undefined);
 assert.equal(enlarges, 0, 'nothing here needed the enlarged preview to act');
+// Closing the queue stops the clock: no timer may outlive the card.
+assert.equal(timers.map.size, 0, 'no clock read survives closeWatch');
 
 console.log('PASS icons-only sidebar, poster-first slot, bounded card, embed-driven seek, hover edges, audio-only, Next notice, one surface, big view via the enlarged preview');
 }

@@ -64,8 +64,16 @@ Use **▶ Play YouTube group** on the external Tab Groups YouTube section header
 nothing is loaded until that click. The click opens the window's single managed player in the same slot; no second
 player, no second list. Under the slot is one row of small icon buttons whose whole explanation is the hover `title`:
 previous, play/pause, next, close, sleep the original tab, switch the player surface, audio-only and the big view. The
-seek bar is fed by the player's own frame script and writes back to it, so the bar, the hover-only ‹ › edge arrows,
-Space and the arrow keys all move that one clock. **Audio only** hides the picture and keeps the sound and the lease.
+seek bar is fed by one clock read from the embed's own content actor (a `State` query, not a frame script) and writes
+back through it, so the bar, the hover-only ‹ › edge arrows, Space and the arrow keys all move that one clock. That
+read is the only timer here: one read at a time, once a second while playing, every 2.5 s while paused and every 5 s
+while the window is in the background, cancelled when the card closes. **Audio only** hides the picture and keeps the
+sound and the lease.
+
+**When the embed refuses to play.** If the player never reports a video, or reports one whose clock never moves, the
+card says so under the slot and offers ↻ **Try again** on the same entry and ↗ **Open the full site** in a new tab. The
+second opens the page the entry came from — the queue, its position and its lease are untouched, so the fallback never
+costs the list.
 **Clean picture** is the default surface (`controls=0&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3`): YouTube's own
 header and share overlays covered the play button at sidebar width. The gear icon asks for YouTube's own UI instead, and
 enlarges the card first so its gear menu and "next video" are usable. Clicking YouTube's own Next is never obeyed
@@ -89,7 +97,9 @@ item URL`, `item is not a plain https video page`, `no supported player for this
 
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
-**Playback positions.** Switching between Notes embeds and queue items releases the old browser; seekable YouTube videos and Twitch VODs resume at their last reported whole second (the provider may seek to a nearby keyframe). Finishing clears that item's checkpoint. Live channels reopen at the live edge. The last 256 positions belong to this window only: no disk writes, account sync, or history shared with regular tabs. Playing a normal tab does not take the managed player slot or seek either video; both may play until you pause one.
+**Playback positions.** The queue reports its player's clock to the managed player (the only thing that can move a
+position now: the frame-script listener the old code used does not exist on current Gecko, which is why resume never
+worked). Switching between Notes embeds and queue items releases the old browser; seekable YouTube videos and Twitch VODs resume at their last reported whole second (the provider may seek to a nearby keyframe). Finishing clears that item's checkpoint. Live channels reopen at the live edge. A Notes embed does not report its clock yet, so it resumes only from what the queue last recorded. The last 256 positions belong to this window only: no disk writes, account sync, or history shared with regular tabs. Playing a normal tab does not take the managed player slot or seek either video; both may play until you pause one.
 
 Expand **Playlist** to jump to an item, mark it watched/unwatched, or shuffle only the upcoming entries. Reaching the end of a video marks it watched; skipping does not. Marks and order are local to this queue, never written into source tabs or the note. Closing the queue discards them.
 

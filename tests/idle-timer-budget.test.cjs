@@ -38,8 +38,8 @@ const source = new Map(scripts.map((file) => [rel(file), fs.readFileSync(file, "
 // file -> { count, why }. `why` is the review note: what keeps this interval from being idle work.
 const INTERVALS = {
   "additional/video/ZentralVideoPreview.uc.js": {
-    count: 4,
-    why: "discovery, source-visibility and caption timers of the preview, plus the queue's one-second transport sample; scanIntervalMs() answers 0 while the pause switch is held (level 1), and the transport interval lives inside the queue player's own document and dies with that player",
+    count: 3,
+    why: "discovery, source-visibility and caption timers of the preview; scanIntervalMs() answers 0 while the pause switch is held (level 1). The queue's transport sample is no longer a setInterval: it is one self-rescheduling read (1 s playing, 2.5 s paused, 5 s hidden) owned by the queue card and cancelled when the card closes",
   },
   "additional/video/content/ZentralVideoActor.sys.mjs": {
     count: 2,
@@ -84,6 +84,7 @@ const BOUND = [
   /\bdelays\.length\b/, // a fixed list of retry delays
   /\b(?:tries|attempts|waited|attempt|index|remaining)\b[^\n;]{0,14}[<>]=?\s*(?:\d|delays)/, // a counter
   /\bqueue\.size\b/, // drains a queue
+  /\bif\s*\(\s*!\s*(?:\w+\s*\?\s*\w+\s*\.\s*\w+\s*:\s*)?delay\s*\)\s*return\b/, // no player, no next deadline
 ];
 const TIMERS = "setTimeout|setInterval|requestIdleCallback|requestAnimationFrame";
 const chains = new Map();
@@ -124,8 +125,10 @@ const CHAINS = [
   "additional/notes/ZentralNotes.uc.js::check",
   "additional/notes/ZentralNotes.uc.js::retryTick",
   "additional/tabs/startup/ZentralStartup.uc.js::pump",
+  "additional/video/ZentralVideoPreview.uc.js::schedulePoll",
   "additional/video/content/ZentralVideoActor.sys.mjs::tick",
   "additional/video/content/ZentralVideoFrame.js::tick",
+
   "extension/panels/ZentralPanels.uc.js::hideWhenReady",
   "extension/panels/styling/ZentralPanelStyles.uc.js::deliver",
   "zentral/apps/controllers/ZentralPanelPosition.js::rafLoop",
@@ -218,7 +221,7 @@ test("every setInterval() in the shipped sources is listed, with a reason", () =
 
 test("the interval count is small and every interval is reachable from the pause switch or a session", () => {
   const total = Object.values(intervalCounts).reduce((sum, count) => sum + count, 0);
-  assert.equal(total, 13);
+  assert.equal(total, 12);
   // The harness's heartbeat lives and dies with one measurement.
   assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /heartbeat = raw\.setInterval\(/);
   assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /if \(heartbeat !== null\) raw\.clearInterval\(heartbeat\);/);

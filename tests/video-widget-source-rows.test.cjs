@@ -31,7 +31,7 @@ const back = el('button'), forward = el('button');
 const picture = el('div'), controlBar = el('div'), playButton = el('button');
 controlBar.append(playButton);
 playButton.after = (...kids) => controlBar.append(...kids);
-Object.assign(deps, {box: {_skipBackButton: back, _skipForwardButton: forward, _hideButton: el('button')},
+Object.assign(deps, {box: Object.assign(el('div'), {_skipBackButton: back, _skipForwardButton: forward, _hideButton: el('button')}),
   current: {data: {kind: 'video'}}, picture, controlBar, playButton});
 ui.arrangeControls();
 assert.deepEqual(picture.children, [back, forward], 'a video gets its skip edges on the picture');
@@ -46,6 +46,34 @@ deps.videoHidden = false; deps.current.data.kind = 'audio'; ui.arrangeControls()
 assert.deepEqual(picture.children, [], 'audio sources never get edge strips');
 assert.deepEqual(controlBar.children, [playButton, back, forward], 'the bar keeps them');
 console.log('PASS: ±10 s live on the picture edge for video, in the bar otherwise');
+
+// While the queue owns the slot the card is collapsed to its head, so its own strips must
+// leave the picture. They used to stay: two 22%-wide invisible hit zones over the playing
+// video, which is what the owner reported as "stop and the back/forward buttons are still
+// visible". Hidden is display:none, so nothing is left to hit.
+{
+  deps.videoHidden = false; deps.current.data.kind = 'video';
+  deps.box.setAttribute('data-yielded-to-queue', 'true');
+  ui.arrangeControls();
+  assert.deepEqual(picture.children, [], 'a yielded card never keeps strips on the picture');
+  assert.deepEqual(controlBar.children, [playButton, back, forward], 'they go back to the bar');
+  ui.arrangeControls();
+  assert.deepEqual(controlBar.children, [playButton, back, forward], 'and stay there');
+  deps.box.removeAttribute('data-yielded-to-queue');
+  ui.arrangeControls();
+  assert.deepEqual(picture.children, [back, forward], 'the queue releasing the slot restores them');
+}
+{
+  const sidebar = fs.readFileSync(require.resolve('../additional/video/controllers/ZentralVideoSidebar.js'), 'utf8');
+  assert.match(sidebar, /const yielded = deps\.box\.hasAttribute\("data-yielded-to-queue"\);/);
+  assert.match(sidebar, /const yieldedHere = deps\.box\.hasAttribute\("data-yielded-to-queue"\);/);
+  assert.match(sidebar, /yieldedHere \|\| !deps\.current/,
+    'the strips are hidden, not just covered, while the queue owns the slot');
+  const card = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+  assert.match(card, /if \(was !== ours\) refreshCard\(\);/,
+    'the card re-arranges the moment the slot changes hands');
+}
+console.log('PASS: no skip strip survives over the queue player');
 
 // ---- no second pair of skip buttons ------------------------------------------------
 // A video source already gets the queue's edge strips. The sidebar must not create a
@@ -63,5 +91,13 @@ console.log('PASS: ±10 s live on the picture edge for video, in the bar otherwi
     'the picture itself never reveals the skip strips');
   assert.ok(!css.includes("[data-enlarged] .zentral-video-preview-picture:is(:hover,:focus-within)"),
     'the enlarged preview never pins them open either');
+  // And the glyph itself only exists on hover/focus: a theme cannot raise an opacity that
+  // is not there, so no arrow can be painted over a picture this card does not own.
+  assert.match(css, /\.zentral-video-preview-skip\[hidden\] \{\s*\n\s*display: none !important;/,
+    'a hidden strip is display:none, not a transparent hit zone');
+  assert.match(css, /\.zentral-video-preview-skip::before \{\s*\n\s*content:\s*none;/,
+    'no arrow is generated until the strip is hovered');
+  assert.match(css, /\.zentral-video-preview-skip:is\(:hover,:focus-visible\)::before \{ content: '‹'; \}/);
+  assert.match(css, /\.zentral-video-preview-skip::after \{ content: none; \}/);
 }
 console.log('PASS one pair of skip strips, revealed only by their own hover');
