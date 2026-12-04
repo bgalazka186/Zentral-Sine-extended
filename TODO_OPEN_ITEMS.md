@@ -662,3 +662,43 @@ Both tests were green while this was broken, because each half was tested alone.
 test never asked the allow-list and the allow-list test never asked the queue;
 `managed-player` now runs the REAL `cleanPlayerSrc` against the REAL `PLAYER_KEYS` for every
 shape the queue can build, including one carrying an inherited parameter.
+
+### 6i. Searching for the next "each half tested alone" (probe, not guesswork)
+
+The `mute=1` bug was not a one-off: it happened because two halves of one loop were tested
+separately. I probed for the same shape by breaking things on purpose and reading which
+suite noticed.
+
+| Deliberate break | Caught by |
+|---|---|
+| actor drops a `Control` case | `video-actor-contract` |
+| card sends an action the actor lacks | `video-actor-contract` |
+| card class typo (`.zvp-queue-etry`) | `video-one-slot` |
+| CSS class renamed in the card | `video-one-slot` |
+| **a `t("…")` string with no Polish text** | **nothing — 10 were missing** |
+| **a class renamed that only the console snippets select** | **nothing — all three snippet tests passed** |
+
+Two real gaps, both closed:
+
+1. **Translations had one direction only.** `settings-language` proves no Polish entry is
+   dead; nothing proved every `t()` string HAS one. Ten were missing:
+   `Player did not start`, `Back 10 seconds`, `Forward 10 seconds`, `YouTube controls`,
+   `Audio only`, `Seek video`, `Pause`, `Show picture`, `Clean picture`,
+   `Playing a different video` — six of them added by this round, so the owner would have
+   read English in a Polish window. All ten translated; the test now asserts both directions.
+2. **The console snippets and the card were never compared.** `video-check.js`,
+   `strip-probe.js` and `tests/console/live-video-test.js` reach into the card by class name
+   and by published handle. Renaming `.zvp-queue-edge` in the card broke the shipped check
+   while all three snippet tests stayed green (they each read only the snippet). New
+   `tests/snippet-seams.test.cjs` reads the card's own JS (not its CSS — a rule can outlive
+   its node) and the two published literals, and fails when a snippet selects a class the
+   card no longer creates or calls a handle the card no longer publishes.
+
+Also added, straight from the `resumeURL` half of the URL loop: `managed-player` now proves
+that what the player APPENDS (`start=`, `time=`) is still allowed by its own allow-list, and
+that exactly two places in the card construct a YouTube embed URL.
+
+**Known limit, written down rather than hidden:** these are static seams. A prompt that
+works in a fake DOM and fails in the live window (an embed parameter that YouTube ignores, a
+provider overlay that eats a click) still needs the owner's paste. That is what
+`tools/console/*.js` are for, and what the OWNER GATE lines in `TODO_notes_roadmap.md` say.

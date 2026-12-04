@@ -145,6 +145,44 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   console.log('PASS every URL the queue builds passes the managed player allow-list');
 }
 
+
+// ---- the other half of the same loop: what the player APPENDS must be allowed too ------
+// `mute=1` broke every embed because it was sent and unlisted. The same trap sits on the
+// other side: `resumeURL()` appends `start=` (YouTube) or `time=` (Twitch) AFTER the
+// allow-list check, so a key or a format that drifts there is invisible to every test.
+{
+  const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
+  const keys = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
+  const resume = playerSrc.slice(playerSrc.indexOf('function resumeURL(src, start)'), playerSrc.indexOf('function notify()'));
+  const allowed = vm.runInNewContext('(function(){' + keys + '; return playerURLAllowed;})()', { Object });
+  const build = vm.runInNewContext(
+    '(function(){' + resume + '; return resumeURL;})()', { positions: new Map() });
+  const cases = [
+    ['https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3', 42],
+    ['https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3', 3600],
+    ['https://player.twitch.tv/?video=v123&parent=player.twitch.tv&autoplay=true', 3723],
+    ['https://player.twitch.tv/?video=v123&parent=player.twitch.tv&autoplay=true', 0],
+  ];
+  for (const [src, seconds] of cases) {
+    const resumed = build(src, seconds);
+    assert.equal(allowed(resumed), true,
+      'resume appends something the allow-list rejects: ' + resumed);
+  }
+  // And the no-resume case must stay a valid URL too.
+  for (const [src] of cases) assert.equal(allowed(build(src, null)), true, 'no-resume URL: ' + src);
+  console.log('PASS every URL the player appends for resume passes its own allow-list');
+}
+
+// ---- who builds a player URL? none other than cleanPlayerSrc, today --------------------
+{
+  const previewSrc = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+  // Two places CONSTRUCT a URL: the entry (`?autoplay=1`) and cleanPlayerSrc (the full clean
+  // query). A third construction site is how one of them drifts out of the allow-list.
+  const built = [...previewSrc.matchAll(/youtube-nocookie\.com\/embed\/' \+/g)].length;
+  assert.equal(built, 2, 'the card constructs a YouTube embed URL in ' + built + ' places; exactly 2 are expected');
+  assert.ok(!/embed\/.*\?.*mute=/.test(previewSrc), 'no `mute=` anywhere near the embed URL');
+}
+
 // ---- resume checkpoints -------------------------------------------------------------
 // Positions used to come from a frame-script listener that does not exist on this Gecko,
 // so nothing was ever stored. The host that owns the clock reports them instead; the

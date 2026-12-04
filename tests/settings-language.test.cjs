@@ -289,6 +289,17 @@ test("every Widgets, Boost, Colorful folders and Video setting text has a Polish
   }
   assert.deepEqual(missing, [], "untranslated: " + missing.join(" | "));
 });
+test("every t(\"...\") the Video card shows has a Polish text", () => {
+  // The dead-entry test above proves nothing in the table is unused. It does NOT prove the
+  // reverse — and for two rounds it did not: six t() strings (including "Player did not
+  // start") had no Polish text and the owner would have read English in a Polish window.
+  // strings the owner sees are the t() literal; nothing else translates them.
+  const missing = [];
+  for (const rel of ["additional/video/ZentralVideoPreview.uc.js", "additional/video/controllers/ZentralVideoSidebar.js"])
+    for (const m of read(rel).matchAll(/(?<![\w$.])t\("([^"]+)"\)/g))
+      if (!(m[1] in pl)) missing.push(rel.split("/").pop() + ": " + m[1]);
+  assert.deepEqual([...new Set(missing)], [], "no Polish text for: " + [...new Set(missing)].join(" | "));
+});
 test("every other settings file's texts (appearance, core loader, panels, navigation, apps, groups, tabs, RSS, Library, theme, diagnostics) have a Polish text", () => {
   // Every settings file is covered now (the appearance block and the core loader file were the last two).
   const LATER = [];
