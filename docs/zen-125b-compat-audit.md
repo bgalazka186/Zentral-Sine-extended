@@ -134,3 +134,11 @@ when hidden or unfocused; session-backup recovery; memory leaks after closing wi
 Still open and worth one more look when convenient: **the "second copy of WhatsApp" warning**. It is a window-open
 path question, not a selector question; the next step is a trace of which window opens when a WhatsApp link is
 followed with Alt+click, not a guess.
+
+### Skipped-window CSS follow-up
+
+The full pack's `theme.json` specifies no global chrome stylesheet. Its catalog sheets are installed with `window.windowUtils.loadSheet` by the runtime in an accepted window, not registered globally by that window for its neighbours. The standalone manifests differ: Boost, Notes, RSS, Startup, Video and Widgets declare a Sine chrome sheet. Skipping their JS does **not** prevent Sine from parsing those sheets.
+
+`node tools/audit-window-css.cjs` checks the selector arms in the declared chrome sheets, including nested manifests and conditional blocks. All six currently require a feature-specific element, attribute or registered highlight name. This includes the native Video scrollbox rule: its container must actually contain `#zentral-video-preview`. No CSS override or new window marker was needed. This static check is not a startup timing measurement, nor does it prove native tabs never carry a restored custom attribute.
+
+For the remaining real-window check, run `tools/console/window-gate.js` with both a normal and a Little Zen window open after navigation. Compare the persistent and URL-bar-only markers, skip reason, and loaded loader/runtime columns. It does not collect tab URLs or titles.

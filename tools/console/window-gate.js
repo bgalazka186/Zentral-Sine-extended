@@ -8,7 +8,8 @@
     try {
       const root = w.document.documentElement;
       const uri = String(w.location.href);
-      rows.push({ chromeDocument: /^(chrome|about):/.test(uri) ? uri.split(/[?#]/)[0] : '(non-chrome document)',
+      const reason = w.ZentralSkippedWindow || '';
+      rows.push({ skipReason: String(reason), loaderLoaded: !!w.ZentralModuleLoader, chromeDocument: /^(chrome|about):/.test(uri) ? uri.split(/[?#]/)[0] : '(non-chrome document)',
         windowtype: root.getAttribute('windowtype'), chromehidden: root.getAttribute('chromehidden'),
         little: root.getAttribute('zen-little-window'), urlbarOnly: root.getAttribute('zen-little-window-urlbar-only'),
         toolbarVisible: w.toolbar?.visible ?? null, hasOpener: !!w.opener,
