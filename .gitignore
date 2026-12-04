@@ -31,6 +31,7 @@ docs/*
 !docs/perf-audit-p3.md
 !docs/perf-audit-p4.md
 !docs/perf-harness-design.md
+!docs/perf-probe-2026-12-02.md
 !docs/ow-114-pending-css-audit.md
 !docs/st7-4-agenda-rows-research.md
 !docs/bugfix-2026-11-18.md
