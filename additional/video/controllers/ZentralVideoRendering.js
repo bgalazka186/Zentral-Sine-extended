@@ -337,8 +337,18 @@
             ready.build !== deps.BUILD ||
             ready.helperId !== deps.EXPERIMENT_HELPER_ID
           )
+            // NAME BOTH SIDES. The owner read "Stale helper; restart the browser", restarted,
+            // and got the same line: the two builds were different constants in two files, and
+            // no restart can reconcile them. The prefix stays (Diagnostics matches it); what is
+            // new is that the line says whose value is which, which is the whole diagnosis.
             throw new Error(
-              "helper-version: Stale helper; restart the browser",
+              "helper-version: Stale helper (parent " +
+                deps.BUILD +
+                ", helper " +
+                ready.build +
+                ", helper id " +
+                ready.helperId +
+                "); restart the browser",
             );
           const targetGlobal = browser.browsingContext.currentWindowGlobal;
           const targetIdentity = experimentWindowIdentity(targetGlobal);
@@ -382,7 +392,17 @@
             result.build !== deps.BUILD ||
             result.helperId !== deps.EXPERIMENT_HELPER_ID
           )
-            throw new Error("attachment: Preview did not confirm startup");
+            throw new Error(
+              "attachment: Preview did not confirm startup (parent " +
+                deps.BUILD +
+                "/" +
+                deps.EXPERIMENT_HELPER_ID +
+                ", helper " +
+                (result?.build ?? "none") +
+                "/" +
+                (result?.helperId ?? "none") +
+                ")",
+            );
           deps.lastExperiment.attachment = result;
           deps.lastExperiment.stage = "presentation";
           const presentationDeadline = Date.now() + 3000;

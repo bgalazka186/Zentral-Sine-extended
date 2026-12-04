@@ -27,6 +27,13 @@ After a bump, run `node tools/build-standalone.cjs` (regenerates the bundles and
 
 Never leave a standalone module at an older version than the main mod. Verify with `grep 3.0.2` (or whatever the prior version was) after a bump to confirm zero stale references remain.
 
+**When `BUILD` in `additional/video/ZentralVideoPreview.uc.js` changes, change
+`EXPERIMENT_BUILD` in `additional/video/content/ZentralVideoActor.sys.mjs` and
+`additional/video/content/ZentralVideoFrame.js` in the same commit.** The parent refuses a
+helper whose build differs ("helper-version: Stale helper"), and no restart can reconcile two
+different constants — the owner restarted into the same error for a whole round.
+`tests/video-build-contract.test.cjs` enforces it: one build string, one helper id, three files.
+
 ## Feature lifecycle contract (instructions for future AI edits)
 
 Source: `loader/README.md` — Core schedules and owns work; features own behavior. Do not add feature-specific preferences, DOM selectors, visual changes or native patches to the scheduler. Existing sidebar geometry/appearance code is legacy ownership, not a pattern for new features.
