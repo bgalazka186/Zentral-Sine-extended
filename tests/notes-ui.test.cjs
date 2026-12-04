@@ -19,7 +19,9 @@ const win = {
   setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {},
 };
 win.window = win;
-vm.runInNewContext(source, { window: win, document, Event: Ev, globalThis: { Services: {} }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout, queueMicrotask, navigator: { platform: "Linux" } });
+const playerServices = { io: { newURI: url => ({ spec: url }) }, scriptSecurityManager: { createNullPrincipal: () => ({ isNullPrincipal: true }) } };
+const referrerClass = { createInstance: () => ({ init(policy, send, uri) { Object.assign(this, { policy, send, uri }); } }) };
+vm.runInNewContext(source, { Cc: { "@mozilla.org/referrer-info;1": referrerClass }, Ci: { nsIReferrerInfo: { ORIGIN: 3 } }, window: win, document, Event: Ev, globalThis: { Services: playerServices }, ChromeUtils: {}, console, URL, Date, JSON, Math, Promise, RegExp, Number, Map, Set, setTimeout, clearTimeout, queueMicrotask, navigator: { platform: "Linux" } });
 const c = win.__zentralNotesTestSeam.core;
 const flushRaf = async () => { for (let i = 0; i < 4; i++) { raf.splice(0).forEach((f) => f()); await new Promise((r) => setImmediate(r)); } };
 
@@ -247,12 +249,19 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     assert.ok(poster, "a local poster prompt is rendered");
     assert.equal(read.all().filter((e) => e.tag === "iframe").length, 0, "no YouTube request before click");
     assert.equal(read.all().filter((e) => e.tag === "img").length, 0, "no remote thumbnail request");
-    document.createXULElement = tag => document.createElement(tag);
+    document.createXULElement = tag => {
+      const el = document.createElement(tag);
+      el.loadURI = (uri, options) => Object.assign(el, { uri, options });
+      return el;
+    };
     assert.ok(!read.all().some(e => e.tag === "browser"));
     poster.click();
     const frame = read.all().find((e) => e.tag === "browser");
     assert.ok(frame);
-    assert.equal(frame.getAttribute("src"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
+    assert.equal(frame.uri.spec, "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
+    assert.equal(frame.options.referrerInfo.uri.spec, "https://io.github.bgalazka186.zentral/");
+    assert.equal(frame.options.referrerInfo.send, true);
+    assert.equal(frame.options.triggeringPrincipal.isNullPrincipal, true);
     assert.equal(frame.getAttribute("type"), "content");
     assert.equal(frame.getAttribute("remote"), "true");
     const fallback = read.all().find(e => e.tag === "button" && e.textContent === "Open on YouTube");
@@ -264,7 +273,7 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     assert.match(twitch.textContent, /Click to load from Twitch/);
     twitch.click();
     const browser = read.all().find(e => e.tag === "browser");
-    assert.equal(browser.getAttribute("src"), "https://player.twitch.tv/?channel=some_channel&autoplay=true");
+    assert.equal(browser.uri.spec, "https://player.twitch.tv/?channel=some_channel&parent=player.twitch.tv&autoplay=true");
     delete document.createXULElement;
   });
 

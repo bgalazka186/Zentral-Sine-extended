@@ -17607,8 +17607,21 @@
       browser.setAttribute("remote", "true");
       browser.setAttribute("class", "zn-video-frame");
       browser.setAttribute("aria-label", title);
-      browser.setAttribute("src", src);
+      browser.setAttribute("nodefaultsrc", "true");
       card.replaceChildren(browser, fallback);
+      try {
+        const options = { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) };
+        if (provider === "YouTube") {
+          // Direct WebView-style embed: identify the app, never the note, profile or active tab.
+          const info = Cc["@mozilla.org/referrer-info;1"].createInstance(Ci.nsIReferrerInfo);
+          info.init(Ci.nsIReferrerInfo.ORIGIN, true, Services.io.newURI("https://io.github.bgalazka186.zentral/"));
+          options.referrerInfo = info;
+        }
+        browser.loadURI(Services.io.newURI(src), options);
+      } catch (error) {
+        console.warn("[ZentralNotes] Could not start " + provider + " player", error);
+        card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
+      }
     }
     function renderTwitchPoster(parent, embed, label, width, env) {
       const path = embed?.kind === "channel" && /^[A-Za-z0-9_]{1,25}$/.test(embed.channel || "") ? embed.channel
@@ -17624,7 +17637,7 @@
         event.preventDefault();
         event.stopPropagation();
         const query = embed.kind === "channel" ? "channel=" + embed.channel : "video=v" + embed.video;
-        mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&autoplay=true", "Twitch", url, env);
+        mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&parent=player.twitch.tv&autoplay=true", "Twitch", url, env);
       });
       card.append(poster);
       parent.append(card);
