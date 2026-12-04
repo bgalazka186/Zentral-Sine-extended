@@ -2463,14 +2463,24 @@
     {
       "property": "zen.workspace.zentral.video_preview.enlarged_width",
       "label": "Remembered enlarged video width (px)",
-      "type": "string",
-      "defaultValue": 1280
+      "type": "input",
+      "defaultValue": 1280,
+      "numeric": {
+        "min": 320,
+        "max": 3840,
+        "unit": "px"
+      }
     },
     {
       "property": "zen.workspace.zentral.video_preview.enlarged_height",
       "label": "Remembered enlarged video height (px)",
-      "type": "string",
-      "defaultValue": 720
+      "type": "input",
+      "defaultValue": 720,
+      "numeric": {
+        "min": 320,
+        "max": 3840,
+        "unit": "px"
+      }
     },
     {
       "property": "zen.workspace.zentral.video_preview.enlarged_position",

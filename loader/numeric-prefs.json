@@ -791,6 +791,20 @@
     "def": 64
   },
   {
+    "key": "zen.workspace.zentral.video_preview.enlarged_width",
+    "text": "zen.workspace.zentral.video_preview.enlarged_width_text",
+    "min": 320,
+    "max": 3840,
+    "def": 1280
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.enlarged_height",
+    "text": "zen.workspace.zentral.video_preview.enlarged_height_text",
+    "min": 320,
+    "max": 3840,
+    "def": 720
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.width_percent",
     "text": "zen.workspace.zentral.video_preview.width_percent_text",
     "min": 10,

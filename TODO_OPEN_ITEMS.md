@@ -1059,3 +1059,19 @@ Rule for this section: a row only becomes a numbered task when it has a test tha
 
 **Not changed, on purpose:** nothing was widened or added to a pref allow-list for any of the three; the big
 window still opens where its trigger is, still moves by its grip bar and still resizes by its eight edges.
+
+### 6l.4 The enlarged width/height preferences were `"type": "string"`
+
+Found while closing round 9: `enlarged_width` and `enlarged_height` were declared as **string**
+preferences in `additional/video/settings.json` and `preferences.json`, while every reader
+(`queueBigStored()`) calls `getIntPref` — the shape that makes a settings field and the code
+disagree about a preference's type. Both are now `"type": "input"` with
+`"numeric": {min: 320, max: 3840, unit: "px"}`, which is the supported way to get a free number:
+`sine-prefs.cjs` writes the `<key>_text` twin for Sine, and `loader/numeric-prefs.json` (the file
+`createNumericPrefSync` reads) now carries both ranges, so the twin and the integer stay in step and
+are clamped. The generated files are rebuilt (`build-preferences`, `build-standalone`); **no new
+preference was added** — the two that already existed changed type in the metadata only.
+
+Note for anyone in a hurry: run `sync-version.cjs --check`, never `--bump`; the project version is
+pinned at 3.5.1 by the backlog spec and `tests/ow-123-ow-132-backlog.test.cjs` enforces the pin.
+

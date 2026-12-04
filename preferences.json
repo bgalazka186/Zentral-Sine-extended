@@ -4250,16 +4250,18 @@
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.zentral.video_preview.enlarged_width",
-    "label": "Remembered enlarged video width (px)",
+    "property": "zen.workspace.zentral.video_preview.enlarged_width_text",
+    "label": "Remembered enlarged video width (px) [320 to 3840 px]",
     "type": "string",
-    "defaultValue": 1280
+    "defaultValue": "1280",
+    "placeholder": "1280"
   },
   {
-    "property": "zen.workspace.zentral.video_preview.enlarged_height",
-    "label": "Remembered enlarged video height (px)",
+    "property": "zen.workspace.zentral.video_preview.enlarged_height_text",
+    "label": "Remembered enlarged video height (px) [320 to 3840 px]",
     "type": "string",
-    "defaultValue": 720
+    "defaultValue": "720",
+    "placeholder": "720"
   },
   {
     "property": "zen.workspace.zentral.video_preview.enlarged_remember_position",
