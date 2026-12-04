@@ -1185,7 +1185,7 @@ Order is the owner's order. Each block states the approach and what stops it.
   URL is known. §1.10 and `ZentralPanelStyles.js:640` show unloaded tabs are a real state here, so
   waking order is not a detail to guess.
 
-### 10.6 Retryable actor registration — [ME]
+### 10.6 Retryable actor registration — [done, `c0b8a5d`]
 - **Approach:** `ensureActor()` latches `deps.actorAttempted = true` before it tries and never
   clears it, so one early failure (resource alias not ready, `registerWindowActor` throwing for a
   reason other than "already registered") disables every actor route for the session. Change: the
@@ -1198,8 +1198,11 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **Test:** boot the transport with a `registerWindowActor` that throws once and succeeds on the
   second call; assert the second call is attempted, that a permanent failure still latches, and
   that `actorAttempted` never grows without bound.
-- **Status:** ready; deliberately sequenced after 10.1–10.3 because it touches the transport the
-  pair tests cover.
+- **Done:** one retry per generation, permanent refusals latched with a reason in
+  `methodState.actor`; `tests/actor-registration-retry.test.cjs` 6 passed. The 10.2 pair tests and
+  `capture-channel` still pass over the changed transport.
+- **Still open from R4:** the two extra diagnostics fields and the "Retry native cloning" menu
+  item. Those are a UI decision (where the item lives), so they wait for the owner.
 
 ### 10.7 Settings cleanup pass — [ME] diagnosis, [OWNER] decisions
 - **Approach:** read-only audit first, in two halves: (a) every pref **read** by code that no
