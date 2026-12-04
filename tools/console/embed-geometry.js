@@ -70,7 +70,10 @@
   // 5. one row, per the owner\'s rule: the toolbar must never be two rows at any width.
   const controls = queue.querySelector('.zvp-queue-controls');
   if (controls) {
-    const buttons = [...controls.querySelectorAll('button')];
+    // Hidden controls are not a row. They report top 0 and were counted as one, which is why
+    // this said "2 rows" for a single row with one `hidden` button in it.
+    const buttons = [...controls.querySelectorAll('button')]
+      .filter((b) => !b.hidden && (b.getClientRects ? b.getClientRects().length > 0 : true));
     const rows = new Set(buttons.map((b) => round(b.getBoundingClientRect().top))).size;
     const tallest = round(Math.max(0, ...buttons.map((b) => b.getBoundingClientRect().height)));
     say(rows <= 1, buttons.length + ' controls in ' + rows + ' row(s), tallest ' + tallest + ' px');

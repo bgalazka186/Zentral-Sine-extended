@@ -4616,6 +4616,14 @@
         }
         function setAudioOnly(on) {
           watchAudioOnly = !!on;
+          // The one-picture rule depends on this flag in both directions: entering audio only
+          // hands the picture back to the clone (so the card must stop yielding), and leaving
+          // it takes the picture back for the embed (so the clone must stop drawing).
+          try { syncWatchSurface(window.ZentralMediaPlayer?.current || null); } catch (_) {}
+          if (watchAudioOnly && watchLease) {
+            // Entering: the preview draws again, so it must be alive again.
+            try { window.ZentralVideoPreview?.previewAgain?.(); } catch (_) {}
+          }
           watchControls();
           return watchAudioOnly;
         }
@@ -4651,10 +4659,15 @@
           const src = watchClean || !watchYouTubeControls
             ? cleanPlayerSrc(entry.src)
             : entry.src;
-          // One surface: never leave a clone attached behind the queue's embed.
+          // One surface: never leave a clone attached behind the queue's embed -- EXCEPT in
+          // audio only, where the queue's picture is not drawn at all. There, tearing the
+          // clone down left the owner with no picture anywhere ("the clone player disappears
+          // completely when I turn on embedded video"). Audio only means no second PICTURE,
+          // not no second surface: the clone is the picture, the embed is only the clock and
+          // the sound. The rule that keeps two pictures apart has nothing to keep apart here.
           try {
             // The preview publishes this public hook; the queue never reaches into a module.
-            if (window.ZentralMediaPlayer?.current?.owner !== 'queue')
+            if (!watchAudioOnly && window.ZentralMediaPlayer?.current?.owner !== 'queue')
               window.ZentralVideoPreview?.stopPreviewSurface?.();
           } catch (error) { watchFailed('could not stop the preview surface', error); }
           try {
@@ -5276,10 +5289,16 @@
           // itself is never touched.
           try {
             if (box) {
-              const ours = lease?.owner === 'queue';
+              // `watchAudioOnly` is read here, not captured: audio only draws no queue picture,
+              // so the preview card is the ONLY picture and must not collapse to its header.
+              const ours = lease?.owner === 'queue' && !watchAudioOnly;
               const was = box.hasAttribute('data-yielded-to-queue');
               if (ours) box.setAttribute('data-yielded-to-queue','true');
               else box.removeAttribute('data-yielded-to-queue');
+              // Read by the CSS rule above: while the queue is audio-only the preview card is
+              // the only picture, so it must not be collapsed even if the flag is stale.
+              if (lease?.owner === 'queue' && watchAudioOnly) box.setAttribute('data-queue-audio-only','true');
+              else box.removeAttribute('data-queue-audio-only');
               // The card's own ±10 s strips are 22%-wide invisible hit zones: while the queue
               // owns the picture they must be hidden, not merely covered by CSS. Re-arrange
               // the moment the slot changes hands, not on the next unrelated refresh.
@@ -5551,6 +5570,17 @@
           // Stop the preview's own receiver/clone. The queue calls this before it takes the
           // lease, so a clone and an embed can never be visible at the same time.
           stopPreviewSurface: () => { try { resetRendering(); return true; } catch (error) { watchFailed('could not stop the preview surface', error); return false; } },
+          // The inverse, for the one state where a clone and an embed are allowed together:
+          // audio only draws no queue picture, so when the owner enters that mode the preview
+          // has to start drawing again. Without it the CLONE stayed torn down and the owner
+          // had no picture at all. Rendering is already idempotent per generation.
+          previewAgain: () => {
+            try {
+              if (!current) return false;
+              resetRendering();
+              return true;
+            } catch (error) { watchFailed('could not restart the preview surface', error); return false; }
+          },
           // Who owns the one managed player right now, and where the enlarged surfaces are.
           // Read-only: the live check uses this instead of guessing from the DOM.
           surfaceState: () => ({

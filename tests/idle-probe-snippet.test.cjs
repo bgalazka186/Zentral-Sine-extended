@@ -320,7 +320,21 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
     }
     // An older build with the bare global is used as it is.
     const global = await run({ ctypesSource: "global" });
-    assert.equal(count(global.report, /cpu: process 50% of one core/g), 3);
+    // The share is 50 % and 25 % by construction, but the probe samples the fake CPU just
+    // AFTER it reads its closing timestamp, so the span it divides by is a hair longer than the
+    // row's wall clock. That is invisible on an idle laptop and is milliseconds on a loaded CI
+    // runner, where 50 % prints as 49 or 51 -- which is how this line reported "2 !== 3" for a
+    // correct probe. Assert the share within the drift, and assert the three rows separately, so
+    // a real regression (a wrong formula, a lost level) still fails while a busy machine does not.
+    const shares = [...global.report.matchAll(/process (\d+(?:\.\d+)?)% of one core/g)].map((m) => Number(m[1]));
+    const threads = [...global.report.matchAll(/main thread (\d+(?:\.\d+)?)% of one core/g)].map((m) => Number(m[1]));
+    assert.equal(shares.length, 3, "three levels are measured, not two: got " + shares.length);
+    for (const value of shares)
+      assert.ok(Math.abs(value - 50) <= 3, "the fake process share is 50 % of the wall clock, measured " + value + "%");
+    for (const value of threads)
+      assert.ok(Math.abs(value - 25) <= 3, "the fake main-thread share is 25 %, measured " + value + "%");
+    const rows = [...global.report.matchAll(/^== level (\S+) ==/gm)].map((m) => m[1]);
+    assert.deepEqual(rows, ["off", "1", "2"], "three levels are measured, not two");
   });
 
   await test("stop() ends the measurement early and still puts the level back", async () => {

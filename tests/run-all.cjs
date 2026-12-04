@@ -159,17 +159,20 @@ function failureDetails(result) {
   }
   if (!message) message = result.error ? result.error.message : result.signal ? "Process terminated by " + result.signal : "Test process exited with code " + result.code;
 
+  // A location is `path:line:column`, and the path may be anywhere: this suite's own fixtures
+  // live in the system temp directory, and an annotation without `file=` is not clickable in
+  // the GitHub summary. In-repo paths keep their shorter, tree-relative form; anything else is
+  // reported as it is, because a wrong-but-narrower rule is worse than an absolute path.
+  const LOCATION = /(?:^|[\s(\[])(\/[^():\s]+|[A-Za-z]:\\[^():\s]+|(?:tests|additional|tools)\/[^():\s]+):(\d+):(\d+)/;
+  const locate = line => {
+    const match = line.match(LOCATION);
+    if (!match) return null;
+    const file = match[1].replace(/^.*?(?=(?:tests|additional|tools)\/)/, "");
+    return { file, line: Number(match[2]), column: Number(match[3]) };
+  };
   let location = null;
-  for (let i = Math.max(0, messageIndex); i < lines.length; i++) {
-    const match = lines[i].match(/(?:^|\/)((?:tests|additional|tools)\/[^():\s]+):(\d+):(\d+)/);
-    if (match) { location = { file: match[1], line: Number(match[2]), column: Number(match[3]) }; break; }
-  }
-  if (!location) {
-    for (const line of lines) {
-      const match = line.match(/(?:^|\/)((?:tests|additional|tools)\/[^():\s]+):(\d+):(\d+)/);
-      if (match) { location = { file: match[1], line: Number(match[2]), column: Number(match[3]) }; break; }
-    }
-  }
+  for (let i = Math.max(0, messageIndex); i < lines.length && !location; i++) location = locate(lines[i]);
+  if (!location) for (const line of lines) if ((location = locate(line))) break;
   return { message: message.slice(0, 500), location };
 }
 

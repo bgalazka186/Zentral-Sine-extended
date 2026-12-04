@@ -13,16 +13,32 @@ const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'tools', 'console', 'embed-geometry.js'), 'utf8');
 
-function world({ stage = { width: 300, height: 170 }, browser = { width: 484, height: 274 }, inline = '', zoom = 0.62, rows = 1 } = {}) {
+function world({ stage = { width: 300, height: 170 }, browser = { width: 484, height: 274 }, inline = '', zoom = 0.62, rows = 1, hiddenButtons = 0 } = {}) {
   const el = (box, extra = {}) => ({ getBoundingClientRect: () => ({ left: 0, top: 0, ...box }), style: {}, ...extra });
-  const buttons = Array.from({ length: 8 }, (_, i) => el({ width: 26, height: 26, top: i < 5 ? 0 : 26 }));
+  // A `display: none` button reports top 0 and no client rects, while the visible row sits at
+  // the container's real offset (40 here). That difference IS the phantom row: counting every
+  // button mixes 0 (hidden) with 40 (row one) and reports two. Putting the hidden ones at the
+  // same top as the visible row, as this fixture first did, cannot show the bug at all.
+  const buttons = Array.from({ length: 8 }, (_, i) => {
+    const hidden = i < hiddenButtons;
+    const top = hidden ? 0 : i < hiddenButtons + 5 ? 40 : 66;
+    return el({ width: 26, height: 26, top }, {
+      hidden,
+      getClientRects: () => (hidden ? [] : [{}]),
+    });
+  });
   const stageEl = el(stage, { querySelector: () => null });
   const browserEl = el(browser, {
     style: { width: inline },
     browsingContext: { fullZoom: zoom },
     contentDocument: null,
   });
-  const controls = el({ width: 300, height: 26 }, { querySelectorAll: () => (rows === 1 ? buttons.slice(0, 5) : buttons) });
+  // `rows: 1` models a single row AFTER the hidden ones are dropped: five visible buttons plus
+  // as many hidden ones as the case asks for. Passing only five buttons total made the
+  // hidden-button assertion vacuous -- there was never a hidden button in the set.
+  const controls = el({ width: 300, height: 26 }, {
+    querySelectorAll: () => (rows === 1 ? buttons.slice(0, hiddenButtons + 5) : buttons),
+  });
   const queue = { querySelector: (sel) => (sel === '.zvp-queue-stage' ? stageEl : sel === 'browser' ? browserEl : sel === '.zvp-queue-controls' ? controls : null) };
   const lines = [];
   const document = { getElementById: (id) => (id === 'zentral-video-watch-queue' ? queue : null) };
@@ -61,7 +77,17 @@ function world({ stage = { width: 300, height: 170 }, browser = { width: 484, he
   assert.match(lines, /controls in 2 row\(s\)/);
   console.log('ok - a second row is measured as a second row');
 }
+// A hidden control is not a row. It reports top 0, so counting every button made a single row
+// with one hidden button read as "2 rows" -- the owner was told the toolbar wrapped when it did
+// not, and the earlier queue-triage paste even named the hidden one ("hidden: Uśpij oryginalną
+// kartę"). Hidden buttons must be excluded from the count AND still be reported as hidden.
+{
+  const { lines } = world({ browser: { width: 300, height: 170 }, rows: 1, hiddenButtons: 1 });
+  assert.match(lines, /\d+ controls in 1 row\(s\)/, lines);
+  assert.doesNotMatch(lines, /controls in 2 row\(s\)/, lines);
+  console.log('ok - a hidden control does not create a phantom second row');
+}
 // It must stay read-only: the owner runs this while a video plays.
 assert.ok(!/\.pause\(|\.play\(|setZoomForBrowser|SetBoolPref|setBoolPref/.test(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')),
   'the probe measures; it never plays, pauses or writes anything');
-console.log('embed-geometry-snippet (4 passed)');
+console.log('embed-geometry-snippet (5 passed)');

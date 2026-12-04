@@ -313,10 +313,16 @@ sources.length = 0;
   const seekSend = previewSrc.slice(previewSrc.indexOf("if (kind === 'seek') return sendTransport"), previewSrc.indexOf("if (kind === 'toggle')"));
   assert.ok(!/time:/.test(seekSend), 'a seek never sends `time`: the actor reads `value`');
   assert.ok(/value: Number\(value\)/.test(seekSend));
-  // (c) one picture: the preview card yields while the queue owns the lease.
+  // (c) one picture: the preview card yields while the queue owns the lease — but only while
+  // the queue actually DRAWS one. The collapse rule is now exempt in audio only, where the
+  // clone is the only picture there is (owner: "the clone player disappears completely when I
+  // turn on embedded video ... this rule should stop in audio only mode"). The exemption is
+  // pinned in tests/audio-only-one-picture.test.cjs; what matters here is that yielding is
+  // still style-only, so the receiver and its lease survive it.
   assert.ok(/data-yielded-to-queue/.test(previewSrc), 'the preview card is told to yield');
-  assert.ok(/#zentral-video-preview\[data-yielded-to-queue\] > :not\(\.zvp-card-head\)/.test(css),
+  assert.ok(/#zentral-video-preview\[data-yielded-to-queue\]:not\(\[data-queue-audio-only\]\) > :not\(\.zvp-card-head\)/.test(css),
     'yielding is style-only, so the receiver and its lease survive');
+  assert.ok(!/display:\s*none[^}]*data-yielded-to-queue/.test(css), 'and it never tears anything down');
 }
 
 // ---- 5d. poll hygiene: one timer, slower when idle, gone when closed --------------------

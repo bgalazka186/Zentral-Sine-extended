@@ -1103,10 +1103,17 @@
 #zentral-video-watch-queue[data-foreign-player] .zvp-queue-poster { position: static; }
 /* ONE PICTURE IN THE SIDEBAR. While the queue holds the lease, the preview card collapses to
    its header: its clone is stale, and a clone plus an embed was exactly the "two players".
-   Collapsing is style-only — the receiver stays connected, so the lease is never dropped. */
-#zentral-video-preview[data-yielded-to-queue] > :not(.zvp-card-head) {
+   Collapsing is style-only — the receiver stays connected, so the lease is never dropped.
+   AUDIO ONLY IS THE EXCEPTION, and it is a real one rather than a preference: the queue's
+   picture is not drawn then (its stage is height 0), so there is no second picture to keep
+   apart — the clone IS the picture. Hiding it left the owner with none at all, which is the
+   "the clone player disappears completely" report. `syncWatchSurface` already clears the
+   attribute in that mode; this rule makes the CSS honour it too, so a stale attribute from a
+   previous state cannot hide the picture on its own. */
+#zentral-video-preview[data-yielded-to-queue]:not([data-queue-audio-only]) > :not(.zvp-card-head) {
   display: none !important;
 }
+/* (the picture is the clone in that mode, so the card simply keeps its normal size) */
 #zentral-video-preview[data-yielded-to-queue] .zvp-card-head {
   opacity: .75;
 }

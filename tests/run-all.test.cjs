@@ -6,8 +6,15 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
+/* FIXTURES LIVE OUTSIDE THE REPOSITORY. These were created inside `tests/`, so their printed
+ * lines -- `tests/.tmp-run-all-hang-CqUrXd/hanging.test.cjs` and its deliberate "did not finish
+ * within 1 s" -- appeared in the CI log looking exactly like a genuine failing test file. A
+ * reviewer read one as a real failure, and this suite exists to make that impossible. The
+ * system temp directory is also where a fixture belongs: nothing here is part of the tree. */
+const mkFixture = (label) => fs.mkdtempSync(path.join(os.tmpdir(), "zentral-run-all-" + label + "-"));
+
 test("run-all fails on a failing child and reports TODO tests", () => {
-  const fixtureDir = fs.mkdtempSync(path.join(__dirname, ".tmp-run-all-"));
+  const fixtureDir = mkFixture("fail");
   try {
     fs.writeFileSync(path.join(fixtureDir, "failing.test.cjs"), [
       "const test = require('node:test');",
@@ -39,6 +46,15 @@ test("run-all fails on a failing child and reports TODO tests", () => {
     assert.match(output, /fixture expected assertion/);
     assert.match(output, /failing\.test\.cjs:\d+:\d+/);
     assert.match(output, /::error file=.+failing\.test\.cjs,line=\d+/);
+    // ...and the annotation must carry a usable file for a fixture that lives OUTSIDE the repo,
+    // which is where all three fixtures now live. The locator used to accept only paths under
+    // tests/, additional/ or tools/, so every annotation for a temp-dir fixture silently lost
+    // its `file=`, and GitHub could not attach the error to anything.
+    const annotation = (output.match(/::error[^\n]*/) || [""])[0];
+    const file = (annotation.match(/file=([^,]+)/) || [])[1];
+    assert.ok(file, "the annotation names a file: " + annotation.slice(0, 160));
+    assert.match(decodeURIComponent(file.replace(/%2C/g, ",")), /failing\.test\.cjs$/,
+      "and it is the failing file, not a neighbour");
     const summary = fs.readFileSync(summaryFile, "utf8");
     assert.match(summary, /Regression test failure details/);
     assert.match(summary, /fixture expected assertion/);
@@ -49,7 +65,7 @@ test("run-all fails on a failing child and reports TODO tests", () => {
 });
 
 test("run-all stops a test file that never finishes and reports it as a failure", () => {
-  const fixtureDir = fs.mkdtempSync(path.join(__dirname, ".tmp-run-all-hang-"));
+  const fixtureDir = mkFixture("hang");
   try {
     fs.writeFileSync(path.join(fixtureDir, "hanging.test.cjs"), 'console.log("output before the endless part");\nfor (;;) {}\n');
     fs.writeFileSync(path.join(fixtureDir, "passing.test.cjs"), 'console.log("ok - fixture that ends");\n');
@@ -81,7 +97,7 @@ test("run-all stops a test file that never finishes and reports it as a failure"
 });
 
 test("run-all --tz runs calendar and reminder fixtures in the four declared zones only", () => {
-  const fixtureDir = fs.mkdtempSync(path.join(__dirname, ".tmp-run-all-tz-"));
+  const fixtureDir = mkFixture("tz");
   try {
     fs.writeFileSync(path.join(fixtureDir, "notes-calendar-zone.test.cjs"), 'console.log("zone:" + process.env.TZ);\n');
     fs.writeFileSync(path.join(fixtureDir, "plain.test.cjs"), 'console.log("plain fixture must not run");\n');
