@@ -11,7 +11,7 @@
  * are honest gaps, not passes — send the whole report, including them.
  *
  * What it deliberately does NOT do: change a preference and leave it changed, close or open your tabs, touch a page's
- * content, or measure frame times (the probes do that: tools/console/measure-idle.js and probe-feature-cost.js).
+ * content, or run a sustained performance benchmark. It requests one two-second chrome frame sample if available.
  */
 (async () => {
   const started = Date.now();

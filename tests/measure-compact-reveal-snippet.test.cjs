@@ -48,12 +48,12 @@ function world({ withZentral = true } = {}) {
   if (withZentral) w.ZentralRuntime = { version: "3.4.3", diagnosticsReport: () => "x\n== Sidebar layout ==\n" + JSON.stringify({ passes: 27 + reportRuns * 10, throttled: 10 + reportRuns * 6, deferred: 4 + reportRuns * 3, rootWrites: 9 + reportRuns * 5, panelMoves: 2 + reportRuns, panelKept: 1, slowestMs: 7, lastMs: 6, compactMode: true, gapMs: 60, quietMs: 120, maxWaitMs: 1000 }) + "\n== next ==\n", };
   const prefs = { "zen.view.compact.hide-tabbar": true, "zen.view.sidebar-expanded": false, "zen.workspace.zentral.experimental.compact_window_entry_reveal": true, "zen.workspace.zentral.notes.language": "pl" };
   const Services = { wm: { getMostRecentWindow: () => w }, appinfo: { version: "1.25b" },
-    prefs: { getChildList: () => Object.keys(prefs), getPrefType: (k) => (typeof prefs[k] === "boolean" ? 128 : 32), getBoolPref: (k) => prefs[k], getStringPref: (k) => prefs[k], getIntPref: (k) => prefs[k] } };
+    prefs: { setStringPref:(k,v)=>{ prefs[k]=v; }, getChildList: () => Object.keys(prefs), getPrefType: (k) => (typeof prefs[k] === "boolean" ? 128 : 32), getBoolPref: (k) => prefs[k], getStringPref: (k) => prefs[k], getIntPref: (k) => prefs[k] } };
   const Cc = { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (t) => copied.push(t) }) } };
   const ctx = vm.createContext({ Services, Cc, Ci: { nsIClipboardHelper: {} }, console: { log: (...a) => logs.push(a.join(" ")), error: (...a) => logs.push("ERR " + a.join(" ")) }, Math, JSON, Set, Map, String, Number, RegExp });
   const run = () => vm.runInContext(src, ctx);
   return {
-    w, root, toolbox, copied, logs, timers, listeners, run, observers,
+    w, root, toolbox, copied, logs, timers, listeners, run, observers, prefs,
     at(ms) { clock = ms; },
     fire(type, e) { for (const l of [...listeners]) if (l.type === type) l.fn(e); },
     frame(ts) { const q = rafQueue; rafQueue = []; for (const fn of q) fn(ts); },
@@ -158,6 +158,18 @@ test("it works without Zentral loaded, and without any edge touch or attribute c
   assert.match(text, /\(the cursor never touched the left or right edge\)/);
   assert.match(text, /^all: no frames$/m);
   assert.match(text, /^null\nnull$/m, "no Zentral counters");
+});
+test("only completed runs enter the bounded profile comparison", () => {
+  const x=world(), key="zen.workspace.zentral.diagnostics.reveal_history";
+  x.run(); x.frame(0); x.frame(16); x.at(300); x.w.__compactRevealProbe.stop();
+  assert.equal(x.prefs[key],undefined);
+  x.prefs[key]="damaged";
+  for(let i=0;i<10;i++) {
+    x.at(i*50000); x.run(); x.frame(0); x.frame(16); x.at(i*50000+45000);
+    assert.match(x.w.__compactRevealProbe.stop(), /completed reveal runs/);
+  }
+  const rows=JSON.parse(x.prefs[key]); assert.equal(rows.length,8);
+  assert.deepEqual(rows[0],["zentral-on","1.25b","1280x800",0,1,16,0,0]);
 });
 test("the label and duration are editable at the top of the file", () => {
   if (process.env.PROBE_FILE) return; // the one-line version has them inline as strings

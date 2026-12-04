@@ -385,6 +385,6 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 - Q15. Which of the zen-notes ideas in 3.2 do you want (tabs, live reload, Obsidian/Show in folder, rename = rename file, selection toolbar, Library view)?
 
 ## 9. THE ASSISTANT'S PROPOSALS
-- A **baseline runner**: one console snippet that runs the standard routine, labels the run, and prints a one-table comparison with the previous runs stored in the profile.
+- For the separate reveal investigation, `tools/console/measure-compact-reveal.js` now compares the last eight completed labelled runs. Reset `zen.workspace.zentral.diagnostics.reveal_history` to forget them. This probe is not required for Video acceptance.
 - Ask the mod authors the requests in 1.4 (M1-M9) with the numbers, so the fix is upstream and the owner stops carrying patches.
 - After P2, re-measure the combination (runs A-C) before touching anything else.

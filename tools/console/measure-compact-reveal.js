@@ -1,7 +1,8 @@
 // Zen compact-sidebar reveal probe. Paste into the Browser Console (Ctrl+Shift+J), press Enter, then for the next
 // SECONDS seconds hover-reveal the sidebar ~10 times (move the cursor to the sidebar edge, in from outside the window,
 // and away again, the way you normally use it). When time is up the report is copied to the clipboard and printed.
-// It only OBSERVES: attribute changes on a few elements, mouse positions at the window edge, and frame times. Run it
+// Keeps the last eight numeric summaries in zen.workspace.zentral.diagnostics.reveal_history (reset to forget).
+// It observes: attribute changes on a few elements, mouse positions at the window edge, and frame times. Run it
 // again with a different LABEL after switching a Zentral part off, so the lag can be given an owner.
 (() => {
   const LABEL = "zentral-on"; // describe this run: "zentral-on", "no-widgets", "zentral-off"...
@@ -94,6 +95,7 @@
     const out = [];
     try {
       for (const n of Services.prefs.getChildList("")) {
+        if (n === "zen.workspace.zentral.diagnostics.reveal_history") continue;
         if (!/^zen\.view\.(compact|sidebar)|^zen\.workspace\.zentral\..*(compact|reveal|sidebar|window_entry|hover)/i.test(n)) continue;
         const t = Services.prefs.getPrefType(n);
         let v = "?";
@@ -131,6 +133,22 @@
     for (const e of edges) { const hit = onTimes.find((t) => t >= e && t - e <= 1500); lines.push("edge at " + r1(e) + "ms -> " + (hit === undefined ? "nothing within 1.5 s" : r1(hit - e) + " ms")); }
     if (!edges.length) lines.push("(the cursor never touched the left or right edge)");
     lines.push("", "-- Zentral sidebar layout counters (before -> after) --", JSON.stringify(layoutBefore), JSON.stringify(layoutAfter));
+    // Store summaries only: no attributes, URLs, pref snapshots or event timelines in profile history.
+    const historyKey = "zen.workspace.zentral.diagnostics.reveal_history";
+    if (all.length && now() >= SECONDS * 1000) {
+      const sorted = [...all].sort((a,b) => a-b);
+      const row = [LABEL.slice(0,40), Services.appinfo.version, w.innerWidth+"x"+w.innerHeight,
+        edges.length, all.length, r1(sorted[Math.floor(sorted.length*.95)]), all.filter(x=>x>50).length,
+        styleWrites.get(labelOf(root)) || 0];
+      try {
+        let previous;
+        try { previous = JSON.parse(Services.prefs.getStringPref(historyKey,"[]")); } catch (_) {}
+        const history = (Array.isArray(previous) ? previous.slice(-7).filter(r=>Array.isArray(r) && r.length===row.length) : []).concat([row]);
+        Services.prefs.setStringPref(historyKey,JSON.stringify(history));
+        lines.push("", "-- completed reveal runs (oldest first) --", "label | Zen | window | edges | frames | p95 ms | over 50 ms | root style writes",
+          ...history.map(r=>r.join(" | ")));
+      } catch (_) { lines.push("Reveal history unavailable; current measurement retained below."); }
+    }
     lines.push("", "-- timeline (ms, kind, detail)" + (dropped ? " [" + dropped + " more dropped]" : "") + " --", ...timeline.map((t) => t.join("  ")));
     const text = lines.join("\n");
     try { Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text); } catch (e) { console.error("clipboard failed", e); }
