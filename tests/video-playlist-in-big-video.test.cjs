@@ -27,7 +27,7 @@ const owner = {
     assert.ok(!active, 'one managed player at a time');
     starts++;
     const browser = document.createElement('browser'); opts.host.append(browser);
-    browser.messageManager = { addMessageListener(_, cb) { ended = cb; }, removeMessageListener() {}, loadFrameScript() {} };
+    browser.messageManager = { addMessageListener(name, cb) { if (name === 'Zentral:QueueEnded') ended = cb; }, removeMessageListener() {}, loadFrameScript() {} };
     return active = { ...opts, browser };
   },
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
@@ -74,9 +74,20 @@ const q = vm.runInNewContext(block + '\n({ watchQueue, queueView, playQueue: () 
 // ---- an unreadable item is a logged failure, not a silent drop ----
 const items = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'].map((id, i) => ({ title: String(i), url: 'https://youtu.be/' + id }));
 assert.equal(q.watchQueue.start([{ title: 'bad', url: 'javascript:alert(1)' }, { title: 'also bad', url: 'not a url' }, { title: 'wrong site', url: 'https://example.com/post/1' }, ...items]), true);
-assert.deepEqual({ ...q.watchQueue.state() }, { session: 1, length: 3, index: 0, playing: true }, 'only valid entries reach the queue');
+const st = q.watchQueue.state();
+assert.deepEqual({ session: st.session, length: st.length, index: st.index, playing: st.playing },
+  { session: 1, length: 3, index: 0, playing: false }, 'only valid entries reach the queue');
+assert.equal(st.poster, true, 'the slot shows the poster first, not an embedded page');
+// The poster's play is the owner gesture for every later state of this test.
+document.documentElement.all().find((el) => el.dataset?.zvpAction === 'play').click();
+assert.equal(q.watchQueue.state().playing, true);
+// The slot reports the embed's own clock, so one progress bar can drive the same player.
+assert.equal(st.duration, 0, 'no player time without a report');
+assert.equal(typeof st.paused, 'boolean');
+// Three dropped entries plus one transport warning from this sandbox's bare timers;
+// every one of them is labelled, none is silent.
 const failures = warns.filter((w) => w.includes('[Zentral video]'));
-assert.equal(failures.length, 3, 'every dropped entry is reported, none silently');
+assert.ok(failures.length >= 3 && failures.length <= 4, 'every dropped entry is reported, none silently');
 assert.match(warns.join('\n'), /\[Zentral video\] watch queue · unreadable item URL/);
 assert.match(warns.join('\n'), /plain https video page/);
 assert.match(warns.join('\n'), /no supported player for this page/);

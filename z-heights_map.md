@@ -76,7 +76,7 @@ when the ordering rules below are broken.
 | 2147483500 | Autohidden vertical bar | `:root[zentral-apps-autohide="true"][zentral-apps-placement="vertical-bar"] #zentral-apps-vertical-bar` | zentral/apps/styles/ZentralVerticalBarLayout.css:121 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="right"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:383 |
 | 999999 | Opposite-docking panel overlays | `:root[bgalazka-opposite-docking="true"] #zen-app-panel-root[data-panel-side="left"] #zen-app-panel-pill` | extension/panels/ZentralPanels.css:499 |
-| 10000 |  | `#zentral-video-watch-queue[data-enlarged]` | additional/video/ZentralVideoPreview.css:1038 |
+| 10000 |  | `#zentral-video-watch-queue[data-enlarged]` | additional/video/ZentralVideoPreview.css:1118 |
 | 1000 |  | `#zentral-settings-modal #zs-panel-bgalazka .zs-custom-select-menu` | extension/settings/styles/ZentralSettingsFoundation.css:1223 |
 | 1000 |  | `.zs-custom-select-menu` | extension/settings/styles/ZentralSettingsInjected.css:1151 |
 
@@ -85,7 +85,7 @@ when the ordering rules below are broken.
 Ordering inside one component. Listed by file; values only matter relative to siblings.
 
 <details>
-<summary>75 local z-index declarations</summary>
+<summary>76 local z-index declarations</summary>
 
 | File | Line | z-index | Selector / code |
 | --- | ---: | ---: | --- |
@@ -125,8 +125,9 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 796 | 0 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-preview-player` |
 | additional/video/ZentralVideoPreview.css | 810 | 20 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-controls` |
 | additional/video/ZentralVideoPreview.css | 848 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
-| additional/video/ZentralVideoPreview.css | 1059 | 7 | `#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1095 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1054 | 2 | `#zentral-video-watch-queue .zvp-queue-edge` |
+| additional/video/ZentralVideoPreview.css | 1139 | 7 | `#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1162 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 405 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

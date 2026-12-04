@@ -30210,7 +30210,7 @@
         const queue = window.ZentralVideoPreview?.watchQueue;
         if (queue && !n.trashed && n.body.includes("!")) {
           const entries = noteWatchEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
-          if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries) });
+          if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries, { autoplay: true }) });
         }
         return noteHeader.length ? [...noteHeader, ...items] : items;
       };

@@ -5,7 +5,75 @@ Done items are deleted from here, not ticked. Tags: **[ME]** the assistant can d
 real Zen, **[DECIDE]** a choice the owner must make first. Each block lists its steps in the order to do them.
 Section 8 collects every question; section 9 has the assistant's own proposals.
 
-## Next up: one lightweight watch queue (first in execution order)
+## Next up: OW-154, one video slot (first in execution order)
+
+Owner report after 3.5.1, four blocking regressions plus four new requests. All of it is one problem: **two players are on
+screen at once** — the remote embed `<browser>` and the cloned/captured picture — and every control, overlay and poster is
+painted *below* the browser, so nothing of ours can win a click or a pixel. Fix by giving the queue **one slot with two
+renderers, never both visible**. Nothing HTML can be drawn over a remote `<browser>`; controls live in their own row.
+
+### Owner decisions taken (2026-12-02, binding; do not re-ask)
+- **Surface:** one slot, two renderers. Embed is the interactive player; "clean picture" is the same slot with
+  `controls=0&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3` (no cloning needed for it). Cloning stays the
+  existing preview path.
+- **The embed was clickable all along.** The real fault at 175 px width was YouTube's *own* header, title and share
+  overlays covering the play button, so the clean surface is now the **default** and YouTube's full UI is the opt-in
+  mode (icon `⚙`), which enlarges the card first so its gear menu is usable. Re-opening the surface reuses the one
+  lease, at the current position.
+- **Controls:** one compact icon row **below** the slot, `title` tooltips only; never text labels, never over the picture.
+- **Skip:** hover-only edge arrows (‹ ›), invisible when there is no hover; they must not obstruct the video.
+- **Space:** Zentral owns Space for the whole card and stops it before the embed, so it can never double-toggle.
+- **YouTube's own Next:** allow it, then show a "not the current queue item" notice with one-click resync.
+- **Quality:** use YouTube's own gear menu, but size the player slot so the menu is usable; read the level for a status line.
+- **Audio only:** a mode that hides the picture too, so the queue can play sound with nothing rendered.
+
+### 1. Sidebar controls back to small icons (fixes "too much text, huge buttons")
+- Delete `details.zvp-tools`, `.zvp-tools-grid`, `data-zvp-label`, `_toolLayout` and `arrangeControls()`'s grid branch
+  (`ZentralVideoSidebar.js` ~490–556, ~813–834). One bar, icon buttons, `title` hover text.
+- Stop moving ±10 s onto `deps.picture`; keep them in the bar next to play/pause.
+- CSS: remove `.zvp-tools*` and `::after{content:attr(data-zvp-label)}` (~`ZentralVideoPreview.css` 1070–1099),
+  keep `--zl-video-button-size` square icons.
+- Test: assert no `data-zvp-label`/`zvp-tools` survives and every sidebar button carries a non-empty `title`.
+
+### 2. One bounded height (fixes "stack far too tall")
+- The queue card keeps a fixed picture slot (16:9, clamped to the sidebar width/height budget), and everything else
+  (icon row, title, playlist) is one line each; the playlist list scrolls, it does not grow the card.
+- Any state with a revealed playlist must keep the same outer height as the playing state (assert on computed style in the
+  fake-DOM test and live via `getBoundingClientRect`).
+
+### 3. Poster before play, click starts the video (fixes "clicking it does not start")
+- `playWatch` shows the poster + one big Play target in the slot **before** any navigation; the browser is created on that
+  click (or on an explicit autoplay after the owner's first gesture in the session).
+- Poster: title, position (`2 / 7`), and the reason if the last attempt failed. Click → `ZentralMediaPlayer.open`.
+- Clicking the poster while a player is loaded = play/pause, not a second player.
+
+### 4. Hide video / Big picture actually work (fixes "they do nothing")
+- `setVideoHidden` and big-picture act on the **slot**, not siblings: hide/clip the browser layer with a style on the
+  wrapper (never remove the node — the media player releases its lease when `isConnected` goes false).
+- Hide video = collapse the slot to a thin bar (audio still plays). Big picture = the enlarged/popover surface with the
+  same slot; both must be reachable while the embed is playing.
+
+### 5. One progress bar for the embed
+- The frame script already loaded in the embed (`Zentral:QueueVideoEnded`) becomes the transport channel:
+  `{time,duration,paused,rate,quality,title}` every second and on seek/pause; parent renders the seek bar from it.
+- Seek writes `currentTime` back through the same channel. No second player, no polling of tabs.
+
+### 6. Hover edge arrows, audio-only mode, notices
+- Edge arrows: `opacity:0` unless `:hover`/`:focus-visible` on the slot, ±10 s, they never cover the middle.
+- Audio-only: slot collapses, sound continues, one icon to bring the picture back.
+- YouTube Next detection: compare the frame's current video id with the queue entry; if they differ show
+  "Playing a different video" + **Back to queue item** (reload) — no silent queue mutation.
+
+### 7. Verification (nothing is claimed without this)
+- Fake-DOM tests for 1–6 (no text labels, bounded height, poster→open on click, hide/big reachable, seek round-trip,
+  Next notice + resync, audio-only keeps the lease).
+- `tests/console/live-video-test.js` gains sections for: poster-then-play, hide/big while playing, seek round-trip,
+  audio-only, Next notice, and keeps the performance row.
+- Rebuild `build-standalone`, `build-hardcore-css`, `build-z-map`; then `tests-baseline` must stay 382/382.
+- Owner live run is the only proof of audibility, fullscreen and the real YouTube menu.
+
+---------------------------------------------------------------------------------------------------------------------------
+## Next up after that: one lightweight watch queue
 
 Goal: watch a video without running its full site or waking the other tabs. “Group” here means **the YouTube normal-tabs section created by oom333’s external Tab Groups 1.6**, not an arbitrary Zen folder. These slices bring §§2.1–2.3 together. Verify each before starting the next.
 

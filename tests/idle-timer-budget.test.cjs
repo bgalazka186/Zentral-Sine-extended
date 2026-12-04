@@ -38,8 +38,8 @@ const source = new Map(scripts.map((file) => [rel(file), fs.readFileSync(file, "
 // file -> { count, why }. `why` is the review note: what keeps this interval from being idle work.
 const INTERVALS = {
   "additional/video/ZentralVideoPreview.uc.js": {
-    count: 3,
-    why: "discovery, source-visibility and caption timers of the preview; scanIntervalMs() answers 0 while the pause switch is held (level 1) and there is no session to watch otherwise",
+    count: 4,
+    why: "discovery, source-visibility and caption timers of the preview, plus the queue's one-second transport sample; scanIntervalMs() answers 0 while the pause switch is held (level 1), and the transport interval lives inside the queue player's own document and dies with that player",
   },
   "additional/video/content/ZentralVideoActor.sys.mjs": {
     count: 2,
@@ -218,7 +218,7 @@ test("every setInterval() in the shipped sources is listed, with a reason", () =
 
 test("the interval count is small and every interval is reachable from the pause switch or a session", () => {
   const total = Object.values(intervalCounts).reduce((sum, count) => sum + count, 0);
-  assert.equal(total, 12);
+  assert.equal(total, 13);
   // The harness's heartbeat lives and dies with one measurement.
   assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /heartbeat = raw\.setInterval\(/);
   assert.match(source.get("extension/performance/ZentralPerfHarness.uc.js"), /if \(heartbeat !== null\) raw\.clearInterval\(heartbeat\);/);

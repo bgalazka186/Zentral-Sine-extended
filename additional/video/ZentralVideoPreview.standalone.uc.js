@@ -5901,12 +5901,8 @@ const __zentralEmbeddedLoader = (function () {
           const heading = document.createElement("strong"); heading.textContent = t("Video");
           const count = document.createElement("span"); count.className = "zvp-card-meta";
           head.append(heading, count); deps.box._sourceCount = count;
-          const tools = document.createElement("details"); tools.className = "zvp-tools";
-          const summary = document.createElement("summary"); summary.textContent = t("Video controls");
-          const grid = document.createElement("div"); grid.className = "zvp-tools-grid";
-          tools.append(summary, grid);
-          // Keep a single set of controls/listeners. The large player retains its
-          // original toolbar; the sidebar never has to squeeze ten icons into one line.
+          // Icon-only row. The owner rejected text labels in the sidebar: every action
+          // explains itself through `title` on hover, and the same nodes serve the big view.
           const enlarge = document.createElement("button"); enlarge.type = "button";
           enlarge.textContent = "⛶"; enlarge.title = t("Enlarge");
           enlarge.addEventListener("click", () => enlarged.toggle?.());
@@ -5936,13 +5932,17 @@ const __zentralEmbeddedLoader = (function () {
           });
           const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
           deps.box._translateTools = () => {
-            heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
-            discover.title = t("Find videos now"); discover.setAttribute("aria-label", discover.title);
-            extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+            heading.textContent = t("Video");
+            enlarge.title = t("Enlarge");
+            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            discover.title = t("Find videos now");
+            // Hover text only. No visible label, no data attribute for CSS to print.
+            extra.forEach((button, index) => {
+              if (!button.title) button.title = titles[index];
+              button.setAttribute("aria-label", button.title);
+            });
           };
           deps.box._translateTools();
-          deps.box._toolLayout = { tools, grid, extra, discover };
           deps.box.append(
             head,
             deps.sourceList,
@@ -5950,14 +5950,14 @@ const __zentralEmbeddedLoader = (function () {
             deps.picture,
             grip,
             deps.seekBar,
-            bar, tools, scanResult,
+            bar, scanResult,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:var(--zvp-bar-wrap,nowrap)!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
           deps.caption.style.cssText =
             "flex:1 999 0px!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important";
           for (const button of bar.querySelectorAll("button")) {
-            if (skipButtons.includes(button) || deps.box._toolLayout.extra.includes(button)) continue;
+            if (skipButtons.includes(button)) continue;
             button.style.cssText =
               "position:static!important;inset:auto!important;transform:none!important;float:none!important;box-sizing:border-box!important;flex:0 1 var(--zl-video-button-size,26px)!important;width:var(--zl-video-button-size,26px)!important;min-width:0!important;max-width:var(--zl-video-button-size,26px)!important;height:var(--zl-video-button-size,26px)!important;min-height:var(--zl-video-button-size,26px)!important;max-height:var(--zl-video-button-size,26px)!important;margin:0!important;padding:0!important;overflow:hidden!important;align-items:center!important;justify-content:center!important;color:var(--zl-video-control-text,white)!important";
           }
@@ -6199,36 +6199,22 @@ const __zentralEmbeddedLoader = (function () {
         }
         for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
-      function arrangeControls(isEnlarged) {
-        const layout = deps.box._toolLayout;
-        if (layout) {
-          const side = !isEnlarged;
-          if (layout.side !== side) {
-            layout.side = side;
-            layout.tools.hidden = !side;
-            for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
-          }
-          if (layout.discover) {
-            const empty = side && !deps.sources.length;
-            const parent = empty ? deps.box : side ? layout.grid : deps.controlBar;
-            if (layout.discover.parentNode !== parent) {
-              if (empty) layout.tools.before(layout.discover); else parent.append(layout.discover);
-            }
-          }
-          const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
-          if (layout.seekOnPicture !== seekOnPicture) {
-            layout.seekOnPicture = seekOnPicture;
-            const buttons = [deps.box._skipBackButton, deps.box._skipForwardButton];
-            if (seekOnPicture) deps.picture.append(...buttons);
-            else deps.playButton.after(...buttons);
-          }
-        }
+      function arrangeControls() {
+        // One row of square icon buttons in every state. The owner rejected the
+        // text grid this replaced: controls stay where the bar is, so nothing can
+        // sit under the picture or grow the card.
+        if (!deps.box._hideButton) return;
+        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton];
+        for (const button of skip)
+          if (button && button.previousSibling !== deps.playButton &&
+              button.previousSibling !== skip[0])
+            deps.playButton.after(...skip.filter((b) => b?.parentNode !== deps.controlBar));
       }
       function refreshCard() {
         if (!deps.box) return;
         const isEnlarged =
           enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
-        arrangeControls(isEnlarged);
+        arrangeControls();
         captionLayout.apply({
           box: deps.box,
           picture: deps.picture,
@@ -6270,7 +6256,6 @@ const __zentralEmbeddedLoader = (function () {
           deps.box._handoff.hidden = !deps.canContinue(deps.current);
           const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
           if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
-          if (deps.box._handoff.getAttribute("data-zvp-label") !== deps.box._handoff.title) deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
@@ -11285,6 +11270,10 @@ __zentralShim.register = function (def) {
         const queueEndHooks = new WeakSet();
         let sleepOffer = null, watchSession = 0, listRevision = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
+        // Slot modes. The browser layer is only ever hidden by style (removing the node
+        // makes ZentralMediaPlayer drop the lease), so every mode is a class on the card.
+        let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
+        const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
         function watchFailed(where, error) {
@@ -11309,12 +11298,17 @@ __zentralShim.register = function (def) {
           return { src, title: String(item.title || u.pathname).slice(0,160) };
         }
         function unloadWatch() {
+          detachTransport();
+          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
           window.ZentralMediaPlayer?.release(watchLease);
+          watchControls();
         }
         function closeWatch() {
           sleepOffer=null; unloadWatch();
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
+          detachTransport(); watchPicture = null; watchNotice = null;
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
           // The playlist panel and the big queue card belong to this queue only.
           playQueue?.close();
           if (wasBig) setQueueBig(false);
@@ -11445,11 +11439,29 @@ __zentralShim.register = function (def) {
           };
           box.addEventListener("zentral-video-escape", onEscapeProbe);
           // While the queue itself is big, Escape returns it to the sidebar.
+          // Space and the arrows belong to this card: the same key is stopped here so the
+          // embed can never toggle a second time behind our back. Focus is irrelevant,
+          // which is what makes the card behave like one player.
           const onKey = (event) => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
-            if (watchCard?.hasAttribute("data-enlarged")) {
-              event.preventDefault();
-              setQueueBig(false); watchControls();
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key === "Escape") {
+              if (watchCard?.hasAttribute("data-enlarged")) {
+                event.preventDefault();
+                setQueueBig(false); watchControls();
+              }
+              return;
+            }
+            if (!watchBrowser || !watchCard?.isConnected) return;
+            const target = event.target;
+            // A text field, a select or the seek input keeps its own keys.
+            if (target?.closest?.("input,select,textarea,[contenteditable]")) return;
+            if (event.key === " " || event.code === "Space") {
+              event.preventDefault(); event.stopPropagation?.();
+              queueControl("toggle"); return;
+            }
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault(); event.stopPropagation?.();
+              queueControl("seekRelative", event.key === "ArrowLeft" ? -10 : 10);
             }
           };
           window.addEventListener("keydown", onKey, true);
@@ -11579,6 +11591,144 @@ __zentralShim.register = function (def) {
           }
           listRevision++; watchControls();
         }
+        // ONE SLOT, TWO RENDERERS. A remote <browser> composites above every HTML
+        // sibling, so our poster, skip arrows and transport row can never be painted
+        // over it. They therefore have their own slot: the browser sits in a clipped
+        // stage, the controls sit in a sibling row. Exactly one of poster / browser /
+        // owned picture is visible at a time, which is what makes it read as one player.
+        const QUEUE_TRANSPORT = 'Zentral:QueueTransport';
+        const QUEUE_OPENED = 'Zentral:QueueEnded';
+        let watchTransportOff = null, watchPosterWait = null, watchPicture = null;
+        let watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
+        let watchNotice = null;
+        // The provider can navigate itself (YouTube's own Next button, a redirect). The
+        // queue never guesses: it reports the divergence and offers one click back.
+        function queueVideoId(src) {
+          const match = /\/embed\/([\w-]{11})/.exec(String(src || ''));
+          if (match) return match[1];
+          const chan = /[?&]channel=(\w{1,25})/.exec(String(src || ''));
+          return chan ? 'twitch:' + chan[1] : '';
+        }
+        function watchDiverged() {
+          return !!(watchState.videoId && watchBrowser && watchLease &&
+            watchState.videoId !== queueVideoId(watchLease.src));
+        }
+        function notifyQueue(message) {
+          watchNotice = message || null;
+          watchControls();
+        }
+        function detachTransport() {
+          try { watchTransportOff?.(); } catch (_) {}
+          watchTransportOff = null;
+          if (watchPosterWait != null) clearTimeout(watchPosterWait);
+          watchPosterWait = null;
+        }
+        // Listen in the queue player's own document. Reports position and provider
+        // navigation, accepts seeks and play/pause. Never inspects other tabs.
+        function attachTransport(lease, entry) {
+          detachTransport();
+          const browser = lease.browser, mm = browser.messageManager;
+          if (!mm?.addMessageListener || !mm?.loadFrameScript) return;
+          const onMessage = message => {
+            const data = message?.data;
+            if (browser !== watchBrowser || lease !== watchLease || !data) return;
+            if (data.videoId && watchState.videoId && data.videoId !== watchState.videoId) {
+              watchState.videoId = data.videoId;
+              watchState.title = String(data.title || watchState.title || '').slice(0,160);
+              notifyQueue(t("Playing a different video"));
+              watchControls();
+              return;
+            }
+            if (data.videoId) watchState.videoId = data.videoId;
+            if (Number.isFinite(data.time)) watchState.time = Math.max(0, data.time);
+            if (Number.isFinite(data.duration)) watchState.duration = Math.max(0, data.duration);
+            if (typeof data.paused === 'boolean') watchState.paused = data.paused;
+            if (data.quality) watchState.quality = String(data.quality).slice(0,24);
+            if (!watchState.title && data.title) watchState.title = String(data.title).slice(0,160);
+            watchControls();
+          };
+          mm.addMessageListener(QUEUE_TRANSPORT, onMessage);
+          watchTransportOff = () => { try { mm.removeMessageListener(QUEUE_TRANSPORT, onMessage); } catch (_) {} };
+          // One second of sample time per report. Seeks, pauses and provider navigation
+          // flush immediately, so the bar never waits for the next tick.
+          const script = `(function(){
+            const MM='${QUEUE_TRANSPORT}';
+            let last=-1, lastPlay=null, timer=0, ended=false, sent=null;
+            const idOf=u=>{ const m=/\\/embed\\/([\\\\w-]{11})/.exec(u||''); if(m) return m[1];
+              const c=/[?&]channel=(\\\\w{1,25})/.exec(u||''); return c? 'twitch:'+c[1] : ''; };
+            function video(){ const vids=[...content.document.querySelectorAll('video')]
+              .filter(v=>v.isConnected && v.readyState>=1 && v.videoWidth>0 && !v.closest('.ad-showing,.ad-interrupting'));
+              return vids.length===1 ? vids[0] : null; }
+            function report(force){
+              if(ended) return;
+              const v=video(); if(!v) return;
+              const now=Date.now();
+              if(!force && now-last<1000) return;
+              last=now;
+              const state={ time:v.currentTime, duration:Number.isFinite(v.duration)?v.duration:0,
+                paused:v.paused, videoId:idOf(content.location.href), title:content.document.title };
+              const key=JSON.stringify(state);
+              if(!force && key===sent) return;
+              sent=key; sendAsyncMessage(MM, state);
+            }
+            sendAsyncMessage(MM+':ready',{});
+            for(const type of ['timeupdate','pause','play','seeked','loadedmetadata','ratechange']){
+              content.addEventListener(type,()=>report(true),true);
+            }
+            // Leaving the video we were given is not our navigation: report it and let
+            // the card offer the way back instead of silently reloading.
+            new content.MutationObserver(()=>report(true)).observe(content.document.documentElement,{subtree:true,childList:true});
+            addEventListener('unload',()=>{ ended=true; clearInterval(timer); sendAsyncMessage(MM,{paused:true,ended:true}); },true);
+            timer=setInterval(()=>report(false),1000);
+            report(true);
+          })()`;
+          mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
+          // A hidden tab or a provider that never starts must not leave a blank slot.
+          watchPosterWait = setTimeout(() => {
+            watchPosterWait = null;
+            if (browser === watchBrowser && !watchState.time && !watchState.duration) {
+              watchState.paused = true;
+              notifyQueue(t("Player did not start"));
+            }
+          }, 12000);
+        }
+        // Every transport action goes through the embed's frame script: it is the one
+        // player, so the bar, the edge arrows and the keyboard all move that clock.
+        function queueControl(kind, value) {
+          if (kind === 'seek') return sendTransport({ type:'seek', time: Number(value) });
+          if (kind === 'seekRelative') {
+            const target = watchState.time + Number(value);
+            const bounded = watchState.duration > 0
+              ? Math.max(0, Math.min(target, watchState.duration - 0.25))
+              : Math.max(0, target);
+            return sendTransport({ type:'seek', time: bounded });
+          }
+          if (kind === 'toggle') return sendTransport({ type:'toggle' });
+          return false;
+        }
+        function sendTransport(command) {
+          const mm = watchBrowser?.messageManager;
+          if (!mm?.sendAsyncMessage) return false;
+          try { mm.sendAsyncMessage(QUEUE_COMMAND, command); return true; } catch (_) { return false; }
+        }
+        // Child-side command handler, loaded once per browser with the reporter.
+        function queueCommandScript() {
+          const MM = QUEUE_COMMAND;
+          return `(function(){
+            const MM='${MM}';
+            addMessageListener(MM, m=>{
+              const cmd=m.data||{};
+              const vids=[...content.document.querySelectorAll('video')]
+                .filter(v=>v.isConnected && v.videoWidth>0);
+              const v=vids[0]; if(!v) return;
+              try{
+                if(cmd.type==='seek' && Number.isFinite(cmd.time)) v.currentTime=Math.max(0,Math.min(cmd.time,v.duration-0.25));
+                else if(cmd.type==='toggle') { if(v.paused) v.play().catch(()=>{}); else v.pause(); }
+                else if(cmd.type==='rate' && Number.isFinite(cmd.rate)) v.playbackRate=cmd.rate;
+              }catch(_){}
+            },false);
+          })()`;
+        }
         function fillQueueList(ui) {
           if (!ui.details.open) return;
           if (ui.revision !== listRevision) {
@@ -11594,114 +11744,334 @@ __zentralShim.register = function (def) {
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           ui.list.value = String(selected);
           ui.up.disabled = selected <= 0; ui.down.disabled = selected < 0 || selected >= watchItems.length-1;
-
+        }
+        function clock(seconds) {
+          const s = Math.max(0, Math.floor(seconds || 0)), m = Math.floor(s / 60);
+          return Math.floor(m / 60) + ':' + String(m % 60).padStart(2,'0') + ':' + String(s % 60).padStart(2,'0');
+        }
+        function buildWatchCard(card) {
+          const el = (tag, cls, text) => {
+            const n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (text !== undefined) n.textContent = text;
+            return n;
+          };
+          card.setAttribute('aria-label', t("Watch queue"));
+          const head = el('div','zvp-card-head'), name = el('strong','',t("Watch queue"));
+          const position = el('span','zvp-card-meta');
+          head.append(name, position);
+          // The slot: one stage per renderer, only one of them visible ever.
+          const stage = el('div','zvp-queue-stage');
+          const poster = el('button','zvp-queue-poster');
+          poster.type = 'button';
+          const posterTitle = el('strong','zvp-queue-poster-title');
+          const posterMeta = el('span','zvp-queue-poster-meta');
+          const posterPlay = el('span','zvp-queue-poster-play','▶');
+          poster.append(posterPlay, posterTitle, posterMeta);
+          poster.addEventListener('click', () => {
+            // Poster click is the owner's first gesture: it starts the very same lease
+            // the queue uses. It never creates a second player.
+            if (watchBrowser) { sendTransport({ type:'toggle' }); return; }
+            playWatch(watchIndex);
+          });
+          stage.append(poster);
+          // Edge skip targets live in their own thin strips. They are transparent and
+          // invisible until hover, so they never obstruct the picture.
+          const edgeBack = el('button','zvp-queue-edge zvp-queue-edge-back','‹');
+          const edgeForward = el('button','zvp-queue-edge zvp-queue-edge-forward','›');
+          edgeBack.type = edgeForward.type = 'button';
+          edgeBack.title = t("Back 10 seconds"); edgeForward.title = t("Forward 10 seconds");
+          edgeBack.setAttribute('aria-label', edgeBack.title);
+          edgeForward.setAttribute('aria-label', edgeForward.title);
+          edgeBack.addEventListener('click', () => queueControl('seekRelative', -10));
+          edgeForward.addEventListener('click', () => queueControl('seekRelative', 10));
+          stage.append(edgeBack, edgeForward);
+          // One icon row under the slot: every action is a small square button whose
+          // whole explanation is its hover title. Never a text label, never over the video.
+          const row = el('div','zvp-queue-controls');
+          const button = (cls, text, action, name) => {
+            const node = el('button', cls, text);
+            node.type = 'button';
+            if (name) node.dataset.zvpAction = name;
+            node.addEventListener('click', action);
+            row.append(node);
+            return node;
+          };
+          const prev = button('','⏮',() => playWatch(watchIndex-1),'previous');
+          const toggle = button('','▶',() => watchBrowser ? sendTransport({type:'toggle'}) || 0 : playWatch(watchIndex),'play');
+          const next = button('','⏭',() => playWatch(watchIndex+1),'next');
+          const close = button('','✕',() => closeWatch(),'close');
+          const sleep = button('','☾',() => {},'sleep');
+          // YouTube's own UI is opt-in: its chrome covers the play area at sidebar width.
+          const source = button('','⚙',() => setYouTubeControls(!watchYouTubeControls),'youtube-ui');
+          const audio = button('','♪',() => setAudioOnly(!watchAudioOnly),'audio-only');
+          const big = button('','⛶',() => setQueueBig(!watchCard?.hasAttribute('data-enlarged')),'big');
+          const iconTitles = { prev:t("Previous"), toggle:t("Play"), next:t("Next"), close:t("Close queue"),
+            sleep:t("Sleep original tab"), source:t("YouTube controls"),
+            audio:t("Audio only"), big:t("Big queue view") };
+          for (const [node, title] of Object.entries(iconTitles)) {
+            const target = { prev, toggle, next, close, sleep, source, audio, big }[node];
+            target.title = title; target.setAttribute('aria-label', title);
+          }
+          // Scrubber reads the embed's own clock. No second player, no guess.
+          const seekRow = el('div','zvp-queue-seek-row');
+          const seek = el('input','zvp-queue-seek');
+          seek.type = 'range'; seek.min = '0'; seek.max = '1000'; seek.value = '0';
+          seek.title = t("Seek video");
+          seek.setAttribute('aria-label', seek.title);
+          let scrubbing = false;
+          seek.addEventListener('pointerdown', () => { scrubbing = true; });
+          for (const type of ['pointerup','pointercancel','blur'])
+            seek.addEventListener(type, () => { scrubbing = false; });
+          seek.addEventListener('change', () => {
+            scrubbing = false;
+            if (!watchState.duration) return;
+            queueControl('seek', (Number(seek.value) / 1000) * watchState.duration);
+          });
+          const elapsed = el('span','zvp-queue-time','0:00');
+          const total = el('span','zvp-queue-time');
+          seekRow.append(elapsed, seek, total);
+          // Notices are one line in normal flow: they never cover the player.
+          const notice = el('div','zvp-queue-notice');
+          notice.hidden = true;
+          notice.setAttribute('role','status');
+          const resync = el('button','zvp-queue-resync',t("Back to queue item"));
+          resync.type = 'button';
+          resync.hidden = true;
+          resync.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
+          notice.append(el('span','zvp-queue-notice-text',''), resync);
+          const label = el('div','zvp-queue-item');
+          label.setAttribute('role','status');
+          const details = el('details','zvp-queue-details', undefined);
+          const summary = el('summary','',t("Playlist"));
+          const list = el('select','');
+          list.setAttribute('aria-label',t("Play a playlist item"));
+          const rowEdit = el('div','zvp-queue-edit');
+          const edit = el('button','',t("Reorder playlist")); edit.type='button';
+          const up = el('button','',t("Move earlier")); up.type='button';
+          const down = el('button','',t("Move later")); down.type='button';
+          const mark = el('button','',t("Mark watched")); mark.type='button';
+          const shuffle = el('button','',t("Shuffle upcoming")); shuffle.type='button';
+          rowEdit.append(edit, up, down, mark, shuffle);
+          details.append(summary, list, rowEdit);
+          card.append(head, stage, seekRow, row, notice, label, details);
+          const ui = { card, stage, poster, posterTitle, posterMeta, position, label, prev, toggle, next,
+            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
+            summary, edit, up, down, mark, shuffle, scrubbing: () => scrubbing,
+            editing:false, picked:null, revision:undefined };
+          edit.addEventListener('click', () => { ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls(); });
+          list.addEventListener('change', () => {
+            const index = Number(list.value);
+            if (!watchItems[index]) return;
+            if (!ui.editing) { if (index !== watchIndex || !watchBrowser) playWatch(index); return; }
+            ui.picked = watchItems[index]; watchControls();
+          });
+          const move = delta => {
+            if (!ui.editing || watchCard?._controls !== ui) return;
+            const from = watchItems.indexOf(ui.picked), to = from+delta;
+            if (from < 0 || to < 0 || to >= watchItems.length) return;
+            const currentEntry = watchItems[watchIndex];
+            [watchItems[from],watchItems[to]] = [watchItems[to],watchItems[from]];
+            watchIndex = watchItems.indexOf(currentEntry);
+            queueView.pick = watchItems.indexOf(ui.picked);
+            listRevision++; watchControls();
+          };
+          up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
+          mark.addEventListener('click', () => queueView.mark());
+          shuffle.addEventListener('click', shuffleUpcoming);
+          // The playlist list scrolls inside the card; it never grows it.
+          details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else { list.replaceChildren(); ui.revision = undefined; } });
+          ui.sleep.addEventListener('click', async () => {
+            const offer = sleepOffer; ui.sleep.disabled = true;
+            try { if (!await sleepOriginal() && offer && offer === sleepOffer) watchControls(t("Switch away from the original tab first")); }
+            catch (_) { if (offer && offer === sleepOffer) watchControls(t("Original tab could not be unloaded")); }
+            finally { ui.sleep.disabled = false; }
+          });
+          return ui;
         }
         function watchControls(status = '') {
           if (!watchCard) return;
-          // Mount controls once. Next/Previous update the same focusable nodes and
-          // never reparent the remote browser when the title or position changes.
+          // Mount once. Every later update mutates the same focusable nodes, so a
+          // provider report or a queue move never reparents the remote browser.
           let ui = watchCard._controls;
-          if (!ui) {
-            const el = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
-            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = t("Watch queue");
-            const position = el('span', 'zvp-card-meta'); head.append(name, position);
-            const label = el('div', 'zvp-queue-item'); label.setAttribute('role', 'status');
-            const row = el('div', 'zvp-queue-controls');
-            const button = (text, action) => {
-              const b = el('button', ''); b.type = 'button'; b.textContent = text;
-              b.addEventListener('click', action); row.append(b); return b;
-            };
-            const prev = button(t("Previous"), () => playWatch(watchIndex-1));
-            const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
-            const next = button(t("Next"), () => playWatch(watchIndex+1));
-            const close = button(t("Close queue"), closeWatch);
-            const sleep = button(t("Sleep original tab"), async () => {
-              const offer=sleepOffer; sleep.disabled=true;
-              try { if(!await sleepOriginal() && offer && offer===sleepOffer) watchControls(t("Switch away from the original tab first")); }
-              catch (_) { if (offer && offer===sleepOffer) watchControls(t("Original tab could not be unloaded")); }
-              finally { sleep.disabled=false; }
-            });
-            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
-            const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
-            const edit = el('button',''), up = el('button',''), down = el('button','');
-            for (const b of [edit,up,down]) b.type='button';
-            edit.addEventListener('click', () => {
-              ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls();
-            });
-            list.addEventListener('change', () => {
-              const index = Number(list.value);
-              if (!watchItems[index]) return;
-              if (!ui.editing) { if (index !== watchIndex || !watchBrowser) playWatch(index); return; }
-              ui.picked = watchItems[index]; up.disabled = !index; down.disabled = index === watchItems.length-1;
-            });
-            const move = delta => {
-              if (!ui.editing || watchCard?._controls !== ui) return;
-              const from = watchItems.indexOf(ui.picked), to = from+delta;
-              if (from<0 || to<0 || to>=watchItems.length) return;
-              const currentEntry = watchItems[watchIndex];
-              [watchItems[from],watchItems[to]] = [watchItems[to],watchItems[from]];
-              watchIndex = watchItems.indexOf(currentEntry);
-              queueView.pick = watchItems.indexOf(ui.picked);
-              listRevision++; watchControls();
-            };
-            up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
-            const mark = el('button', ''); mark.type = 'button';
-            // Shared with the big panel: both mark the same entry, in the same array.
-            mark.addEventListener('click', () => queueView.mark());
-            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = t("Shuffle upcoming");
-            shuffle.addEventListener('click', shuffleUpcoming);
-            details.append(summary, edit, list, up, down, mark, shuffle);
-            details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else { list.replaceChildren(); ui.revision = undefined; } });
-            watchCard.append(head, label, row, details);
-            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary, sleep, edit, up, down, editing:false, picked:null };
+          if (!ui) ui = watchCard._controls = buildWatchCard(watchCard);
+          const entry = watchItems[watchIndex];
+          const ready = !!watchBrowser;
+          const diverged = watchDiverged();
+          // Exactly one renderer is visible: poster, the remote browser, or our own picture.
+          watchCard.setAttribute('data-has-player', String(ready));
+          if (watchClean && ready) watchCard.setAttribute('data-clean-picture','true');
+          else watchCard.removeAttribute('data-clean-picture');
+          if (watchAudioOnly && ready) watchCard.setAttribute('data-audio-only','true');
+          else watchCard.removeAttribute('data-audio-only');
+          ui.poster.hidden = ready && !watchAudioOnly;
+          if (ui.poster.hidden) ui.poster.setAttribute('tabindex','-1');
+          else {
+            ui.poster.removeAttribute('tabindex');
+            ui.posterTitle.textContent = entry ? entry.title : '';
+            ui.posterMeta.textContent = status || queuePosition();
           }
-          ui.edit.textContent = ui.editing ? t("Done reordering") : t("Reorder playlist");
-          ui.edit.setAttribute('aria-pressed',String(ui.editing));
-          ui.list.setAttribute('aria-label',ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
-          ui.up.textContent=t("Move earlier"); ui.down.textContent=t("Move later");
-          ui.up.hidden=ui.down.hidden=!ui.editing; ui.shuffle.hidden=ui.mark.hidden=ui.editing;
-          ui.sleep.hidden = !sleepOffer || sleepOffer.lease!==watchLease;
-          ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
-          ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
+          ui.position.textContent = queuePosition();
+          ui.label.textContent = ready
+            ? `${entry ? entry.title : ''}${status ? ' · '+status : ''}`
+            : t("Click play to start");
           ui.label.title = ui.label.textContent;
-          ui.prev.disabled = !watchIndex;
-          ui.next.disabled = watchIndex+1 >= watchItems.length;
-          ui.toggle.textContent = watchBrowser ? t("Unload video") : t("Play");
-          ui.mark.textContent = watchItems[watchIndex].watched ? t("Mark unwatched") : t("Mark watched");
+          ui.prev.disabled = watchIndex <= 0;
+          ui.next.disabled = watchIndex + 1 >= watchItems.length;
+          ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
+          ui.close.title = t("Close queue");
+          // Transport state comes from the embed's own clock.
+          ui.toggle.textContent = watchState.paused ? '▶' : '❙❙';
+          ui.toggle.title = watchState.paused ? t("Play") : t("Pause");
+          ui.toggle.setAttribute('aria-label', ui.toggle.title);
+          ui.toggle.disabled = !entry;
+          ui.big.title = watchCard.hasAttribute('data-enlarged') ? t("Back to sidebar") : t("Big queue view");
+          ui.big.setAttribute('aria-label', ui.big.title);
+          ui.big.textContent = watchCard.hasAttribute('data-enlarged') ? '⤢' : '⛶';
+          ui.audio.hidden = !ready;
+          ui.audio.setAttribute('aria-pressed', String(watchAudioOnly));
+          ui.audio.title = watchAudioOnly ? t("Show picture") : t("Audio only");
+          ui.source.hidden = !ready;
+          ui.source.setAttribute('aria-pressed', String(watchYouTubeControls));
+          // The title says what the press will do, and the picture explains why the mode
+          // exists: YouTube's own chrome hides the play button at sidebar width.
+          ui.source.title = watchYouTubeControls ? t("Clean picture") : t("YouTube controls");
+          ui.source.setAttribute('aria-label', ui.source.title);
+          ui.source.textContent = watchYouTubeControls ? '▣' : '⚙';
+          ui.seek.disabled = !ready;
+          const duration = watchState.duration;
+          if (!ui.scrubbing()) {
+            const value = duration > 0 ? Math.round((watchState.time / duration) * 1000) : 0;
+            ui.seek.value = String(Math.max(0, Math.min(1000, value)));
+          }
+          ui.elapsed.textContent = clock(watchState.time);
+          ui.total.textContent = duration > 0 ? clock(duration) : '';
+          ui.seek.title = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
+          // A notice is one line in normal flow, with the one action that fixes it.
+          const text = ui.notice.querySelector('.zvp-queue-notice-text');
+          const resync = ui.resync;
+          // A provider navigation is a notice with one fix, not a silent queue edit.
+          const message = diverged ? t("Playing a different video") : (watchNotice || '');
+          text.textContent = message;
+          ui.notice.hidden = !message;
+          resync.hidden = !diverged;
+          if (diverged) resync.title = t("Back to queue item");
+          ui.details.hidden = !watchItems.length;
+          ui.edit.textContent = ui.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.setAttribute('aria-pressed', String(ui.editing));
+          ui.list.setAttribute('aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
+          ui.up.textContent = t("Move earlier"); ui.down.textContent = t("Move later");
+          ui.up.hidden = ui.down.hidden = !ui.editing;
+          ui.shuffle.hidden = ui.mark.hidden = ui.editing;
+          ui.mark.textContent = entry?.watched ? t("Mark unwatched") : t("Mark watched");
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
+          const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
+          ui.up.disabled = selected <= 0;
+          ui.down.disabled = selected < 0 || selected >= watchItems.length - 1;
           fillQueueList(ui);
           refreshMenu();
+        }
+        // Clean picture is YouTube's own controls=0 surface: the same browser, the same
+        // lease, no second player. Audio-only hides the picture and keeps the sound.
+        function setCleanPicture(on) {
+          // Kept as one entry point for the console and the live test: clean picture and
+          // "YouTube's own controls" are the two ends of the same switch.
+          return setYouTubeControls(!on);
+        }
+        function setYouTubeControls(on) {
+          watchYouTubeControls = !!on;
+          watchClean = !watchYouTubeControls;
+          if (!watchBrowser) { watchControls(); return false; }
+          // At 175 px the provider's own header and share overlays cover the play button.
+          // That mode therefore lives in the big view, where the gear menu is usable.
+          if (watchYouTubeControls && !watchCard?.hasAttribute('data-enlarged')) {
+            try { setQueueBig(true); } catch (_) {}
+          }
+          playWatch(watchIndex, watchState.time || null);
+          return true;
+        }
+        function setAudioOnly(on) {
+          watchAudioOnly = !!on;
+          watchControls();
+          return watchAudioOnly;
         }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
           mount();
           if (!box?.parentNode) return false;
           if (!watchCard) {
-            watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
-            watchCard.setAttribute('aria-label',t("Watch queue")); box.after(watchCard);
+            watchCard = document.createElement('section');
+            watchCard.id = 'zentral-video-watch-queue';
+            watchCard.setAttribute('aria-label', t("Watch queue"));
+            box.after(watchCard);
             try { mountPlayQueue(); } catch (error) { watchFailed('playlist view unavailable', error); }
           }
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
-          if (watchCard) watchCard.hidden = false;
+          watchCard.hidden = false;
+          if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);
+          // Poster first, always. The browser appears only when the owner presses play,
+          // so the slot is never a blank embedded page that eats the first click.
+          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:entry.title };
+          watchControls();
+          if (startSeconds === false) return true;
+          return openWatch(entry, startSeconds);
+        }
+        function openWatch(entry, startSeconds) {
+          if (!entry) return false;
+          const src = watchClean || !watchYouTubeControls
+            ? cleanPlayerSrc(entry.src)
+            : entry.src;
           try {
-            watchLease = window.ZentralMediaPlayer.open({ host: watchCard, owner: 'queue', title: entry.title, src: entry.src, startSeconds,
-              onRelease() { sleepOffer=null; watchOff?.(); watchOff = null; watchLease = null; watchBrowser = null; watchControls(); }
+            watchLease = window.ZentralMediaPlayer.open({
+              host: watchCard.querySelector('.zvp-queue-stage') || watchCard,
+              owner: 'queue', title: entry.title, src, startSeconds,
+              onRelease() { detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
+            watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
+            b.classList.add('zvp-queue-browser');
             const mm = b.messageManager;
             if (mm) {
-              const name = 'Zentral:QueueVideoEnded';
-              const ended = () => { if (b !== watchBrowser || entry !== watchItems[watchIndex]) return; entry.watched = true; listRevision++; if (watchItems[watchIndex+1]) playWatch(watchIndex+1); else { unloadWatch(); watchControls(t("Finished")); } };
-              mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
-              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument===content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
+              const name = QUEUE_OPENED;
+              const ended = () => {
+                if (b !== watchBrowser || entry !== watchItems[watchIndex]) return;
+                entry.watched = true; listRevision++;
+                if (watchItems[watchIndex+1]) playWatch(watchIndex+1);
+                else { unloadWatch(); watchControls(t("Finished")); }
+              };
+              mm.addMessageListener(name, ended);
+              watchOff = () => { try { mm.removeMessageListener(name, ended); } catch (_) {} };
+              const still = `addEventListener('ended', e => { if (e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument === content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('${QUEUE_OPENED}'); }, true);`;
               if (!queueEndHooks.has(b)) {
-                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
+                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(still), true);
+                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(queueCommandScript()), true);
                 queueEndHooks.add(b);
               }
+              try { attachTransport(watchLease, entry); } catch (error) { watchFailed('progress channel unavailable', error); }
             }
-            watchControls(); return true;
-          } catch (error) { unloadWatch(); watchControls(t("Player unavailable")); watchFailed('player could not open the entry', error); return false; }
+            watchControls();
+            return true;
+          } catch (error) {
+            unloadWatch();
+            notifyQueue(t("Player unavailable"));
+            watchControls(t("Player unavailable"));
+            watchFailed('player could not open the entry', error);
+            return false;
+          }
+        }
+        // controls=0 is the only way to a bare video surface: YouTube keeps its own
+        // keyboard and quality menu out of the picture, and our icons drive the result.
+        function cleanPlayerSrc(src) {
+          let url; try { url = new URL(src); } catch (_) { return src; }
+          if (url.hostname !== 'www.youtube-nocookie.com') return src;
+          url.searchParams.set('controls','0');
+          url.searchParams.set('modestbranding','1');
+          url.searchParams.set('rel','0');
+          url.searchParams.set('disablekb','1');
+          url.searchParams.set('playsinline','1');
+          url.searchParams.set('iv_load_policy','3');
+          return url.href;
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
@@ -11712,13 +12082,26 @@ __zentralShim.register = function (def) {
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); watchSession++; watchItems = entries;
-            const ok = playWatch(0);
+            // Poster state: the list is live, nothing is loaded and nothing eats a click.
+            // `start(items, {autoplay:true})` is for console tools and the live test only.
+            const autoplay = arguments[1]?.autoplay === true;
+            const ok = playWatch(0, autoplay ? undefined : false);
             if (!ok && !watchCard) closeWatch(); // never strand an invisible queue that blocks the next request
             return ok;
           },
           next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
-          state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
+          startPlaying: (index = watchIndex) => playWatch(index),
+          seek: (seconds) => queueControl('seek', seconds),
+          seekRelative: (seconds) => queueControl('seekRelative', seconds),
+          togglePlay: () => sendTransport({ type:'toggle' }),
+          cleanPicture: (on) => setCleanPicture(on === undefined ? !watchClean : on),
+          audioOnly: (on) => setAudioOnly(on === undefined ? !watchAudioOnly : on),
+          state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex,
+            playing: !!watchBrowser, poster: !watchBrowser,
+            time: watchState.time, duration: watchState.duration, paused: watchState.paused,
+            quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
+            diverged: watchDiverged() }),
           playlist: {
             toggle: () => toggleMenu(),
             isOpen: () => menuOpen(),

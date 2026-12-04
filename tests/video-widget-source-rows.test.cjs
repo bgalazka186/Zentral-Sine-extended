@@ -24,23 +24,24 @@ deps.sources.pop(); ui.renderSidebarSources();
 assert.equal(list.children.length, 1); assert.equal(list._sourceRows.size, 1);
 console.log('PASS: source controls survive refresh and reorder; missing sources are released');
 
-// Real controls move, rather than acquiring duplicate listeners/identities in each mode.
+// Controls never move: the owner rejected the text grid that used to pull eight buttons
+// out of the bar, and the skip buttons stay next to play/pause in every state.
 const el = tag => document.createElement(tag);
-const grid = el('div'), tools = el('details'), extra = Array.from({length:8}, () => el('button'));
 const back = el('button'), forward = el('button');
-Object.assign(deps, {box: {_toolLayout:{grid, tools, extra}, _skipBackButton:back, _skipForwardButton:forward},
-  current:{data:{kind:'video'}}, picture:el('div'), controlBar:el('div'), playButton:el('button')});
-deps.controlBar.append(deps.playButton);
+const picture = el('div'), controlBar = el('div'), playButton = el('button');
+controlBar.append(playButton);
 // The small shared fake DOM does not implement Element.after.
-deps.playButton.after = (...kids) => deps.controlBar.append(...kids);
-ui.arrangeControls(false);
-assert.deepEqual(grid.children,extra); assert.deepEqual(deps.picture.children,[back,forward]);
-const append = grid.append; grid.append = () => assert.fail('steady refresh moved a focused tool');
-ui.arrangeControls(false); grid.append = append;
-ui.arrangeControls(true); assert.equal(tools.hidden,true); assert.equal(grid.children.length,0);
-assert.ok([...extra,back,forward].every(b=>b.parent===deps.controlBar));
-deps.videoHidden=true; ui.arrangeControls(false); assert.equal(tools.hidden,false); assert.deepEqual(grid.children,extra);
-assert.ok([back,forward].every(b=>b.parent===deps.controlBar));
-deps.videoHidden=false; ui.arrangeControls(false); assert.deepEqual(deps.picture.children,[back,forward]);
-deps.current.data.kind='audio'; ui.arrangeControls(false); assert.equal(deps.picture.children.length,0);
-console.log('PASS: seek and secondary controls survive enlarge, restore, hide and audio-only transitions');
+playButton.after = (...kids) => controlBar.append(...kids);
+Object.assign(deps, {box: {_skipBackButton: back, _skipForwardButton: forward, _hideButton: el('button')},
+  current: {data: {kind: 'video'}}, picture, controlBar, playButton});
+ui.arrangeControls();
+assert.deepEqual(deps.picture.children, [], 'nothing is stacked over the picture');
+assert.deepEqual(controlBar.children, [playButton, back, forward], 'skip buttons stay in the bar');
+const before = [...controlBar.children];
+ui.arrangeControls();
+assert.deepEqual(controlBar.children, before, 'a steady refresh moves nothing');
+deps.videoHidden = true; ui.arrangeControls();
+assert.deepEqual(deps.picture.children, [], 'hiding the video never reparents the skips');
+deps.videoHidden = false; deps.current.data.kind = 'audio'; ui.arrangeControls();
+assert.deepEqual(deps.picture.children, [], 'audio sources keep the same bar');
+console.log('PASS: icon row is stable; no control is ever moved over the picture');

@@ -93,7 +93,7 @@
       if(phase==='site') {
         site=add(url); await measure(phase,site.linkedBrowser); guard(); gb.selectedTab=expected=background; remove(site); site=null;
       } else {
-        const ok=q.start([{url,title:'Big Buck Bunny · A/B'}]); session=q.state().session; lease=owner.current;
+        const ok=q.start([{url,title:'Big Buck Bunny · A/B'}],{autoplay:true}); session=q.state().session; lease=owner.current;
         if(!ok || !lease) throw Error('Could not start test embed');
         await measure(phase,lease.browser); guard(); q.close(); lease=null; session=null;
       }

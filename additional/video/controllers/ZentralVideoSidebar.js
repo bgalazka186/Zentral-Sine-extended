@@ -512,12 +512,8 @@
           const heading = document.createElement("strong"); heading.textContent = t("Video");
           const count = document.createElement("span"); count.className = "zvp-card-meta";
           head.append(heading, count); deps.box._sourceCount = count;
-          const tools = document.createElement("details"); tools.className = "zvp-tools";
-          const summary = document.createElement("summary"); summary.textContent = t("Video controls");
-          const grid = document.createElement("div"); grid.className = "zvp-tools-grid";
-          tools.append(summary, grid);
-          // Keep a single set of controls/listeners. The large player retains its
-          // original toolbar; the sidebar never has to squeeze ten icons into one line.
+          // Icon-only row. The owner rejected text labels in the sidebar: every action
+          // explains itself through `title` on hover, and the same nodes serve the big view.
           const enlarge = document.createElement("button"); enlarge.type = "button";
           enlarge.textContent = "⛶"; enlarge.title = t("Enlarge");
           enlarge.addEventListener("click", () => enlarged.toggle?.());
@@ -547,13 +543,17 @@
           });
           const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
           deps.box._translateTools = () => {
-            heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
-            discover.title = t("Find videos now"); discover.setAttribute("aria-label", discover.title);
-            extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+            heading.textContent = t("Video");
+            enlarge.title = t("Enlarge");
+            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            discover.title = t("Find videos now");
+            // Hover text only. No visible label, no data attribute for CSS to print.
+            extra.forEach((button, index) => {
+              if (!button.title) button.title = titles[index];
+              button.setAttribute("aria-label", button.title);
+            });
           };
           deps.box._translateTools();
-          deps.box._toolLayout = { tools, grid, extra, discover };
           deps.box.append(
             head,
             deps.sourceList,
@@ -561,14 +561,14 @@
             deps.picture,
             grip,
             deps.seekBar,
-            bar, tools, scanResult,
+            bar, scanResult,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:var(--zvp-bar-wrap,nowrap)!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
           deps.caption.style.cssText =
             "flex:1 999 0px!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important";
           for (const button of bar.querySelectorAll("button")) {
-            if (skipButtons.includes(button) || deps.box._toolLayout.extra.includes(button)) continue;
+            if (skipButtons.includes(button)) continue;
             button.style.cssText =
               "position:static!important;inset:auto!important;transform:none!important;float:none!important;box-sizing:border-box!important;flex:0 1 var(--zl-video-button-size,26px)!important;width:var(--zl-video-button-size,26px)!important;min-width:0!important;max-width:var(--zl-video-button-size,26px)!important;height:var(--zl-video-button-size,26px)!important;min-height:var(--zl-video-button-size,26px)!important;max-height:var(--zl-video-button-size,26px)!important;margin:0!important;padding:0!important;overflow:hidden!important;align-items:center!important;justify-content:center!important;color:var(--zl-video-control-text,white)!important";
           }
@@ -810,36 +810,22 @@
         }
         for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
-      function arrangeControls(isEnlarged) {
-        const layout = deps.box._toolLayout;
-        if (layout) {
-          const side = !isEnlarged;
-          if (layout.side !== side) {
-            layout.side = side;
-            layout.tools.hidden = !side;
-            for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
-          }
-          if (layout.discover) {
-            const empty = side && !deps.sources.length;
-            const parent = empty ? deps.box : side ? layout.grid : deps.controlBar;
-            if (layout.discover.parentNode !== parent) {
-              if (empty) layout.tools.before(layout.discover); else parent.append(layout.discover);
-            }
-          }
-          const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
-          if (layout.seekOnPicture !== seekOnPicture) {
-            layout.seekOnPicture = seekOnPicture;
-            const buttons = [deps.box._skipBackButton, deps.box._skipForwardButton];
-            if (seekOnPicture) deps.picture.append(...buttons);
-            else deps.playButton.after(...buttons);
-          }
-        }
+      function arrangeControls() {
+        // One row of square icon buttons in every state. The owner rejected the
+        // text grid this replaced: controls stay where the bar is, so nothing can
+        // sit under the picture or grow the card.
+        if (!deps.box._hideButton) return;
+        const skip = [deps.box._skipBackButton, deps.box._skipForwardButton];
+        for (const button of skip)
+          if (button && button.previousSibling !== deps.playButton &&
+              button.previousSibling !== skip[0])
+            deps.playButton.after(...skip.filter((b) => b?.parentNode !== deps.controlBar));
       }
       function refreshCard() {
         if (!deps.box) return;
         const isEnlarged =
           enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
-        arrangeControls(isEnlarged);
+        arrangeControls();
         captionLayout.apply({
           box: deps.box,
           picture: deps.picture,
@@ -881,7 +867,6 @@
           deps.box._handoff.hidden = !deps.canContinue(deps.current);
           const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
           if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
-          if (deps.box._handoff.getAttribute("data-zvp-label") !== deps.box._handoff.title) deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;

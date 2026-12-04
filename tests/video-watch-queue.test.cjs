@@ -9,7 +9,7 @@ const owner = {
   open(opts) {
     assert.ok(!active); starts++;
     const browser = document.createElement('browser'); opts.host.append(browser);
-    browser.messageManager = { addMessageListener(_, cb) { end = cb; }, removeMessageListener() {}, loadFrameScript() {} };
+    browser.messageManager = { addMessageListener(name, cb) { if (name === 'Zentral:QueueEnded') end = cb; }, removeMessageListener() {}, loadFrameScript() {} };
     return active = { ...opts, browser };
   },
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
@@ -17,12 +17,19 @@ const owner = {
 const q = vm.runInNewContext(src.slice(src.indexOf('        const queueEndHooks ='), src.indexOf('        const onPref = () =>', src.indexOf('const queueEndHooks ='))) + '\nwatchQueue',
   { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
+// Poster first (owner decision): the list is live, nothing loads until the click.
 assert.equal(q.start(items), true);
+assert.equal(starts, 0, 'start() shows the poster and loads no player');
 assert.equal(q.start(null),false);
 box.parentNode=null;
 assert.equal(q.start(items.slice(1)),false,'missing sidebar anchor cannot replace the working queue');
-assert.equal(q.state().length,4); assert.equal(starts,1);
+assert.equal(q.state().length,4);
 box.parentNode=root;
+const card0 = root.querySelector('#zentral-video-watch-queue') || root.all().find(el => el.id === 'zentral-video-watch-queue');
+// The poster's Play is the owner gesture: same lease, one player, no second surface.
+const idButton = (name) => (card0.all ? card0.all() : []).find(el => el.dataset && el.dataset.zvpAction === name)
+  || document.documentElement.all().find(el => el.dataset && el.dataset.zvpAction === name);
+idButton('play').click(); assert.equal(starts, 1, 'poster click opens the only player');
 const card = root.querySelector('#zentral-video-watch-queue');
 const btn = text => card.all().find(el => el.tag === 'button' && el.textContent === text);
 const details = card.querySelector('details'), list = card.querySelector('select');
@@ -40,7 +47,7 @@ q.unload(); assert.equal(active, null); assert.equal(q.state().length, 4);
 btn('Reorder playlist').click(); assert.equal(btn('Move earlier').hidden,false); assert.equal(btn('Move later').hidden,false); assert.equal(btn('Mark watched').hidden,true); assert.equal(btn('Shuffle upcoming').hidden,true);
 btn('Move later').click(); assert.equal(active,null,'editing an unloaded queue cannot start playback');
 assert.equal(q.state().index,1); btn('Done reordering').click(); assert.equal(btn('Move earlier').hidden,true); assert.equal(btn('Mark watched').hidden,false);
-btn('Play').click(); const beforeMove=active, originalEnd=end, startCount=starts;
+idButton('play').click(); const beforeMove=active, originalEnd=end, startCount=starts;
 btn('Reorder playlist').click(); btn('Move later').click(); assert.equal(q.state().index,2);
 list.value='3'; list.dispatchEvent(new Ev('change')); assert.equal(btn('Move later').disabled,true);
 list.value='0'; list.dispatchEvent(new Ev('change')); assert.equal(btn('Move earlier').disabled,true); assert.equal(btn('Move later').disabled,false); btn('Move later').click();

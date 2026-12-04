@@ -15,7 +15,7 @@
     noteLease = w.__zentralDemoPlayerRoundTrip?.();
     if (noteLease) check(w.ZentralMediaPlayer.current === noteLease, 'Notes parks and restores the same live player');
     else console.info('SKIP Notes round trip: open Watch queue demo in Read or Split to include it');
-    const started = q.start(rows); session = q.state().session;
+    const started = q.start(rows, { autoplay: true }); session = q.state().session;
     check(started && q.state().length === 3 && count() === 1, 'three embeds, one player');
     const first = w.ZentralMediaPlayer.current;
     if (noteLease && typeof first?.browser?.connectedMoveCallback === 'function' && typeof first.browser.parentNode.moveBefore === 'function')

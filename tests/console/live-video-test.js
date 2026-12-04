@@ -166,7 +166,9 @@
         { url: "https://www.youtube.com/watch?v=eRsGyueVLvQ", title: "Live test C" },
       ];
       check("queue", "the queue starts through its public API", () => {
-        const ok = q.start(clips);
+        // The public start shows the poster; the test asks for autoplay explicitly so one
+        // run covers the player as well. Real owner clicks are the poster's own button.
+        const ok = q.start(clips, { autoplay: true });
         openedSession = safe(() => q.state().session, null);
         openedLease = owner.current || null;
         return ok || "watchQueue.start() refused the list";
