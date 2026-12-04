@@ -12384,18 +12384,15 @@ __zentralShim.register = function (def) {
         function cleanPlayerSrc(src) {
           let url; try { url = new URL(src); } catch (_) { return src; }
           if (url.hostname !== 'www.youtube-nocookie.com') return src;
-          url.searchParams.set('controls','0');
-          url.searchParams.set('modestbranding','1');
-          url.searchParams.set('rel','0');
-          url.searchParams.set('disablekb','1');
-          url.searchParams.set('playsinline','1');
-          url.searchParams.set('iv_load_policy','3');
-          // A first start from our own button carries no user activation into the embed, so
-          // an audible autoplay is refused and the provider paints its own play button over
-          // the clean picture. Starting muted is allowed; the speaker control unmutes with
-          // an explicit press (the reply tells us it happened).
-          if (!url.searchParams.has('mute')) url.searchParams.set('mute','1');
-          return url.href;
+          const id = /^\/embed\/([\w-]{11})$/.exec(url.pathname)?.[1];
+          if (!id) return src;
+          // Rebuilt from scratch, never edited in place. The managed player's allow-list is an
+          // exact key set, so ANY inherited provider parameter (`cc_load_policy`, `mute`, …)
+          // fails the whole URL with "Invalid player URL" — which is how the queue broke
+          // every embed once. Only the flags this card controls are ever sent. Resume adds
+          // `start=` at load time (ZentralMediaPlayer.resumeURL), not here.
+          return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1' +
+            '&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3';
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),

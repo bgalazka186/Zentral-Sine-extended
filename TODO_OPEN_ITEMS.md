@@ -643,3 +643,22 @@ and resume positions come from a tab that may be closed. That reverses the locke
 the player" decision, so it is written here rather than done silently. What the owner asked
 for — press once, the video plays, no enlargement, no audio-only dance — is what (1) and (2)
 deliver with the embed; the clone would remove the provider's own UI entirely.
+
+### 6h. Owner: "Invalid player URL" on every embed (regression, fixed)
+
+My own change. To get past the autoplay policy I added `mute=1` to the clean-surface URL;
+`loader/ZentralMediaPlayer.js` validates player URLs against an exact key set
+(`PLAYER_KEYS`) and refuses an unknown key, so **every** embed failed with
+`Invalid player URL`. Two more things were wrong in the same place:
+
+- `cleanPlayerSrc()` edited the entry URL in place, so any provider parameter it had
+  inherited (`cc_load_policy`, `mute`, …) was forwarded and rejected the same way. It now
+  rebuilds the query from scratch: `autoplay=1&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3`,
+  and resume adds `start=` at load time in the player, not here.
+- The muted start never needed a URL flag: the actor's `toggle` already retries muted, and
+  `playMuted` exists for an explicit ask. The URL keeps no `mute` parameter.
+
+Both tests were green while this was broken, because each half was tested alone. The queue's
+test never asked the allow-list and the allow-list test never asked the queue;
+`managed-player` now runs the REAL `cleanPlayerSrc` against the REAL `PLAYER_KEYS` for every
+shape the queue can build, including one carrying an inherited parameter.

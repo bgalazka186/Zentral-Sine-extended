@@ -111,6 +111,40 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   console.log('PASS player allow-list accepts the clean surface and still rejects everything else');
 }
 
+
+// ---- the queue's own clean URL must pass that allow-list, today and after any edit ----
+// A `mute=1` added for the autoplay policy was not in PLAYER_KEYS, so every embed failed
+// with "Invalid player URL" — and both halves passed their own tests: the queue's test never
+// asked the allow-list, the allow-list test never asked the queue. This closes the loop.
+{
+  const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
+  const previewSrc = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+  const body = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
+  const allowed = vm.runInNewContext(
+    '(function(){' + body + '; return playerURLAllowed;})()', { Object });
+
+  // Run the REAL cleanPlayerSrc body, not a copy of its parameters.
+  const start = previewSrc.indexOf('function cleanPlayerSrc(src) {');
+  const end = previewSrc.indexOf('\n        }', start);
+  const build = vm.runInNewContext(
+    '(function(){' + previewSrc.slice(start, end + 10) + '; return cleanPlayerSrc;})()', { URL });
+  const cases = [
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&start=42',
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&cc_load_policy=0',
+  ];
+  for (const src of cases) {
+    const built = build(src);
+    assert.equal(allowed(built), true,
+      'the queue builds a URL the player rejects: ' + built +
+      ' (add the key to PLAYER_KEYS or stop sending it)');
+  }
+  // A parameter the allow-list does not know must fail here, not in the owner's console.
+  const withExtra = build(cases[0]).replace('autoplay=1', 'autoplay=1&mute=1');
+  assert.equal(allowed(withExtra), false, 'an unlisted key stays rejected');
+  console.log('PASS every URL the queue builds passes the managed player allow-list');
+}
+
 // ---- resume checkpoints -------------------------------------------------------------
 // Positions used to come from a frame-script listener that does not exist on this Gecko,
 // so nothing was ever stored. The host that owns the clock reports them instead; the

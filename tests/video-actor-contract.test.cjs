@@ -133,8 +133,12 @@ console.log(`video-actor-contract (${passed} passed)`);
   assert.match(control, /media\.muted = true; media\.play\(\)\.catch\(/, 'a refusal retries muted');
   assert.match(actorSrc, /case "playMuted":/, 'the queue can ask for a muted start explicitly');
   assert.match(actorSrc, /case "unmute":/, 'and an explicit press can bring the sound back');
-  assert.match(previewSrc, /url\.searchParams\.set\('mute','1'\)/,
-    'the first open asks the embed to start muted, so the picture actually starts');
+  // The muted start is the actor's, not a URL flag: `PLAYER_KEYS` is an exact key set and
+  // an unknown `mute=1` made EVERY embed fail with "Invalid player URL".
+  assert.ok(!/mute=1/.test(previewSrc),
+    'the clean URL carries no `mute`: the managed player would reject the whole URL');
+  assert.match(previewSrc, /return 'https:\/\/www\.youtube-nocookie\.com\/embed\/' \+ id \+ '\?autoplay=1' \+\s*\n?\s*'&controls=0/,
+    'the clean URL is rebuilt from scratch, so no inherited parameter can fail the allow-list');
   assert.match(previewSrc, /if \(watchBrowser && watchState\.muted\) \{ queueControl\('unmute'\); return; \}/,
     'the speaker control unmutes a muted embed instead of hiding the picture');
   ok('a refused play is retried muted and unmuted by an explicit press');
