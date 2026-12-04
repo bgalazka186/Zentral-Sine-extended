@@ -40,17 +40,22 @@
   // One read per sample, only in the test browser. No installed delayed frame script,
   // actor, page mutation or request to a personal tab. Never include page URLs/titles in the report.
   async function media(b) {
+    // document.hidden alone misses a collapsed sidebar or a player behind a sheet.
+    const rect=b.getBoundingClientRect(), doc=b.ownerDocument;
+    const top=doc.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+    const exposed=rect.width>0 && rect.height>0 && (top===b || b.contains(top));
     const mm = b.messageManager; if (!mm) return null;
     const name = 'Zentral:AB:'+Date.now()+':'+(++sequence);
     return new Promise(resolve => {
       function done(value) { clearTimeout(timer); try { mm.removeMessageListener(name,receive); } catch (_) {} resolve(value); }
-      const receive = m => done(m.data);
+      const receive = m => done(m.data ? {...m.data, exposed} : null);
       const timer = setTimeout(()=>done(null),1500);
       try {
         mm.addMessageListener(name,receive);
         const code = `(() => {const d=content.document,v=d.querySelector('video.html5-main-video')||d.querySelector('video');
+          const r=v?.getBoundingClientRect(), visible=r && r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.x<content.innerWidth && r.y<content.innerHeight;
           sendAsyncMessage(${JSON.stringify(name)},v?{width:v.videoWidth,height:v.videoHeight,time:v.currentTime,paused:v.paused,
-          rate:v.playbackRate,hidden:d.hidden,ad:!!v.closest('.ad-showing,.ad-interrupting'),dropped:v.getVideoPlaybackQuality?.().droppedVideoFrames}:null)})();`;
+          rate:v.playbackRate,visible:!!visible,hidden:d.hidden,ad:!!v.closest('.ad-showing,.ad-interrupting'),dropped:v.getVideoPlaybackQuality?.().droppedVideoFrames}:null)})();`;
         mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(code),false);
       } catch (_) { done(null); }
     });
@@ -67,7 +72,7 @@
       samples.push({MiB:p.mem,cpu:ns/(p.t-prev.t)/10000}); prev=p;
       if (b) frames.push(await media(b));
     }
-    const first=frames[0], good=!b || frames.every((f,i)=>f && !f.paused && !f.hidden && !f.ad && f.width>0 && f.height>0 && f.rate===1 &&
+    const first=frames[0], good=!b || frames.every((f,i)=>f && f.visible && f.exposed && !f.paused && !f.hidden && !f.ad && f.width>0 && f.height>0 && f.rate===1 &&
       f.width===first.width && f.height===first.height && (!i || f.time>frames[i-1].time));
     const after=video.diagnostics?.().performance || {};
     const previewWork=Object.fromEntries(['scans','dirtyInspections','paintWakeups','frames','captureMs','bytes','paintPasses','skippedFrames','failures']

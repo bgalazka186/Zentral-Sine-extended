@@ -759,10 +759,7 @@
         }
         for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
-      function refreshCard() {
-        if (!deps.box) return;
-        const isEnlarged =
-          enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
+      function arrangeControls(isEnlarged) {
         const layout = deps.box._toolLayout;
         if (layout) {
           const side = !isEnlarged;
@@ -779,6 +776,12 @@
             else deps.playButton.after(...buttons);
           }
         }
+      }
+      function refreshCard() {
+        if (!deps.box) return;
+        const isEnlarged =
+          enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
+        arrangeControls(isEnlarged);
         captionLayout.apply({
           box: deps.box,
           picture: deps.picture,
@@ -1416,6 +1419,7 @@
         wakePaint,
         renderOptions,
         renderSidebarSources,
+        arrangeControls,
         refreshCard,
         control,
         directControl,
