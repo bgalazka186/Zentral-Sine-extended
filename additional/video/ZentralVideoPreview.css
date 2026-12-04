@@ -1065,13 +1065,18 @@
 #zentral-video-watch-queue .zvp-queue-poster-meta { opacity: .75; font-variant-numeric: tabular-nums; }
 /* Skip targets: invisible until the strip itself is hovered or focused, so the picture is
    never obstructed. They are thin edge strips, not the whole third. */
+/* Above the poster (z-index 1) so the strips exist the moment the card does, not only once
+   a player is up: the owner's "no +10 button to click" came from strips buried under the
+   poster, which is the state a mode-poster card sits in. */
 #zentral-video-watch-queue .zvp-queue-edge {
-  position: absolute; top: 0; bottom: 0; width: 44px; z-index: 2;
+  position: absolute; top: 0; bottom: 0; width: 44px; z-index: 3;
   display: flex; align-items: center; justify-content: center;
   border: 0; background: transparent; color: #fff; cursor: pointer;
   font: 600 20px/1 system-ui; opacity: 0;
   transition: opacity .12s ease;
 }
+/* A strip with nothing to seek (no player yet, a live channel) must not look pressable. */
+#zentral-video-watch-queue .zvp-queue-edge[aria-disabled="true"] { pointer-events: none; opacity: 0 !important; }
 #zentral-video-watch-queue .zvp-queue-edge-back { left: 0; }
 #zentral-video-watch-queue .zvp-queue-edge-forward { right: 0; }
 /* Only the strip itself reveals itself. It stays hit-testable (it is a transparent 44 px

@@ -4091,7 +4091,14 @@
         // bar moves on the press instead of on the following poll.
         function sendTransport(command) {
           const hit = queueMedia();
-          if (!hit) return false;
+          if (!hit) {
+            // Silence here was the bug: with no actor, `queueMedia()` stayed null and every
+            // press did nothing at all, with no message. Say which part is missing.
+            notifyQueue(watchBrowser
+              ? t("The player is not answering")
+              : t("No player yet: press play first"));
+            return false;
+          }
           if (command.action === 'seek' && Number.isFinite(command.value)) {
             watchState.time = command.value;
           } else if (command.action === 'toggle') {
@@ -4107,13 +4114,13 @@
             id: hit.id, action: command.action, value: command.value,
             pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
           }).then(data => {
-            if (!data) return;
+            if (!data) { notifyQueue(t("The player refused that control")); return; }
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;
             if (typeof data.muted === 'boolean') watchState.muted = data.muted;
             watchControls();
-          }).catch(() => {});
+          }).catch(() => { notifyQueue(t("The player refused that control")); });
           return true;
         }
         // The embed's own media element, as the actor last described it. Its id is stable for
@@ -4134,10 +4141,37 @@
           } catch (_) {}
           return null;
         }
-        function actorQuery(name, data) {
+        // THE QUEUE'S CLOCK DOES NOT DEPEND ON THE CAPTURE BRIDGE. `ensureActor()` was only
+        // ever called by the scan, and only when `liveBridgeEnabled() && rendererChoice() ∈
+        // {auto,native,stream}` — so with the experimental bridge disabled (the default, and
+        // what `Experimental Video Bridge disabled in settings` in the card's own status line
+        // said) the window actor was NEVER registered, `getActor()` returned nothing, and
+        // every `State`/`Control` the queue sent became `null`: the bar never moved, ±10 s and
+        // seeks did nothing, and the only transport left was YouTube's own UI in the embed.
+        let queueActorTried = false;
+        function ensureQueueActor() {
+          if (queueActorTried) return true;
+          queueActorTried = true;
+          try {
+            // This is the card's own public path to registration (it is what the scan calls).
+            window.ZentralVideoPreview?.ensureActor?.();
+          } catch (error) { watchFailed('queue actor could not be registered', error); }
+          return true;
+        }
+        function queueActor() {
+          ensureQueueActor();
           const global = queueGlobal();
-          if (!global) return Promise.resolve(null);
-          try { return global.getActor(ACTOR).sendQuery(name, data); } catch (_) { return Promise.resolve(null); }
+          if (!global) return null;
+          try { return global.getActor(ACTOR) || null; } catch (_) { return null; }
+        }
+        function actorQuery(name, data) {
+          const actor = queueActor();
+          if (!actor) return Promise.resolve(null);
+          // The actor renews its document lease from the message payload. The queue used to
+          // send nothing, so the lease was never taken and a preview-only path could refuse
+          // the request after 15 s. The queue's clock is not an experiment preview.
+          const payload = Object.assign({}, data, { experimentalEnabled: true });
+          try { return actor.sendQuery(name, payload); } catch (_) { return Promise.resolve(null); }
         }
         // Poll the embed's clock. This replaces the frame-script reporter: it also notices a
         // provider-side "next video", a pause made in the frame and the end of the video.
@@ -4431,6 +4465,7 @@
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
             summary, edit, up, down, mark, shuffle, noticeText, retry, openSite,
+            edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
           edit.addEventListener('click', () => { ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls(); });
@@ -4479,6 +4514,11 @@
           if (watchAudioOnly && ready) watchCard.setAttribute('data-audio-only','true');
           else watchCard.removeAttribute('data-audio-only');
           ui.poster.hidden = ready && !watchAudioOnly;
+          // With no player (poster, a mode verdict) the strips have nothing to seek: they are
+          // present in the DOM, reachable, but not pretending to work.
+          try {
+            for (const edge of ui.edges || []) edge.setAttribute('aria-disabled', String(!ready));
+          } catch (_) {}
           if (ui.poster.hidden) ui.poster.setAttribute('tabindex','-1');
           else {
             ui.poster.removeAttribute('tabindex');
@@ -5390,6 +5430,10 @@
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // The queue registers the same window actor the capture bridge uses, because its
+          // clock and every transport control read that actor. Published so the card that
+          // owns the transport (and the triage paste) can ask for it explicitly.
+          ensureActor: () => { try { return ensureActor(); } catch (_) { return false; } },
           // Console/live-check only: every video tab the last scan found, so one sleeping tab
           // can be played in the embed on its own: playUrl() with the url this returns.
           scannedItems: () => sources.map(source => ({

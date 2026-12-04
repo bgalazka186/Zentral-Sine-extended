@@ -112,8 +112,12 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   const library = read("additional/library/ZentralLibraryResize.uc.js");
   for (const m of library.matchAll(/const noteText =\s*\n?\s*"((?:[^"\\]|\\.)*)"/g)) known.add(JSON.parse('"' + m[1] + '"'));
   const video = read("additional/video/ZentralVideoPreview.uc.js");
+  // `t(` and the literal may sit on different lines (a conditional inside the call is a real
+  // shape). A one-line-only regex reported the string as unused, which is a false alarm in
+  // the direction that hides a genuine gap.
+  const tLiteral = /\bt\(\s*(?:\n\s*)?(?:"([^"]+)"|(?:[^\n]*\n\s*)?:\s*"([^"]+)")/g;
   for (const text of [video, read("additional/video/controllers/ZentralVideoSidebar.js")])
-    for (const m of text.matchAll(/\bt\("([^"]+)"\)/g)) known.add(m[1]);
+    for (const m of text.matchAll(tLiteral)) known.add(m[1] ?? m[2]);
   for (const block of ["function methodName(mode)", "function methodDescription(mode)"]) {
     const from = video.indexOf(block);
     const to = video.indexOf("}\n", from);
