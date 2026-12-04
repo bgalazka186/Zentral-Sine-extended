@@ -1148,15 +1148,25 @@
 /* The big view is 1280 px wide: there, the whole toolbar is one line again. */
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { flex-wrap: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls button {
-  /* Shrinkable, not fixed: 26 px at sidebar width, smaller (never below 16 px) when the row
-     is full. `flex-basis` is the 26 px ideal and `flex-shrink` is what keeps one row. */
-  flex: 0 1 26px; width: 26px; height: 26px; min-width: 16px; padding: 0;
+  /* Shrinkable, not fixed. A 26 px ideal does not fit a 153 px stage: eight buttons in one row
+     need a floor of about (153 - 7*2 gaps) / 8 = 17 px, and the floor used to be 16 beside a
+     `width` the flexbox will not shrink below -- so the row overflowed and wrapped. `min-width`
+     is now the same as `width` and small enough for the narrowest card the stage can produce,
+     and the glyphs are scaled by `font-size` so they stay legible at that size. */
+  flex: 0 1 26px; width: 26px; height: 26px; min-width: 12px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   overflow: hidden;
   border-radius: var(--zl-radius,4px); font: 500 12px/1 system-ui;
 }
-/* Glyphs stay inside the button instead of spilling out of it when it shrinks. */
+/* Glyphs stay inside the button instead of spilling out of it when it shrinks, and they get
+   smaller with it rather than being clipped away. */
 #zentral-video-watch-queue .zvp-queue-controls button > * { max-width: 100%; overflow: hidden; }
+#zentral-video-watch-queue .zvp-queue-controls { font-size: 10px; }
+#zentral-video-watch-queue .zvp-queue-controls button:not([aria-pressed]) { font-size: 11px; }
+/* The gaps tighten on a narrow card before anything is allowed to wrap. */
+#zentral-video-watch-queue .zvp-queue-controls,
+#zentral-video-watch-queue .zvp-queue-row-main,
+#zentral-video-watch-queue .zvp-queue-row-more { column-gap: 2px; }
 #zentral-video-watch-queue .zvp-queue-controls button[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-controls button[aria-pressed="true"] {
   background: color-mix(in srgb,currentColor 24%,transparent);

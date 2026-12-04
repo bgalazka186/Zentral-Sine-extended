@@ -4666,6 +4666,7 @@
             const b = watchBrowser = watchLease.browser;
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
+            clearQueueBoxSize(b);
             // YouTube's own UI is drawn at the child document's zoom, so the picture is fitted
             // by zooming the browser OUT rather than by cropping the stage: its buttons get
             // smaller too, which is the whole point (the owner could not hit them at 320 px).
@@ -4717,13 +4718,23 @@
           // THE BOX STAYS THE SIZE OF THE STAGE. An earlier version grew it by 1/zoom to
           // "keep a full frame" — but zoom already keeps the picture at the same on-screen
           // size, so the box was a second, redundant enlargement: 1.6x the stage, clipped by
-          // it, and the owner saw a bigger picture cut off by the card. Clear any size a
-          // previous session left behind (this build could have written one) and let CSS own
-          // the geometry.
+          // it, and the owner saw a bigger picture cut off by the card.
+          // A live window that has been through several hot reloads measured the browser at
+          // 161.29% with no code in this tree writing it, so this does not assume it knows who
+          // set it: any inline size on a queue browser is wrong, whatever produced it.
+          clearQueueBoxSize(target);
+          return true;
+        }
+        // One place that says "CSS owns this box", fed by both the zoom and the open path.
+        function clearQueueBoxSize(browser) {
+          const target = browser || watchBrowser;
+          const style = target?.style;
+          if (!style) return false;
           try {
-            target.style.removeProperty('width');
-            target.style.removeProperty('height');
-          } catch (_) {}
+            for (const prop of ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height']) {
+              if (style.getPropertyValue(prop)) style.removeProperty(prop);
+            }
+          } catch (_) { return false; }
           return true;
         }
 

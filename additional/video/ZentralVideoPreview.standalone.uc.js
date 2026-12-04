@@ -2120,13 +2120,16 @@ const __zentralEmbeddedLoader = (function () {
             continue;
           if (media.localName !== "video") continue;
           const rect = media.getBoundingClientRect();
-          const x = Math.max(0, rect.left),
-            y = Math.max(0, rect.top);
-          const width = Math.min(win.innerWidth, rect.right) - x;
-          const height = Math.min(win.innerHeight, rect.bottom) - y;
+          // The provider's ORIGINAL size, not the decoded one. A canvas source reports
+          // videoWidth 0 (it has no intrinsic size), so the decoded size rejected every canvas
+          // video before it was ever identified -- one of the ways a source could exist on the
+          // page and still never be found. The element's box is what tells a decorative 40 px
+          // clip from a player.
+          const width = Math.min(win.innerWidth, rect.right) - Math.max(0, rect.left);
+          const height = Math.min(win.innerHeight, rect.bottom) - Math.max(0, rect.top);
           if (
-            media.videoWidth < 240 ||
-            media.videoHeight < 135 ||
+            width < 240 ||
+            height < 135 ||
             (Number.isFinite(media.duration) &&
               media.duration > 0 &&
               media.duration < 8) ||
@@ -7103,7 +7106,23 @@ const __zentralEmbeddedLoader = (function () {
       // The frame-script bridge is gone from current Gecko (no messageManager), so every
       // control the enlarged preview or the sidebar sent through `query` was inert. The
       // registered content actor answers the same kinds; this is the one transport.
-      const ACTOR_KINDS = new Set(["List", "Control", "Caption", "Health"]);
+      // EVERY kind the actor implements goes through the actor. `Capture` was missing here
+      // while the actor has had a `Capture` case all along, so every video frame took the
+      // legacy frame-script path instead: that channel no longer exists in this build, so the
+      // request sat for 1.5 s and failed with "No response from browser content frame",
+      // rendering fell back to page snapshots, and with no picture on screen there was nothing
+      // to snapshot -- the owner's "the clone feature is disabled and it does not find it".
+      // Keep this list in step with the actor's own `receiveMessage` switch.
+      const ACTOR_KINDS = new Set([
+        "List",
+        "Control",
+        "Caption",
+        "Health",
+        "Capture",
+        "Ready",
+        "Probe",
+        "State",
+      ]);
       function actorBridge(browser) {
         return {
           async send(kind, data) {
@@ -12400,6 +12419,7 @@ __zentralShim.register = function (def) {
             const b = watchBrowser = watchLease.browser;
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
+            clearQueueBoxSize(b);
             // YouTube's own UI is drawn at the child document's zoom, so the picture is fitted
             // by zooming the browser OUT rather than by cropping the stage: its buttons get
             // smaller too, which is the whole point (the owner could not hit them at 320 px).
@@ -12451,13 +12471,23 @@ __zentralShim.register = function (def) {
           // THE BOX STAYS THE SIZE OF THE STAGE. An earlier version grew it by 1/zoom to
           // "keep a full frame" — but zoom already keeps the picture at the same on-screen
           // size, so the box was a second, redundant enlargement: 1.6x the stage, clipped by
-          // it, and the owner saw a bigger picture cut off by the card. Clear any size a
-          // previous session left behind (this build could have written one) and let CSS own
-          // the geometry.
+          // it, and the owner saw a bigger picture cut off by the card.
+          // A live window that has been through several hot reloads measured the browser at
+          // 161.29% with no code in this tree writing it, so this does not assume it knows who
+          // set it: any inline size on a queue browser is wrong, whatever produced it.
+          clearQueueBoxSize(target);
+          return true;
+        }
+        // One place that says "CSS owns this box", fed by both the zoom and the open path.
+        function clearQueueBoxSize(browser) {
+          const target = browser || watchBrowser;
+          const style = target?.style;
+          if (!style) return false;
           try {
-            target.style.removeProperty('width');
-            target.style.removeProperty('height');
-          } catch (_) {}
+            for (const prop of ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height']) {
+              if (style.getPropertyValue(prop)) style.removeProperty(prop);
+            }
+          } catch (_) { return false; }
           return true;
         }
 

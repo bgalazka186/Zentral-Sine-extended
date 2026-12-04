@@ -431,13 +431,16 @@
             continue;
           if (media.localName !== "video") continue;
           const rect = media.getBoundingClientRect();
-          const x = Math.max(0, rect.left),
-            y = Math.max(0, rect.top);
-          const width = Math.min(win.innerWidth, rect.right) - x;
-          const height = Math.min(win.innerHeight, rect.bottom) - y;
+          // The provider's ORIGINAL size, not the decoded one. A canvas source reports
+          // videoWidth 0 (it has no intrinsic size), so the decoded size rejected every canvas
+          // video before it was ever identified -- one of the ways a source could exist on the
+          // page and still never be found. The element's box is what tells a decorative 40 px
+          // clip from a player.
+          const width = Math.min(win.innerWidth, rect.right) - Math.max(0, rect.left);
+          const height = Math.min(win.innerHeight, rect.bottom) - Math.max(0, rect.top);
           if (
-            media.videoWidth < 240 ||
-            media.videoHeight < 135 ||
+            width < 240 ||
+            height < 135 ||
             (Number.isFinite(media.duration) &&
               media.duration > 0 &&
               media.duration < 8) ||

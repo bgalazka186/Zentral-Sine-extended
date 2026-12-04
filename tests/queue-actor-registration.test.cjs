@@ -91,7 +91,10 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   const button = css.slice(css.indexOf(".zvp-queue-controls button {"));
   const rule = button.slice(0, button.indexOf("}"));
   assert.match(rule, /flex:\s*0 1 26px/, "the button starts at 26 px and may shrink");
-  assert.match(rule, /min-width:\s*16px/, "shrink has a floor: a 4 px target is not a control");
+  // The floor has to be low enough for the narrowest card: a 153 px stage leaves 17.4 px per
+  // button for eight buttons and 2 px gaps, so a 16 px floor beside a 26 px `width` still
+  // overflowed and wrapped. It is 12 px, which is small but still a target.
+  assert.match(rule, /min-width:\s*12px/, "shrink has a floor small enough for the narrowest stage");
   ok("the toolbar shrinks instead of wrapping to a second row");
 }
 // (b) Zoom: the provider's own UI is drawn at the child document's zoom, so the embed is fitted
@@ -108,7 +111,10 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   // must be left to CSS, and any size written by an earlier session is cleared.
   assert.ok(!/100 \/ zoom|100\/zoom/.test(body),
     "the box must not be grown by 1/zoom: that is the enlargement that got clipped");
-  assert.match(body, /removeProperty\('width'\)/, "a size left behind by the old code is cleared");
+  assert.match(body, /clearQueueBoxSize\(target\)/, "the box size is cleared, whatever wrote it");
+  const clear = card.slice(card.indexOf("function clearQueueBoxSize(browser)")).slice(0, 900);
+  assert.match(clear, /removeProperty\(prop\)/, "every size property is removed, not just width");
+  assert.match(clear, /'min-height'/, "min/max sizes count too: any inline size is wrong here");
   const open = card.slice(card.indexOf("const b = watchBrowser = watchLease.browser;"));
   assert.match(open.slice(0, 900), /applyQueueZoom\(b\)/, "and applies it the moment the embed opens");
   ok("the embed is zoomed out so the provider's own controls are clickable");

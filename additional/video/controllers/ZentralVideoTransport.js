@@ -191,7 +191,23 @@
       // The frame-script bridge is gone from current Gecko (no messageManager), so every
       // control the enlarged preview or the sidebar sent through `query` was inert. The
       // registered content actor answers the same kinds; this is the one transport.
-      const ACTOR_KINDS = new Set(["List", "Control", "Caption", "Health"]);
+      // EVERY kind the actor implements goes through the actor. `Capture` was missing here
+      // while the actor has had a `Capture` case all along, so every video frame took the
+      // legacy frame-script path instead: that channel no longer exists in this build, so the
+      // request sat for 1.5 s and failed with "No response from browser content frame",
+      // rendering fell back to page snapshots, and with no picture on screen there was nothing
+      // to snapshot -- the owner's "the clone feature is disabled and it does not find it".
+      // Keep this list in step with the actor's own `receiveMessage` switch.
+      const ACTOR_KINDS = new Set([
+        "List",
+        "Control",
+        "Caption",
+        "Health",
+        "Capture",
+        "Ready",
+        "Probe",
+        "State",
+      ]);
       function actorBridge(browser) {
         return {
           async send(kind, data) {
