@@ -14091,6 +14091,46 @@ __zentralShim.register = function (def) {
   if (window.ZentralMediaPlayer) return;
   let current = null, observer = null;
   const listeners = new Set();
+  // Keep timestamps, not paused players. Session-only (including private windows), bounded LRU.
+  const positions = new Map();
+  let detachProgress = null;
+  const progressMessage = 'Zentral:ManagedVideoProgress';
+  function trackProgress(lease) {
+    const mm = lease.browser.messageManager;
+    if (!mm?.loadFrameScript || !mm.addMessageListener || lease.src.includes('?channel=')) return;
+    const receive = ({ data }) => {
+      if (current !== lease || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
+      positions.delete(lease.src);
+      if (!data.ended && data.seconds > 0) positions.set(lease.src, Math.floor(data.seconds));
+      if (positions.size > 256) positions.delete(positions.keys().next().value);
+    };
+    mm.addMessageListener(progressMessage, receive);
+    detachProgress = () => mm.removeMessageListener(progressMessage, receive);
+    // Listen in this player's document only. No timer, no tab inspection. One small IPC
+    // checkpoint per second of playback; seeks, pause and completion flush immediately.
+    function frame() {
+      let last = -1, played = false;
+      const report = event => {
+        const v = event.target;
+        if (!event.isTrusted || v?.localName !== 'video' || v.ownerDocument !== content.document ||
+            v.closest('.ad-showing, .ad-interrupting') || !Number.isFinite(v.duration)) return;
+        if (event.type === 'playing') { played = true; return; }
+        if (!played && event.type !== 'seeked') return;
+        const seconds = v.currentTime;
+        if (!Number.isFinite(seconds) || (event.type === 'timeupdate' && Math.floor(seconds) === last)) return;
+        last = Math.floor(seconds);
+        sendAsyncMessage('Zentral:ManagedVideoProgress', { seconds, ended: v.ended });
+      };
+      for (const type of ['playing','timeupdate','pause','seeked','ended']) addEventListener(type, report, true);
+    }
+    mm.loadFrameScript('data:application/javascript,' + encodeURIComponent('(' + frame.toString() + ')()'), true);
+  }
+  function resumeURL(src) {
+    const seconds = positions.get(src);
+    if (!seconds) return src;
+    if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
+    return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
+  }
   function notify() {
     for (const fn of listeners) try { fn(current); } catch (e) { console.warn('[ZentralMediaPlayer]', e); }
   }
@@ -14110,6 +14150,8 @@ __zentralShim.register = function (def) {
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
+    try { detachProgress?.(); } catch (_) {}
+    detachProgress = null;
     observer?.disconnect();
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
@@ -14133,7 +14175,8 @@ __zentralShim.register = function (def) {
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
         options.referrerInfo = info;
       }
-      browser.loadURI(services.io.newURI(src),options);
+      browser.loadURI(services.io.newURI(resumeURL(src)), options);
+      trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify(); return lease;
     } catch (e) { release(lease); throw e; }

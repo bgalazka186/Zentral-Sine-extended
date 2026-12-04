@@ -16,3 +16,23 @@ assert.equal(active,b); assert.equal(high,1); assert.equal(owner.release(a),fals
 b.browser.isConnected = false; observe(); assert.equal(active,null); assert.equal(live,0);
 fail = true; assert.throws(()=>owner.open(opts,services),/navigation/); assert.equal(live,0); assert.equal(owner.current,null);
 off(); console.log('PASS managed player lifetime, stale release, subscriber replay, failed navigation and host removal');
+// Replacing A with B releases A, but does not lose the last playback checkpoint.
+fail = false;
+let listener, removed = 0, throttleScript, navigated;
+const create = scope.document.createXULElement;
+scope.document.createXULElement = () => Object.assign(create(), {
+  loadURI(uri) { navigated = uri; }, messageManager: {
+    addMessageListener(name, fn) { listener = fn; }, removeMessageListener() { removed++; },
+    loadFrameScript(uri) { throttleScript = decodeURIComponent(uri.split(',').slice(1).join(',')); }
+  }
+});
+const vod = {...opts, src:'https://player.twitch.tv/?video=v123&parent=player.twitch.tv&autoplay=true'};
+owner.open(vod,services); listener({data:{seconds:83.8}});
+const stale = listener; owner.open(opts,services); stale({data:{seconds:2}});
+assert.equal(navigated,opts.src,'live stream has no VOD offset');
+owner.open({...vod,owner:'queue'},services); assert.equal(navigated,vod.src+'&time=0h1m23s');
+listener({data:{seconds:85,ended:true}}); owner.release(owner.current);
+owner.open(vod,services); assert.equal(navigated,vod.src,'finished VOD restarts');
+assert.ok(removed>=2); assert.equal(high,1);
+assert.doesNotMatch(throttleScript,/setInterval|setTimeout/);
+console.log('PASS VOD handoff, stale checkpoint isolation, live edge and replay after completion');
