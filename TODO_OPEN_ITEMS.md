@@ -5,8 +5,19 @@ Done items are deleted from here, not ticked. Tags: **[ME]** the assistant can d
 real Zen, **[DECIDE]** a choice the owner must make first. Each block lists its steps in the order to do them.
 Section 8 collects every question; section 9 has the assistant's own proposals.
 
-Order of work (proposed, owner may reorder): 1 Performance program -> 4 Zen 1.25b / Little Zen -> 3 Notes (export with pictures,
-learning from zen-notes) -> 2 Media (mini player, YouTube folder playlist, video in notes) -> 5 Translation leftovers.
+## Next up: one lightweight watch queue (first in execution order)
+
+Goal: watch a video without running its full site or waking the other tabs. “Group” here means **the YouTube group Zentral already creates**, not an arbitrary Zen folder. These slices bring §§2.1–2.3 together. Verify each before starting the next.
+
+1. **Playback lifetime [ME].** One Zentral-managed player per window, independent of Notes redraws. Load a poster, leave the note, return: same playback, no second browser. Loading another releases the first. Pause keeps it loaded; **Unload video** releases it and leaves the Markdown alone. Keep Notes usable when Video is disabled.
+2. **Video handoff [ME].** Register/unregister that source on player start/stop, without waiting for a tab change or waking other tabs. When the original is actually visible, avoid duplicate preview work; when clipped by the reader, hidden or playing in the background, Video can take over. Verify partial scroll, close/reopen and unload.
+3. **Queue core [ME].** Snapshot ordered titles and allow-listed URLs from metadata only. Start with play/next/previous and an end-of-item signal; advance only in explicit playlist mode. No remote thumbnails, preload or full-site fallback. Keep watched tabs by default; shuffle and watched markers can follow after the basic queue works.
+4. **Groups card [ME].** Add a compact, keyboard-accessible **Play group in Video** action *on the existing Zentral group card*, beside its other actions, only for eligible groups. Use this group's order, not every YouTube tab in the window. Building/advancing the queue must not select, wake or close source tabs. Test mixed URLs, sleeping tabs and an empty group.
+5. **Notes as a second input [ME].** Offer **Play embeds in Video** in the note menu. Feed the same queue from explicit embeds in reading order; ordinary links stay links. A normal poster click plays only that item. Reuse an already playing item rather than starting another decoder.
+6. **DEMO and console regression [ME → OWNER].** Add an opt-in DEMO watchlist with two distinct YouTube VODs, a Twitch embed and a plain link as a negative control. Build a Browser Console scenario that opens only the fixture, starts the queue, switches notes, checks Video's source, advances, unloads and reopens. Assert zero players before click/after unload, one during playback, no tab wakeups, no queue entry for the plain link. Report structural failures separately from provider/network SKIPs. Restore prior view and clean up test-owned state even on failure; don't interrupt an existing session.
+7. **Resource acceptance [ME → OWNER].** Provide a separate opt-in console A/B run: same VOD, resolution, playback period and player visibility, full watch tab vs embedded player, with other group tabs asleep in both runs. Sample an idle baseline, warm up, measure process memory and CPU-time deltas over equal windows, then measure after unload. Repeat in reversed order. Report medians, loaded-tab/player counts and unavailable counters. Compare *playing* runs, not a blocked player vs a playing site. This tests the savings hypothesis; it needn't wait for §1.11's Task Manager investigation.
+
+**Other related work:** Keep §4.2–4.4 together as one Little Zen validation pass (capture → JS gate → CSS check). Combine §1.5 experiments with the §1.6 performance probe so a change is judged against the same baseline. Keep unrelated Notes export and translation work separate. After the queue, resume the remaining performance, compatibility, Notes and translation items.
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)
@@ -217,9 +228,7 @@ Design points: a play queue; "mini" and "audio" modes; pause when a game starts 
 
 ### 2.2 Tab-group hook: a YouTube folder becomes a playlist (owner request)
 
-Hook in the tab groups module: a folder whose name (or colour tag) is chosen as "playlist" supplies its video tabs to the mini player as a queue: play,
-next, previous, shuffle, mark watched, and the tabs themselves stay unloaded (sleeping) while the mini player plays. **[DECIDE]** how a folder is marked and
-whether the tabs are consumed, kept or removed as they play.
+Use the existing Zentral YouTube group card as the entry point. See **Next up**, steps 3–4, for delivery order and sleeping-tab guarantees. No folder naming or colour convention is required.
 
 ### 2.3 Video pasted into a note (owner request)
 
@@ -383,7 +392,7 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 - Q7. Is hardware acceleration on, and which GPU and Windows version?
 - Q8. Which Transparent Zen features are on (blur, animations, compact sidebar type)? Which Arc blur values do you use?
 - Q9. Mini player: may it need an external program (mpv + yt-dlp), or must everything live inside the browser?
-- Q10. Mini player and playlist: should a YouTube folder be marked by its name, its colour, or a menu action? Should played tabs stay, sleep or be removed?
+- Q10. Playlist entry point settled: the existing Zentral YouTube group card. Proposed default: keep watched tabs; any destructive cleanup is a separate explicit action.
 - Q11. Priority: performance, mini player, video in notes, export with pictures, translation: which order? (The proposed order is at the top.)
 - Q12. Hardcore mode: for "core functionality" I propose to keep reminders scheduling, panels open/close, Triple View recovery, the cheap layout pass, the Settings window and Notes editing, and switch off the rest. Agree?
 - Q13. Light profile: may Boost change the other mods' preferences (with a visible list and one-click undo)?
