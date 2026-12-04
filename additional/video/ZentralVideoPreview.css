@@ -972,6 +972,35 @@
   display: none !important;
 }
 
-#zentral-video-watch-queue { padding: 6px; border-radius: 8px; background: var(--toolbar-bgcolor); min-width: 0; }
-#zentral-video-watch-queue browser { display: block; width: 100%; aspect-ratio: 16 / 9; }
-#zentral-video-watch-queue .zvp-queue-controls { font-size: .85em; overflow-wrap: anywhere; }
+/* Match the sidebar widgets' small caps header, quiet edge and numeric metadata.
+   No blur or animated surface on a playing video. Keep compact/overlay controls intact. */
+:is(#zentral-video-preview, #zentral-video-watch-queue) .zvp-card-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  min-width: 0; padding: 4px 7px; font: 600 10px/1.25 system-ui;
+  text-transform: uppercase; letter-spacing: .05em;
+}
+:is(#zentral-video-preview, #zentral-video-watch-queue) .zvp-card-meta {
+  font-weight: 500; font-variant-numeric: tabular-nums; opacity: .75; letter-spacing: normal; text-transform: none;
+}
+#zentral-video-preview:is([data-enlarged], [data-compact-card]) .zvp-card-head { display: none; }
+#zentral-video-preview:not([data-enlarged]):not([data-compact-card]) .zentral-video-preview-bar {
+  flex-wrap: wrap !important; /* narrow sidebars: don't clip the last enabled action */
+}
+#zentral-video-watch-queue {
+  box-sizing: border-box; display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px;
+  width: 100%; min-width: 0; padding: 6px; border-radius: var(--zvp-radius, 10px);
+  border: 1px solid var(--zl-button-border-color, color-mix(in srgb,currentColor 12%,transparent));
+  background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor)));
+  color: var(--zl-video-text, inherit); font-family: system-ui;
+}
+#zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
+#zentral-video-watch-queue browser { order: 1; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--zl-radius,4px); }
+#zentral-video-watch-queue .zvp-queue-item { order: 2; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#zentral-video-watch-queue .zvp-queue-controls { order: 3; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; }
+#zentral-video-watch-queue button {
+  appearance: none; min-width: 0; padding: 4px; border: 0; border-radius: var(--zl-radius,4px);
+  color: inherit; background: color-mix(in srgb,currentColor 8%,transparent); font: 500 11px/1.3 system-ui;
+}
+#zentral-video-watch-queue button:hover:not(:disabled) { background: color-mix(in srgb,currentColor 16%,transparent); }
+#zentral-video-watch-queue button:disabled { opacity: .45; }
+#zentral-video-watch-queue button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

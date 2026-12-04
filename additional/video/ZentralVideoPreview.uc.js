@@ -3610,20 +3610,32 @@
         }
         function watchControls(status = '') {
           if (!watchCard) return;
-          watchCard.querySelector('.zvp-queue-controls')?.remove();
-          const row = document.createElement('div'); row.className = 'zvp-queue-controls';
-          const item = watchItems[watchIndex];
-          const label = document.createElement('div'); label.textContent = `${watchIndex+1}/${watchItems.length} · ${item.title}${status ? ' · '+status : ''}`;
-          row.append(label);
-          const button = (text, action, disabled) => {
-            const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.disabled = !!disabled;
-            b.addEventListener('click', action); row.append(b);
-          };
-          button('Previous', () => playWatch(watchIndex-1), !watchIndex);
-          button(watchBrowser ? 'Unload video' : 'Play', () => { if (watchBrowser) { unloadWatch(); watchControls(); } else playWatch(watchIndex); });
-          button('Next', () => playWatch(watchIndex+1), watchIndex+1 >= watchItems.length);
-          button('Close queue', closeWatch);
-          watchCard.append(row);
+          // Mount controls once. Next/Previous update the same focusable nodes and
+          // never reparent the remote browser when the title or position changes.
+          let ui = watchCard._controls;
+          if (!ui) {
+            const el = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
+            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = 'Watch queue';
+            const position = el('span', 'zvp-card-meta'); head.append(name, position);
+            const label = el('div', 'zvp-queue-item'); label.setAttribute('role', 'status');
+            const row = el('div', 'zvp-queue-controls');
+            const button = (text, action) => {
+              const b = el('button', ''); b.type = 'button'; b.textContent = text;
+              b.addEventListener('click', action); row.append(b); return b;
+            };
+            const prev = button('Previous', () => playWatch(watchIndex-1));
+            const toggle = button('Play', () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
+            const next = button('Next', () => playWatch(watchIndex+1));
+            button('Close queue', closeWatch);
+            watchCard.append(head, label, row);
+            ui = watchCard._controls = { position, label, prev, toggle, next };
+          }
+          ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
+          ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
+          ui.label.title = ui.label.textContent;
+          ui.prev.disabled = !watchIndex;
+          ui.next.disabled = watchIndex+1 >= watchItems.length;
+          ui.toggle.textContent = watchBrowser ? 'Unload video' : 'Play';
         }
         function playWatch(index) {
           if (!enabled() || !watchItems[index]) return false;

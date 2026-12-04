@@ -5821,7 +5821,13 @@ const __zentralEmbeddedLoader = (function () {
           deps.playButton.after(skipButtons[0], skipButtons[1]);
           deps.box._skipBackButton = skipButtons[0];
           deps.box._skipForwardButton = skipButtons[1];
+          const head = document.createElement("div");
+          head.className = "zvp-card-head";
+          const heading = document.createElement("strong"); heading.textContent = "Video";
+          const count = document.createElement("span"); count.className = "zvp-card-meta";
+          head.append(heading, count); deps.box._sourceCount = count;
           deps.box.append(
+            head,
             deps.sourceList,
             deps.sourceCapabilities,
             deps.picture,
@@ -6039,31 +6045,38 @@ const __zentralEmbeddedLoader = (function () {
           );
       }
       function renderSidebarSources() {
-        if (!deps.sourceList) return;
-        const scrollTop = deps.sourceList.scrollTop;
-        const fragment = document.createDocumentFragment();
+        const list = deps.sourceList;
+        if (!list) return;
+        // A scan returns fresh source objects even if the media didn't change. Reuse
+        // buttons by media identity; a status refresh must not discard keyboard focus.
+        const rows = list._sourceRows || (list._sourceRows = new Map());
+        const keep = new Set();
+        let index = 0;
         for (const source of deps.sources) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "zentral-video-preview-source";
-          button.setAttribute("role", "option");
-          button.setAttribute(
-            "aria-selected",
-            deps.sameSource(source, deps.current) ? "true" : "false",
-          );
-          button.textContent = deps.sourceLabel(source);
-          button.title = button.textContent;
-          button.addEventListener("click", () => {
-            deps.box.removeAttribute("data-source-menu");
-            deps.box
-              .querySelector('[aria-haspopup="listbox"]')
-              ?.setAttribute("aria-expanded", "false");
-            select(source);
-          });
-          fragment.appendChild(button);
+          const key = deps.sourceKey(source);
+          if (keep.has(key)) continue;
+          keep.add(key);
+          let button = rows.get(key);
+          if (!button) {
+            button = document.createElement("button");
+            button.type = "button"; button.className = "zentral-video-preview-source";
+            button.setAttribute("role", "option");
+            button.addEventListener("click", () => {
+              deps.box.removeAttribute("data-source-menu");
+              deps.box.querySelector('[aria-haspopup="listbox"]')?.setAttribute("aria-expanded", "false");
+              select(button._videoSource);
+            });
+            rows.set(key, button);
+          }
+          button._videoSource = source;
+          const label = deps.sourceLabel(source);
+          if (button.textContent !== label) { button.textContent = label; button.title = label; }
+          const selected = deps.sameSource(source, deps.current) ? "true" : "false";
+          if (button.getAttribute("aria-selected") !== selected) button.setAttribute("aria-selected", selected);
+          if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+          index++;
         }
-        deps.sourceList.replaceChildren(fragment);
-        deps.sourceList.scrollTop = scrollTop;
+        for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
       function refreshCard() {
         if (!deps.box) return;
@@ -6105,6 +6118,10 @@ const __zentralEmbeddedLoader = (function () {
             deps.cardCompact &&
             deps.featureOn(deps.COMPACT_BUTTON_PREF),
         );
+        const count = deps.sources.length;
+        const summary = count === 1 ? "1 source" : `${count} sources`;
+        if (deps.box._sourceCount && deps.box._sourceCount.textContent !== summary)
+          deps.box._sourceCount.textContent = summary;
         renderSidebarSources();
         deps.refreshRendererOptions();
         deps.sourceList.hidden = !deps.sources.length;
@@ -11068,20 +11085,32 @@ __zentralShim.register = function (def) {
         }
         function watchControls(status = '') {
           if (!watchCard) return;
-          watchCard.querySelector('.zvp-queue-controls')?.remove();
-          const row = document.createElement('div'); row.className = 'zvp-queue-controls';
-          const item = watchItems[watchIndex];
-          const label = document.createElement('div'); label.textContent = `${watchIndex+1}/${watchItems.length} · ${item.title}${status ? ' · '+status : ''}`;
-          row.append(label);
-          const button = (text, action, disabled) => {
-            const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.disabled = !!disabled;
-            b.addEventListener('click', action); row.append(b);
-          };
-          button('Previous', () => playWatch(watchIndex-1), !watchIndex);
-          button(watchBrowser ? 'Unload video' : 'Play', () => { if (watchBrowser) { unloadWatch(); watchControls(); } else playWatch(watchIndex); });
-          button('Next', () => playWatch(watchIndex+1), watchIndex+1 >= watchItems.length);
-          button('Close queue', closeWatch);
-          watchCard.append(row);
+          // Mount controls once. Next/Previous update the same focusable nodes and
+          // never reparent the remote browser when the title or position changes.
+          let ui = watchCard._controls;
+          if (!ui) {
+            const el = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
+            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = 'Watch queue';
+            const position = el('span', 'zvp-card-meta'); head.append(name, position);
+            const label = el('div', 'zvp-queue-item'); label.setAttribute('role', 'status');
+            const row = el('div', 'zvp-queue-controls');
+            const button = (text, action) => {
+              const b = el('button', ''); b.type = 'button'; b.textContent = text;
+              b.addEventListener('click', action); row.append(b); return b;
+            };
+            const prev = button('Previous', () => playWatch(watchIndex-1));
+            const toggle = button('Play', () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
+            const next = button('Next', () => playWatch(watchIndex+1));
+            button('Close queue', closeWatch);
+            watchCard.append(head, label, row);
+            ui = watchCard._controls = { position, label, prev, toggle, next };
+          }
+          ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
+          ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
+          ui.label.title = ui.label.textContent;
+          ui.prev.disabled = !watchIndex;
+          ui.next.disabled = watchIndex+1 >= watchItems.length;
+          ui.toggle.textContent = watchBrowser ? 'Unload video' : 'Play';
         }
         function playWatch(index) {
           if (!enabled() || !watchItems[index]) return false;

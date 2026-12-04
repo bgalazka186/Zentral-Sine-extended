@@ -487,7 +487,13 @@
           deps.playButton.after(skipButtons[0], skipButtons[1]);
           deps.box._skipBackButton = skipButtons[0];
           deps.box._skipForwardButton = skipButtons[1];
+          const head = document.createElement("div");
+          head.className = "zvp-card-head";
+          const heading = document.createElement("strong"); heading.textContent = "Video";
+          const count = document.createElement("span"); count.className = "zvp-card-meta";
+          head.append(heading, count); deps.box._sourceCount = count;
           deps.box.append(
+            head,
             deps.sourceList,
             deps.sourceCapabilities,
             deps.picture,
@@ -705,31 +711,38 @@
           );
       }
       function renderSidebarSources() {
-        if (!deps.sourceList) return;
-        const scrollTop = deps.sourceList.scrollTop;
-        const fragment = document.createDocumentFragment();
+        const list = deps.sourceList;
+        if (!list) return;
+        // A scan returns fresh source objects even if the media didn't change. Reuse
+        // buttons by media identity; a status refresh must not discard keyboard focus.
+        const rows = list._sourceRows || (list._sourceRows = new Map());
+        const keep = new Set();
+        let index = 0;
         for (const source of deps.sources) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "zentral-video-preview-source";
-          button.setAttribute("role", "option");
-          button.setAttribute(
-            "aria-selected",
-            deps.sameSource(source, deps.current) ? "true" : "false",
-          );
-          button.textContent = deps.sourceLabel(source);
-          button.title = button.textContent;
-          button.addEventListener("click", () => {
-            deps.box.removeAttribute("data-source-menu");
-            deps.box
-              .querySelector('[aria-haspopup="listbox"]')
-              ?.setAttribute("aria-expanded", "false");
-            select(source);
-          });
-          fragment.appendChild(button);
+          const key = deps.sourceKey(source);
+          if (keep.has(key)) continue;
+          keep.add(key);
+          let button = rows.get(key);
+          if (!button) {
+            button = document.createElement("button");
+            button.type = "button"; button.className = "zentral-video-preview-source";
+            button.setAttribute("role", "option");
+            button.addEventListener("click", () => {
+              deps.box.removeAttribute("data-source-menu");
+              deps.box.querySelector('[aria-haspopup="listbox"]')?.setAttribute("aria-expanded", "false");
+              select(button._videoSource);
+            });
+            rows.set(key, button);
+          }
+          button._videoSource = source;
+          const label = deps.sourceLabel(source);
+          if (button.textContent !== label) { button.textContent = label; button.title = label; }
+          const selected = deps.sameSource(source, deps.current) ? "true" : "false";
+          if (button.getAttribute("aria-selected") !== selected) button.setAttribute("aria-selected", selected);
+          if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+          index++;
         }
-        deps.sourceList.replaceChildren(fragment);
-        deps.sourceList.scrollTop = scrollTop;
+        for (const [key, button] of rows) if (!keep.has(key)) { button.remove(); rows.delete(key); }
       }
       function refreshCard() {
         if (!deps.box) return;
@@ -771,6 +784,10 @@
             deps.cardCompact &&
             deps.featureOn(deps.COMPACT_BUTTON_PREF),
         );
+        const count = deps.sources.length;
+        const summary = count === 1 ? "1 source" : `${count} sources`;
+        if (deps.box._sourceCount && deps.box._sourceCount.textContent !== summary)
+          deps.box._sourceCount.textContent = summary;
         renderSidebarSources();
         deps.refreshRendererOptions();
         deps.sourceList.hidden = !deps.sources.length;
