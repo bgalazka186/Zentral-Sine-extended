@@ -6293,7 +6293,12 @@
           // The queue registers the same window actor the capture bridge uses, because its
           // clock and every transport control read that actor. Published so the card that
           // owns the transport (and the triage paste) can ask for it explicitly.
-          ensureActor: () => { try { return ensureActor(); } catch (_) { return false; } },
+          // The public path (what the queue's own actor call uses) passes the scan generation, so
+          // a registration that failed earlier is retried once instead of staying dead (§10.6).
+          ensureActor: () => {
+            try { return ensureActor({ generation: scanGeneration }); }
+            catch (_) { return false; }
+          },
           // Console/live-check only: every video tab the last scan found, so one sleeping tab
           // can be played in the embed on its own: playUrl() with the url this returns.
           scannedItems: () => sources.map(source => ({

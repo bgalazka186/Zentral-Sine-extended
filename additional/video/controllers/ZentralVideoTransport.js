@@ -32,11 +32,33 @@
   window.ZentralModuleLoader.define(
     "video/ZentralVideoTransport",
     function (deps) {
-      function ensureActor() {
+      // A FAILED REGISTRATION IS NOT THE END OF THE SESSION. `deps.actorAttempted` used to be set
+      // before the try and never cleared, so one failure -- an alias or the actor system not ready
+      // in the first second, a navigation racing the call -- returned `false` forever: Discovery
+      // answered `[]` for the rest of the session and the preview fell back to still frames with
+      // nothing left to try. The owner's symptom is "the clone feature is disabled and it does not
+      // find it".
+      //   - a failure is remembered WITH ITS GENERATION, and `{ generation }` (or any later one)
+      //     allows exactly one more attempt -- a retry, not a timer and not a loop;
+      //   - a refusal that cannot change (the actor is not at an installed file:, the resource
+      //     does not resolve) is latched as permanent, because retrying it can only fail again;
+      //   - the reason stays in `methodState.actor`, which is the line the card prints.
+      let actorFailure = null; // { generation, reason, permanent }
+      function actorFailureIsPermanent(error) {
+        return /installed file|must resolve|cycle|not installed|ENOENT/i.test(String(error));
+      }
+      function ensureActor(options = {}) {
         // Discovery List queries do not require live-renderer authorization.
         // Registration is still lazy when the selected renderer is still-only.
-        if (deps.actorAttempted) return deps.actorReady;
+        if (deps.actorAttempted) {
+          if (deps.actorReady || !actorFailure) return deps.actorReady;
+          if (actorFailure.permanent) return false;
+          // The generation is the caller's clock: a later scan/navigation/mount may retry once.
+          const generation = Number(options?.generation ?? 0);
+          if (!(generation > actorFailure.generation)) return false;
+        }
         deps.actorAttempted = true;
+        const generation = Number(options?.generation ?? 0);
         try {
           // Resolve Sine's chrome package in the parent. Content processes may
           // not have its custom chrome registration; the resource substitution
@@ -87,9 +109,18 @@
             if (!String(error).includes("already registered")) throw error;
           }
           deps.actorReady = true;
+          actorFailure = null;
           deps.methodState.actor = "registered; waiting for reply";
         } catch (error) {
           deps.methodError("actor", error);
+          actorFailure = {
+            generation,
+            reason: String(error?.message || error).slice(0, 160),
+            permanent: actorFailureIsPermanent(error),
+          };
+          deps.methodState.actor =
+            (actorFailure.permanent ? "unavailable (permanent): " : "retryable: ") +
+            actorFailure.reason;
         }
         return deps.actorReady;
       }

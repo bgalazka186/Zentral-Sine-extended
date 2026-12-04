@@ -2203,7 +2203,10 @@ const __zentralEmbeddedLoader = (function () {
       const failedActorGlobals = new WeakSet();
       async function inspectActor(item) {
         const generation = deps.scanGeneration;
-        if (!deps.ensureActor()) return [];
+        // `scanGeneration` is this module's own clock: a new scan is a new generation, which is
+        // what lets `ensureActor` retry a registration that failed earlier in the session instead
+        // of returning `false` forever (TODO_OPEN_ITEMS.md §10.6).
+        if (!deps.ensureActor({ generation })) return [];
         const groups = await Promise.all(
           contexts(item.browser.browsingContext).map(async (context) => {
             let global;
@@ -5362,7 +5365,9 @@ const __zentralEmbeddedLoader = (function () {
           deps.liveBridgeEnabled() &&
           ["auto", "native", "stream"].includes(deps.rendererChoice())
         )
-          deps.ensureActor();
+          // `scanGeneration` is the generation Discovery itself uses, so a mount that follows a
+          // failed registration is allowed the one retry `ensureActor` documents (§10.6).
+          deps.ensureActor({ generation: deps.scanGeneration });
         deps.mount();
         deps.restartDiscoveryTimer();
         deps.syncProgressState();
@@ -7018,11 +7023,33 @@ const __zentralEmbeddedLoader = (function () {
   window.__zentralVideoLoader.define(
     "video/ZentralVideoTransport",
     function (deps) {
-      function ensureActor() {
+      // A FAILED REGISTRATION IS NOT THE END OF THE SESSION. `deps.actorAttempted` used to be set
+      // before the try and never cleared, so one failure -- an alias or the actor system not ready
+      // in the first second, a navigation racing the call -- returned `false` forever: Discovery
+      // answered `[]` for the rest of the session and the preview fell back to still frames with
+      // nothing left to try. The owner's symptom is "the clone feature is disabled and it does not
+      // find it".
+      //   - a failure is remembered WITH ITS GENERATION, and `{ generation }` (or any later one)
+      //     allows exactly one more attempt -- a retry, not a timer and not a loop;
+      //   - a refusal that cannot change (the actor is not at an installed file:, the resource
+      //     does not resolve) is latched as permanent, because retrying it can only fail again;
+      //   - the reason stays in `methodState.actor`, which is the line the card prints.
+      let actorFailure = null; // { generation, reason, permanent }
+      function actorFailureIsPermanent(error) {
+        return /installed file|must resolve|cycle|not installed|ENOENT/i.test(String(error));
+      }
+      function ensureActor(options = {}) {
         // Discovery List queries do not require live-renderer authorization.
         // Registration is still lazy when the selected renderer is still-only.
-        if (deps.actorAttempted) return deps.actorReady;
+        if (deps.actorAttempted) {
+          if (deps.actorReady || !actorFailure) return deps.actorReady;
+          if (actorFailure.permanent) return false;
+          // The generation is the caller's clock: a later scan/navigation/mount may retry once.
+          const generation = Number(options?.generation ?? 0);
+          if (!(generation > actorFailure.generation)) return false;
+        }
         deps.actorAttempted = true;
+        const generation = Number(options?.generation ?? 0);
         try {
           // Resolve Sine's chrome package in the parent. Content processes may
           // not have its custom chrome registration; the resource substitution
@@ -7073,9 +7100,18 @@ const __zentralEmbeddedLoader = (function () {
             if (!String(error).includes("already registered")) throw error;
           }
           deps.actorReady = true;
+          actorFailure = null;
           deps.methodState.actor = "registered; waiting for reply";
         } catch (error) {
           deps.methodError("actor", error);
+          actorFailure = {
+            generation,
+            reason: String(error?.message || error).slice(0, 160),
+            permanent: actorFailureIsPermanent(error),
+          };
+          deps.methodState.actor =
+            (actorFailure.permanent ? "unavailable (permanent): " : "retryable: ") +
+            actorFailure.reason;
         }
         return deps.actorReady;
       }
@@ -14166,7 +14202,12 @@ __zentralShim.register = function (def) {
           // The queue registers the same window actor the capture bridge uses, because its
           // clock and every transport control read that actor. Published so the card that
           // owns the transport (and the triage paste) can ask for it explicitly.
-          ensureActor: () => { try { return ensureActor(); } catch (_) { return false; } },
+          // The public path (what the queue's own actor call uses) passes the scan generation, so
+          // a registration that failed earlier is retried once instead of staying dead (§10.6).
+          ensureActor: () => {
+            try { return ensureActor({ generation: scanGeneration }); }
+            catch (_) { return false; }
+          },
           // Console/live-check only: every video tab the last scan found, so one sleeping tab
           // can be played in the embed on its own: playUrl() with the url this returns.
           scannedItems: () => sources.map(source => ({

@@ -305,7 +305,9 @@
           deps.liveBridgeEnabled() &&
           ["auto", "native", "stream"].includes(deps.rendererChoice())
         )
-          deps.ensureActor();
+          // `scanGeneration` is the generation Discovery itself uses, so a mount that follows a
+          // failed registration is allowed the one retry `ensureActor` documents (§10.6).
+          deps.ensureActor({ generation: deps.scanGeneration });
         deps.mount();
         deps.restartDiscoveryTimer();
         deps.syncProgressState();
