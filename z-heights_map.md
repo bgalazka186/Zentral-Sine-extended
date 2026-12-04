@@ -85,7 +85,7 @@ when the ordering rules below are broken.
 Ordering inside one component. Listed by file; values only matter relative to siblings.
 
 <details>
-<summary>79 local z-index declarations</summary>
+<summary>80 local z-index declarations</summary>
 
 | File | Line | z-index | Selector / code |
 | --- | ---: | ---: | --- |
@@ -128,9 +128,10 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 1072 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
 | additional/video/ZentralVideoPreview.css | 1292 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
 | additional/video/ZentralVideoPreview.css | 1296 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1301 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1352 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1394 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1307 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1338 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
+| additional/video/ZentralVideoPreview.css | 1393 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1435 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 405 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

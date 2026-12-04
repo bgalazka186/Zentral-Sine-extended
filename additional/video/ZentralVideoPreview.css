@@ -1295,6 +1295,12 @@
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-mover {
   display: block; position: absolute; z-index: 7; top: 0; left: 12px; right: 96px; height: 18px;
   cursor: grab; touch-action: none; border-radius: 3px;
+  /* "place some hold here": a row of dots in the head, where the Zentral panel puts its handle.
+     It sits left of the title's text so it never covers the title, the position or a button. */
+  background:
+    radial-gradient(circle, color-mix(in srgb, currentColor 55%, transparent) 1px, transparent 1.2px)
+    3px 50% / 5px 3px repeat-x;
+  background-clip: content-box;
 }
 #zentral-video-watch-queue[data-big-moving] .zvp-queue-mover { cursor: grabbing; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale {
@@ -1318,6 +1324,41 @@
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
 /* One hairline instead of a ring: the frame is the window's edge, not a border to look at. */
 #zentral-video-watch-queue[data-enlarged] { outline: 1px solid color-mix(in srgb, currentColor 22%, transparent); outline-offset: -1px; }
+
+/* ---- THE HANDLES SAY THEY ARE THERE (owner, round 8: "place some hold here to drag/resize") --
+   The owner's reference is the Zentral panel: its all-sides handles are a knob you can SEE and
+   press, not an invisible 6 px strip you have to find. Ours existed but were transparent, so
+   from the outside the window looked unmovable. They are now quiet-but-visible:
+     - the window draws a 6 px dashed-ish edge tint on hover (::before layer, no layout);
+     - the eighth corners get a small L-shaped knob that appears on hover / while grabbing;
+     - the grip bar shows a row of dots in the head where the panel shows its handle;
+     - all of it is still hairline-thin and disappears the moment the pointer leaves.
+   Nothing here is over the picture: edges are on the frame, the bar is on the head. */
+#zentral-video-watch-queue[data-enlarged]::before {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  border-radius: inherit; opacity: 0; transition: opacity .12s ease;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+#zentral-video-watch-queue[data-enlarged]:hover::before,
+#zentral-video-watch-queue[data-big-moving]::before,
+#zentral-video-watch-queue[data-big-resizing]::before { opacity: 1; }
+/* The corner knobs: two short strokes, drawn by the grip itself so there is no extra node. */
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="nw"],
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"],
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"],
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] {
+  opacity: 0; transition: opacity .12s ease;
+  border-color: color-mix(in srgb, currentColor 55%, transparent);
+  border-style: solid; border-width: 0;
+}
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="nw"] { border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 3px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"] { border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 3px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"] { border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 3px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 3px; }
+#zentral-video-watch-queue[data-enlarged]:hover .zvp-queue-grip,
+#zentral-video-watch-queue[data-big-moving] .zvp-queue-grip,
+#zentral-video-watch-queue[data-big-resizing] .zvp-queue-grip { opacity: 1; }
+#zentral-video-watch-queue[data-big-moving] .zvp-queue-mover { cursor: grabbing; }
 /* The playlist panel is a sidebar surface; it is closed when the card is enlarged, so this is
    only a guard against it being left open by a stale attribute. */
 #zentral-video-watch-queue .zentral-video-playlist-panel { display: none !important; }

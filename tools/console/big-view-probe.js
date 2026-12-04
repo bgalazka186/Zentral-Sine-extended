@@ -34,7 +34,7 @@
   if (!zoom.open) {
     // A closed window is a valid answer, not a failure: say what the next open would do.
     say(true, 'big view is closed; remembering=' + (zoom.remembering ? 'on' : 'off') +
-      ' next place=' + (zoom.remembered ? rect(zoom.remembered) : 'centred default'));
+      ' next place=' + (zoom.remembered ? rect(zoom.remembered) : rect(zoom.defaultRect) + ' (sidebar corner)'));
     console.log(out.join('\n'));
     return 'RESULT: closed · remembering=' + (zoom.remembering ? 'on' : 'off');
   }

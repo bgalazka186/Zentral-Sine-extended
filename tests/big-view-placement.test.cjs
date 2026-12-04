@@ -1,0 +1,139 @@
+'use strict';
+/* WHERE THE WINDOW OPENS, AND HOW IT CLOSES (TODO 6j.8 + the owner's round-8 answer).
+ *
+ * The owner, verbatim: "i rather have it in corner where it was opened, and clicking twice again
+ * at same relevant space should turn it off so if i open it by mistake its easy to close, you
+ * decide centred and clicking empty player space causes it to go back OR open it above sidebar
+ * like we do it in bigpicture in video preview".
+ *
+ * So: the big view opens where the enlarged preview opens -- bottom of the sidebar's side, one
+ * 1280x720 clip scaled to fit, above the sidebar's own buttons -- and the same double-click that
+ * opened it closes it. This file pins the placement arithmetic (pure, so it can be evaluated) and
+ * the dismissal rules, which are what "easy to close" actually means.
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const card = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.css'), 'utf8');
+let passed = 0;
+const ok = (name) => { passed++; console.log('ok -', name); };
+
+// Anchored at the next function: a fixed offset went stale the last time this block grew.
+function slice(from, to) {
+  const a = card.indexOf(from);
+  assert.ok(a > 0, 'found ' + from);
+  const b = card.indexOf(to, a);
+  assert.ok(b > a, to + ' follows ' + from);
+  return card.slice(a, b);
+}
+const placement = slice('const QUEUE_BIG_NOMINAL = {', 'function applyQueueBigRect()');
+const body = placement;
+
+function place({ rightSide = false, width = 1600, height = 1000, gapPx = 64, buttonsTop = 0 } = {}) {
+  const scope = {
+    window: { innerWidth: width, innerHeight: height },
+    Math, Number, String, JSON,
+    document: { querySelectorAll: () => (buttonsTop
+      ? [{ getBoundingClientRect: () => ({ width: 120, height: 32, top: buttonsTop }) }] : []) },
+    Services: { prefs: {
+      getBoolPref: (_k, d = false) => rightSide,
+      getIntPref: (_k, d = 0) => (d === 64 ? gapPx : d),
+    } },
+    documentElement: { hasAttribute: () => false, getAttribute: () => null },
+  };
+  scope.document.documentElement = {
+    hasAttribute: (n) => (n === 'zen-right-side' ? rightSide : false),
+    getAttribute: () => String(rightSide),
+  };
+  // queueBigBounds is needed by the default placement; take it and its constants from the real
+  // source, WITHOUT the placement block the caller adds afterwards (the constants would clash).
+  const bounds = slice('const QUEUE_BIG_KEEP_X = 48', '// WHERE IT OPENS');
+  const api = vm.runInNewContext(
+    bounds + '\n' + placement + '\n({ queueBigDefaultRect, queueBigSidebarRight })', scope);
+  return api;
+}
+let api = place();
+let rect = api.queueBigDefaultRect();
+
+// ---- 1. the window opens where the video lives ---------------------------------------------
+{
+  api = place({ width: 1600, height: 1000 });
+  rect = api.queueBigDefaultRect();
+  // Sidebar on the left: the window hugs the left edge, not the middle of the page.
+  assert.ok(rect.x <= 16, 'opens against the sidebar side of the window: x=' + rect.x);
+  assert.ok(rect.y + rect.h <= 1000 - 40, 'and above the sidebar bottom, not over the toolbar: ' + JSON.stringify(rect));
+  assert.ok(rect.w >= 320 && rect.h >= 220, 'a usable size even on a small viewport');
+  assert.ok(rect.w <= 1280 && rect.h <= 720 + 74, 'never bigger than the nominal clip: ' + rect.w + '×' + rect.h);
+
+  // Sidebar on the right: mirrored. One preference, two sides, no second default.
+  const right = place({ width: 1600, height: 1000, rightSide: true }).queueBigDefaultRect();
+  assert.ok(right.x + right.w >= 1600 - 16, 'mirrors to the sidebar side when it is on the right: ' + right.x);
+  assert.ok(right.y === rect.y, 'the vertical placement is the same on both sides');
+  ok('opens in the sidebar corner, on whichever side the sidebar is');
+}
+
+// ---- 2. it fits, and it never covers the sidebar's own buttons ------------------------------
+{
+  // A small window: the clip scales down instead of hanging off the edge.
+  for (const [w, h] of [[1920, 1080], [1280, 800], [900, 600], [640, 480]]) {
+    const r = place({ width: w, height: h }).queueBigDefaultRect();
+    assert.ok(r.x >= 4 && r.x + r.w <= w - 4, 'fits horizontally at ' + w + '×' + h + ': ' + JSON.stringify(r));
+    assert.ok(r.y >= 4 && r.y + r.h <= h - 4, 'fits vertically at ' + w + '×' + h + ': ' + JSON.stringify(r));
+    assert.ok(r.w >= 320 && r.h >= 220, 'and stays usable at ' + w + '×' + h);
+  }
+  // The sidebar's bottom buttons move the window up rather than being covered.
+  const lifted = place({ width: 1600, height: 1000, buttonsTop: 900 }).queueBigDefaultRect();
+  const plain = place({ width: 1600, height: 1000 }).queueBigDefaultRect();
+  assert.ok(lifted.y < plain.y, 'a button row near the bottom pushes the window up: ' +
+    lifted.y + ' vs ' + plain.y);
+  assert.ok(lifted.y + lifted.h <= 900, 'and the window ends above it');
+  ok('the default placement always fits, and clears the sidebar buttons');
+}
+
+// ---- 3. the placement is derived, so a resize re-derives it --------------------------------
+{
+  const at = card.slice(card.indexOf('function queueBigClampNow()'), card.indexOf('function queueBigClamp()'));
+  assert.match(at, /if \(!queueBigRect\) \{ applyQueueBigRect\(\); return true; \}/,
+    'a window still in its default place is re-placed on resize, not clamped in place');
+  ok('a default-placed window follows the viewport');
+}
+
+// ---- 4. the second double-click closes it ---------------------------------------------------
+{
+  const dbl = slice('function bindQueueDoubleClick()', 'function setQueueBig(');
+  assert.match(dbl, /const big = card\.hasAttribute\('data-enlarged'\)/, 'the handler knows the state');
+  assert.match(dbl, /if \(!big\)[\s\S]{0,320}setQueueBig\(true\)/, 'closed -> double-click opens');
+  assert.match(dbl, /setQueueBig\(false\)/, 'open -> double-click closes');
+  // It must never fire from a real control, and it must work from the frame the owner grabs.
+  assert.match(dbl, /closest\?\.\('button,input,select'\)/, 'never from a button or a field');
+  assert.match(dbl, /\.zvp-queue-mover, \.zvp-queue-grip/, 'the grip bar and edges are dismissal space too');
+  assert.match(dbl, /\.zvp-queue-bigscale/, 'except the scale trio, which has its own three actions');
+  // A drag must not eat the double-click: preventDefault on pointerdown cancels dblclick.
+  const start = slice('function queueBigDragStart(', 'function queueBigDragMove(');
+  assert.ok(!/event\.preventDefault\(\)/.test(start),
+    'starting a drag does not cancel the compatibility mouse events a dblclick needs');
+  assert.match(start, /NOT preventDefault here|not preventDefault/, 'and the reason is written down');
+  ok('the same double-click both opens and closes the window');
+}
+
+// ---- 5. and the handles look like something you can press ---------------------------------
+{
+  // The owner's note: the panel shows a handle you can see. Ours were invisible.
+  assert.match(css, /\[data-enlarged\]:hover::before[\s\S]{0,200}opacity: 1/,
+    'hovering the window draws its frame');
+  assert.match(css, /\[data-enlarged\]:hover \.zvp-queue-grip/, 'and reveals the corner knobs');
+  assert.match(css, /radial-gradient\(circle, color-mix\(in srgb, currentColor 55%/, 
+    'the grip bar shows a row of dots, like the panel handle');
+  assert.match(css, /data-big-moving\][^{]*::before|data-big-moving\] \.zvp-queue-grip/,
+    'the handles stay visible while dragging');
+  // Still hairline: the knobs are 2 px strokes on a 12 px hit area, not chrome.
+  const knob = css.slice(css.indexOf('[data-edge="nw"] { border-top-width'));
+  assert.match(knob.slice(0, 120), /border-top-width: 2px/, 'the knob is a 2 px stroke');
+  ok('the handles are visible on hover and while grabbing, and stay thin');
+}
+
+console.log('big-view-placement (' + passed + ' passed)');

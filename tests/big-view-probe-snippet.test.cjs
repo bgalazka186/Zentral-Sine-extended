@@ -21,6 +21,7 @@ const healthy = {
   browser: { x: 104, y: 108, w: 892, h: 486 },
   zoom: 1,
   remembered: { x: 120, y: 90, w: 900, h: 560 },
+  defaultRect: { x: 12, y: 300, w: 900, h: 560 },
   remembering: true, moved: true, gesture: false,
   playlist: { host: true, open: false },
   availability: { big: true, audioOnly: false },
@@ -124,7 +125,8 @@ function world(probe, { edges = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], mo
   const closed = { ...healthy, open: false, remembered: null, remembering: false };
   const line = world(closed);
   assert.match(line, /^RESULT: closed/);
-  assert.match(line, /next place=centred default/);
+  assert.match(line, /next place=12,300 900×560 \(sidebar corner\)/,
+    'a closed window says exactly where the next one would open');
   console.log('ok - a closed window says where it would open');
 }
 
@@ -135,8 +137,8 @@ function world(probe, { edges = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], mo
   const at = card.indexOf('bigViewProbe() {');
   assert.ok(at > 0, 'the module publishes bigViewProbe');
   const body = card.slice(at, card.indexOf('async continueForGame(', at));
-  for (const field of ['open', 'rect', 'stage', 'browser', 'zoom', 'remembered', 'remembering',
-    'moved', 'gesture', 'playlist', 'availability', 'viewport', 'keep']) {
+  for (const field of ['open', 'rect', 'stage', 'browser', 'zoom', 'remembered', 'defaultRect',
+    'remembering', 'moved', 'gesture', 'playlist', 'availability', 'viewport', 'keep']) {
     assert.match(body, new RegExp('\\b' + field + ':'), 'the published probe carries `' + field + '`');
   }
   // Read-only: a probe that writes is a button with extra steps.

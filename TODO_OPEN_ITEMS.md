@@ -810,14 +810,20 @@ Two changes came out of writing the test:
 Proof: `tests/queue-big-remember.test.cjs` case 7 (shrink, no-op, grow, four corners, gesture in
 flight) and `big-view-paths` case 7 (the source contract).
 
-### 6j.6 [todo] Dragging the picture itself — possible only if the panel loses the browser
-The honest limitation, restated: a drag started on the `<browser>` never reaches HTML. Making
-the *picture* draggable would mean moving the player into a sibling that the card can cover
-with a transparent drag layer — i.e. a real re-architecture of the one-slot rule. Cheap
-alternative, which I propose instead: hold `Alt` anywhere on the stage to arm a "move mode"
-that overlays the stage with the drag layer for the duration of the gesture (the browser keeps
-its position, only the overlay takes the pointer). **[ask]** do you want this, or is the grip
-bar enough?
+### 6j.6 [done, as the owner chose] The picture stays the picture; the handles are now visible
+
+**The owner's answer (2026-12-02):** *"is it about dragging big picture embedded? if yes you could
+copy some inspiration from how dragging zentral panel is made, just place some hold here to
+drag/resize areas"*. So: no Alt overlay, no re-architecture — the **grip bar and the eight edges
+become a handle you can see**, like the panel's `zen-app-all-sides-resize-btn`. The panel's own
+lesson was copied (`extension/panels/geometry/ZentralPanelGeometry.uc.js`: a visible strip with a
+title, corners you can press, resize state carried by `data-window-resizing`), not its code.
+
+- hovering the window draws its hairline frame (`::before`, no layout, no new node);
+- the four corners get a 2 px L-shaped knob on hover and stay visible while
+  `data-big-moving` / `data-big-resizing` is set — the same attributes the panel uses;
+- the grip bar shows a row of dots at the head's left, where the panel puts its handle;
+- everything is still hairline-thin and nothing is over the picture.
 
 ### 6j.7 [done] The enlarged preview and the enlarged queue card should look the same
 Same hairline frame, same grip affordance, same 6 px edges. Today the clone's handles are its
@@ -839,9 +845,32 @@ Writing the test found two real things about the stylesheet worth knowing: the p
 rule is doubled (`#id#id`, to outrank appearance presets) and the queue card splits frame from
 placement across two rules — both are now stated in the test rather than assumed.
 
-### 6j.8 [ask] Where should the big view open by default
-Today: centred, `min(1280px, 100vw-32px)`. The clone opens bottom-left-ish at its remembered
-size. One question, one answer: same corner as the clone, or always centred the first time?
+### 6j.8 [done] Where the big view opens, and how it closes
+
+**The owner's answer (2026-12-02):** *"i rather have it in corner where it was opened, and clicking
+twice again at same relevant space should turn it off so if i open it by mistake its easy to close
+… OR open it above sidebar like we do it in bigpicture in video preview"*. Taken as: **open above the
+sidebar, like the enlarged preview**, and **the second double-click closes it**.
+
+- `queueBigDefaultRect()` is the same arithmetic the clone uses: a 1280×720 clip scaled down to
+  fit, placed at the bottom of the sidebar's side (`zen-right-side` / `zen-sidebar-right` /
+  `zen.tabs.vertical.right-side`, the same three checks the clone makes), lifted above
+  `#zen-sidebar-bottom-buttons` / `#zen-workspaces-button*`, using the existing
+  `enlarged_bottom_gap_px` pref. **It is derived, not stored**, so it always fits and always
+  follows the viewport; a placed window still wins, and the sidebar's remembered place is unread
+  unless you moved it.
+- `applyQueueBigRect()` now writes the variables for the default too (`data-big-moved`), so the CSS
+  centre-of-screen rule is only a fallback for a build where this code never ran.
+- The double-click that opens also closes: from the head, the stage, the grip bar and the edge
+  grips — never from a button, a field or the scale trio.
+- `queueBigDragStart` no longer calls `preventDefault()`: cancelling `pointerdown` cancels the
+  compatibility mouse events, so a double-click on the head or the grip bar could never arrive.
+  The move handler still cancels once the gesture is real.
+
+Proof: `tests/big-view-placement.test.cjs` (5 passed) — both sidebar sides, four viewport sizes,
+the bottom-button lift, "a default-placed window is re-placed on resize", the dismissal rules, and
+the reason the drag does not swallow the double-click. Red before the change: no
+`QUEUE_BIG_NOMINAL`.
 
 ### 6j.9 [done] One paste that proves the window behaves live
 `tools/console/big-view-probe.js`: after moving and resizing the card, print the resolved rect,

@@ -11809,24 +11809,64 @@ __zentralShim.register = function (def) {
             y: Math.min(Math.max(margin - h + keepY, next.y), window.innerHeight - keepY),
           };
         }
+        // WHERE IT OPENS (6j.8, owner: "i rather have it in corner where it was opened ... OR open
+        // it above sidebar like we do it in bigpicture in video preview"). The big view is the
+        // same window as the enlarged preview, so it opens in the same place: at the bottom of
+        // the sidebar's side, one 1280x720 clip scaled down to fit, above the sidebar's own
+        // buttons -- not centred over the middle of the page where it covers what you were
+        // doing. This is a PLACEMENT, not a state: it is recomputed from the viewport on every
+        // apply, so it always fits and never needs storing.
+        const QUEUE_BIG_NOMINAL = { w: 1280, h: 720 };
+        const QUEUE_BIG_TRIM_H = 74;   // head + toolbar, the same trim the stage height uses
+        function queueBigSidebarRight() {
+          try {
+            const root = document.documentElement;
+            if (root.hasAttribute('zen-right-side') && root.getAttribute('zen-right-side') !== 'false') return true;
+            if (root.hasAttribute('zen-sidebar-right') && root.getAttribute('zen-sidebar-right') !== 'false') return true;
+            return !!Services.prefs.getBoolPref('zen.tabs.vertical.right-side', false);
+          } catch (_) { return false; }
+        }
+        function queueBigDefaultRect() {
+          const gap = Math.min(12, window.innerWidth / 4, window.innerHeight / 4);
+          let bottomGap = 64;
+          try {
+            bottomGap = Math.min(240, Math.max(12,
+              Services.prefs.getIntPref('zen.workspace.zentral.video_preview.enlarged_bottom_gap_px', 64)));
+          } catch (_) {}
+          // Keep clear of the sidebar's bottom buttons, the way the clone does.
+          try {
+            for (const node of document.querySelectorAll(
+              '#zen-workspaces-button,#zen-workspaces-button-toolbar,#zen-workspaces-button-container,#zen-sidebar-bottom-buttons')) {
+              const r = node.getBoundingClientRect();
+              if (r.width > 0 && r.height > 0 && r.top > window.innerHeight * 0.65)
+                bottomGap = Math.max(bottomGap, window.innerHeight - r.top + 8);
+            }
+          } catch (_) {}
+          bottomGap = Math.min(bottomGap, window.innerHeight / 3);
+          const scale = Math.min(1,
+            (window.innerWidth - gap * 2) / QUEUE_BIG_NOMINAL.w,
+            (window.innerHeight - gap - bottomGap - QUEUE_BIG_TRIM_H) / QUEUE_BIG_NOMINAL.h);
+          const w = Math.max(320, Math.round(QUEUE_BIG_NOMINAL.w * scale));
+          const h = Math.max(220, Math.round(QUEUE_BIG_NOMINAL.h * scale + QUEUE_BIG_TRIM_H));
+          const right = queueBigSidebarRight();
+          return queueBigBounds({
+            x: right ? window.innerWidth - w - gap : gap,
+            y: window.innerHeight - h - bottomGap,
+            w, h,
+          });
+        }
         function applyQueueBigRect() {
           const card = watchCard;
           if (!card || !card.hasAttribute('data-enlarged')) return false;
-          const rect = queueBigRect
-            ? queueBigBounds(queueBigRect)
-            : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
-          // When no rect is stored the CSS keeps the card centred; a stored one takes over.
-          if (queueBigRect) {
-            card.style.setProperty('--zvp-big-x', Math.round(rect.x) + 'px');
-            card.style.setProperty('--zvp-big-y', Math.round(rect.y) + 'px');
-            card.style.setProperty('--zvp-big-w', Math.round(rect.w) + 'px');
-            card.style.setProperty('--zvp-big-h', Math.round(rect.h) + 'px');
-            card.setAttribute('data-big-moved', 'true');
-          } else {
-            card.removeAttribute('data-big-moved');
-            for (const prop of ['--zvp-big-x', '--zvp-big-y', '--zvp-big-w', '--zvp-big-h'])
-              card.style.removeProperty(prop);
-          }
+          // No stored rect means "open where the video lives": the sidebar corner. Either way the
+          // window is placed by its own variables, so the CSS centre-of-screen rule is only a
+          // fallback for a build where this code never ran.
+          const rect = queueBigRect ? queueBigBounds(queueBigRect) : queueBigDefaultRect();
+          card.style.setProperty('--zvp-big-x', Math.round(rect.x) + 'px');
+          card.style.setProperty('--zvp-big-y', Math.round(rect.y) + 'px');
+          card.style.setProperty('--zvp-big-w', Math.round(rect.w) + 'px');
+          card.style.setProperty('--zvp-big-h', Math.round(rect.h) + 'px');
+          card.setAttribute('data-big-moved', 'true');
           // The stage's maximum was a fixed 46vh/320 px for the sidebar; in the big view it is
           // whatever height is left after the toolbar, which is what makes a resized card
           // actually show a bigger picture instead of the same small one.
@@ -11956,7 +11996,10 @@ __zentralShim.register = function (def) {
         function queueBigClampNow() {
           queueBigClampTick = null;
           const card = watchCard;
-          if (!card || !card.hasAttribute('data-enlarged') || !queueBigRect) return false;
+          if (!card || !card.hasAttribute('data-enlarged')) return false;
+          // The default placement is a function of the viewport, so a resize re-derives it; a
+          // placed one is clamped. Both go through the same pass.
+          if (!queueBigRect) { applyQueueBigRect(); return true; }
           if (queueBigDrag || queueBigPending) return false;
           const next = queueBigBounds(queueBigRect);
           const same = ['x', 'y', 'w', 'h'].every((k) => Math.round(next[k]) === Math.round(queueBigRect[k]));
@@ -11998,7 +12041,11 @@ __zentralShim.register = function (def) {
           })();
           queueBigDrag = { id: event.pointerId, target: event.currentTarget, mode, edge,
             x: event.clientX, y: event.clientY, start, moved: false };
-          event.preventDefault();
+          // NOT preventDefault here. The owner's second way out is "click twice again at the same
+          // place": cancelling the pointerdown also cancels the compatibility mouse events, and a
+          // dblclick on the head or the grip bar would never arrive. The move handler cancels
+          // once the gesture is real.
+          return;
         }
         function queueBigDragMove(event, then) {
           if (!queueBigDrag || event.pointerId !== queueBigDrag.id) return;
@@ -12101,11 +12148,27 @@ __zentralShim.register = function (def) {
           if (!card || card.hasAttribute('data-dbl')) return false;
           card.setAttribute('data-dbl', 'true');
           card.addEventListener('dblclick', (event) => {
-            if (event.target.closest?.('button,input,select,.zvp-queue-grip,.zvp-queue-mover')) return;
-            // Inside the stage the target is the poster or a strip; the <browser> itself cannot
-            // be reached from here, and that is the one place a double-click is unavailable.
-            if (!event.target.closest?.('.zvp-queue-stage, .zvp-card-head')) return;
-            setQueueBig(!card.hasAttribute('data-enlarged'));
+            if (event.target.closest?.('button,input,select')) return;
+            const big = card.hasAttribute('data-enlarged');
+            // ON THE WAY IN: the picture (or the head) asks for the window. On the way OUT: the
+            // same double-click anywhere that is not a control does it too -- the owner's "if I
+            // open it by mistake, clicking twice again at the same relevant space should turn it
+            // off". The grip bar and the resize edges count as that space, not as controls: they
+            // have no action of their own beyond the drag, which is already cancelled by then.
+            if (!big) {
+              // Inside the stage the target is the poster or a strip; the <browser> itself cannot
+              // be reached from here, and that is the one place a double-click is unavailable.
+              if (!event.target.closest?.('.zvp-queue-stage, .zvp-card-head')) return;
+              setQueueBig(true);
+              return;
+            }
+            if (event.target.closest?.('.zvp-queue-bigscale')) return; // smaller/fit/bigger
+            // Leaving must work from the head (always reachable), the frame, or the picture area
+            // the poster still owns. A double-click on the toolbar row is the owner asking for a
+            // button, not for the window to vanish.
+            const leaving = event.target.closest?.('.zvp-card-head, .zvp-queue-stage, .zvp-queue-mover, .zvp-queue-grip');
+            if (!leaving) return;
+            setQueueBig(false);
           }, true);
           return true;
         }
@@ -13832,6 +13895,8 @@ __zentralShim.register = function (def) {
                 // Where the window WOULD go next time (remembering on) and whether the two
                 // agree -- a disagreement is a stale stored rect, not a display bug.
                 remembered: stored ? stored.rect : null,
+                // The placement it opens with when nothing is remembered (the sidebar corner).
+                defaultRect: queueBigDefaultRect(),
                 remembering: queueBigRemembering(),
                 moved: !!queueBigRect,
                 gesture: !!queueBigDrag || queueBigPending !== null || queueBigTick !== null,

@@ -61,19 +61,28 @@ const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
 // ---- 2. eight edges on both, and they are thin ----------------------------------------------
 {
   const sides = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
-  const previewEdges = ruleFor('.zentral-video-enlarge-resize[data-edge=');
-  const queueEdges = ruleFor('.zvp-queue-grip[data-edge=');
-  for (const [name, found] of [['preview', previewEdges], ['queue', queueEdges]]) {
-    assert.equal(found.length, sides.length, name + ': four sides plus four corners');
-    for (const s of sides) {
-      assert.ok(found.some((r) => r.selector.includes('data-edge="' + s + '"')),
-        name + ': the ' + s + ' edge exists');
-    }
-    // "borders and unnecessary elements small": an edge a few px wide, never a bar of chrome.
+  // A surface may split one edge rule into "where it is" and "what it looks like"; what must not
+  // happen is an edge going missing. So the check reads the set of edges each surface covers,
+  // not the number of rules.
+  const cover = (found) => {
+    const set = new Set();
+    for (const r of found) for (const m of r.selector.matchAll(/data-edge="([a-z]+)"/g)) set.add(m[1]);
+    return set;
+  };
+  const previewFound = ruleFor('.zentral-video-enlarge-resize[data-edge=');
+  const queueFound = ruleFor('.zvp-queue-grip[data-edge=');
+  const previewEdges = previewFound;
+  const queueEdges = queueFound;
+  for (const [name, found, covered] of [['preview', previewEdges, cover(previewEdges)],
+    ['queue', queueEdges, cover(queueEdges)]]) {
+    for (const s of sides) assert.ok(covered.has(s), name + ': the ' + s + ' edge exists');
+    assert.equal(covered.size, sides.length, name + ': no edge is invented or missing');
+    // "borders and unnecessary elements small": every edge rule that sizes one stays thin.
     for (const r of found) {
       const w = /(?:^|[\s;])width:\s*(\d+)px/.exec(r.body)?.[1];
       const h = /(?:^|[\s;])height:\s*(\d+)px/.exec(r.body)?.[1];
       const size = Math.max(Number(w || 0), Number(h || 0));
+      if (!size) continue; // a rule that only tints a corner carries no size
       assert.ok(size > 0 && size <= 14,
         name + ': an edge is hittable but not chrome (' + r.selector + ' → ' + size + 'px)');
     }
