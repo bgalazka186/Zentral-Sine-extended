@@ -881,3 +881,43 @@ the module actually publishes every field the paste reads (and writes nothing).
 - **P5. Retire the queue's own big view** once the enlarged preview can host the embed
   directly (it cannot today: a popover never carries a remote `<browser>`). Written down so the
   duplication is a decision, not an accident.
+
+---
+
+## 6k. The queue card writes ~36 attributes a minute while it is idle (from the owner's probe)
+
+**How it was found.** Not by a report — by the owner's own feature probe
+(`docs/perf-probe-2026-12-02.md`). Every all-on baseline row shows
+`#zentral-video-watch-queue in #TabsToolbar-customization-target 36` mutations, and the `by kind`
+list is dominated by `@title 121, @aria-label 98, @hidden 85, @disabled 60` across the row. The
+owner is not clicking anything: the card's own clock poll (`schedulePoll`, once a second while
+playing, once per 2.5 s paused) calls `watchControls()`, which re-asserted **every** attribute on
+every tick whether or not the value had changed.
+
+**Why it matters even though the owner sees no slowdown.** Each unchanged write still costs a
+mutation record, a style-invalidation pass and a wake-up of the card's own MutationObserver —
+and this is a `!important`-heavy user sheet with `contain` on the card. The probe is the first
+time this behaviour was visible as a number, so it is worth removing while it is cheap.
+
+**What shipped**
+| Fix | Why |
+| --- | --- |
+| `setIfChanged(node, name, value)` | writes only a CHANGE; a boolean becomes `"true"/"false"`, `null`/`undefined` means "remove it" |
+| `setFlag(node, name, on)` | `hidden`/`disabled`/`open` are properties. `hidden="false"` still hides and `disabled="false"` still disables, so the attribute form was both wrong *and* expensive (`video-one-slot` caught this within the hour) |
+| titles are compared before they are set | `ui.x.title = …` then `setIfChanged(x,'aria-label',x.title)` wrote the title twice a tick |
+| glyphs and text are compared | `textContent` was reassigned every tick, which replaces the text node |
+| `refreshMenu()` gets the same treatment | it runs on every card refresh, not only when the panel is open |
+| the seek value is compared | it genuinely changes once a second while playing, but never while paused |
+
+**Proof.** `tests/idle-writes.test.cjs` (6 passed): the two helpers against a write-counting
+node, the boolean trap (`hidden="false"`), a guard that the idle path contains no bare
+`setAttribute` for the five attributes the probe named and no `setIfChanged` for a boolean, a
+**simulated idle second that must produce exactly zero writes** and a real state change that must
+still land, and the same rule for `refreshMenu`. Red before the change: the card defines no
+`setIfChanged`.
+
+**What is left, and why it is not in this commit.** The measured residual will now be the seek
+value once a second while playing (correct — it is the clock) plus `profile`/`title` on an actual
+state change. If the owner's next probe still shows a big `@title` count on an idle card, the next
+suspect is `decorateSiteHeader`/`syncSiteGroups`, not this path — that is a separate audit with
+its own test.

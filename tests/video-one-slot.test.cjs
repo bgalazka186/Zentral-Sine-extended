@@ -39,7 +39,10 @@ for (const text of buttonTexts) {
   assert.ok(/^[^\p{L}\p{N}]+$/u.test(text), `playlist button "${text}" must be an icon, not a word`);
 }
 assert.ok(!panelBlock.includes('name.textContent = t("Playlist")'), 'the panel does not repeat its own name');
-assert.ok(panelBlock.includes('ui.mark.title = watched'), 'state is carried by the title');
+// The title carries the state, and it is only written when it CHANGES (6k): the old exact
+// string pinned one way of computing it, which the idle-write fix had to rewrite.
+assert.match(panelBlock, /markTitle = watched \?/, 'state is carried by the title');
+assert.match(panelBlock, /ui\.mark\.title = markTitle/, 'and the title is what the panel sets');
 assert.ok(panelBlock.includes('snapshot.playing ? "❙❙" : "▶"'), 'play stays a glyph');
 // The watch card mounts its controls with glyphs as well: no worded transport buttons.
 assert.ok(!/button\('',\s*t\(/.test(previewSrc), 'no watch-card button is created from a word');

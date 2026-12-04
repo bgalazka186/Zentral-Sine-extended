@@ -11661,15 +11661,20 @@ __zentralShim.register = function (def) {
           refreshMenu();
           return true;
         }
+        // Same rule as watchControls: this runs on every card refresh, and every attribute it
+        // re-asserted was a mutation record for a value that had not changed.
         function refreshMenu() {
           const ui = playQueue?.ui;
           if (!ui) return;
           const snapshot = queueView.snapshot();
-          ui.toggle.hidden = !snapshot.length;
+          const toggleHidden = !snapshot.length;
+          setFlag(ui.toggle, 'hidden', toggleHidden);
           if (!snapshot.length && !ui.panel.hidden) closeMenu();
-          ui.toggle.setAttribute("aria-label", t("Playlist"));
-          ui.toggle.title = snapshot.length ? `${t("Playlist")} · ${queuePosition()}` : t("Playlist");
-          ui.position.textContent = queuePosition();
+          setIfChanged(ui.toggle, 'aria-label', t("Playlist"));
+          const position = queuePosition();
+          setIfChanged(ui.toggle, 'title',
+            snapshot.length ? `${t("Playlist")} · ${position}` : t("Playlist"));
+          if (ui.position.textContent !== position) ui.position.textContent = position;
           if (ui.panel.hidden) return;
           if (ui.revision !== listRevision || ui.session !== snapshot.session) {
             const options = document.createDocumentFragment();
@@ -11682,33 +11687,48 @@ __zentralShim.register = function (def) {
             ui.list.replaceChildren(options);
             ui.revision = listRevision; ui.session = snapshot.session;
           }
-          ui.list.value = String(snapshot.pick);
-          ui.list.setAttribute("aria-label", snapshot.editing ? t("Choose an item to move") : t("Play a playlist item"));
-          ui.prev.disabled = snapshot.index <= 0;
-          ui.next.disabled = snapshot.index + 1 >= snapshot.length;
-          ui.play.textContent = snapshot.playing ? "❙❙" : "▶";
-          ui.play.title = snapshot.playing ? t("Unload video") : t("Play");
-          ui.play.setAttribute("aria-label", ui.play.title);
-          ui.edit.textContent = snapshot.editing ? "✓" : "↕";
-          ui.edit.title = snapshot.editing ? t("Done reordering") : t("Reorder playlist");
-          ui.edit.setAttribute("aria-label", ui.edit.title);
-          ui.edit.setAttribute("aria-pressed", String(snapshot.editing));
-          ui.edit.disabled = !snapshot.reorderOffered;
-          ui.earlier.hidden = !snapshot.editing;
-          ui.later.hidden = !snapshot.editing;
-          ui.earlier.disabled = !snapshot.editing || snapshot.pick <= 0;
-          ui.later.disabled = !snapshot.editing || snapshot.pick + 1 >= snapshot.length;
-          ui.mark.hidden = snapshot.editing;
-          ui.shuffle.hidden = snapshot.editing;
+          setIfChanged(ui.list, 'value', String(snapshot.pick));
+          setIfChanged(ui.list, "aria-label", snapshot.editing ? t("Choose an item to move") : t("Play a playlist item"));
+          setFlag(ui.prev, "disabled", snapshot.index <= 0);
+          setFlag(ui.next, "disabled", snapshot.index + 1 >= snapshot.length);
+          const playGlyph = snapshot.playing ? "❙❙" : "▶";
+          if (ui.play.textContent !== playGlyph) ui.play.textContent = playGlyph;
+          const playTitle = snapshot.playing ? t("Unload video") : t("Play");
+          if (ui.play.getAttribute("title") !== playTitle) {
+            ui.play.title = playTitle;
+            setIfChanged(ui.play, "aria-label", playTitle);
+          }
+          const editGlyph = snapshot.editing ? "✓" : "↕";
+          if (ui.edit.textContent !== editGlyph) ui.edit.textContent = editGlyph;
+          const editTitle = snapshot.editing ? t("Done reordering") : t("Reorder playlist");
+          if (ui.edit.getAttribute("title") !== editTitle) {
+            ui.edit.title = editTitle;
+            setIfChanged(ui.edit, "aria-label", editTitle);
+          }
+          setIfChanged(ui.edit, "aria-pressed", String(snapshot.editing));
+          setFlag(ui.edit, "disabled", !snapshot.reorderOffered);
+          setFlag(ui.earlier, "hidden", !snapshot.editing);
+          setFlag(ui.later, "hidden", !snapshot.editing);
+          setFlag(ui.earlier, "disabled", !snapshot.editing || snapshot.pick <= 0);
+          setFlag(ui.later, "disabled", !snapshot.editing || snapshot.pick + 1 >= snapshot.length);
+          setFlag(ui.mark, "hidden", snapshot.editing);
+          setFlag(ui.shuffle, "hidden", snapshot.editing);
           const watched = !!snapshot.items[snapshot.index]?.watched;
-          ui.mark.title = watched ? t("Mark unwatched") : t("Mark watched");
-          ui.mark.setAttribute("aria-label", ui.mark.title);
-          ui.mark.setAttribute("aria-pressed", String(watched));
-          ui.shuffle.disabled = snapshot.length - snapshot.index < 3;
-          ui.big.hidden = !snapshot.length;
+          const markTitle = watched ? t("Mark unwatched") : t("Mark watched");
+          if (ui.mark.getAttribute("title") !== markTitle) {
+            ui.mark.title = markTitle;
+            setIfChanged(ui.mark, "aria-label", markTitle);
+          }
+          setIfChanged(ui.mark, "aria-pressed", String(watched));
+          setFlag(ui.shuffle, "disabled", snapshot.length - snapshot.index < 3);
+          setFlag(ui.big, "hidden", !snapshot.length);
           const bigTitle = watchCard?.hasAttribute("data-enlarged") ? t("Back to sidebar") : t("Big queue view");
-          ui.big.title = bigTitle; ui.big.setAttribute("aria-label", bigTitle);
-          ui.big.textContent = watchCard?.hasAttribute("data-enlarged") ? "⇤" : "⛶";
+          if (ui.big.getAttribute("title") !== bigTitle) {
+            ui.big.title = bigTitle;
+            setIfChanged(ui.big, "aria-label", bigTitle);
+          }
+          const bigGlyph = watchCard?.hasAttribute("data-enlarged") ? "⇤" : "⛶";
+          if (ui.big.textContent !== bigGlyph) ui.big.textContent = bigGlyph;
         }
         // ---- Big queue view: reuse the whole enlarged-preview pipeline (native clone,
         // resize handles, framing, captions, ±10 s, fullscreen, Escape) on the queue's own
@@ -12614,6 +12634,40 @@ __zentralShim.register = function (def) {
           });
           return ui;
         }
+        // ---- NOTHING UNCHANGED IS WRITTEN (6k) --------------------------------------------
+        // The owner's feature probe (docs/perf-probe-2026-12-02.md) shows ~36 attribute writes
+        // per 12 s on the queue card in an all-on baseline, dominated by @title / @aria-label /
+        // @hidden / @disabled -- on an idle card. Each one costs a mutation record, a style
+        // invalidation and a wake-up of the card's own MutationObserver. The clock poll runs
+        // once a second, so the card is re-asserting the same attributes 36 times a minute.
+        // Every attribute write on this path now goes through one helper that writes only a
+        // CHANGE. A boolean becomes "true"/"false"; null/undefined means "remove it".
+        function setIfChanged(node, name, value) {
+          if (!node) return false;
+          const wanted = value === null || value === undefined
+            ? null
+            : typeof value === 'boolean' ? String(value) : String(value);
+          const current = node.getAttribute(name);
+          if (wanted === null) {
+            if (current === null) return false;
+            node.removeAttribute(name);
+            return true;
+          }
+          if (current === wanted) return false;
+          node.setAttribute(name, wanted);
+          return true;
+        }
+        // Boolean state (`hidden`, `disabled`, `open`) is a PROPERTY, not an attribute string:
+        // `hidden="false"` still hides, and `disabled="false"` still disables. Comparing and
+        // writing the property is both correct and still a no-op when it did not change -- the
+        // DOM only reflects to an attribute on an actual change.
+        function setFlag(node, name, on) {
+          if (!node) return false;
+          const wanted = !!on;
+          if (node[name] === wanted) return false;
+          node[name] = wanted;
+          return true;
+        }
         function watchControls(status = '') {
           if (!watchCard) return;
           // Mount once. Every later update mutates the same focusable nodes, so a
@@ -12624,16 +12678,14 @@ __zentralShim.register = function (def) {
           const ready = !!watchBrowser;
           const diverged = watchDiverged();
           // Exactly one renderer is visible: poster, the remote browser, or our own picture.
-          watchCard.setAttribute('data-has-player', String(ready));
-          if (watchClean && ready) watchCard.setAttribute('data-clean-picture','true');
-          else watchCard.removeAttribute('data-clean-picture');
-          if (watchAudioOnly && ready) watchCard.setAttribute('data-audio-only','true');
-          else watchCard.removeAttribute('data-audio-only');
+          setIfChanged(watchCard, 'data-has-player', String(ready));
+          setIfChanged(watchCard, 'data-clean-picture', watchClean && ready ? 'true' : null);
+          setIfChanged(watchCard, 'data-audio-only', watchAudioOnly && ready ? 'true' : null);
           ui.poster.hidden = ready && !watchAudioOnly;
           // With no player (poster, a mode verdict) the strips have nothing to seek: they are
           // present in the DOM, reachable, but not pretending to work.
           try {
-            for (const edge of ui.edges || []) edge.setAttribute('aria-disabled', String(!ready));
+            for (const edge of ui.edges || []) setIfChanged(edge, 'aria-disabled', String(!ready));
           } catch (_) {}
           if (ui.poster.hidden) ui.poster.setAttribute('tabindex','-1');
           else {
@@ -12645,69 +12697,102 @@ __zentralShim.register = function (def) {
           // The title is shown once per state, never twice at the same time.
           ui.titleEl.hidden = !ready || watchAudioOnly;
           ui.titleEl.textContent = entry ? entry.title : '';
-          ui.titleEl.title = ui.titleEl.textContent;
+          // Re-asserting an identical title every tick is a mutation record for nothing.
+          setIfChanged(ui.titleEl, 'title', ui.titleEl.textContent);
           ui.label.textContent = status || '';
-          ui.prev.disabled = watchIndex <= 0;
-          ui.next.disabled = watchIndex + 1 >= watchItems.length;
+          setFlag(ui.prev, 'disabled', watchIndex <= 0);
+          setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
           ui.close.title = t("Close queue");
           // Transport state comes from the embed's own clock.
           ui.toggle.textContent = watchState.paused ? '▶' : '❙❙';
-          ui.toggle.title = watchState.paused ? t("Play") : t("Pause");
-          ui.toggle.setAttribute('aria-label', ui.toggle.title);
-          ui.toggle.disabled = !entry;
-          ui.big.title = watchCard.hasAttribute('data-enlarged') ? t("Back to sidebar") : t("Big queue view");
-          ui.big.setAttribute('aria-label', ui.big.title);
-          ui.big.textContent = watchCard.hasAttribute('data-enlarged') ? '⤢' : '⛶';
-          ui.audio.hidden = !ready;
-          ui.audio.setAttribute('aria-pressed', String(watchAudioOnly || watchState.muted));
-          ui.audio.title = watchState.muted ? t("Unmute")
+          // The two titles change once per state, not once per tick: `title` is read back by
+          // the aria-label write, so setting it unconditionally doubled the cost.
+          const playing = !watchState.paused;
+          const toggleTitle = playing ? t("Pause") : t("Play");
+          if (ui.toggle.getAttribute('title') !== toggleTitle) {
+            ui.toggle.title = toggleTitle;
+            setIfChanged(ui.toggle, 'aria-label', toggleTitle);
+          }
+          setFlag(ui.toggle, 'disabled', !entry);
+          const bigTitle = watchCard.hasAttribute('data-enlarged') ? t("Back to sidebar") : t("Big queue view");
+          if (ui.big.getAttribute('title') !== bigTitle) {
+            ui.big.title = bigTitle;
+            setIfChanged(ui.big, 'aria-label', bigTitle);
+          }
+          const bigGlyph = watchCard.hasAttribute('data-enlarged') ? '⤢' : '⛶';
+          if (ui.big.textContent !== bigGlyph) ui.big.textContent = bigGlyph;
+          setFlag(ui.audio, 'hidden', !ready);
+          setIfChanged(ui.audio, 'aria-pressed', String(watchAudioOnly || watchState.muted));
+          const audioTitle = watchState.muted ? t("Unmute")
             : watchAudioOnly ? t("Show picture") : t("Audio only");
-          ui.audio.setAttribute('aria-label', ui.audio.title);
-          ui.source.hidden = !ready;
-          ui.source.setAttribute('aria-pressed', String(watchYouTubeControls));
+          if (ui.audio.getAttribute('title') !== audioTitle) {
+            ui.audio.title = audioTitle;
+            setIfChanged(ui.audio, 'aria-label', audioTitle);
+          }
+          setFlag(ui.source, 'hidden', !ready);
+          setIfChanged(ui.source, 'aria-pressed', String(watchYouTubeControls));
           // The title says what the press will do, and the picture explains why the mode
           // exists: YouTube's own chrome hides the play button at sidebar width.
-          ui.source.title = watchYouTubeControls ? t("Clean picture") : t("YouTube controls");
-          ui.source.setAttribute('aria-label', ui.source.title);
-          ui.source.textContent = watchYouTubeControls ? '▣' : '⚙';
-          ui.seek.disabled = !ready;
+          const sourceTitle = watchYouTubeControls ? t("Clean picture") : t("YouTube controls");
+          if (ui.source.getAttribute('title') !== sourceTitle) {
+            ui.source.title = sourceTitle;
+            setIfChanged(ui.source, 'aria-label', sourceTitle);
+          }
+          const sourceGlyph = watchYouTubeControls ? '▣' : '⚙';
+          if (ui.source.textContent !== sourceGlyph) ui.source.textContent = sourceGlyph;
+          setFlag(ui.seek, 'disabled', !ready);
           const duration = watchState.duration;
           if (!ui.scrubbing()) {
             const value = duration > 0 ? Math.round((watchState.time / duration) * 1000) : 0;
-            ui.seek.value = String(Math.max(0, Math.min(1000, value)));
+            // The seek bar moves once a second while playing, so this one really does change --
+            // but not while paused or before a duration is known, and the value is compared.
+            const next = String(Math.max(0, Math.min(1000, value)));
+            if (ui.seek.value !== next) ui.seek.value = next;
           }
-          ui.elapsed.textContent = clock(watchState.time);
-          ui.total.textContent = duration > 0 ? clock(duration) : '';
-          ui.seek.title = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
+          const elapsedText = clock(watchState.time);
+          if (ui.elapsed.textContent !== elapsedText) ui.elapsed.textContent = elapsedText;
+          const totalText = duration > 0 ? clock(duration) : '';
+          if (ui.total.textContent !== totalText) ui.total.textContent = totalText;
+          const seekTitle = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
+          if (ui.seek.getAttribute('title') !== seekTitle) ui.seek.title = seekTitle;
           // A notice is one line in normal flow, with the one action that fixes it.
           const text = ui.noticeText || ui.notice.querySelector('.zvp-queue-notice-text');
           const resync = ui.resync;
           // A provider navigation is a notice with one fix, not a silent queue edit.
           const message = diverged ? t("Playing a different video") : (watchNotice || '');
-          text.textContent = message;
-          ui.notice.hidden = !message;
+          if (text.textContent !== message) text.textContent = message;
+          setFlag(ui.notice, 'hidden', !message);
           // Retry / open-site belong to a failure, not to a provider navigation.
           const failing = !diverged && !!message && /unavailable|did not start/i.test(message);
-          ui.retry.hidden = !failing;
-          ui.openSite.hidden = !failing;
-          resync.hidden = !diverged;
-          if (diverged) resync.title = t("Back to queue item");
-          ui.details.hidden = !watchItems.length;
-          ui.edit.textContent = ui.editing ? '✓' : '↕';
-          ui.edit.title = ui.editing ? t("Done reordering") : t("Reorder playlist");
-          ui.edit.setAttribute('aria-label', ui.edit.title);
-          ui.edit.setAttribute('aria-pressed', String(ui.editing));
-          ui.list.setAttribute('aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
-          ui.up.hidden = ui.down.hidden = !ui.editing;
-          ui.shuffle.hidden = ui.mark.hidden = ui.editing;
-          ui.mark.title = entry?.watched ? t("Mark unwatched") : t("Mark watched");
-          ui.mark.setAttribute('aria-label', ui.mark.title);
-          ui.mark.setAttribute('aria-pressed', String(!!entry?.watched));
-          ui.shuffle.disabled = watchItems.length - watchIndex < 3;
+          setFlag(ui.retry, 'hidden', !failing);
+          setFlag(ui.openSite, 'hidden', !failing);
+          setFlag(resync, 'hidden', !diverged);
+          if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
+          setFlag(ui.details, 'hidden', !watchItems.length);
+          const editGlyph = ui.editing ? '✓' : '↕';
+          if (ui.edit.textContent !== editGlyph) ui.edit.textContent = editGlyph;
+          const editTitle = ui.editing ? t("Done reordering") : t("Reorder playlist");
+          if (ui.edit.getAttribute('title') !== editTitle) {
+            ui.edit.title = editTitle;
+            setIfChanged(ui.edit, 'aria-label', editTitle);
+          }
+          setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          setIfChanged(ui.list, 'aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
+          setFlag(ui.up, 'hidden', !ui.editing);
+          setFlag(ui.down, 'hidden', !ui.editing);
+          setFlag(ui.shuffle, 'hidden', ui.editing);
+          setFlag(ui.mark, 'hidden', ui.editing);
+          const markTitle = entry?.watched ? t("Mark unwatched") : t("Mark watched");
+          if (ui.mark.getAttribute('title') !== markTitle) {
+            ui.mark.title = markTitle;
+            setIfChanged(ui.mark, 'aria-label', markTitle);
+          }
+          setIfChanged(ui.mark, 'aria-pressed', String(!!entry?.watched));
+          setFlag(ui.shuffle, 'disabled', watchItems.length - watchIndex < 3);
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
-          ui.up.disabled = selected <= 0;
-          ui.down.disabled = selected < 0 || selected >= watchItems.length - 1;
+          setFlag(ui.up, 'disabled', selected <= 0);
+          setFlag(ui.down, 'disabled', selected < 0 || selected >= watchItems.length - 1);
           fillQueueList(ui);
           refreshMenu();
         }
