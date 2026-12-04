@@ -3740,28 +3740,35 @@
             if (name) node.dataset.zvpAction = name;
             node.addEventListener("click", action); return node;
           };
-          const toggle = button("zentral-video-large-only zentral-video-playlist-toggle", t("Playlist"), () => toggleMenu(), "playlist-toggle");
+          const toggle = button("zentral-video-large-only zentral-video-playlist-toggle", "≡", () => toggleMenu(), "playlist-toggle");
           toggle.setAttribute("aria-haspopup", "true");
           toggle.setAttribute("aria-expanded", "false");
           const panel = el("div", "zentral-video-playlist-panel");
           panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", t("Playlist"));
+          // Icons, not words. Only the position stays as text: it is data, not an action,
+          // and the same name would otherwise appear three times in one panel.
           const head = el("div", "zentral-video-playlist-head");
-          const name = el("strong", ""); name.textContent = t("Playlist");
           const position = el("span", "zentral-video-playlist-position");
-          head.append(name, position);
+          head.append(position);
           const list = el("select", ""); list.setAttribute("aria-label", t("Play a playlist item"));
           const row = () => el("div", "zentral-video-playlist-row");
           const transport = row(), reorder = row(), queue = row();
-          const prev = button("", t("Previous"), () => queueView.previous(), "previous");
-          const play = button("", t("Play"), () => queueView.toggle(), "play");
-          const next = button("", t("Next"), () => queueView.next(), "next");
-          const edit = button("", t("Reorder playlist"), () => queueView.setEditing(!queueView.editing), "edit");
-          const earlier = button("", t("Move earlier"), () => queueView.move(-1), "earlier");
-          const later = button("", t("Move later"), () => queueView.move(1), "later");
-          const mark = button("", t("Mark watched"), () => queueView.mark(), "mark");
-          const shuffle = button("", t("Shuffle upcoming"), () => queueView.shuffle(), "shuffle");
-          const big = button("", t("Big queue view"), () => setQueueBig(true), "big");
-          const closeQueue = button("", t("Close queue"), () => queueView.close(), "close");
+          const prev = button("", "⏮", () => queueView.previous(), "previous");
+          const play = button("", "▶", () => queueView.toggle(), "play");
+          const next = button("", "⏭", () => queueView.next(), "next");
+          const edit = button("", "↕", () => queueView.setEditing(!queueView.editing), "edit");
+          const earlier = button("", "↑", () => queueView.move(-1), "earlier");
+          const later = button("", "↓", () => queueView.move(1), "later");
+          const mark = button("", "✓", () => queueView.mark(), "mark");
+          const shuffle = button("", "⇄", () => queueView.shuffle(), "shuffle");
+          const big = button("", "⛶", () => setQueueBig(true), "big");
+          const closeQueue = button("", "✕", () => queueView.close(), "close");
+          const iconTitles = { prev:t("Previous"), play:t("Play"), next:t("Next"), edit:t("Reorder playlist"),
+            earlier:t("Move earlier"), later:t("Move later"), mark:t("Mark watched"),
+            shuffle:t("Shuffle upcoming"), big:t("Big queue view"), close:t("Close queue") };
+          for (const [key, title] of Object.entries(iconTitles))
+            { const node = { prev, play, next, edit, earlier, later, mark, shuffle, big, close: closeQueue }[key];
+              node.title = title; node.setAttribute("aria-label", title); }
           transport.append(prev, play, next);
           reorder.append(edit, earlier, later, mark, shuffle);
           queue.append(big, closeQueue);
@@ -3818,7 +3825,7 @@
             box.removeEventListener("zentral-video-escape", onEscapeProbe);
           };
           playQueue = {
-            ui: { toggle, panel, name, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },
+            ui: { toggle, panel, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, closeQueue, revision: -1, session: -1 },
             isOpen: () => !panel.hidden,
             refresh: () => refreshMenu(),
             toggle: () => toggleMenu(),
@@ -3889,8 +3896,12 @@
           ui.list.setAttribute("aria-label", snapshot.editing ? t("Choose an item to move") : t("Play a playlist item"));
           ui.prev.disabled = snapshot.index <= 0;
           ui.next.disabled = snapshot.index + 1 >= snapshot.length;
-          ui.play.textContent = snapshot.playing ? t("Unload video") : t("Play");
-          ui.edit.textContent = snapshot.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.play.textContent = snapshot.playing ? "❙❙" : "▶";
+          ui.play.title = snapshot.playing ? t("Unload video") : t("Play");
+          ui.play.setAttribute("aria-label", ui.play.title);
+          ui.edit.textContent = snapshot.editing ? "✓" : "↕";
+          ui.edit.title = snapshot.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.setAttribute("aria-label", ui.edit.title);
           ui.edit.setAttribute("aria-pressed", String(snapshot.editing));
           ui.edit.disabled = !snapshot.reorderOffered;
           ui.earlier.hidden = !snapshot.editing;
@@ -3899,29 +3910,28 @@
           ui.later.disabled = !snapshot.editing || snapshot.pick + 1 >= snapshot.length;
           ui.mark.hidden = snapshot.editing;
           ui.shuffle.hidden = snapshot.editing;
-          ui.mark.textContent = snapshot.items[snapshot.index]?.watched ? t("Mark unwatched") : t("Mark watched");
+          const watched = !!snapshot.items[snapshot.index]?.watched;
+          ui.mark.title = watched ? t("Mark unwatched") : t("Mark watched");
+          ui.mark.setAttribute("aria-label", ui.mark.title);
+          ui.mark.setAttribute("aria-pressed", String(watched));
           ui.shuffle.disabled = snapshot.length - snapshot.index < 3;
           ui.big.hidden = !snapshot.length;
-          ui.big.textContent = watchCard?.hasAttribute("data-enlarged") ? t("Back to sidebar") : t("Big queue view");
+          const bigTitle = watchCard?.hasAttribute("data-enlarged") ? t("Back to sidebar") : t("Big queue view");
+          ui.big.title = bigTitle; ui.big.setAttribute("aria-label", bigTitle);
+          ui.big.textContent = watchCard?.hasAttribute("data-enlarged") ? "⇤" : "⛶";
         }
         function setQueueBig(on) {
           const card = watchCard;
           if (!card || disposed) return false;
           const big = !!on;
           card.toggleAttribute("data-enlarged", big);
-          let back = card.querySelector(".zvp-queue-back");
+          // The row's own big-view icon becomes "back to sidebar": one control, one path,
+          // no second wording of the same action on the card.
           if (big) {
-            if (!back) {
-              back = document.createElement("button");
-              back.type = "button"; back.className = "zvp-queue-back";
-              back.dataset.zvpAction = "queue-back";
-              back.textContent = t("Back to sidebar");
-              back.addEventListener("click", () => { setQueueBig(false); watchControls(); });
-              card.querySelector(".zvp-card-head")?.append(back);
-            }
             try { card.focus?.({ preventScroll: true }); } catch (_) {}
             playQueue?.close();
-          } else back?.remove();
+          }
+          try { watchControls(); } catch (_) {}
           return true;
         }
 
@@ -4100,9 +4110,12 @@
             return n;
           };
           card.setAttribute('aria-label', t("Watch queue"));
-          const head = el('div','zvp-card-head'), name = el('strong','',t("Watch queue"));
+          // One copy of each fact: the title here only while a player is up (the poster
+          // names the entry before that), and the position once.
+          const head = el('div','zvp-card-head');
+          const titleEl = el('strong','zvp-queue-title'); titleEl.hidden = true;
           const position = el('span','zvp-card-meta');
-          head.append(name, position);
+          head.append(titleEl, position);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
           const poster = el('button','zvp-queue-poster');
@@ -4178,27 +4191,34 @@
           const notice = el('div','zvp-queue-notice');
           notice.hidden = true;
           notice.setAttribute('role','status');
-          const resync = el('button','zvp-queue-resync',t("Back to queue item"));
+          const resync = el('button','zvp-queue-resync','↺');
+          resync.title = t("Back to queue item");
+          resync.setAttribute('aria-label', resync.title);
           resync.type = 'button';
           resync.hidden = true;
           resync.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
           notice.append(el('span','zvp-queue-notice-text',''), resync);
           const label = el('div','zvp-queue-item');
+          label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
           const summary = el('summary','',t("Playlist"));
           const list = el('select','');
           list.setAttribute('aria-label',t("Play a playlist item"));
           const rowEdit = el('div','zvp-queue-edit');
-          const edit = el('button','',t("Reorder playlist")); edit.type='button';
-          const up = el('button','',t("Move earlier")); up.type='button';
-          const down = el('button','',t("Move later")); down.type='button';
-          const mark = el('button','',t("Mark watched")); mark.type='button';
-          const shuffle = el('button','',t("Shuffle upcoming")); shuffle.type='button';
+          const edit = el('button','','↕'); edit.type='button'; edit.dataset.zvpAction='edit';
+          const up = el('button','','↑'); up.type='button'; up.dataset.zvpAction='earlier';
+          const down = el('button','','↓'); down.type='button'; down.dataset.zvpAction='later';
+          const mark = el('button','','✓'); mark.type='button'; mark.dataset.zvpAction='mark';
+          const shuffle = el('button','','⇄'); shuffle.type='button'; shuffle.dataset.zvpAction='shuffle';
+          for (const [node, title] of [[edit,t("Reorder playlist")],[up,t("Move earlier")],
+            [down,t("Move later")],[mark,t("Mark watched")],[shuffle,t("Shuffle upcoming")]]) {
+            node.title = title; node.setAttribute('aria-label', title);
+          }
           rowEdit.append(edit, up, down, mark, shuffle);
           details.append(summary, list, rowEdit);
           card.append(head, stage, seekRow, row, notice, label, details);
-          const ui = { card, stage, poster, posterTitle, posterMeta, position, label, prev, toggle, next,
+          const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
             summary, edit, up, down, mark, shuffle, scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -4255,10 +4275,11 @@
             ui.posterMeta.textContent = status || queuePosition();
           }
           ui.position.textContent = queuePosition();
-          ui.label.textContent = ready
-            ? `${entry ? entry.title : ''}${status ? ' · '+status : ''}`
-            : t("Click play to start");
-          ui.label.title = ui.label.textContent;
+          // The title is shown once per state, never twice at the same time.
+          ui.titleEl.hidden = !ready || watchAudioOnly;
+          ui.titleEl.textContent = entry ? entry.title : '';
+          ui.titleEl.title = ui.titleEl.textContent;
+          ui.label.textContent = status || '';
           ui.prev.disabled = watchIndex <= 0;
           ui.next.disabled = watchIndex + 1 >= watchItems.length;
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
@@ -4300,13 +4321,16 @@
           resync.hidden = !diverged;
           if (diverged) resync.title = t("Back to queue item");
           ui.details.hidden = !watchItems.length;
-          ui.edit.textContent = ui.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.textContent = ui.editing ? '✓' : '↕';
+          ui.edit.title = ui.editing ? t("Done reordering") : t("Reorder playlist");
+          ui.edit.setAttribute('aria-label', ui.edit.title);
           ui.edit.setAttribute('aria-pressed', String(ui.editing));
           ui.list.setAttribute('aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
-          ui.up.textContent = t("Move earlier"); ui.down.textContent = t("Move later");
           ui.up.hidden = ui.down.hidden = !ui.editing;
           ui.shuffle.hidden = ui.mark.hidden = ui.editing;
-          ui.mark.textContent = entry?.watched ? t("Mark unwatched") : t("Mark watched");
+          ui.mark.title = entry?.watched ? t("Mark unwatched") : t("Mark watched");
+          ui.mark.setAttribute('aria-label', ui.mark.title);
+          ui.mark.setAttribute('aria-pressed', String(!!entry?.watched));
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           ui.up.disabled = selected <= 0;
@@ -4856,9 +4880,8 @@
           }
           const ui = watchCard?._controls;
           if (ui) {
-            ui.name.textContent = t("Watch queue"); watchCard.setAttribute("aria-label",ui.name.textContent);
-            ui.sleep.textContent=t("Sleep original tab"); ui.prev.textContent = t("Previous"); ui.next.textContent = t("Next"); ui.close.textContent = t("Close queue");
-            ui.summary.textContent = t("Playlist"); ui.shuffle.textContent = t("Shuffle upcoming");
+            watchCard.setAttribute("aria-label", t("Watch queue"));
+            ui.summary.textContent = t("Playlist");   // a native disclosure needs a word
             watchControls(); // updates edit labels and the select aria-label for the current mode
           }
           if (box) refreshCard();

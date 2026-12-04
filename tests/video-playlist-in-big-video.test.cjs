@@ -133,7 +133,9 @@ assert.equal(starts, 2, 'a jump replaces the player, it never adds one');
 assert.equal(active, owner.open && active);
 
 // ---- reorder mode in the big panel moves without playing ----
-const button = (text) => panel.all().find((e) => e.tag === 'button' && e.textContent === text);
+// The panel is icons only: a control is identified by its hover title, which follows state.
+const button = (text) => panel.all().find((e) => e.tag === 'button' && e.title === text)
+  || panel.all().find((e) => e.tag === 'button' && e.textContent === text);
 button('Reorder playlist').click();
 assert.equal(button('Move earlier').hidden, false);
 assert.equal(button('Move earlier').disabled, false, 'the active entry can move up first');
@@ -151,11 +153,13 @@ button('Big queue view').click();
 const card = root.querySelector('#zentral-video-watch-queue');
 assert.equal(card.getAttribute('data-enlarged'), 'true');
 assert.equal(panel.hidden, true, 'the big card replaces the panel while it is open');
-// The Back button lives on the enlarged queue card's head, not in the playlist panel.
-const onCard = (text) => card.all().find((e) => e.tag === 'button' && e.textContent === text);
+// One control, one path: the row's big-view icon becomes the way back, and no second
+// Back button is added to the card's head.
+assert.equal(card.querySelector('.zvp-queue-back'), null, 'no duplicate Back control on the card');
+const onCard = (text) => card.all().find((e) => e.tag === 'button' && e.title === text);
 onCard('Back to sidebar').click();
 assert.equal(card.hasAttribute('data-enlarged'), false);
-assert.equal(card.querySelector('.zvp-queue-back'), null);
+assert.equal(onCard('Big queue view').hidden, false, 'the same icon offers the big view again');
 
 // ---- closing the queue removes both views ----
 q.watchQueue.close();

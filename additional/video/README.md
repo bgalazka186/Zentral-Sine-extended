@@ -60,7 +60,28 @@ Use **▶ Play YouTube group** on the external Tab Groups YouTube section header
 
 **Picture controls.** Click the centre to play or pause; the speaker button mutes without pausing. Double-click the centre, or choose **Video controls → Enlarge**, for the large preview. On a VOD the left and right edges skip ten seconds. Indefinite-duration streams show **LIVE** rather than a seek bar.
 
-**Watch queue in the big video UI.** The large preview carries a **Playlist** button in its bottom bar. It opens one panel over the video with the same queue: the item list, Previous/Play/Next, reorder (**Reorder playlist**, **Move earlier**, **Move later**), **Mark watched**/**Mark unwatched**, **Shuffle upcoming**, **Big queue view** and **Close queue**. Nothing there creates a second player: the panel calls the same queue handlers the sidebar card uses, so moving the active entry keeps its player and position, and picking an item in reorder mode never starts playback. **Big queue view** enlarges the queue card itself (16:9 video, wrapped controls, its own **Back to sidebar**); the queue's player and lease are untouched by the resize. Escape closes the panel first and only then the enlarged card. When the preview has no source to enlarge, the Playlist button opens the big queue view instead, so the controls are always reachable. Every queue failure (`unreadable item URL`, `item is not a plain https video page`, `no supported player for this page`, `player could not open the entry`, `playlist view unavailable`) is logged once as `[Zentral video] watch queue · …`, so the `zent` console filter shows it.
+**The queue card (one slot, one player).** The card opens on a **poster** — the entry title, the position and one ▶ — and
+nothing is loaded until that click. The click opens the window's single managed player in the same slot; no second
+player, no second list. Under the slot is one row of small icon buttons whose whole explanation is the hover `title`:
+previous, play/pause, next, close, sleep the original tab, switch the player surface, audio-only and the big view. The
+seek bar is fed by the player's own frame script and writes back to it, so the bar, the hover-only ‹ › edge arrows,
+Space and the arrow keys all move that one clock. **Audio only** hides the picture and keeps the sound and the lease.
+**Clean picture** is the default surface (`controls=0&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3`): YouTube's own
+header and share overlays covered the play button at sidebar width. The gear icon asks for YouTube's own UI instead, and
+enlarges the card first so its gear menu and "next video" are usable. Clicking YouTube's own Next is never obeyed
+silently: a one-line notice appears with **Back to queue item** (↺). The card is bounded — the playlist list scrolls
+inside it — and the playlist disclosure is the only place a word is unavoidable.
+
+**Watch queue in the big video UI.** The large preview carries an **≡** button in its bottom bar. It opens one panel over
+the video with the same queue: the position, the item list, and icon buttons with hover titles for Previous/Play/Next,
+reorder (↕, ↑, ↓), mark watched (✓), Shuffle upcoming (⇄), the big queue view (⛶) and close (✕). Nothing there creates a
+second player: the panel calls the same queue handlers the sidebar card uses, so moving the active entry keeps its player
+and position, and picking an item in reorder mode never starts playback. The big view enlarges the queue card itself; the
+same ⛶ icon then returns to the sidebar (⇤), so the action never appears twice. The queue's player and lease are untouched
+by the resize. Escape closes the panel first and only then the enlarged card. When the preview has no source to enlarge,
+the ≡ button opens the big queue view instead, so the controls are always reachable. Every queue failure (`unreadable
+item URL`, `item is not a plain https video page`, `no supported player for this page`, `player could not open the entry`,
+`playlist view unavailable`) is logged once as `[Zentral video] watch queue · …`, so the `zent` console filter shows it.
 
 **One Browser Console paste for the live test (Ctrl+Shift+J).** `tests/console/live-video-test.js` is the single paste that covers this feature end to end: state, the `zent`-visible failure log, the big-video playlist controls, the one-player rule, the active-entry invariant and a bounded CPU/memory row (at rest vs. with the test player live). It opens and closes no tab, writes no preference, prints no URL or tab title, and stops itself after 90 s; anything it starts is closed again. Read the last line: `RESULT: n pass, m fail, k skip`, where a skip names what was missing. Two older, narrower pastes are still available: `tools/console/live-check.js` for the whole pack's state report, and `tools/console/video-ab.js` for the full-site vs. embedded comparison (about three minutes, opens temporary tabs, keep an inconclusive result as inconclusive).
 

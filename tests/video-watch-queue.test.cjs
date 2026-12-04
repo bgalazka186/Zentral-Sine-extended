@@ -30,27 +30,29 @@ const card0 = root.querySelector('#zentral-video-watch-queue') || root.all().fin
 const idButton = (name) => (card0.all ? card0.all() : []).find(el => el.dataset && el.dataset.zvpAction === name)
   || document.documentElement.all().find(el => el.dataset && el.dataset.zvpAction === name);
 idButton('play').click(); assert.equal(starts, 1, 'poster click opens the only player');
-const card = root.querySelector('#zentral-video-watch-queue');
-const btn = text => card.all().find(el => el.tag === 'button' && el.textContent === text);
-const details = card.querySelector('details'), list = card.querySelector('select');
+// Controls are icons: they are found by their hover title, exactly as a user finds them.
+const card = () => root.all().find((el) => el.id === 'zentral-video-watch-queue');
+const titled = (text) => card().all().find((el) => el.tag === 'button' && el.title === text);
+const details = card().querySelector('details'), list = card().querySelector('select');
 assert.equal(list.children.length, 0, 'collapsed playlist creates no option nodes');
 document.createDocumentFragment = () => document.createElement('fragment');
 details.open = true; details.dispatchEvent(new Ev('toggle'));
 const options = () => list.all().filter(el => el.tag === 'option').map(el => el.textContent);
-btn('Mark watched').click(); btn('Shuffle upcoming').click();
+titled('Mark watched').click(); titled('Shuffle upcoming').click();
 assert.deepEqual(options(), ['✓ 1. 0','2. 2','3. 3','4. 1']); assert.equal(starts, 1);
 q.next(); const playing = active; assert.match(playing.src, /ccccccccccc/);
 end(); assert.equal(q.state().index, 2); assert.equal(options()[1], '✓ 2. 2');
 list.value = '0'; list.dispatchEvent(new Ev('change')); assert.equal(q.state().index, 0);
-btn('Mark unwatched').click(); assert.equal(options()[0], '1. 0');
+// The title follows the state (it would be "Mark unwatched" here), so press it by action.
+idButton('mark').click(); assert.equal(options()[0], '1. 0');
 q.unload(); assert.equal(active, null); assert.equal(q.state().length, 4);
-btn('Reorder playlist').click(); assert.equal(btn('Move earlier').hidden,false); assert.equal(btn('Move later').hidden,false); assert.equal(btn('Mark watched').hidden,true); assert.equal(btn('Shuffle upcoming').hidden,true);
-btn('Move later').click(); assert.equal(active,null,'editing an unloaded queue cannot start playback');
-assert.equal(q.state().index,1); btn('Done reordering').click(); assert.equal(btn('Move earlier').hidden,true); assert.equal(btn('Mark watched').hidden,false);
+titled('Reorder playlist').click(); assert.equal(titled('Move earlier').hidden,false); assert.equal(titled('Move later').hidden,false); assert.equal(titled('Mark watched').hidden,true); assert.equal(titled('Shuffle upcoming').hidden,true);
+titled('Move later').click(); assert.equal(active,null,'editing an unloaded queue cannot start playback');
+assert.equal(q.state().index,1); titled('Done reordering').click(); assert.equal(titled('Move earlier').hidden,true); assert.equal(titled('Mark watched').hidden,false);
 idButton('play').click(); const beforeMove=active, originalEnd=end, startCount=starts;
-btn('Reorder playlist').click(); btn('Move later').click(); assert.equal(q.state().index,2);
-list.value='3'; list.dispatchEvent(new Ev('change')); assert.equal(btn('Move later').disabled,true);
-list.value='0'; list.dispatchEvent(new Ev('change')); assert.equal(btn('Move earlier').disabled,true); assert.equal(btn('Move later').disabled,false); btn('Move later').click();
+titled('Reorder playlist').click(); titled('Move later').click(); assert.equal(q.state().index,2);
+list.value='3'; list.dispatchEvent(new Ev('change')); assert.equal(titled('Move later').disabled,true);
+list.value='0'; list.dispatchEvent(new Ev('change')); assert.equal(titled('Move earlier').disabled,true); assert.equal(titled('Move later').disabled,false); titled('Move later').click();
 assert.equal(active,beforeMove); assert.equal(starts,startCount,'moving active or other entries never reloads');
 const nextTitle=options()[3]; end(); assert.equal(q.state().index,3);assert.ok(nextTitle.endsWith(active.title));
 originalEnd();assert.equal(q.state().index,3,'stale ended event cannot skip its successor');

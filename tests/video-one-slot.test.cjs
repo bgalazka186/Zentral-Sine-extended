@@ -26,6 +26,24 @@ assert.ok(!/\.zvp-tools(?:[\s,{:.-]|$)/.test(css), 'no tools grid rules survive'
 assert.ok(sidebarSrc.includes('button.title = button.title || titles[index]') || sidebarSrc.includes('if (!button.title) button.title = titles[index];'),
   'sidebar actions get their hover title from the translation table');
 
+// ---- 1b. the Playlist panel and the watch card are icons too ---------------------------
+// A word is allowed only where it carries information (the count, the position) or where a
+// native control needs a label (the <details> disclosure). Every action is an icon + title.
+const panelBlock = previewSrc.slice(
+  previewSrc.indexOf('function mountPlayQueue()'),
+  previewSrc.indexOf('function setQueueBig('));
+const buttonTexts = [...panelBlock.matchAll(/button\((?:"[^"]*"|'[^']*'),\s*(t\("[^"]+"\)|"[^"]*"|'[^']*')/g)]
+  .map((m) => m[1].replace(/^t\(|["')]/g, ''));
+assert.ok(buttonTexts.length >= 8, 'the panel really does have buttons');
+for (const text of buttonTexts) {
+  assert.ok(/^[^\p{L}\p{N}]+$/u.test(text), `playlist button "${text}" must be an icon, not a word`);
+}
+assert.ok(!panelBlock.includes('name.textContent = t("Playlist")'), 'the panel does not repeat its own name');
+assert.ok(panelBlock.includes('ui.mark.title = watched'), 'state is carried by the title');
+assert.ok(panelBlock.includes('snapshot.playing ? "❙❙" : "▶"'), 'play stays a glyph');
+// The watch card mounts its controls with glyphs as well: no worded transport buttons.
+assert.ok(!/button\('',\s*t\(/.test(previewSrc), 'no watch-card button is created from a word');
+
 // ---- 2-6. the queue card itself ---------------------------------------------------------
 const block = previewSrc.slice(
   previewSrc.indexOf('        const queueEndHooks ='),

@@ -1100,6 +1100,13 @@
 #zentral-video-watch-queue .zvp-queue-details[hidden] { display: none !important; }
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
+/* One line each: the title truncates, the position never wraps. */
+#zentral-video-watch-queue .zvp-queue-title {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-transform: none; letter-spacing: normal; font-weight: 600;
+}
+#zentral-video-watch-queue .zvp-queue-title[hidden] { display: none !important; }
+#zentral-video-watch-queue .zvp-queue-item:empty { display: none !important; }
 #zentral-video-watch-queue browser { order: 1; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--zl-radius,4px); }
 #zentral-video-watch-queue .zvp-queue-item { order: 2; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls { order: 3; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; }

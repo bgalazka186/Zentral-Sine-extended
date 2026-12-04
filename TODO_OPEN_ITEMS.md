@@ -53,6 +53,15 @@ renderers, never both visible**. Nothing HTML can be drawn over a remote `<brows
 - Hide video = collapse the slot to a thin bar (audio still plays). Big picture = the enlarged/popover surface with the
   same slot; both must be reachable while the embed is playing.
 
+### 4b. No word where an icon fits (owner, 2026-12-02)
+- Playlist panel: `≡` toggle, icon transport/reorder row (`⏮ ▶ ⏭ ↕ ↑ ↓ ✓ ⇄ ⛶ ✕`), all with hover titles;
+  the panel's own name is gone (it repeated itself) and the position is the only text left.
+- Watch card: head is title + position, each shown once; the row keeps `⏮ ▶ ⏭ ✕ ☾ ⚙ ♪ ⛶`, the reorder row
+  `↕ ↑ ↓ ✓ ⇄`, the resync `↺`. No second **Back to sidebar** button: the row's `⛶` becomes `⇤` in the big view.
+- Words survive only where they carry information (the count, the position) or where a native control demands
+  one (the `<details>` "Playlist" disclosure). `tests/video-one-slot.test.cjs` now fails if a playlist button is
+  created from a word.
+
 ### 5. One progress bar for the embed
 - The frame script already loaded in the embed (`Zentral:QueueVideoEnded`) becomes the transport channel:
   `{time,duration,paused,rate,quality,title}` every second and on seek/pause; parent renders the seek bar from it.
