@@ -36,3 +36,12 @@ owner.open(vod,services); assert.equal(navigated,vod.src,'finished VOD restarts'
 assert.ok(removed>=2); assert.equal(high,1);
 assert.doesNotMatch(throttleScript,/setInterval|setTimeout/);
 console.log('PASS VOD handoff, stale checkpoint isolation, live edge and replay after completion');
+// A live item crossing surfaces keeps its browser, progress listener and decoder.
+const before = owner.current; before.browser.connectedMoveCallback = () => {};
+const target = { isConnected: true, moveBefore(browser) { browser.parentNode = this; } };
+const progressBefore = listener;
+const transferred = owner.open({...vod, owner:'notes', host:target}, services);
+assert.equal(transferred.browser,before.browser); assert.equal(owner.release(before),false);
+assert.equal(progressBefore, listener); listener({data:{seconds:37.4}});
+owner.release(transferred); owner.open(vod,services); assert.equal(navigated,vod.src+'&time=0h0m37s');
+console.log('PASS same-item transfer retains browser and checkpoints across owners');

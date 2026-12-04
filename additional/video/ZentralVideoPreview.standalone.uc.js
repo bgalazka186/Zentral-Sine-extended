@@ -7382,13 +7382,13 @@ __zentralShim.register = function (def) {
   const positions = new Map();
   let detachProgress = null;
   const progressMessage = 'Zentral:ManagedVideoProgress';
-  function trackProgress(lease) {
-    const mm = lease.browser.messageManager;
-    if (!mm?.loadFrameScript || !mm.addMessageListener || lease.src.includes('?channel=')) return;
+  function trackProgress({ browser, src }) {
+    const mm = browser.messageManager;
+    if (!mm?.loadFrameScript || !mm.addMessageListener || src.includes('?channel=')) return;
     const receive = ({ data }) => {
-      if (current !== lease || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
-      positions.delete(lease.src);
-      if (!data.ended && data.seconds > 0) positions.set(lease.src, Math.floor(data.seconds));
+      if (current?.browser !== browser || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
+      positions.delete(src);
+      if (!data.ended && data.seconds > 0) positions.set(src, Math.floor(data.seconds));
       if (positions.size > 256) positions.delete(positions.keys().next().value);
     };
     mm.addMessageListener(progressMessage, receive);
@@ -7447,6 +7447,25 @@ __zentralShim.register = function (def) {
   }
   function open({ host, owner, src, title, onRelease }, services) {
     if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    // Notes and the queue may request the very same provider item. Transfer the
+    // live browsing context, not its URL, on Gecko versions supporting atomic moves.
+    const old = current;
+    if (old?.src === src && old.browser.isConnected && host.isConnected &&
+        typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
+      let moved = false;
+      try { host.moveBefore(old.browser, null); moved = true; } catch (_) { /* checkpoint fallback below */ }
+      if (moved) {
+        const browser = old.browser;
+        const lease = Object.freeze({ browser, owner, src, onRelease });
+        current = lease;
+        try {
+          old.onRelease?.();
+          browser.setAttribute('class', owner === 'notes' ? 'zn-video-frame' : '');
+          browser.setAttribute('aria-label', title);
+          observeHost(); notify(); return lease;
+        } catch (e) { release(lease); throw e; }
+      }
+    }
     release(current);
     const browser = document.createXULElement('browser');
     const lease = Object.freeze({ browser, owner, src, onRelease });
@@ -11062,6 +11081,8 @@ __zentralShim.register = function (def) {
 
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
+        const queueEndHooks = new WeakSet();
+        let watchSession = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (_) { return null; }
@@ -11133,7 +11154,10 @@ __zentralShim.register = function (def) {
               const ended = () => { if (b !== watchBrowser) return; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
-              mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script),true);
+              if (!queueEndHooks.has(b)) {
+                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
+                queueEndHooks.add(b);
+              }
             }
             watchControls(); return true;
           } catch (error) { unloadWatch(); watchControls('Player unavailable'); console.warn('[ZentralVideo] queue', error); return false; }
@@ -11143,11 +11167,11 @@ __zentralShim.register = function (def) {
           start(items) {
             const entries = items.map(watchEntry).filter(Boolean);
             if (!entries.length || !enabled()) return false;
-            closeWatch(); watchItems = entries; return playWatch(0);
+            closeWatch(); watchSession++; watchItems = entries; return playWatch(0);
           },
           next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
-          state: () => ({ length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
+          state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
         };
 
         const onPref = () => {
@@ -11568,6 +11592,12 @@ __zentralShim.register = function (def) {
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Same source inventory used by the chooser. No scan, media query or URL disclosure.
+          managedPlaybackState() {
+            const lease = window.ZentralMediaPlayer?.current;
+            const source = lease && sources.find(s => s.browser === lease.browser && s.data.kind === "video");
+            return { owner: lease?.owner || null, detected: !!source, playing: !!source && !source.data.paused };
+          },
           destroy,
           refresh: scan,
           // OW-113: the same live getter Boost reads from the window, useful for diagnostics too.

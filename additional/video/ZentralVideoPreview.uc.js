@@ -3587,6 +3587,8 @@
 
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
+        const queueEndHooks = new WeakSet();
+        let watchSession = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (_) { return null; }
@@ -3658,7 +3660,10 @@
               const ended = () => { if (b !== watchBrowser) return; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
-              mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script),true);
+              if (!queueEndHooks.has(b)) {
+                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
+                queueEndHooks.add(b);
+              }
             }
             watchControls(); return true;
           } catch (error) { unloadWatch(); watchControls('Player unavailable'); console.warn('[ZentralVideo] queue', error); return false; }
@@ -3668,11 +3673,11 @@
           start(items) {
             const entries = items.map(watchEntry).filter(Boolean);
             if (!entries.length || !enabled()) return false;
-            closeWatch(); watchItems = entries; return playWatch(0);
+            closeWatch(); watchSession++; watchItems = entries; return playWatch(0);
           },
           next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
-          state: () => ({ length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
+          state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
         };
 
         const onPref = () => {
@@ -4093,6 +4098,12 @@
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Same source inventory used by the chooser. No scan, media query or URL disclosure.
+          managedPlaybackState() {
+            const lease = window.ZentralMediaPlayer?.current;
+            const source = lease && sources.find(s => s.browser === lease.browser && s.data.kind === "video");
+            return { owner: lease?.owner || null, detected: !!source, playing: !!source && !source.data.paused };
+          },
           destroy,
           refresh: scan,
           // OW-113: the same live getter Boost reads from the window, useful for diagnostics too.

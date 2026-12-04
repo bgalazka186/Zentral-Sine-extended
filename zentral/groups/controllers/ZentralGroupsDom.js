@@ -41,6 +41,16 @@
         MutationObserver,
       } = lifecycle;
       // The shadow-root sheet, read once per module load: every group carries the same rules.
+      function cardTabURL(tab) {
+        // Reading a lazy linkedBrowser may materialize it. Never deserialize a
+        // whole tab history just to populate a hover card, either.
+        if (tab.discarded || tab.hasAttribute?.('pending') || tab.hasAttribute?.('discarded') ||
+            (tab.hasAttribute?.('zen-dormant') && tab.getAttribute('zen-dormant') !== 'false')) {
+          try { return tab.__SS_lazyData?.url || access.getSessionStore?.()?.getLazyTabValue?.(tab, 'url') || ''; }
+          catch (_) { return ''; }
+        }
+        return tab.linkedBrowser?.currentURI?.spec || '';
+      }
       let shadowSheet = "";
       const {
         Constants,
@@ -540,7 +550,8 @@
                   let tabs = this.getDirectTabs(group);
                   container.replaceChildren();
                   const queue = window.ZentralVideoPreview?.watchQueue;
-                  const entries = queue ? tabs.map(tab => ({ title: tab.label, url: tab.linkedBrowser?.currentURI?.spec })).filter(queue.eligible) : [];
+                  const urls = new Map(tabs.map(tab => [tab, cardTabURL(tab)]));
+                  const entries = queue ? tabs.map(tab => ({ title: tab.label, url: urls.get(tab) })).filter(queue.eligible) : [];
                   if (entries.length) {
                     const play = document.createElement("button"); play.type = "button";
                     play.textContent = "▶  Play group in Video";
@@ -612,10 +623,7 @@
 
                       let domain = "";
                       try {
-                        const uri = tab.linkedBrowser?.currentURI;
-                        if (uri && uri.host) {
-                          domain = uri.host.replace(/^www\./, "");
-                        }
+                        domain = new URL(urls.get(tab)).hostname.replace(/^www\./, "");
                       } catch (_) {}
 
                       const textCol = document.createElement("div");

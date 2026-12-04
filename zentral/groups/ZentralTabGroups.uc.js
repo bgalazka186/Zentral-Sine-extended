@@ -484,6 +484,7 @@
               runtime,
               lifecycle,
               access: {
+                getSessionStore: () => owner.#getSessionStore(),
                 get badgeUpdateRAF() {
                   return owner.#badgeUpdateRAF;
                 },

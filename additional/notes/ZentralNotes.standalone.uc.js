@@ -14095,13 +14095,13 @@ __zentralShim.register = function (def) {
   const positions = new Map();
   let detachProgress = null;
   const progressMessage = 'Zentral:ManagedVideoProgress';
-  function trackProgress(lease) {
-    const mm = lease.browser.messageManager;
-    if (!mm?.loadFrameScript || !mm.addMessageListener || lease.src.includes('?channel=')) return;
+  function trackProgress({ browser, src }) {
+    const mm = browser.messageManager;
+    if (!mm?.loadFrameScript || !mm.addMessageListener || src.includes('?channel=')) return;
     const receive = ({ data }) => {
-      if (current !== lease || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
-      positions.delete(lease.src);
-      if (!data.ended && data.seconds > 0) positions.set(lease.src, Math.floor(data.seconds));
+      if (current?.browser !== browser || !Number.isFinite(data?.seconds) || data.seconds < 0) return;
+      positions.delete(src);
+      if (!data.ended && data.seconds > 0) positions.set(src, Math.floor(data.seconds));
       if (positions.size > 256) positions.delete(positions.keys().next().value);
     };
     mm.addMessageListener(progressMessage, receive);
@@ -14160,6 +14160,25 @@ __zentralShim.register = function (def) {
   }
   function open({ host, owner, src, title, onRelease }, services) {
     if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    // Notes and the queue may request the very same provider item. Transfer the
+    // live browsing context, not its URL, on Gecko versions supporting atomic moves.
+    const old = current;
+    if (old?.src === src && old.browser.isConnected && host.isConnected &&
+        typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
+      let moved = false;
+      try { host.moveBefore(old.browser, null); moved = true; } catch (_) { /* checkpoint fallback below */ }
+      if (moved) {
+        const browser = old.browser;
+        const lease = Object.freeze({ browser, owner, src, onRelease });
+        current = lease;
+        try {
+          old.onRelease?.();
+          browser.setAttribute('class', owner === 'notes' ? 'zn-video-frame' : '');
+          browser.setAttribute('aria-label', title);
+          observeHost(); notify(); return lease;
+        } catch (e) { release(lease); throw e; }
+      }
+    }
     release(current);
     const browser = document.createXULElement('browser');
     const lease = Object.freeze({ browser, owner, src, onRelease });
