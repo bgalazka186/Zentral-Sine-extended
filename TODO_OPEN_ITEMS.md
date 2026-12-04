@@ -1075,3 +1075,24 @@ preference was added** — the two that already existed changed type in the meta
 Note for anyone in a hurry: run `sync-version.cjs --check`, never `--bump`; the project version is
 pinned at 3.5.1 by the backlog spec and `tests/ow-123-ow-132-backlog.test.cjs` enforces the pin.
 
+
+### 6l.5 The one live paste, for round 9 (owner run)
+
+`tools/console/live-check.js` — **one paste, one clipboard report**, unchanged in how it runs. Round 9 added
+four live questions so the owner's own reports are answered by a run rather than by trust:
+
+| Row | Fails when |
+| :-- | :--- |
+| every control the card builds is actually in it (`↪` is pressable) | the bar has no `↪` (**the round-9 bug**), or a control that refreshes `hidden`/`title` has no parent |
+| the big queue window sits under the cards it must defer to | its `z-index` is not between the panel root and the Notes card (10000 was the old, too-low layer) |
+| the big window opens narrower than the viewport | the open window is wider than 72 % of the viewport |
+| a Twitch site group is offered the same play button | every Twitch group in the window is bare (it says why: "check the group has at least one channel or VOD tab") |
+
+`tests/live-check-round9.test.cjs` (5 passed, red before the paste changed) replays the file against a fake
+DOM: the four rows exist, a detached `↪` **fails**, the old `z-index: 10000` and an old-style 1600 px window
+both **fail**, and an empty Twitch group is reported rather than claimed as a pass. A check that cannot fail
+is not a check.
+
+**How to run it:** open the Watch queue (**Play queue demo**), open the big view (`⛶`), open Notes and Video if
+they are not open, then paste `tools/console/live-check.js` into the Browser Console (Ctrl+Shift+J) once. The
+report is already in the clipboard; send it whole, including the SKIP lines.

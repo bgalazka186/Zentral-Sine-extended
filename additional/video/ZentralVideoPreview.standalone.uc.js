@@ -11528,7 +11528,9 @@ __zentralShim.register = function (def) {
           try { window.dispatchEvent(new CustomEvent("zentral-notes-save-playlist", { detail })); }
           catch (error) { watchFailed('could not hand the queue to Notes', error); return false; }
           if (detail.ok) { notifyQueue(t("Playlist saved to a note")); return true; }
-          notifyQueue(t("Notes did not take the playlist"));
+          // Undefined means nobody was listening at all -- the Notes sheet exists only once it is
+          // open, and that is a different thing from a refusal, so it gets different words.
+          notifyQueue(detail.ok === false ? t("Notes did not take the playlist") : t("Open Notes, then save the playlist"));
           return false;
         }
         // The Queue owns playback; this is a second view of the same window-local list,

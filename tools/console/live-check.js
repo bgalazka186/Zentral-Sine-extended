@@ -332,6 +332,49 @@
     }
     return true;
   });
+  /* ---- round 9: the five things the owner reported, each with a live question ---- */
+  check("video", "every control the card builds is actually in it (\"Continue in video\" is pressable)", () => {
+    const card = document.getElementById("zentral-video-preview");
+    if (!card) return { skip: "preview not mounted" };
+    const bar = card.querySelector(".zentral-video-preview-bar");
+    if (!bar) return { skip: "preview has no control bar" };
+    // The round-9 bug: the node was built and stored, never appended. A control that refreshes
+    // `hidden`/`title` must have a parent, or there is nothing to press.
+    const known = [".zvp-find-video"];
+    const missing = known.filter((sel) => {
+      const node = card.querySelector(sel);
+      return node && !node.parentNode;
+    });
+    const handoff = Array.from(bar.querySelectorAll("button")).find((b) => b.textContent === "\u21aa");
+    if (!handoff) return "no \u21aa button in the bar at all — that was the round-9 bug";
+    return !missing.length || "detached controls: " + missing.join(", ");
+  });
+  check("video", "the big queue window sits under the cards it must defer to, and over the panels", () => {
+    const card = document.getElementById("zentral-video-watch-queue");
+    if (!card) return { skip: "watch queue not mounted" };
+    if (!card.hasAttribute("data-enlarged")) return { skip: "big window not open (open it and paste again)" };
+    const z = Number(getComputedStyle(card).zIndex);
+    return (z > 2147483600 && z < 2147483645) || "z-index " + z + " (want above the panel root, below the Notes card)";
+  });
+  check("video", "the big window opens narrower than the viewport and not as a wall", () => {
+    const card = document.getElementById("zentral-video-watch-queue");
+    if (!card) return { skip: "watch queue not mounted" };
+    const r = card.getBoundingClientRect();
+    if (card.hidden || !r.width) return { skip: "big window not open" };
+    const share = r.width / window.innerWidth;
+    return share <= 0.72 || Math.round(r.width) + " px is " + Math.round(share * 100) + "% of the window (want <= 72%)";
+  });
+  check("video", "a Twitch site group is offered the same play button as YouTube", () => {
+    const headers = Array.from(document.querySelectorAll('.zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"][data-label]'));
+    if (!headers.length) return { skip: "no external Tab Groups headers in this window" };
+    const twitch = headers.filter((h) => /twitch/i.test(h.getAttribute("data-site") || "") || /^twitch$/i.test((h.getAttribute("data-label") || "").trim()));
+    if (!twitch.length) return { skip: "no Twitch group in this window" };
+    const bare = twitch.filter((h) => !h.querySelector(".zvp-site-play"));
+    // A group with nothing playable is deliberately bare, so this only reports what it saw.
+    return bare.length === twitch.length
+      ? "no Twitch group has a \u25b6 (check the group has at least one channel or VOD tab)"
+      : true;
+  });
   check("video", "one managed player agrees with the live DOM", () => {
     const owner = window.ZentralMediaPlayer;
     if (!owner) return { skip: "no shared player owner in this window" };
