@@ -46818,6 +46818,28 @@ __zentralShim.register = function (def) {
         close,
         destroy,
         refreshRead,
+        // Opt-in Browser Console fixture. Never navigate away from a personal note,
+        // change stored recents, or stop an existing session to run this check.
+        demoPlayerRoundTrip() {
+          const id = "zn-demo-watch-queue", owner = window.ZentralMediaPlayer;
+          if (currentId !== id || !isOpen || destroyed || view !== "editor" || mode === "edit" ||
+              !owner || owner.current || window.ZentralVideoPreview?.watchQueue?.state().length) return null;
+          const tour = store.get("zn-demo-tour");
+          const poster = readEl.querySelector(".zn-video-poster");
+          if (!poster || !tour || tour.trashed) return null;
+          poster.click();
+          const lease = owner.current;
+          if (!lease || !readEl.contains(lease.browser)) throw Error("DEMO poster did not mount a player");
+          try {
+            try {
+              showNote(tour.id);
+              if (owner.current !== lease || !lease.browser.isConnected || readEl.contains(lease.browser))
+                throw Error("Leaving the DEMO note failed to park the same live player");
+            } finally { showNote(id); }
+            if (owner.current !== lease || !readEl.contains(lease.browser)) throw Error("Returning to DEMO lost the live player");
+            return lease;
+          } catch (error) { owner.release(lease); throw error; }
+        },
         // UI4.10: the text size (or the sheet) changed while a card is open, so the card is measured again: the old
         // box was worked out around text of the old size, and holding it only made the body scroll. A settings card
         // takes the sheet it lives in, so it is laid out again rather than fitted.
@@ -53341,6 +53363,14 @@ __zentralShim.register = function (def) {
         }
       }
       // Read only the installed DEMO fixture; never expose or modify the personal vault for diagnostics.
+      window.__zentralDemoPlayerRoundTrip = () => {
+        for (const binding of [...bindings.values(), floating]) {
+          if (!binding?.isOpen()) continue;
+          const lease = sheetOf(binding)?.demoPlayerRoundTrip?.();
+          if (lease) return lease;
+        }
+        return null;
+      };
       window.__zentralDemoWatchEntries = () => {
         const demo = store.get("zn-demo-watch-queue");
         return demo && !demo.trashed ? noteWatchEntries(demo.body) : [];
@@ -53355,6 +53385,7 @@ __zentralShim.register = function (def) {
         try {
           document.getElementById("zentral-notes-toolbar-style")?.remove();
         } catch (_) {}
+        delete window.__zentralDemoPlayerRoundTrip;
         delete window.__zentralDemoWatchEntries;
         delete window.__zentralNotesToggle;
         delete window.__zentralNotesClaimWidget;
