@@ -506,10 +506,18 @@
           deps.box._enlargeAction = enlarge;
           const feedback = document.createElement("span"); feedback.className = "zvp-feedback";
           feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge];
+          const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
+          handoff.addEventListener("click",async ()=>{
+            handoff.disabled=true;
+            try { if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
+              deps.box._feedback.textContent=t("Transfer unavailable; check the original tab");
+              clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
+            } } finally { handoff.disabled=false; }
+          }); deps.box._handoff=handoff;
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff];
           deps.box._translateTools = () => {
             heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge")];
+            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here")];
             extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
           };
           deps.box._translateTools();
@@ -830,6 +838,11 @@
             deps.featureOn(deps.COMPACT_BUTTON_PREF),
         );
         const count = deps.sources.length;
+        if (deps.box._handoff) {
+          deps.box._handoff.hidden = !deps.canContinue(deps.current);
+          deps.box._handoff.title = deps.current?.data.live ? t("Continue live") : t("Continue here");
+          deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
+        }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
         if (deps.box._sourceCount && deps.box._sourceCount.textContent !== summary)

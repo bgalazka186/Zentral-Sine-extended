@@ -383,6 +383,17 @@ test("switching Game Mode on applies Hardcore 2 in the same window, with no rest
   world.destroy();
 });
 
+test("a game preserves the queue controller and a Notes player; explicit Hardcore still wins", () => {
+  const w = boot(); w.startHardcore();
+  w.win.ZentralVideoPreview={watchQueue:{}};
+  w.win.ZentralMediaPlayer={current:{owner:"notes"}};
+  w.boost.setGameMode(true);
+  assert.deepEqual(w.suspended,["rss","widgets"]);
+  w.writeLevel("2"); assert.deepEqual(w.suspended,["rss","widgets","video","notes"]);
+  w.boost.setGameMode(false); assert.deepEqual(w.resumed,[]);
+  w.writeLevel("off"); assert.equal(w.resumed.length,4); w.destroy();
+});
+
 test("the person's own preference is never written by Game Mode", () => {
   const world = boot({ level: "1" });
   world.startHardcore();

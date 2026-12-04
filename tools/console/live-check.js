@@ -143,7 +143,7 @@
     check("hardcore", "the level it reports is a rung (0-3) or off, never 0 for off", () => {
       // The documented shape: off answers level 0 AND on=false; a rung answers on=true.
       const off = savedLevel === "off";
-      if (off && status.on === true) return "saved level is 'off' but the mode says it is on";
+      if (off && !status.minimum && status.on === true) return "saved level is 'off' but the mode says it is on";
       if (!off && status.on !== true) return "saved level is " + savedLevel + " but the mode says it is not on";
       return true;
     });

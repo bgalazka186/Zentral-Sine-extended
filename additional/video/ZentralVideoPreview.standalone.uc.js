@@ -5842,10 +5842,18 @@ const __zentralEmbeddedLoader = (function () {
           deps.box._enlargeAction = enlarge;
           const feedback = document.createElement("span"); feedback.className = "zvp-feedback";
           feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge];
+          const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
+          handoff.addEventListener("click",async ()=>{
+            handoff.disabled=true;
+            try { if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
+              deps.box._feedback.textContent=t("Transfer unavailable; check the original tab");
+              clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
+            } } finally { handoff.disabled=false; }
+          }); deps.box._handoff=handoff;
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff];
           deps.box._translateTools = () => {
             heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge")];
+            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here")];
             extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
           };
           deps.box._translateTools();
@@ -6166,6 +6174,11 @@ const __zentralEmbeddedLoader = (function () {
             deps.featureOn(deps.COMPACT_BUTTON_PREF),
         );
         const count = deps.sources.length;
+        if (deps.box._handoff) {
+          deps.box._handoff.hidden = !deps.canContinue(deps.current);
+          deps.box._handoff.title = deps.current?.data.live ? t("Continue live") : t("Continue here");
+          deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
+        }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
         if (deps.box._sourceCount && deps.box._sourceCount.textContent !== summary)
@@ -7471,8 +7484,9 @@ __zentralShim.register = function (def) {
     }
     mm.loadFrameScript('data:application/javascript,' + encodeURIComponent('(' + frame.toString() + ')()'), true);
   }
-  function resumeURL(src) {
-    const seconds = positions.get(src);
+  function resumeURL(src, start) {
+    if (src.includes("?channel=") || start === null) return src;
+    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(src);
     if (!seconds) return src;
     if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
@@ -7508,7 +7522,7 @@ __zentralShim.register = function (def) {
     try { lease.onRelease?.(); } finally { notify(); }
     return true;
   }
-  function open({ host, owner, src, title, onRelease }, services) {
+  function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.
@@ -7544,7 +7558,7 @@ __zentralShim.register = function (def) {
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
         options.referrerInfo = info;
       }
-      browser.loadURI(services.io.newURI(resumeURL(src)), options);
+      browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
       trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify(); return lease;
@@ -9405,6 +9419,7 @@ __zentralShim.register = function (def) {
           refreshSettingList,
         } = window.__zentralVideoLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
+          canContinue: s => canContinue(s), continueHere: () => continueHere(),
           get ACTOR() {
             return ACTOR;
           },
@@ -11147,7 +11162,7 @@ __zentralShim.register = function (def) {
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
         const queueEndHooks = new WeakSet();
-        let watchSession = 0;
+        let sleepOffer = null, watchSession = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (_) { return null; }
@@ -11167,7 +11182,7 @@ __zentralShim.register = function (def) {
           window.ZentralMediaPlayer?.release(watchLease);
         }
         function closeWatch() {
-          unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          sleepOffer=null; unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
         }
         function shuffleUpcoming() {
           // Fisher–Yates on the unplayed tail only. Neither the current lease nor
@@ -11207,6 +11222,7 @@ __zentralShim.register = function (def) {
             const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
             const next = button(t("Next"), () => playWatch(watchIndex+1));
             const close = button(t("Close queue"), closeWatch);
+            const sleep = button(t("Sleep original tab"), async () => { try { if(!await sleepOriginal()) watchControls(t("Switch away from the original tab first")); } catch (_) {} });
             const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
             const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
             list.addEventListener('change', () => playWatch(Number(list.value)));
@@ -11217,8 +11233,9 @@ __zentralShim.register = function (def) {
             details.append(summary, list, mark, shuffle);
             details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
             watchCard.append(head, label, row, details);
-            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary };
+            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary, sleep };
           }
+          ui.sleep.hidden = !sleepOffer || sleepOffer.lease!==watchLease;
           ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
           ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
           ui.label.title = ui.label.textContent;
@@ -11229,7 +11246,7 @@ __zentralShim.register = function (def) {
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
           fillQueueList(ui);
         }
-        function playWatch(index) {
+        function playWatch(index, startSeconds) {
           if (!enabled() || !watchItems[index]) return false;
           mount();
           if (!box?.parentNode) return false;
@@ -11240,8 +11257,8 @@ __zentralShim.register = function (def) {
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
           try {
-            watchLease = window.ZentralMediaPlayer.open({ host: watchCard, owner: 'queue', title: entry.title, src: entry.src,
-              onRelease() { watchOff?.(); watchOff = null; watchLease = null; watchBrowser = null; watchControls(); }
+            watchLease = window.ZentralMediaPlayer.open({ host: watchCard, owner: 'queue', title: entry.title, src: entry.src, startSeconds,
+              onRelease() { sleepOffer=null; watchOff?.(); watchOff = null; watchLease = null; watchBrowser = null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
             const mm = b.messageManager;
@@ -11270,6 +11287,103 @@ __zentralShim.register = function (def) {
           state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex, playing: !!watchBrowser }),
         };
 
+        // A handoff only touches two known, already-loaded top-level documents. Never scan tabs or
+        // toggle playback on a cached discovery result: a navigation, ad, seek or user pause wins.
+        let handoffBusy = false, handoffMessage = 0;
+        function handoffEntry(s) {
+          if (!s?.tab?.isConnected || s.tab.linkedBrowser !== s.browser || s.panel || s.tab.closing ||
+              s.data?.kind !== "video" || s.data.paused || s.tab.hasAttribute("pending") ||
+              s.tab.hasAttribute("discarded") || s.tab.muted || Number(s.tab.userContextId) > 0 || s.tab.hasAttribute("usercontextid") && Number(s.tab.getAttribute("usercontextid"))) return null;
+          const url = s.browser.currentURI?.spec;
+          const entry = watchEntry({url,title:s.tab.label});
+          return entry && {entry,url,tab:s.tab,b:s.browser};
+        }
+        function canContinue(s) {
+          return !handoffBusy && !watchItems.length && !window.ZentralMediaPlayer?.current && !!handoffEntry(s);
+        }
+        // Runs once in the target browser's top document; no installed listener or delayed frame script.
+        function mediaProbe(name, op, expected) {
+          let result = null;
+          try {
+            const d=content.document, href=d.location.href, epoch=content.performance.timeOrigin;
+            const vids=[...d.querySelectorAll('video')].filter(v=>v.isConnected && v.readyState>=2 && !v.ended && v.videoWidth>0);
+            const v=vids.length===1 && vids[0];
+            if (v && !d.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]') &&
+                (!expected || (href===expected.href && (!expected.epoch || (epoch===expected.epoch && v.currentSrc===expected.src))))) {
+              if(op==='settings') { v.volume=expected.volume; v.muted=expected.muted; v.playbackRate=expected.rate; }
+              if(op==='align' && Number.isFinite(expected.align) && Number.isFinite(v.duration)) v.currentTime=Math.min(expected.align,v.duration);
+              if(op==='pause' && !v.paused && Math.abs(v.currentTime-expected.time)<2) v.pause();
+              result={href,epoch,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
+                duration:Number.isFinite(v.duration)?v.duration:0, muted:v.muted,volume:v.volume,rate:v.playbackRate};
+            }
+          } catch (_) {}
+          sendAsyncMessage(name,result);
+        }
+        function probe(b, op='read', expected=null) {
+          const mm=b?.messageManager; if(!mm) return Promise.resolve(null);
+          const name='Zentral:Handoff:'+Date.now()+':'+(++handoffMessage);
+          return new Promise(resolve=>{
+            const done=v=>{clearTimeout(timer);try{mm.removeMessageListener(name,receive);}catch(_){} resolve(v);};
+            const receive=m=>done(m.data), timer=setTimeout(()=>done(null),1200);
+            try { mm.addMessageListener(name,receive); mm.loadFrameScript('data:application/javascript,'+
+              encodeURIComponent(`(${mediaProbe})(${JSON.stringify(name)},${JSON.stringify(op)},${JSON.stringify(expected)})`),false); }
+            catch(_){done(null);}
+          });
+        }
+        async function continueHere(s=current, stillWanted=()=>true) {
+          if(disposed || !enabled() || !canContinue(s)) return false;
+          const {entry,url,tab,b}=handoffEntry(s), priorSession=watchSession;
+          const valid=()=>!disposed && enabled() && stillWanted() && tab.isConnected && tab.linkedBrowser===b && b.currentURI?.spec===url;
+          let lease=null,session,success=false;
+          handoffBusy=true;
+          try {
+            const orig=await probe(b,'read',{href:url});
+            if(!orig || orig.paused || !Number.isFinite(orig.time) || !valid() ||
+              (!orig.live && !orig.duration) || watchSession!==priorSession || watchItems.length || window.ZentralMediaPlayer.current) return false;
+            watchItems=[entry]; session=++watchSession;
+            if(!playWatch(0,orig.live?null:orig.time)) return false;
+            lease=watchLease; const own=()=>valid() && watchLease===lease && watchSession===session && window.ZentralMediaPlayer.current===lease;
+            let prev=null, aligned=false, configured=false; const start=Date.now();
+            while(own() && Date.now()-start<12000) {
+              const frame=await probe(lease.browser);
+              if(!own()) return false;
+              const expectedURL=new URL(entry.src), actual=frame && new URL(frame.href);
+              const matches = frame && actual.origin===expectedURL.origin && actual.pathname===expectedURL.pathname &&
+                ['channel','video'].every(k=>actual.searchParams.get(k)===expectedURL.searchParams.get(k));
+              if(matches && !configured && (frame.volume!==orig.volume || frame.muted!==orig.muted || frame.rate!==orig.rate)) {
+                configured=true; await probe(lease.browser,'settings',{...frame,volume:orig.volume,muted:orig.muted,rate:orig.rate});
+              }
+              if(matches && !frame.paused && frame.muted===orig.muted && frame.volume===orig.volume && frame.rate===orig.rate &&
+                 prev && prev.epoch===frame.epoch && frame.time>prev.time) {
+                const now=await probe(b,'read',orig);
+                if(!own() || !now || now.paused || now.muted!==orig.muted || now.volume!==orig.volume || now.rate!==orig.rate ||
+                  Math.abs(now.time-orig.time-orig.rate*(Date.now()-start)/1000)>3) return false;
+                if(!orig.live && Math.abs(frame.time-now.time)>=3 && !aligned) {
+                  aligned=true; await probe(lease.browser,'align',{...frame,align:now.time}); prev=null; continue;
+                }
+                if(orig.live || Math.abs(frame.time-now.time)<3) {
+                  const paused=await probe(b,'pause',now);
+                  if(!paused?.paused || !own()) return false;
+                  success=true; sleepOffer={tab,b,url,paused,lease}; watchControls(t("Continued here")); return true;
+                }
+              }
+              prev=frame; await new Promise(resolve=>setTimeout(resolve,350));
+            }
+          } catch (_) {} finally {
+            if(!success && session!=null && watchSession===session && watchLease===lease && watchItems[0]===entry) closeWatch();
+            handoffBusy=false; if(!disposed && box) refreshCard();
+          }
+          return false;
+        }
+        async function sleepOriginal(permitted=()=>true) {
+          const offer=sleepOffer; if(!offer) return false;
+          const {tab,b,url,paused,lease}=offer;
+          const safe=()=>permitted(tab) && watchLease===lease && sleepOffer===offer && tab.isConnected && tab.linkedBrowser===b &&
+            b.currentURI?.spec===url && tab!==gBrowser.selectedTab && !tab.soundPlaying && !tab.closing && !tab.sharingState?.sharing && !tab.hasAttribute('sharing');
+          if(!safe() || !(await probe(b,'read',paused))?.paused || !safe()) return false;
+          if(typeof gBrowser.explicitUnloadTabs!=='function' || (await gBrowser.explicitUnloadTabs([tab]))===false) return false;
+          if(sleepOffer===offer) { sleepOffer=null; watchControls(); } return true;
+        }
         const onPref = () => {
           if (enabled()) start();
           else { closeWatch(); stop(); }
@@ -11490,7 +11604,7 @@ __zentralShim.register = function (def) {
           const ui = watchCard?._controls;
           if (ui) {
             ui.name.textContent = t("Watch queue"); watchCard.setAttribute("aria-label",ui.name.textContent);
-            ui.prev.textContent = t("Previous"); ui.next.textContent = t("Next"); ui.close.textContent = t("Close queue");
+            ui.sleep.textContent=t("Sleep original tab"); ui.prev.textContent = t("Previous"); ui.next.textContent = t("Next"); ui.close.textContent = t("Close queue");
             ui.summary.textContent = t("Playlist"); ui.shuffle.textContent = t("Shuffle upcoming");
             ui.list.setAttribute("aria-label", t("Play a playlist item")); watchControls();
           }
@@ -11703,6 +11817,17 @@ __zentralShim.register = function (def) {
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          async continueForGame(isWanted, permitted, afterTransfer) {
+            const candidates=sources.filter(s=>!s.data?.muted && handoffEntry(s));
+            if(candidates.length!==1 || !permitted(candidates[0].tab)) return false;
+            const source=candidates[0];
+            if(!await continueHere(source,isWanted)) return false;
+            if(isWanted() && sleepOffer?.tab===source.tab && afterTransfer) {
+              const offer=sleepOffer;
+              await afterTransfer(source.tab,allow=>sleepOriginal(tab=>offer===sleepOffer && isWanted() && allow(tab)));
+            }
+            return true;
+          },
           // Same source inventory used by the chooser. No scan, media query or URL disclosure.
           managedPlaybackState() {
             const lease = window.ZentralMediaPlayer?.current;

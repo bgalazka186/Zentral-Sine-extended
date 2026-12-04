@@ -6152,6 +6152,29 @@ __zentralShim.register = function (def) {
             id: gameModeLabel(item?.id), kind: String(item?.kind || "tab"),
             reason: String(item?.reason || "kept"),
           }));
+          // One attempt on entry, never a discovery loop. Do not race the parking/unload plan,
+          // claim a panel's tab, or hand off into a background browser window on a global pref change.
+          const gameRun = gameMode.run;
+          try {
+            if (Services.wm.getMostRecentWindow("navigator:browser") === window) {
+              const records = essentialRecords();
+              Promise.resolve(window.ZentralVideoPreview?.continueForGame?.(
+                () => gameMode.on && gameMode.run===gameRun,
+                tab => !isPrivateTab(tab) && !plan.sleepTabs.includes(tab) && plan.park!==tab && !records.some(r=>r.tab===tab),
+                async (tab,sleep) => {
+                  // No second sweep or parking action. Ask the same planner about just the paused
+                  // original and let all current exemptions (audible, selected, keep-host, etc.) win.
+                  const allowed = t => gameMode.on && gameMode.run===gameRun && t===tab && t!==gBrowser.selectedTab &&
+                    !essentialRecords().some(r=>r.tab===t) && previewGameMode().sleepTabs.includes(t);
+                  const entry={tab,url:String(tab.linkedBrowser?.currentURI?.spec || ""),title:String(tab.label || ""),
+                    lastAccessed:Number(tab.lastAccessed)||0,wasPinned:Boolean(tab.pinned || tab.hasAttribute?.("zen-essential")),gameMode:true,when:Date.now()};
+                  if(await sleep(allowed) && gameMode.on && gameMode.run===gameRun) {
+                    rememberUndone("tabs",entry); rememberSessionTab(entry);
+                  }
+                }
+              )).catch(()=>{});
+            }
+          } catch (_) { /* standalone Boost or startup without a media inventory */ }
           const parked = parkSelected(plan);
           startGameModePass(plan, parked);
           const activity = deactivateForGameMode(gameModeTargets());

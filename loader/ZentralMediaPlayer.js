@@ -38,8 +38,9 @@
     }
     mm.loadFrameScript('data:application/javascript,' + encodeURIComponent('(' + frame.toString() + ')()'), true);
   }
-  function resumeURL(src) {
-    const seconds = positions.get(src);
+  function resumeURL(src, start) {
+    if (src.includes("?channel=") || start === null) return src;
+    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(src);
     if (!seconds) return src;
     if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
@@ -75,7 +76,7 @@
     try { lease.onRelease?.(); } finally { notify(); }
     return true;
   }
-  function open({ host, owner, src, title, onRelease }, services) {
+  function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.
@@ -111,7 +112,7 @@
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
         options.referrerInfo = info;
       }
-      browser.loadURI(services.io.newURI(resumeURL(src)), options);
+      browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
       trackProgress(lease);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify(); return lease;

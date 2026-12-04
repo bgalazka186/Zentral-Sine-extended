@@ -170,11 +170,19 @@
       }
 
       /* ---------------------------------------------------------- level 2: background modules */
+      const heldModules = new Set();
       function setBackgroundModules(held) {
+        const gameOnly = savedLevel < 2 && MIN_LEVEL.has("game-mode") &&
+          ![...MIN_LEVEL].some(([name,n])=>name!=="game-mode" && n>=2);
         for (const id of BACKGROUND_MODULES) {
           try {
-            if (held) runtime.suspend?.(id);
-            else runtime.resume?.(id);
+            // A game uses Video as its player. Its discovery interval is already held by the
+            // shared pause switch. Destroying its scope here would close even an unloaded playlist.
+            const needed = gameOnly && ((id === "video" && !!window.ZentralVideoPreview?.watchQueue) ||
+              (id === "notes" && window.ZentralMediaPlayer?.current?.owner === "notes"));
+            if (held && !needed) {
+              if (!heldModules.has(id) && runtime.suspend?.(id)) heldModules.add(id);
+            } else if (heldModules.delete(id)) runtime.resume?.(id);
           } catch (error) {
             console.warn(
               "[Zentral hardcore] Could not " + (held ? "suspend " : "resume ") + id,
@@ -302,7 +310,7 @@
           // OFF must not reach the sheet as "load it": `next >= 0` would, so the off case is asked first.
           setEffects(next !== OFF);
           setPause(next >= 1);
-          if (next >= 2 && previous < 2) setBackgroundModules(true);
+          if (next >= 2) setBackgroundModules(true);
           else if (next < 2 && previous >= 2) setBackgroundModules(false);
         }
         syncButton();

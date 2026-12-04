@@ -172,3 +172,15 @@ test("everything else that is heavy is already covered, and this is the list", (
 });
 
 console.log(`\np6-game-mode-heavy (${passed} passed)`);
+
+test("a Game Mode entry asks Video once and invalidates the pending attempt on exit", () => {
+  const w=boot({}); let calls=0, wanted;
+  w.Services.wm={getMostRecentWindow:()=>w.win};
+  w.win.ZentralVideoPreview={continueForGame(active){calls++;wanted=active;}};
+  try {
+    w.boost.setGameMode(true); assert.equal(calls,1); assert.equal(wanted(),true);
+    w.boost.setGameMode(true); assert.equal(calls,1);
+    w.boost.setGameMode(false); assert.equal(wanted(),false);
+    w.Services.wm.getMostRecentWindow=()=>({}); w.boost.setGameMode(true); assert.equal(calls,1);
+  } finally {w.destroy();}
+});
