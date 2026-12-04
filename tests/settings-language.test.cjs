@@ -112,6 +112,8 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   const library = read("additional/library/ZentralLibraryResize.uc.js");
   for (const m of library.matchAll(/const noteText =\s*\n?\s*"((?:[^"\\]|\\.)*)"/g)) known.add(JSON.parse('"' + m[1] + '"'));
   const video = read("additional/video/ZentralVideoPreview.uc.js");
+  for (const text of [video, read("additional/video/controllers/ZentralVideoSidebar.js")])
+    for (const m of text.matchAll(/\bt\("([^"]+)"\)/g)) known.add(m[1]);
   for (const block of ["function methodName(mode)", "function methodDescription(mode)"]) {
     const from = video.indexOf(block);
     const to = video.indexOf("}\n", from);

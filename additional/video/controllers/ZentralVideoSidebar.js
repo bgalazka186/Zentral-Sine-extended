@@ -83,6 +83,7 @@
   window.ZentralModuleLoader.define(
     "video/ZentralVideoSidebar",
     function (deps) {
+      const t = deps.text || (label => label);
       const captionLayout = window.ZentralModuleLoader.create(
         "video/caption-layout",
         undefined,
@@ -489,9 +490,19 @@
           deps.box._skipForwardButton = skipButtons[1];
           const head = document.createElement("div");
           head.className = "zvp-card-head";
-          const heading = document.createElement("strong"); heading.textContent = "Video";
+          const heading = document.createElement("strong"); heading.textContent = t("Video");
           const count = document.createElement("span"); count.className = "zvp-card-meta";
           head.append(heading, count); deps.box._sourceCount = count;
+          const tools = document.createElement("details"); tools.className = "zvp-tools";
+          const summary = document.createElement("summary"); summary.textContent = t("Video controls");
+          const grid = document.createElement("div"); grid.className = "zvp-tools-grid";
+          tools.append(summary, grid);
+          // Keep a single set of controls/listeners. The large player retains its
+          // original toolbar; the sidebar never has to squeeze ten icons into one line.
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton];
+          const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact")];
+          extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+          deps.box._toolLayout = { tools, grid, extra };
           deps.box.append(
             head,
             deps.sourceList,
@@ -499,13 +510,14 @@
             deps.picture,
             grip,
             deps.seekBar,
-            bar,
+            bar, tools,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
           deps.caption.style.cssText =
             "flex:1 999 0px!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important";
           for (const button of bar.querySelectorAll("button")) {
+            if (skipButtons.includes(button) || deps.box._toolLayout.extra.includes(button)) continue;
             button.style.cssText =
               "position:static!important;inset:auto!important;transform:none!important;float:none!important;box-sizing:border-box!important;flex:0 1 var(--zl-video-button-size,26px)!important;width:var(--zl-video-button-size,26px)!important;min-width:0!important;max-width:var(--zl-video-button-size,26px)!important;height:var(--zl-video-button-size,26px)!important;min-height:var(--zl-video-button-size,26px)!important;max-height:var(--zl-video-button-size,26px)!important;margin:0!important;padding:0!important;overflow:hidden!important;align-items:center!important;justify-content:center!important;color:var(--zl-video-control-text,white)!important";
           }
@@ -594,24 +606,27 @@
         const data = deps.current?.data;
         const width = data?.displayWidth || data?.width;
         const height = data?.displayHeight || data?.height;
-        deps.picture.style.setProperty(
+        const put = (node, name, value) => {
+          if (node && node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
+        };
+        put(deps.picture,
           "--zvp-ratio",
           width && height ? `${width} / ${height}` : "16 / 9",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-width",
           (deps.fillWidth() ? 100 : deps.widthPercent) + "%",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-height",
           deps.heightPx ? deps.heightPx + "px" : "auto",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-object-fit",
           deps.framingChoice() === "contain" ? "contain" : "cover",
         );
-        deps.picture.style.setProperty("--zvp-radius", deps.radiusPx + "px");
-        deps.box?.style.setProperty("--zvp-radius", deps.radiusPx + "px");
+        put(deps.picture, "--zvp-radius", deps.radiusPx + "px");
+        put(deps.box, "--zvp-radius", deps.radiusPx + "px");
       }
       function setAutoHeight() {
         deps.heightPx = 0;
@@ -748,6 +763,22 @@
         if (!deps.box) return;
         const isEnlarged =
           enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
+        const layout = deps.box._toolLayout;
+        if (layout) {
+          const side = !isEnlarged;
+          if (layout.side !== side) {
+            layout.side = side;
+            layout.tools.hidden = !side;
+            for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
+          }
+          const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
+          if (layout.seekOnPicture !== seekOnPicture) {
+            layout.seekOnPicture = seekOnPicture;
+            const buttons = [deps.box._skipBackButton, deps.box._skipForwardButton];
+            if (seekOnPicture) deps.picture.append(...buttons);
+            else deps.playButton.after(...buttons);
+          }
+        }
         captionLayout.apply({
           box: deps.box,
           picture: deps.picture,

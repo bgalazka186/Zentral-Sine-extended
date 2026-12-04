@@ -48,6 +48,7 @@
     for (const fn of listeners) try { fn(current); } catch (e) { console.warn('[ZentralMediaPlayer]', e); }
   }
   function changed() { if (current) notify(); }
+  let observedChain = [];
   function observeHost() {
     observer?.disconnect();
     if (!current || typeof MutationObserver !== 'function') return;
@@ -56,16 +57,19 @@
     observer ||= new MutationObserver(() => {
       if (!current) return;
       if (!current.browser.isConnected) release(current);
-      else observeHost();
+      else if (observedChain.some(([node, parent]) => node.parentNode !== parent)) observeHost();
     });
-    for (let p = current.browser.parentNode; p; p = p.parentNode) observer.observe(p, { childList: true });
+    observedChain = [];
+    for (let n = current.browser; n.parentNode; n = n.parentNode) {
+      observedChain.push([n, n.parentNode]); observer.observe(n.parentNode, { childList: true });
+    }
   }
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
     try { detachProgress?.(); } catch (_) {}
     detachProgress = null;
-    observer?.disconnect();
+    observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
     try { lease.onRelease?.(); } finally { notify(); }

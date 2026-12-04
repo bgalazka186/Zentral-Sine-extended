@@ -1260,6 +1260,32 @@
     };
   }
 
+  // No sampler at startup. Only an explicit diagnostics request pays for these rAFs.
+  let frameHealth = null, samplingFrames = null;
+  function sampleFrameHealth() {
+    if (samplingFrames) return samplingFrames;
+    samplingFrames = new Promise(resolve => {
+      const gaps = []; let frame = 0, first, last, finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true; window.clearTimeout(timeout); window.cancelAnimationFrame(frame);
+        gaps.sort((a,b) => a-b);
+        frameHealth = { at: new Date().toISOString(), frames: gaps.length,
+          p95Ms: gaps.length ? Math.round(gaps[Math.ceil(gaps.length*.95)-1]*10)/10 : null,
+          maxMs: gaps.length ? Math.round(gaps[gaps.length-1]*10)/10 : null,
+          over50Ms: gaps.filter(x => x>50).length };
+        resolve(frameHealth);
+      };
+      const tick = stamp => {
+        if (finished) return;
+        if (last != null) gaps.push(stamp-last); else first = stamp;
+        last = stamp;
+        if (stamp-first >= 2000) finish(); else frame = window.requestAnimationFrame(tick);
+      };
+      const timeout = window.setTimeout(finish,3000); frame = window.requestAnimationFrame(tick);
+    }).finally(() => { samplingFrames = null; });
+    return samplingFrames;
+  }
   const runtime = (window.ZentralRuntime = {
     version: VERSION,
     rootURI: ROOT,
@@ -1534,6 +1560,7 @@
       );
       return dispose;
     },
+    sampleFrameHealth,
     settingsText,
     noteDiagnostic,
     registerDiagnosticReporter,
@@ -1552,6 +1579,7 @@
       const warnings = runtime.nativeReadinessWarnings || [];
       if (warnings.length) add("Native start-up warnings: ", warnings.map(diagnosticData).join("; "));
       add("");
+      if (frameHealth) add("Frame health (requested sample): ", JSON.stringify(frameHealth));
       add("== Files ==");
       for (const r of records.values())
         add(r.id, ": ", r.state || "?", enabled(r.id) ? "" : " (switched off)", r.error ? " · " + diagnosticData(String(r.error?.message || r.error)) : "");

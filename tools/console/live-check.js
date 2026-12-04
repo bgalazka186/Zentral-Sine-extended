@@ -287,6 +287,46 @@
     return bad.length ? bad.join(" ") : true;
   });
 
+  check("windows", "Little Zen and popup gate inventory", () => {
+    if (!Services.wm?.getEnumerator) return { skip: "window mediator unavailable" };
+    const it = Services.wm.getEnumerator(null), lines = []; let incorrect = false;
+    while (it.hasMoreElements()) {
+      const w = it.getNext(), r = w.document.documentElement;
+      const little = ["zen-little-window", "zen-little-window-urlbar-only"].some(k => r.hasAttribute(k) && r.getAttribute(k) !== "false");
+      if (little && w.ZentralRuntime) incorrect = true;
+      lines.push(`${r.getAttribute("windowtype") || "other"}: little=${little}, runtime=${!!w.ZentralRuntime}, skip=${w.ZentralSkippedWindow || "none"}`);
+    }
+    record("windows", "window states (no URLs)", "pass", lines.join(" | "));
+    return !incorrect || "Little Zen started the full runtime";
+  });
+  check("video", "one managed player agrees with the live DOM", () => {
+    const owner = window.ZentralMediaPlayer;
+    if (!owner) return { skip: "no shared player owner in this window" };
+    const elements = Array.from(document.querySelectorAll("browser.zn-video-frame, #zentral-video-watch-queue browser"));
+    const lease = owner.current;
+    return (lease ? elements.length === 1 && elements[0] === lease.browser : !elements.length) ||
+      `owner=${lease?.owner || "none"}, attached players=${elements.length}`;
+  });
+  check("video", "visible playback controls are reachable", () => {
+    const card = document.getElementById("zentral-video-preview");
+    if (!card || !card.getBoundingClientRect().width || card.hidden) return { skip: "preview not visible" };
+    const missed = [], reached = [];
+    for (const el of card.querySelectorAll("button,summary,input[type=range]")) {
+      const rect = el.getBoundingClientRect();
+      if (el.disabled || rect.width < 1 || rect.height < 1 || el.closest("details:not([open]) .zvp-tools-grid")) continue;
+      const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
+      const hit = document.elementFromPoint(x,y), name = el.getAttribute("aria-label") || el.title || el.textContent;
+      if (el.closest(".zentral-video-preview-sources, .zvp-tools-grid")) {
+        const list = el.parentNode.getBoundingClientRect(); if (y < list.top || y > list.bottom) continue; // scrollable
+      }
+      (el.contains(hit) ? reached : missed).push(name.slice(0,70));
+    }
+    return missed.length ? "Covered/clipped: " + missed.join(", ") : reached.length ? true : { skip: "no exposed controls" };
+  });
+  if (typeof runtime?.sampleFrameHealth === "function") {
+    const frame = await runtime.sampleFrameHealth();
+    record("performance", "2 s window frame intervals", frame.frames ? "pass" : "skip", JSON.stringify(frame));
+  }
   /* ------------------------------------------------------------------ report */
   const summary = "RESULT: " + results.pass + " pass, " + results.fail + " fail, " + results.skip + " skip · " +
     Math.round((Date.now() - started) / 100) / 10 + " s · Zentral " + (runtime?.version || "?") +

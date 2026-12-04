@@ -133,6 +133,7 @@ const CHAINS = [
 // Chains that exist only while a measurement is running. They are listed with the reason instead of a bound, and
 // the file that owns them is checked to be inert until it is called.
 const MEASUREMENT_ONLY = {
+  "loader/ZentralRuntime.js::tick": "Explicit two-second diagnostics sample with a three-second background timeout; never started by window initialization.",
   "extension/performance/ZentralPerfHarness.uc.js::tick":
     "the frame sampler of ONE measurement: measure() starts it, the measurement's finally sets stopped and cancels the frame, and nothing creates it before the owner calls the harness",
 };

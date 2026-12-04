@@ -193,7 +193,6 @@
 #zentral-video-preview[data-compact-card] .zentral-video-preview-capabilities,
 #zentral-video-preview[data-compact-card] .zentral-video-preview-seek,
 #zentral-video-preview[data-compact-card] .zentral-video-preview-resize,
-#zentral-video-preview[data-compact-card] .zentral-video-preview-skip,
 #zentral-video-preview[data-compact-card]
   .zentral-video-preview-bar
   > button[title="Next detected source"],
@@ -1008,3 +1007,43 @@
 #zentral-video-watch-queue .zvp-queue-details { order: 4; min-width: 0; font: 500 11px/1.4 system-ui; }
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
+
+/* The side zones are real focusable buttons. Only the centre handles double-click
+   enlarge; the native receiver and caption layer stay mounted underneath. */
+#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden]) {
+  position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 7 !important;
+  height: 100% !important; width: 22% !important; max-width: none !important; min-width: 0 !important;
+  border: 0 !important; border-radius: 0 !important; background: transparent !important;
+  color: transparent !important; opacity: 1 !important; font: 600 0/1 system-ui !important;
+}
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-back { left: 0; }
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward { right: 0; }
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:is(:hover,:focus-visible)::after {
+  content: '−10 s'; background: #171717cc; color: white; border-radius: 1em; padding: 4px 6px; font: 600 11px/1.2 system-ui;
+}
+#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip-forward:is(:hover,:focus-visible)::after { content: '+10 s'; }
+#zentral-video-preview .zvp-tools[hidden] { display: none !important; }
+#zentral-video-preview .zvp-tools { padding: 2px 6px; font: 500 11px/1.4 system-ui; }
+#zentral-video-preview .zvp-tools summary { cursor: pointer; padding: 3px 0; }
+#zentral-video-preview .zvp-tools-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,78px),1fr)); gap: 3px; }
+#zentral-video-preview#zentral-video-preview#zentral-video-preview .zvp-tools-grid > button:not([hidden]) {
+  width: 100% !important; min-width: 0 !important; height: auto !important; min-height: 26px !important;
+  gap: 4px !important; padding: 3px !important; font: 500 11px/1.25 system-ui !important;
+  border-radius: var(--zl-radius,4px) !important; background: color-mix(in srgb,currentColor 9%,transparent) !important;
+}
+#zentral-video-preview .zvp-tools-grid > button::after { content: attr(data-zvp-label); white-space: normal; overflow-wrap: anywhere; }
+#zentral-video-preview .zvp-tools-grid > button svg { flex: 0 0 12px; }
+#zentral-video-preview .zvp-tools-grid > button[hidden] { display: none !important; }
+/* Keep edge targets above global Appearance/standalone square-button sizing. */
+:root #zentral-video-preview#zentral-video-preview#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-picture > button.zentral-video-preview-skip:not([hidden]) {
+  width: 22% !important; height: 100% !important; max-width: none !important;
+  background: transparent !important; color: transparent !important; border: none !important;
+}
+
+#zentral-video-preview:not([data-enlarged]) .zvp-card-head strong::before {
+  content: "▶"; font-size: .8em; margin-inline-end: 5px; color: var(--zen-primary-color,currentColor);
+}
+#zentral-video-preview .zvp-tools-grid { max-block-size: min(22vh, 160px); overflow: auto; scrollbar-width: thin; }
+#zentral-video-preview#zentral-video-preview .zvp-tools-grid > button[aria-pressed="true"] {
+  box-shadow: inset 2px 0 var(--zl-video-selected,currentColor) !important;
+}

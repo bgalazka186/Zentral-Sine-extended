@@ -5417,6 +5417,7 @@ const __zentralEmbeddedLoader = (function () {
   window.__zentralVideoLoader.define(
     "video/ZentralVideoSidebar",
     function (deps) {
+      const t = deps.text || (label => label);
       const captionLayout = window.__zentralVideoLoader.create(
         "video/caption-layout",
         undefined,
@@ -5823,9 +5824,19 @@ const __zentralEmbeddedLoader = (function () {
           deps.box._skipForwardButton = skipButtons[1];
           const head = document.createElement("div");
           head.className = "zvp-card-head";
-          const heading = document.createElement("strong"); heading.textContent = "Video";
+          const heading = document.createElement("strong"); heading.textContent = t("Video");
           const count = document.createElement("span"); count.className = "zvp-card-meta";
           head.append(heading, count); deps.box._sourceCount = count;
+          const tools = document.createElement("details"); tools.className = "zvp-tools";
+          const summary = document.createElement("summary"); summary.textContent = t("Video controls");
+          const grid = document.createElement("div"); grid.className = "zvp-tools-grid";
+          tools.append(summary, grid);
+          // Keep a single set of controls/listeners. The large player retains its
+          // original toolbar; the sidebar never has to squeeze ten icons into one line.
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton];
+          const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact")];
+          extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+          deps.box._toolLayout = { tools, grid, extra };
           deps.box.append(
             head,
             deps.sourceList,
@@ -5833,13 +5844,14 @@ const __zentralEmbeddedLoader = (function () {
             deps.picture,
             grip,
             deps.seekBar,
-            bar,
+            bar, tools,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
           deps.caption.style.cssText =
             "flex:1 999 0px!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important";
           for (const button of bar.querySelectorAll("button")) {
+            if (skipButtons.includes(button) || deps.box._toolLayout.extra.includes(button)) continue;
             button.style.cssText =
               "position:static!important;inset:auto!important;transform:none!important;float:none!important;box-sizing:border-box!important;flex:0 1 var(--zl-video-button-size,26px)!important;width:var(--zl-video-button-size,26px)!important;min-width:0!important;max-width:var(--zl-video-button-size,26px)!important;height:var(--zl-video-button-size,26px)!important;min-height:var(--zl-video-button-size,26px)!important;max-height:var(--zl-video-button-size,26px)!important;margin:0!important;padding:0!important;overflow:hidden!important;align-items:center!important;justify-content:center!important;color:var(--zl-video-control-text,white)!important";
           }
@@ -5928,24 +5940,27 @@ const __zentralEmbeddedLoader = (function () {
         const data = deps.current?.data;
         const width = data?.displayWidth || data?.width;
         const height = data?.displayHeight || data?.height;
-        deps.picture.style.setProperty(
+        const put = (node, name, value) => {
+          if (node && node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
+        };
+        put(deps.picture,
           "--zvp-ratio",
           width && height ? `${width} / ${height}` : "16 / 9",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-width",
           (deps.fillWidth() ? 100 : deps.widthPercent) + "%",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-height",
           deps.heightPx ? deps.heightPx + "px" : "auto",
         );
-        deps.picture.style.setProperty(
+        put(deps.picture,
           "--zvp-object-fit",
           deps.framingChoice() === "contain" ? "contain" : "cover",
         );
-        deps.picture.style.setProperty("--zvp-radius", deps.radiusPx + "px");
-        deps.box?.style.setProperty("--zvp-radius", deps.radiusPx + "px");
+        put(deps.picture, "--zvp-radius", deps.radiusPx + "px");
+        put(deps.box, "--zvp-radius", deps.radiusPx + "px");
       }
       function setAutoHeight() {
         deps.heightPx = 0;
@@ -6082,6 +6097,22 @@ const __zentralEmbeddedLoader = (function () {
         if (!deps.box) return;
         const isEnlarged =
           enlarged.isOpen() || deps.box.hasAttribute("data-enlarged");
+        const layout = deps.box._toolLayout;
+        if (layout) {
+          const side = !isEnlarged;
+          if (layout.side !== side) {
+            layout.side = side;
+            layout.tools.hidden = !side;
+            for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
+          }
+          const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
+          if (layout.seekOnPicture !== seekOnPicture) {
+            layout.seekOnPicture = seekOnPicture;
+            const buttons = [deps.box._skipBackButton, deps.box._skipForwardButton];
+            if (seekOnPicture) deps.picture.append(...buttons);
+            else deps.playButton.after(...buttons);
+          }
+        }
         captionLayout.apply({
           box: deps.box,
           picture: deps.picture,
@@ -7422,6 +7453,7 @@ __zentralShim.register = function (def) {
     for (const fn of listeners) try { fn(current); } catch (e) { console.warn('[ZentralMediaPlayer]', e); }
   }
   function changed() { if (current) notify(); }
+  let observedChain = [];
   function observeHost() {
     observer?.disconnect();
     if (!current || typeof MutationObserver !== 'function') return;
@@ -7430,16 +7462,19 @@ __zentralShim.register = function (def) {
     observer ||= new MutationObserver(() => {
       if (!current) return;
       if (!current.browser.isConnected) release(current);
-      else observeHost();
+      else if (observedChain.some(([node, parent]) => node.parentNode !== parent)) observeHost();
     });
-    for (let p = current.browser.parentNode; p; p = p.parentNode) observer.observe(p, { childList: true });
+    observedChain = [];
+    for (let n = current.browser; n.parentNode; n = n.parentNode) {
+      observedChain.push([n, n.parentNode]); observer.observe(n.parentNode, { childList: true });
+    }
   }
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
     try { detachProgress?.(); } catch (_) {}
     detachProgress = null;
-    observer?.disconnect();
+    observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
     lease.browser.remove();
     try { lease.onRelease?.(); } finally { notify(); }
@@ -9310,6 +9345,8 @@ __zentralShim.register = function (def) {
           "additional/video/controllers/ZentralVideoSidebar.js",
           { owner: "video" },
         );
+        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
+
         const {
           cancelResize,
           closeEnlarged,
@@ -9339,6 +9376,7 @@ __zentralShim.register = function (def) {
           refreshPlaybackStatus,
           refreshSettingList,
         } = window.__zentralVideoLoader.create("video/ZentralVideoSidebar", {
+          text: label => t(label),
           get ACTOR() {
             return ACTOR;
           },
@@ -10967,7 +11005,6 @@ __zentralShim.register = function (def) {
         }
         // §5: the diagnostics panel is on screen, so its words follow the central language through the runtime's
         // table. The English string stays the key (a missing translation shows it), and `t` is a no-op without a table.
-        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
         function methodName(mode) {
           return t(
             {
@@ -11130,7 +11167,7 @@ __zentralShim.register = function (def) {
           let ui = watchCard._controls;
           if (!ui) {
             const el = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
-            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = 'Watch queue';
+            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = t("Watch queue");
             const position = el('span', 'zvp-card-meta'); head.append(name, position);
             const label = el('div', 'zvp-queue-item'); label.setAttribute('role', 'status');
             const row = el('div', 'zvp-queue-controls');
@@ -11138,16 +11175,16 @@ __zentralShim.register = function (def) {
               const b = el('button', ''); b.type = 'button'; b.textContent = text;
               b.addEventListener('click', action); row.append(b); return b;
             };
-            const prev = button('Previous', () => playWatch(watchIndex-1));
-            const toggle = button('Play', () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
-            const next = button('Next', () => playWatch(watchIndex+1));
-            button('Close queue', closeWatch);
-            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = 'Playlist';
-            const list = el('select', ''); list.setAttribute('aria-label','Play a playlist item');
+            const prev = button(t("Previous"), () => playWatch(watchIndex-1));
+            const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
+            const next = button(t("Next"), () => playWatch(watchIndex+1));
+            button(t("Close queue"), closeWatch);
+            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
+            const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
             list.addEventListener('change', () => playWatch(Number(list.value)));
             const mark = el('button', ''); mark.type = 'button';
             mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; watchControls(); });
-            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = 'Shuffle upcoming';
+            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = t("Shuffle upcoming");
             shuffle.addEventListener('click', shuffleUpcoming);
             details.append(summary, list, mark, shuffle);
             details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
@@ -11159,8 +11196,8 @@ __zentralShim.register = function (def) {
           ui.label.title = ui.label.textContent;
           ui.prev.disabled = !watchIndex;
           ui.next.disabled = watchIndex+1 >= watchItems.length;
-          ui.toggle.textContent = watchBrowser ? 'Unload video' : 'Play';
-          ui.mark.textContent = watchItems[watchIndex].watched ? 'Mark unwatched' : 'Mark watched';
+          ui.toggle.textContent = watchBrowser ? t("Unload video") : t("Play");
+          ui.mark.textContent = watchItems[watchIndex].watched ? t("Mark unwatched") : t("Mark watched");
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
           fillQueueList(ui);
         }
@@ -11170,7 +11207,7 @@ __zentralShim.register = function (def) {
           if (!box?.parentNode) return false;
           if (!watchCard) {
             watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
-            watchCard.setAttribute('aria-label','Watch queue'); box.after(watchCard);
+            watchCard.setAttribute('aria-label',t("Watch queue")); box.after(watchCard);
           }
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
@@ -11182,7 +11219,7 @@ __zentralShim.register = function (def) {
             const mm = b.messageManager;
             if (mm) {
               const name = 'Zentral:QueueVideoEnded';
-              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
+              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls(t("Finished")); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {
@@ -11191,7 +11228,7 @@ __zentralShim.register = function (def) {
               }
             }
             watchControls(); return true;
-          } catch (error) { unloadWatch(); watchControls('Player unavailable'); console.warn('[ZentralVideo] queue', error); return false; }
+          } catch (error) { unloadWatch(); watchControls(t("Player unavailable")); console.warn('[ZentralVideo] queue', error); return false; }
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
@@ -11220,11 +11257,13 @@ __zentralShim.register = function (def) {
         // Player documents create their media asynchronously (sometimes muted). Bypass
         // negative discovery cache during startup, without polling an idle Notes sheet.
         const playerRetries = new Set();
+        let hadManagedPlayer = false;
         const syncPlayer = lease => {
+          const wasManaged = hadManagedPlayer; hadManagedPlayer = !!lease;
           for (const timer of playerRetries) clearTimeout(timer);
           playerRetries.clear();
           if (!enabled()) return;
-          if (!lease) { queueDiscovery(); return; }
+          if (!lease) { if (wasManaged) queueDiscovery(); return; }
           const browser = lease.browser;
           queueDiscovery(browser);
           for (const delay of [1500, 5000, 12000]) {

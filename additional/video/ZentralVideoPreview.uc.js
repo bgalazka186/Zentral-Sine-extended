@@ -1816,6 +1816,8 @@
           "additional/video/controllers/ZentralVideoSidebar.js",
           { owner: "video" },
         );
+        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
+
         const {
           cancelResize,
           closeEnlarged,
@@ -1845,6 +1847,7 @@
           refreshPlaybackStatus,
           refreshSettingList,
         } = window.ZentralModuleLoader.create("video/ZentralVideoSidebar", {
+          text: label => t(label),
           get ACTOR() {
             return ACTOR;
           },
@@ -3473,7 +3476,6 @@
         }
         // §5: the diagnostics panel is on screen, so its words follow the central language through the runtime's
         // table. The English string stays the key (a missing translation shows it), and `t` is a no-op without a table.
-        const t = (text) => (typeof ZentralRuntime?.settingsText === "function" ? ZentralRuntime.settingsText(text) : text);
         function methodName(mode) {
           return t(
             {
@@ -3636,7 +3638,7 @@
           let ui = watchCard._controls;
           if (!ui) {
             const el = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
-            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = 'Watch queue';
+            const head = el('div', 'zvp-card-head'), name = el('strong', ''); name.textContent = t("Watch queue");
             const position = el('span', 'zvp-card-meta'); head.append(name, position);
             const label = el('div', 'zvp-queue-item'); label.setAttribute('role', 'status');
             const row = el('div', 'zvp-queue-controls');
@@ -3644,16 +3646,16 @@
               const b = el('button', ''); b.type = 'button'; b.textContent = text;
               b.addEventListener('click', action); row.append(b); return b;
             };
-            const prev = button('Previous', () => playWatch(watchIndex-1));
-            const toggle = button('Play', () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
-            const next = button('Next', () => playWatch(watchIndex+1));
-            button('Close queue', closeWatch);
-            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = 'Playlist';
-            const list = el('select', ''); list.setAttribute('aria-label','Play a playlist item');
+            const prev = button(t("Previous"), () => playWatch(watchIndex-1));
+            const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
+            const next = button(t("Next"), () => playWatch(watchIndex+1));
+            button(t("Close queue"), closeWatch);
+            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
+            const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
             list.addEventListener('change', () => playWatch(Number(list.value)));
             const mark = el('button', ''); mark.type = 'button';
             mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; watchControls(); });
-            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = 'Shuffle upcoming';
+            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = t("Shuffle upcoming");
             shuffle.addEventListener('click', shuffleUpcoming);
             details.append(summary, list, mark, shuffle);
             details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
@@ -3665,8 +3667,8 @@
           ui.label.title = ui.label.textContent;
           ui.prev.disabled = !watchIndex;
           ui.next.disabled = watchIndex+1 >= watchItems.length;
-          ui.toggle.textContent = watchBrowser ? 'Unload video' : 'Play';
-          ui.mark.textContent = watchItems[watchIndex].watched ? 'Mark unwatched' : 'Mark watched';
+          ui.toggle.textContent = watchBrowser ? t("Unload video") : t("Play");
+          ui.mark.textContent = watchItems[watchIndex].watched ? t("Mark unwatched") : t("Mark watched");
           ui.shuffle.disabled = watchItems.length - watchIndex < 3;
           fillQueueList(ui);
         }
@@ -3676,7 +3678,7 @@
           if (!box?.parentNode) return false;
           if (!watchCard) {
             watchCard = document.createElement('section'); watchCard.id = 'zentral-video-watch-queue';
-            watchCard.setAttribute('aria-label','Watch queue'); box.after(watchCard);
+            watchCard.setAttribute('aria-label',t("Watch queue")); box.after(watchCard);
           }
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
@@ -3688,7 +3690,7 @@
             const mm = b.messageManager;
             if (mm) {
               const name = 'Zentral:QueueVideoEnded';
-              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
+              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls(t("Finished")); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {
@@ -3697,7 +3699,7 @@
               }
             }
             watchControls(); return true;
-          } catch (error) { unloadWatch(); watchControls('Player unavailable'); console.warn('[ZentralVideo] queue', error); return false; }
+          } catch (error) { unloadWatch(); watchControls(t("Player unavailable")); console.warn('[ZentralVideo] queue', error); return false; }
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
@@ -3726,11 +3728,13 @@
         // Player documents create their media asynchronously (sometimes muted). Bypass
         // negative discovery cache during startup, without polling an idle Notes sheet.
         const playerRetries = new Set();
+        let hadManagedPlayer = false;
         const syncPlayer = lease => {
+          const wasManaged = hadManagedPlayer; hadManagedPlayer = !!lease;
           for (const timer of playerRetries) clearTimeout(timer);
           playerRetries.clear();
           if (!enabled()) return;
-          if (!lease) { queueDiscovery(); return; }
+          if (!lease) { if (wasManaged) queueDiscovery(); return; }
           const browser = lease.browser;
           queueDiscovery(browser);
           for (const delay of [1500, 5000, 12000]) {

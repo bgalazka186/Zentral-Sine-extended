@@ -1396,8 +1396,13 @@
                     <span class="zs-label">Copy diagnostics</span>
                     <span class="zs-sublabel">Copies a short report to the clipboard: versions, start-up stage, what each file did, recent problems and the live state of the panels. Works even when logging is off; page addresses are cut back to their site. Paste it when reporting a bug.</span>
                   </div>
+                  <label><input id="zs-with-frames" type="checkbox"> <span>Sample frame health (2 s)</span></label>
                   <button id="zs-btn-copy-diagnostics" class="zs-btn-save" style="margin: 0; padding: 6px 18px; font-size: 12.5px;">Copy</button>
                 </div>
+                <div class="zs-row"><div class="zs-label-container">
+                  <span class="zs-label">Reporting sidebar lag</span>
+                  <span class="zs-sublabel">Copy diagnostics first. For a sidebar comparison run tools/console/live-check.js, then tools/console/video-ab.js in the Browser Console. For a stall, record the same action in about:profiling and include the idle baseline.</span>
+                </div></div>
               </div>
 
               <!-- Report an Issue Section -->
@@ -2081,13 +2086,18 @@
             "#zs-btn-copy-diagnostics",
           );
           if (copyDiagnosticsBtn) {
-            copyDiagnosticsBtn.addEventListener("click", () => {
+            copyDiagnosticsBtn.addEventListener("click", async () => {
               let ok = false;
               try {
+                if (this.modal?.querySelector("#zs-with-frames")?.checked) {
+                  copyDiagnosticsBtn.disabled = true;
+                  await window.ZentralRuntime?.sampleFrameHealth?.();
+                }
                 ok = !!window.ZentralRuntime?.copyDiagnostics?.();
               } catch (error) {
                 console.warn("[Zentral] Copy diagnostics failed", error);
               }
+              copyDiagnosticsBtn.disabled = false;
               copyDiagnosticsBtn.textContent = ok ? st("✓ Copied!") : st("⚠️ Failed");
               copyDiagnosticsBtn.dataset.uiStatus = ok ? "success" : "danger";
               setTimeout(() => {

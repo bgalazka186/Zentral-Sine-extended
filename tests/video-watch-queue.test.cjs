@@ -15,7 +15,7 @@ const owner = {
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
 };
 const q = vm.runInNewContext(src.slice(src.indexOf('        const queueEndHooks ='), src.indexOf('        const onPref = () =>', src.indexOf('const queueEndHooks ='))) + '\nwatchQueue',
-  { window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
+  { t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
 assert.equal(q.start(items), true);
 const card = root.querySelector('#zentral-video-watch-queue');
