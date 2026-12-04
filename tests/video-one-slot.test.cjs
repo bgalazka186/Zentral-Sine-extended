@@ -74,7 +74,9 @@ const actor = {
     actorQueries.push({ name, data });
     if (name === 'List') return Promise.resolve([{ ...media }]);
     if (name === 'Control') {
-      if (data.action === 'seek' && Number.isFinite(data.time)) media.currentTime = data.time;
+      // Same argument name the real actor reads (`value`), so a wrong name fails here too.
+      if (data.action === 'seek' && Number.isFinite(data.value)) media.currentTime = data.value;
+      else if (data.action === 'seek') throw new Error('seek without value');
       if (data.action === 'toggle') media.paused = !media.paused;
       return Promise.resolve({ currentTime: media.currentTime, duration: media.duration,
         paused: media.paused, muted: false });
@@ -180,14 +182,14 @@ seek.dispatchEvent(new Ev('change'));
 const seekMessage = actorQueries.filter((m) => m.name === 'Control').pop();
 assert.ok(seekMessage, 'an input on the bar seeks the embed');
 assert.equal(seekMessage.data.action, 'seek');
-assert.equal(Math.round(seekMessage.data.time), 60, 'the bar seeks to the reported duration');
+assert.equal(Math.round(seekMessage.data.value), 60, 'the bar seeks with the argument the actor reads');
 // Edge skip is relative to the reported clock, and moves the same media element.
 actorQueries.length = 0;
 card().querySelector('.zvp-queue-edge-forward').click();
 const skip = actorQueries.find((m) => m.name === 'Control');
 assert.ok(skip, 'the edge strip reaches the embed, not a dead message manager');
 // The press seeks from the clock it started with (state is updated by the same press).
-assert.equal(Math.round(skip.data.time), 70, 'the forward edge adds ten seconds to the live clock');
+assert.equal(Math.round(skip.data.value), 70, 'the forward edge adds ten seconds to the live clock');
 assert.equal(skip.data.id, 7, 'the strip controls the actor-described media element');
 // Hover-only: the arrows are invisible until the stage is hovered.
 assert.ok(/#zentral-video-watch-queue \.zvp-queue-edge\s*\{[^}]*opacity:\s*0/.test(css),
@@ -260,6 +262,25 @@ assert.equal(owner.current, leaseBeforeBig, "the queue's player survives the rou
 assert.equal(q.watchQueue.state().index, indexBeforeBig);
 sources.length = 0;
 
+
+// ---- 5c. the three owner-reported shapes ------------------------------------------------
+{
+  // (a) one toolbar block, two groups: the groups must not carry the block class.
+  const source = previewSrc;
+  assert.ok(/const rowMain = el\('div','zvp-queue-row-main'\)/.test(source),
+    'the transport group is not also a toolbar block');
+  assert.ok(/const rowMore = el\('div','zvp-queue-row-more'\)/.test(source));
+  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: nowrap/.test(css),
+    'the toolbar is one non-wrapping row');
+  // (b) the seek must send the argument the actor reads, or nothing moves.
+  const seekSend = previewSrc.slice(previewSrc.indexOf("if (kind === 'seek') return sendTransport"), previewSrc.indexOf("if (kind === 'toggle')"));
+  assert.ok(!/time:/.test(seekSend), 'a seek never sends `time`: the actor reads `value`');
+  assert.ok(/value: Number\(value\)/.test(seekSend));
+  // (c) one picture: the preview card yields while the queue owns the lease.
+  assert.ok(/data-yielded-to-queue/.test(previewSrc), 'the preview card is told to yield');
+  assert.ok(/#zentral-video-preview\[data-yielded-to-queue\] > :not\(\.zvp-card-head\)/.test(css),
+    'yielding is style-only, so the receiver and its lease survive');
+}
 
 // ---- 6b. no dead transport API ---------------------------------------------------------
 // The queue moved to the registered actor; a frame-script call would silently do nothing.

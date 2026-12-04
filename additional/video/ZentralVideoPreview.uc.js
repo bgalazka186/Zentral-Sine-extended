@@ -4063,13 +4063,15 @@
         // message manager that used to carry these calls no longer exists on current Gecko,
         // which is why the strip buttons and the bar were painted but inert.
         function queueControl(kind, value) {
-          if (kind === 'seek') return sendTransport({ action: 'seek', time: Number(value) });
+          // `seek` takes `value` in the actor; sending `time` made every seek a no-op and
+          // left the clock to natural playback (the owner's "+2 s in 1.2 s").
+          if (kind === 'seek') return sendTransport({ action: 'seek', value: Number(value) });
           if (kind === 'seekRelative') {
             const target = watchState.time + Number(value);
             const bounded = watchState.duration > 0
               ? Math.max(0, Math.min(target, watchState.duration - 0.25))
               : Math.max(0, target);
-            return sendTransport({ action: 'seek', time: bounded });
+            return sendTransport({ action: 'seek', value: bounded });
           }
           if (kind === 'toggle') return sendTransport({ action: 'toggle' });
           if (kind === 'rate') return sendTransport({ action: 'rateRelative', value: Number(value) });
@@ -4080,14 +4082,14 @@
         function sendTransport(command) {
           const hit = queueMedia();
           if (!hit) return false;
-          if (command.action === 'seek' && Number.isFinite(command.time)) {
-            watchState.time = command.time;
+          if (command.action === 'seek' && Number.isFinite(command.value)) {
+            watchState.time = command.value;
           } else if (command.action === 'toggle') {
             watchState.paused = !watchState.paused;
           }
           watchControls();
           actorQuery('Control', {
-            id: hit.id, action: command.action, value: command.value, time: command.time,
+            id: hit.id, action: command.action, value: command.value,
             pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
           }).then(data => {
             if (!data) return;
@@ -4216,6 +4218,9 @@
           head.append(titleEl, position);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
+          // The stage must exist in the card before anything mounts into it: the player
+          // host has to be connected, and the strips are the picture's own controls.
+          card.append(stage);
           const poster = el('button','zvp-queue-poster');
           poster.type = 'button';
           const posterTitle = el('strong','zvp-queue-poster-title');
@@ -4244,9 +4249,12 @@
           // whole explanation is its hover title. Never a text label, never over the video.
           // Two rows: transport plus the two most used actions on the first, everything
           // else on the second. A 175 px sidebar cannot hold ten 26 px targets in one line.
+          // Two GROUPS inside one controls block. They used to carry `.zvp-queue-controls`
+          // themselves, so every block rule (gap, padding, grid) applied twice and the bar
+          // measured twice its own height.
           const row = el('div','zvp-queue-controls');
-          const rowMain = el('div','zvp-queue-controls zvp-queue-row-main');
-          const rowMore = el('div','zvp-queue-controls zvp-queue-row-more');
+          const rowMain = el('div','zvp-queue-row-main');
+          const rowMore = el('div','zvp-queue-row-more');
           row.append(rowMain, rowMore);
           const button = (cls, text, action, name) => {
             const node = el('button', cls, text);
@@ -4478,7 +4486,10 @@
             watchCard.id = 'zentral-video-watch-queue';
             watchCard.setAttribute('aria-label', t("Watch queue"));
             box.after(watchCard);
+            // The controls (and the stage they live in) exist before anything can be
+            // mounted into them: openWatch refuses a host that is not connected.
             try { mountPlayQueue(); } catch (error) { watchFailed('playlist view unavailable', error); }
+            watchCard._controls = buildWatchCard(watchCard);
           }
           unloadWatch(); watchIndex = index;
           const entry = watchItems[index];
@@ -4626,8 +4637,9 @@
                 const action = op === 'settings' ? null : (op === 'align' ? 'seek' : 'toggle');
                 if (action) {
                   const value = op === 'align' && Number.isFinite(expected?.align) ? expected.align : undefined;
+                  // The actor reads `value` for both `seek` and `toggle`.
                   const reply = await actor.sendQuery('Control', {
-                    id: media.id, action, value, time: value,
+                    id: media.id, action, value,
                     pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
                   });
                   const paused = op === 'pause' ? !!reply?.paused : (op === 'undoPause' ? !!reply?.paused : false);
@@ -5059,11 +5071,23 @@
           const previewOwns = !!lease && lease.owner !== 'queue';
           if (previewOwns) watchCard.setAttribute('data-foreign-player','true');
           else watchCard.removeAttribute('data-foreign-player');
+          // The inverse case: the queue holds the lease while the preview's card is still
+          // drawing a clone of its own. That was the second player on screen ("2 on one
+          // screen"). One picture: whoever does not own the lease yields, and the lease
+          // itself is never touched.
+          try {
+            if (box) {
+              if (lease?.owner === 'queue') box.setAttribute('data-yielded-to-queue','true');
+              else box.removeAttribute('data-yielded-to-queue');
+            }
+          } catch (_) {}
         }
         const unsubscribePlayer = window.ZentralMediaPlayer?.subscribe(lease => {
           syncPlayer(lease);
           syncWatchSurface(lease);
         });
+        // Also apply it to the lease that was already live when the card mounted.
+        try { if (watchCard) syncWatchSurface(window.ZentralMediaPlayer?.current || null); } catch (_) {}
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
         });
@@ -5256,6 +5280,44 @@
           watchQueue,
           // Console/live-check only: play exactly the URL given, through the same queue.
           playUrl: (url, title) => !!watchQueue.start([{ url, title: title || 'test' }], { autoplay: true }),
+          // Console/live-check only. Reaches the embed through the registered content actor
+          // (there is no separate console for a <browser> inside the chrome window) and
+          // returns what the embed's own media element reports.
+          inspectQueueMedia: async () => {
+            const list = await actorQuery('List', { requireAudio: false, cacheAudio: false });
+            const media = Array.isArray(list) ? list.find(entry => entry.kind === 'video') : null;
+            if (!media) return { found: false, reason: 'the actor reported no video in the embed' };
+            return {
+              found: true,
+              id: media.id,
+              readyState: media.readyState ?? null,
+              paused: !!media.paused,
+              time: Number.isFinite(media.currentTime) ? Math.round(media.currentTime * 10) / 10 : null,
+              duration: Number.isFinite(media.duration) ? Math.round(media.duration) : null,
+              videoWidth: media.videoWidth || 0,
+              canClone: media.canClone !== false,
+              known: !!watchMedia,
+            };
+          },
+          // Ask the actor to move to an absolute time, then read back where it really is.
+          probeSeek: async (seconds) => {
+            const hit = queueMedia();
+            if (!hit) return { ok: false, reason: 'no media id yet (open the player first)' };
+            const target = Math.max(0, Number(seconds) || 0);
+            const started = Date.now();
+            const reply = await actorQuery('Control', {
+              id: hit.id, action: 'seek', value: target,
+              pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
+            });
+            const after = await actorQuery('List', { requireAudio: false, cacheAudio: false });
+            const media = (after || []).find(entry => entry.kind === 'video');
+            const landed = Number.isFinite(media?.currentTime) ? Math.round(media.currentTime * 10) / 10 : null;
+            return {
+              ok: landed != null && Math.abs(landed - target) < 3,
+              target, landed, ms: Date.now() - started,
+              reply: reply ? 'actor answered' : 'actor answered null (validation refused)',
+            };
+          },
           // What the preview is drawing right now: which renderer, and its geometry.
           surface: () => ({
             renderer: previewMode || null,

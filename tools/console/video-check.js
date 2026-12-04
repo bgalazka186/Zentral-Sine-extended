@@ -55,15 +55,26 @@ if (part === "setup") {
     );
   }
 
+  // 1b. One toolbar, not two: the groups must not carry the block class themselves.
+  const doubled = [...queue.querySelectorAll(".zvp-queue-controls .zvp-queue-controls")];
+  add(
+    doubled.length === 0,
+    "chrome",
+    doubled.length
+      ? `${doubled.length} nested toolbar block(s): every rule applies twice`
+      : "one toolbar block, two groups inside it",
+  );
+
   // 2. Exactly one pair of ±10 s strips per picture.
   const previewBox = document.getElementById("zentral-video-preview");
   const sidebarStrips = [...(previewBox?.querySelectorAll(".zentral-video-preview-picture > .zentral-video-preview-skip") || [])];
   const edgeStrips = [...(queueCard()?.querySelectorAll(".zvp-queue-edge") || [])];
+  const sidebarVisible = sidebarStrips.filter((b) => !b.hidden && !b.closest("[hidden]")).length;
   add(
-    !(sidebarStrips.length && edgeStrips.length),
+    !(sidebarVisible && edgeStrips.length) && edgeStrips.length <= 2,
     "strips",
-    `sidebar picture has ${sidebarStrips.length}, queue picture has ${edgeStrips.length}` +
-      (sidebarStrips.length && edgeStrips.length ? " — two pairs on one screen" : ""),
+    `sidebar picture has ${sidebarVisible} (of ${sidebarStrips.length}), queue picture has ${edgeStrips.length}` +
+      (sidebarVisible && edgeStrips.length ? " — two pairs on one screen" : ""),
   );
 
   // 3. Do they do anything? Click and ask the player where it is.
@@ -133,6 +144,15 @@ if (part === "setup") {
 
     // 6. One picture at a time: a clone must not be visible behind the embed.
     const surface = preview.surface?.() || {};
+    // The preview card must yield while the queue owns the lease; a clone behind the embed
+    // is the second player the owner saw.
+    const yielded = !!document.getElementById("zentral-video-preview")?.hasAttribute("data-yielded-to-queue");
+    add(
+      !(surface.cloneHosts > 0 && surface.queueBrowser) || yielded,
+      "surface",
+      (yielded ? "preview card collapsed while the queue plays" : "preview card still drawing") +
+        `, clone hosts ${surface.cloneHosts ?? "?"}`,
+    );
     add(
       !(surface.cloneHosts > 0 && surface.queueBrowser),
       "surface",
@@ -156,24 +176,31 @@ if (part === "setup") {
   return run();
 }
 
-// ─── PART 2 · paste in the PLAYER PANE console (right-click the video → Inspect) ───────
+// ─── PART 2 · still the BROWSER console: the embed's own numbers ──────────────────────
+// A <browser> inside the chrome window has no console of its own to open, so the check
+// reaches into it through the registered content actor instead: ask it to move the media
+// element, then read back where it really is. This is the only place the embed's geometry
+// and clock can be observed, and it needs no extra paste.
 if (part === "click") {
-  // This document is the embedded player itself. It cannot be reached from the parent pane,
-  // so this half reports the one thing only it knows: the media element the bar drives.
-  const videos = [...document.querySelectorAll("video")];
-  const media = videos.find((v) => v.videoWidth > 0) || videos[0];
-  if (!media) return "no <video> in this document (wrong console?)";
-  const before = media.currentTime;
-  media.currentTime = Math.min(media.duration || 1e9, before + 10);
-  return JSON.stringify({
-    document: document.documentURI.replace(/\?.*$/, ""),
-    readyState: media.readyState,
-    paused: media.paused,
-    duration: Number.isFinite(media.duration) ? Math.round(media.duration) : "live",
-    seekWorked: Math.abs(media.currentTime - before) > 1,
-    from: Math.round(before),
-    to: Math.round(media.currentTime),
-  });
+  const preview = window.ZentralVideoPreview;
+  if (!preview?.inspectQueueMedia) return "this build has no embed inspector";
+  const run = async () => {
+    const media = await preview.inspectQueueMedia();
+    if (!media.found) return "embed not reporting: " + media.reason;
+    const lines = [
+      `embed media: readyState ${media.readyState}, ${media.videoWidth} px wide, ` +
+        `${media.paused ? "paused" : "playing"} at ${media.time} s of ${media.duration ?? "live"} s`,
+      `actor has an id for it: ${media.known ? "yes" : "no (the bar cannot control it yet)"}`,
+      `native cloning available to the actor: ${media.canClone ? "yes" : "no"}`,
+    ];
+    const seek = await preview.probeSeek(Math.max(0, (media.time || 0) + 30));
+    lines.push(
+      `seek to ${seek.target} s: landed at ${seek.landed} s in ${seek.ms} ms (` +
+        `${seek.reply}) — ${seek.ok ? "the embed moved" : "THE EMBED DID NOT MOVE"}`,
+    );
+    return lines.join("\n");
+  };
+  return run();
 }
 
-return 'pass part: "setup" (browser console) or part: "click" (player pane console)';
+return 'pass part: "setup" (whole report) or part: "click" (embed only) — both in the browser console';

@@ -41,7 +41,9 @@ const matches = (n, selector) => selector.split(',').map((s) => s.trim()).some((
   const compound = part.split(/\s+/);
   if (compound.length === 2) {
     const [outer, inner] = compound;
-    return matches(n, inner) && !!n.closest?.(outer);
+    // A descendant combinator needs a PROPER ancestor: `closest` starts at the node itself,
+    // so it must be asked from the parent.
+    return matches(n, inner) && !!n.parentNode?.closest?.(outer);
   }
   if (part.startsWith('.')) return part.slice(1).split('.').every((cls) => n.classes.has(cls));
   if (part.startsWith('#')) return n.attrs?.get('id') === part.slice(1);
@@ -71,6 +73,12 @@ globalThis.document = document;
   const controls = node('div', 'zvp-queue-controls'); controls.height = broken ? 620 : 26; // the report: ~2x
   for (let i = 0; i < 11; i += 1) { const b = node('button'); b.height = broken ? 56 : 26; controls.append(b); }
   const seekRow = node('div', 'zvp-queue-seek-row'); seekRow.height = broken ? 260 : 20;
+  if (broken) {
+    // The exact old shape: each group carried the block class too, so every rule applied twice.
+    const group = node('div', 'zvp-queue-controls'); group.height = 260;
+    group.append(node('button'), node('button'));
+    card.append(group);
+  }
   const edgeBack = node('button', 'zvp-queue-edge zvp-queue-edge-back');
   const edgeForward = node('button', 'zvp-queue-edge zvp-queue-edge-forward');
   stage.append(edgeBack, edgeForward);
@@ -92,6 +100,13 @@ globalThis.document = document;
       seekRelative: (n) => { if (n === 0 && broken) throw new Error('no transport'); queueState.time += n; },
     },
     surface: () => ({ renderer: 'native', enlarged: false, cloneHosts: broken ? 1 : 0, queueBrowser: true, queueCard: true }),
+    // Part 2: the actor's own view of the embed, and a seek that must actually land.
+    inspectQueueMedia: async () => (broken
+      ? { found: false, reason: 'the actor reported no video in the embed' }
+      : { found: true, id: 7, readyState: 4, paused: false, time: 95.2, duration: 600, videoWidth: 1280, canClone: true, known: true }),
+    probeSeek: async (seconds) => (broken
+      ? { ok: false, target: seconds, landed: 97.2, ms: 601, reply: 'actor answered null (validation refused)' }
+      : { ok: true, target: seconds, landed: seconds, ms: 120, reply: 'actor answered' }),
   };
   // Space reaches the player only when the card owns it and nothing is being typed.
   const keyTargets = [];
@@ -133,13 +148,22 @@ globalThis.document = document;
     assert.ok(card);
     console.log('ok - a broken window reports the dead strip, the tall chrome and the stray clone');
   }
-  // Part 2 in the wrong console must say so instead of inventing numbers.
+  // Part 2 reads the embed through the actor — the only channel a chrome window has.
   {
     const { scope } = await world();
     scope.part = 'click';
     const reply = await vm.runInNewContext('(async () => {\n' + src + '\n})()', scope);
-    assert.match(reply, /no <video> in this document/, reply);
-    console.log('ok - part 2 refuses to invent numbers when it is not in the player pane');
+    assert.match(reply, /embed media: readyState 4, 1280 px wide/, reply);
+    assert.match(reply, /seek to 125\.2 s: landed at 125\.2 s in 120 ms \(actor answered\) — the embed moved/, reply);
+    console.log('ok - part 2 reports the embed clock and proves a seek lands');
+  }
+  // A dead embed must be called out, never papered over.
+  {
+    const { scope } = await world({ broken: true });
+    scope.part = 'click';
+    const reply = await vm.runInNewContext('(async () => {\n' + src + '\n})()', scope);
+    assert.match(reply, /embed not reporting/, reply);
+    console.log('ok - part 2 refuses to invent numbers when the embed is not reporting');
   }
   assert.match(src, /part: "setup"[\s\S]*part: "click"/, 'both halves are documented in the snippet');
   assert.ok(!/zen\.workspace/.test(src.replace(/\/\/.*$/gm, '')), 'the snippet writes no preference');

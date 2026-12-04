@@ -1096,6 +1096,16 @@
    two pictures can never be on screen at once. The lease itself is untouched. */
 #zentral-video-watch-queue[data-foreign-player] .zvp-queue-stage { height: 0; min-height: 0; aspect-ratio: auto; overflow: hidden; }
 #zentral-video-watch-queue[data-foreign-player] .zvp-queue-poster { position: static; }
+/* ONE PICTURE IN THE SIDEBAR. While the queue holds the lease, the preview card collapses to
+   its header: its clone is stale, and a clone plus an embed was exactly the "two players".
+   Collapsing is style-only — the receiver stays connected, so the lease is never dropped. */
+#zentral-video-preview[data-yielded-to-queue] > :not(.zvp-card-head) {
+  display: none !important;
+}
+#zentral-video-preview[data-yielded-to-queue] .zvp-card-head {
+  opacity: .75;
+}
+
 /* The enlarged preview owns the one picture: the queue card keeps only its head, so the
    same video is never painted twice. Nothing is removed, so the lease stays intact. */
 #zentral-video-watch-queue[data-superseded] .zvp-queue-stage,
@@ -1115,18 +1125,22 @@
 #zentral-video-watch-queue .zvp-queue-controls { margin: 0; }
 
 /* One icon row under the slot. Small squares, hover titles only. */
-#zentral-video-watch-queue .zvp-queue-controls { order: 3; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
-/* Two rows with 30 px targets: transport + big + close on the first, the rest on the
-   second. They wrap only if the sidebar is narrower than five of them. */
-#zentral-video-watch-queue .zvp-queue-controls { flex-direction: row; flex-wrap: nowrap; align-items: center; }
+/* ONE toolbar row under the picture: transport, then the secondary actions. The two
+   groups live inside it, so no rule can apply twice and nothing wraps. 26 px targets. */
+#zentral-video-watch-queue .zvp-queue-controls {
+  order: 3; display: flex; flex-wrap: nowrap; gap: 4px; align-items: center;
+}
 #zentral-video-watch-queue .zvp-queue-row-main,
-#zentral-video-watch-queue .zvp-queue-row-more { display: flex; gap: 2px; align-items: center; }
-#zentral-video-watch-queue .zvp-queue-row-more { flex-wrap: wrap; }
+#zentral-video-watch-queue .zvp-queue-row-more {
+  display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0;
+}
+#zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; }
 #zentral-video-watch-queue .zvp-queue-controls button {
   flex: 0 0 auto; width: 26px; height: 26px; min-width: 0; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--zl-radius,4px); font: 500 12px/1 system-ui;
 }
+#zentral-video-watch-queue .zvp-queue-controls button[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-controls button[aria-pressed="true"] {
   background: color-mix(in srgb,currentColor 24%,transparent);
 }
@@ -1157,7 +1171,7 @@
 #zentral-video-watch-queue .zvp-queue-item:empty { display: none !important; }
 #zentral-video-watch-queue browser { order: 1; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--zl-radius,4px); }
 #zentral-video-watch-queue .zvp-queue-item { order: 2; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#zentral-video-watch-queue .zvp-queue-controls { display: flex; flex-wrap: nowrap; gap: 2px; }
+/* (the controls block above is the only one; this used to repeat it) */
 #zentral-video-watch-queue button {
   appearance: none; min-width: 0; padding: 4px; border: 0; border-radius: var(--zl-radius,4px);
   color: inherit; background: color-mix(in srgb,currentColor 8%,transparent); font: 500 11px/1.3 system-ui;
@@ -1176,9 +1190,10 @@
 }
 #zentral-video-watch-queue[data-enlarged] browser { width: 100% !important; aspect-ratio: 16 / 9 !important; max-height: calc(100vh - 180px) !important; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 2; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { order: 3; grid-template-columns: repeat(6,minmax(0,1fr)); }
+/* The enlarged card is 1280 px wide: the same single row simply has more room. */
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-item { order: 2; white-space: normal; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { grid-template-columns: repeat(auto-fit,minmax(92px,1fr)); }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { gap: 6px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls button { width: 30px; height: 30px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 4; font-size: 12px; }
 #zentral-video-watch-queue .zvp-queue-back {
   flex: 0 0 auto; margin-left: auto; padding: 2px 7px;

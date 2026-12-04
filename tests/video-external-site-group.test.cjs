@@ -38,3 +38,15 @@ const stuck=vm.runInNewContext(
   { ...ctx, window:stuckWin, resetRendering() { /* the preview cannot free the lease */ } });
 assert.match(stuck(head),/Close/, 'a player that cannot be released is reported, not ignored');
 console.log('PASS external provider scope, renamed section, DOM order, folded/sleeping and split members, native group exclusion, own-queue replacement and a foreign lease handed over once');
+
+// The playlist must open in ONE press. The transport bug meant openWatch threw, closeWatch
+// cleared the list, and the owner had to press the group header twice.
+{
+  const src = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+  const create = src.slice(src.indexOf("watchCard.id = 'zentral-video-watch-queue'"), src.indexOf('watchCard.hidden = false;'));
+  assert.ok(/buildWatchCard\(watchCard\)/.test(create),
+    'the card (and its stage) exists before mount: a disconnected host refused the player');
+  const seek = src.slice(src.indexOf("function queueControl(kind, value)"), src.indexOf('function sendTransport(command)'));
+  assert.ok(!/time:/.test(seek), 'the seek argument matches what the actor reads');
+}
+console.log('PASS one-press playlist, the card is built before its player');
