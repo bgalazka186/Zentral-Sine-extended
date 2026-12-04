@@ -1,4 +1,10 @@
 {
+ "Enlarge": "Powiększ",
+ "LIVE": "NA ŻYWO",
+ "Paused": "Wstrzymano",
+ "Playing": "Odtwarzanie",
+ "Click to play": "Kliknij, aby odtworzyć",
+ "Click to pause": "Kliknij, aby wstrzymać",
  "Sample frame health (2 s)": "Zmierz płynność klatek (2 s)",
  "Start here": "Zacznij tutaj",
  "Choose your language, turn the main features on or off, back up your setup, then adjust appearance or layout. If something looks wrong, open Logs & Diagnostics and press Copy diagnostics before reporting it.": "Wybierz język, włącz lub wyłącz główne funkcje, zrób kopię zapasową ustawień, a potem dostosuj wygląd i układ. Jeśli coś wygląda źle, otwórz Logi i diagnostykę i naciśnij Kopiuj diagnostykę, zanim zgłosisz problem.",

@@ -27,9 +27,9 @@
         clearTimeout(clickTimer);
         clickTimer = null;
       }
-      function active() {
+      function active(sidebar = false) {
         return (
-          isOpen() &&
+          (sidebar || isOpen()) &&
           !isPeeking() &&
           getBox()?.isConnected &&
           document.documentElement?.getAttribute("zentral-insta-peek") !==
@@ -133,8 +133,9 @@
         else send(action, value);
       }
       function click(event) {
+        const sidebar = !isOpen();
         if (
-          !active() ||
+          !active(sidebar) ||
           event.button !== 0 ||
           event.defaultPrevented ||
           event.ctrlKey ||
@@ -142,7 +143,7 @@
           event.metaKey ||
           event.shiftKey ||
           isSuppressed() ||
-          !Services.prefs.getBoolPref(P + "enlarged_click_toggle", true)
+          (!sidebar && !Services.prefs.getBoolPref(P + "enlarged_click_toggle", true))
         )
           return;
         const target = event.target,
@@ -154,7 +155,7 @@
           )
         )
           return;
-        if (target !== box && !picture?.contains(target)) return;
+        if ((sidebar || target !== box) && !picture?.contains(target)) return;
         cancel();
         try {
           box.focus({ preventScroll: true });
@@ -171,7 +172,7 @@
         const source = getSourceKey?.();
         clickTimer = setTimeout(() => {
           clickTimer = null;
-          if (active() && !isSuppressed() && source === getSourceKey?.())
+          if (sidebar === !isOpen() && active(sidebar) && !isSuppressed() && source === getSourceKey?.())
             send("toggle");
         }, delay);
       }

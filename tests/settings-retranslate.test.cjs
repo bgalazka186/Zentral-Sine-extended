@@ -210,13 +210,14 @@ function loadWiring({ language = "en" } = {}) {
     },
   };
   const names = ["document", "Settings", "selectSettingsCategory", "settingsLanguage", "settingsLanguageCache", "assembleSettings",
-    "Services", "disposers", "SETTINGS_LANGUAGE_PREF", "setTimeout", "clearTimeout", "console", "Event"];
+    "Services", "disposers", "SETTINGS_LANGUAGE_PREF", "setTimeout", "clearTimeout", "console", "Event", "window", "CustomEvent"];
+  const notifications=[];
   const api = new Function(...names,
     "return (function (settingsLanguageCache) {\n" + WIRING_SOURCE +
     "\nreturn { open: Settings.open, stale: settingsWindowStale, rebuild: rebuildSettingsWindow, observer: settingsLanguageObserver };\n})(settingsLanguageCache);")
     (document, win, selectSettingsCategory, settingsLanguage, { at: 0, code: "en" }, assembleSettings, Services, disposers,
-      "zen.workspace.zentral.language", (fn) => { timers.push(fn); return timers.length; }, (id) => { timers[id - 1] = null; }, quiet, Ev);
-  return { ...api, win, prefs, observers, disposers, calls, timers, runTimers: () => { for (const fn of timers.splice(0)) if (fn) fn(); } };
+      "zen.workspace.zentral.language", (fn) => { timers.push(fn); return timers.length; }, (id) => { timers[id - 1] = null; }, quiet, Ev, {dispatchEvent:e=>notifications.push(e.type)}, Ev);
+  return { ...api, notifications, win, prefs, observers, disposers, calls, timers, runTimers: () => { for (const fn of timers.splice(0)) if (fn) fn(); } };
 }
 const modalNow = () => document.getElementById("zentral-settings-modal");
 
@@ -229,6 +230,7 @@ test("an open window is rebuilt at once when the central language changes", () =
   w.calls.length = 0;
   w.prefs.set("zen.workspace.zentral.language", "pl");
   w.observer.observe();
+  assert.deepEqual(w.notifications,["zentral-language-change"]);
   assert.deepEqual(w.calls, [], "the change event that set the preference finishes first");
   w.runTimers();
   assert.deepEqual(w.calls, ["recreate", "open", "assemble"]);

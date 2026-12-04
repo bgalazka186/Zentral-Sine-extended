@@ -3649,7 +3649,7 @@
             const prev = button(t("Previous"), () => playWatch(watchIndex-1));
             const toggle = button(t("Play"), () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
             const next = button(t("Next"), () => playWatch(watchIndex+1));
-            button(t("Close queue"), closeWatch);
+            const close = button(t("Close queue"), closeWatch);
             const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = t("Playlist");
             const list = el('select', ''); list.setAttribute('aria-label',t("Play a playlist item"));
             list.addEventListener('change', () => playWatch(Number(list.value)));
@@ -3660,7 +3660,7 @@
             details.append(summary, list, mark, shuffle);
             details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
             watchCard.append(head, label, row, details);
-            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle };
+            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle, name, close, summary };
           }
           ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
           ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
@@ -3928,6 +3928,18 @@
               scan(true);
           });
         };
+        const onLanguageChange = () => {
+          box?._translateTools?.();
+          const ui = watchCard?._controls;
+          if (ui) {
+            ui.name.textContent = t("Watch queue"); watchCard.setAttribute("aria-label",ui.name.textContent);
+            ui.prev.textContent = t("Previous"); ui.next.textContent = t("Next"); ui.close.textContent = t("Close queue");
+            ui.summary.textContent = t("Playlist"); ui.shuffle.textContent = t("Shuffle upcoming");
+            ui.list.setAttribute("aria-label", t("Play a playlist item")); watchControls();
+          }
+          if (box) refreshCard();
+        };
+        window.addEventListener("zentral-language-change",onLanguageChange);
         Services.prefs.addObserver(videoSettingsBranch, onVideoSetting);
         Services.prefs.addObserver(
           EXPERIMENTAL_DISABLED_PREF,
@@ -4042,6 +4054,7 @@
             window.cancelAnimationFrame(visibilityWakeFrame);
           visibilityWakeFrame = null;
           changedVideoPrefs.clear();
+          window.removeEventListener("zentral-language-change",onLanguageChange);
           Services.prefs.removeObserver(videoSettingsBranch, onVideoSetting);
           compactObserver.disconnect();
           pictureObserver?.disconnect();

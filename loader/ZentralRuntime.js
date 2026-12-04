@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Zentral Core and Settings
 // @include chrome://browser/content/browser.xhtml
-// @version 3.4.3
+// @version 3.5.0
 // ==/UserScript==
 /*
  * ZENTRAL FILE GUIDE - loader/ZentralRuntime.js
@@ -38,7 +38,7 @@
     globalThis.Services ||
     ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs")
       .Services;
-  const VERSION = "3.4.3";
+  const VERSION = "3.5.0";
   // Sine installs this package under theme.json's id. Resolve from the
   // executing script so local folders and installed copies use their own files.
   // Keep this universal: never hard-code a mod id, folder name, or profile path.
@@ -1584,6 +1584,13 @@
       for (const r of records.values())
         add(r.id, ": ", r.state || "?", enabled(r.id) ? "" : " (switched off)", r.error ? " · " + diagnosticData(String(r.error?.message || r.error)) : "");
       add("");
+      if (typeof getPref === "function" && getPref("zen.workspace.zentral.debug", false)) {
+        add("== Diagnostic mode: feature initialization and live state ==");
+        for (const r of records.values()) add(r.id, ": ", r.state, " · init ms: ", r.initMs ?? "not sampled",
+          " · scope: ", JSON.stringify(featureScopes.get(r.id)?.counts?.() || null));
+        const panel = document.getElementById("zen-app-panel-root");
+        add("Panel: ", panel ? (panel.hasAttribute("open") ? "open" : "closed") : "not built");
+      }
       add("== Slowest files to load (ms: whole / own code) ==");
       try {
         const timed = moduleLoader
@@ -3699,6 +3706,7 @@
     observe() {
       settingsLanguageCache = { at: 0, code: "en" }; // the next read sees the new value
       scheduleSettingsRetranslate();
+      window.dispatchEvent?.(new CustomEvent("zentral-language-change"));
     },
   };
   try {
@@ -4001,6 +4009,7 @@
           } catch (error) {
             console.warn("[Zentral] standalone copy cleanup", m.id, error);
           }
+          const initStart = getPref("zen.workspace.zentral.debug", false) ? performance.now() : null;
           r.state = "initializing";
           const lifecycle = createFeatureScope(m.id);
           featureScopes.set(m.id, lifecycle);
@@ -4012,6 +4021,7 @@
               services: runtime.services,
               runtime,
             });
+            if (initStart !== null) r.initMs = Math.round((performance.now() - initStart)*10)/10;
             if (cleanup && typeof cleanup.then === "function") {
               Promise.resolve(cleanup).then(
                 (late) => {

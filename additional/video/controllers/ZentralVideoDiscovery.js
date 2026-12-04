@@ -484,6 +484,7 @@
               paused: media.paused,
               muted: media.muted,
               currentTime: media.currentTime,
+              live: media.duration === Infinity,
               duration: Number.isFinite(media.duration) ? media.duration : 0,
               currentSrc: media.currentSrc || "",
               pageMediaKey: pageMediaKey(media),

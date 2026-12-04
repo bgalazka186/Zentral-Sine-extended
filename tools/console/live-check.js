@@ -107,6 +107,13 @@
   const snapshot = safe(() => runtime?.snapshot?.(), null);
   if (snapshot && Array.isArray(snapshot.features)) {
     const bad = snapshot.features.filter((f) => /failed|blocked/.test(String(f.state)));
+    for (const f of snapshot.features) {
+      record("boot", f.id, /failed|blocked/.test(f.state) ? "fail" : f.state === "active" ? "pass" : "skip",
+        f.state + (Number.isFinite(f.initMs) ? ` · init ${f.initMs} ms` : ""));
+    }
+    const core = snapshot.sources?.find(r=>r.file === "loader/ZentralRuntime.js" && r.phase === "load");
+    record("boot", "core script load", Number.isFinite(core?.selfMs)?"pass":"skip",
+      core ? `own ${core.selfMs} ms; inclusive ${core.ms} ms` : "no loader timing");
     const suspended = snapshot.features.filter((f) => f.state === "suspended");
     check("runtime", "every feature is active, dormant or suspended on purpose", () =>
       bad.length ? bad.map((f) => f.id + "=" + f.state).join(" ") : true);
@@ -167,7 +174,7 @@
       record("boost", "memory reading", "pass",
         "card total=" + mb(proc.memory) + "+" + kids.length + " children = " + total + " MB (estimate, not Task Manager's working set)");
       for (const p of kids.slice().sort((a, b) => mb(b.memory) - mb(a.memory)).slice(0, 8))
-        record("boost", "  process " + String(p.type || "?").padEnd(10), "pass", mb(p.memory) + " MB · " + (String(p.origin || p.name || "").slice(0, 90) || "-"));
+        record("boost", "  process " + String(p.type || "?").padEnd(10), "pass", mb(p.memory) + " MB");
     } else {
       record("boost", "memory reading", "skip", "ChromeUtils.requestProcInfo() is not available in this build");
     }
@@ -289,15 +296,29 @@
 
   check("windows", "Little Zen and popup gate inventory", () => {
     if (!Services.wm?.getEnumerator) return { skip: "window mediator unavailable" };
-    const it = Services.wm.getEnumerator(null), lines = []; let incorrect = false;
+    const it = Services.wm.getEnumerator(null), lines = []; let incorrect = false, normalLoaded = 0;
     while (it.hasMoreElements()) {
       const w = it.getNext(), r = w.document.documentElement;
       const little = ["zen-little-window", "zen-little-window-urlbar-only"].some(k => r.hasAttribute(k) && r.getAttribute(k) !== "false");
-      if (little && w.ZentralRuntime) incorrect = true;
+      const popup = w.toolbar?.visible === false || /\btoolbar\b/.test(r.getAttribute("chromehidden") || "");
+      if ((little || popup) && w.ZentralRuntime) incorrect = true;
+      if (!little && !popup && w.ZentralRuntime && r.getAttribute("windowtype")==="navigator:browser") normalLoaded++;
+      const scopes = safe(()=>w.ZentralRuntime?.snapshot?.().features,[]) || [];
+      const scheduled = scopes.filter(f=>f.live && (f.live.timers || f.live.frames)).map(f=>`${f.id}: ${f.live.timers || 0} timers, ${f.live.frames || 0} frames`);
+      if(scheduled.length) lines.push("window scoped timers: " + scheduled.join("; "));
       lines.push(`${r.getAttribute("windowtype") || "other"}: little=${little}, runtime=${!!w.ZentralRuntime}, skip=${w.ZentralSkippedWindow || "none"}`);
     }
     record("windows", "window states (no URLs)", "pass", lines.join(" | "));
-    return !incorrect || "Little Zen started the full runtime";
+    if (normalLoaded > 1 && prefGet("zen.workspace.zentral.windows","all") === "main") return "multiple full runtimes in first-window-only mode";
+    return !incorrect || "Little Zen or a popup started the full runtime";
+  });
+  check("panels", "visible health dots explain the current fault", () => {
+    const dots = Array.from(document.querySelectorAll(".zen-toolbar-health-dot")).filter(n=>!n.hidden && n.getBoundingClientRect().width);
+    return !dots.length ? {skip:"no panel fault visible"} : dots.every(n=>n.title && n.dataset.state) || "visible dot missing state or tooltip";
+  });
+  check("text", "visible Video tool labels use the active language", () => {
+    const tools = document.querySelector("#zentral-video-preview .zvp-tools > summary");
+    return !tools || !runtime?.settingsText ? {skip:"Video tools not mounted"} : tools.textContent === runtime.settingsText("Video controls") || "Video tools retained a stale label";
   });
   check("video", "one managed player agrees with the live DOM", () => {
     const owner = window.ZentralMediaPlayer;

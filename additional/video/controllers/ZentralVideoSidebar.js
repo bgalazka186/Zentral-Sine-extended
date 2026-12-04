@@ -157,11 +157,12 @@
         close() {},
         destroy() {},
       };
-      let finishResize = null,
+      let feedbackTimer = null, finishResize = null,
         seeking = false,
         progressTimer = null;
       function cancelResize(destroy = false) {
         if (destroy) {
+          clearTimeout(feedbackTimer);
           enlarged.destroy();
           clearTimeout(progressTimer);
           progressTimer = null;
@@ -499,9 +500,19 @@
           tools.append(summary, grid);
           // Keep a single set of controls/listeners. The large player retains its
           // original toolbar; the sidebar never has to squeeze ten icons into one line.
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton];
-          const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact")];
-          extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+          const enlarge = document.createElement("button"); enlarge.type = "button";
+          enlarge.textContent = "⛶"; enlarge.title = t("Enlarge");
+          enlarge.addEventListener("click", () => enlarged.toggle?.());
+          deps.box._enlargeAction = enlarge;
+          const feedback = document.createElement("span"); feedback.className = "zvp-feedback";
+          feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge];
+          deps.box._translateTools = () => {
+            heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
+            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge")];
+            extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
+          };
+          deps.box._translateTools();
           deps.box._toolLayout = { tools, grid, extra };
           deps.box.append(
             head,
@@ -513,7 +524,7 @@
             bar, tools,
           );
           bar.style.cssText =
-            "display:flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
+            "display:flex!important;flex:0 0 auto!important;flex-wrap:var(--zvp-bar-wrap,nowrap)!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
           deps.caption.style.cssText =
             "flex:1 999 0px!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important";
           for (const button of bar.querySelectorAll("button")) {
@@ -819,7 +830,8 @@
             deps.featureOn(deps.COMPACT_BUTTON_PREF),
         );
         const count = deps.sources.length;
-        const summary = count === 1 ? "1 source" : `${count} sources`;
+        if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
+        const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
         if (deps.box._sourceCount && deps.box._sourceCount.textContent !== summary)
           deps.box._sourceCount.textContent = summary;
         renderSidebarSources();
@@ -1003,6 +1015,11 @@
           if (!deps.disposed && data && deps.sameSource(source, deps.current)) {
             Object.assign(source.data, data);
             showState();
+            const feedback = deps.box?._feedback;
+            if (feedback && (action === "toggle" || action === "seekRelative")) {
+              feedback.textContent = action === "toggle" ? (data.paused ? t("Paused") : t("Playing")) : `${value > 0 ? "+" : ""}${value} s`;
+              clearTimeout(feedbackTimer); feedbackTimer = setTimeout(() => { feedback.textContent = ""; }, 700);
+            }
           }
         } catch (_) {
           /* The source navigated before the control arrived. */
@@ -1052,6 +1069,7 @@
           paused: media.paused,
           muted: media.muted,
           currentTime: media.currentTime,
+          live: media.duration === Infinity,
           duration: Number.isFinite(media.duration) ? media.duration : 0,
           volume: media.volume,
           playbackRate: media.playbackRate,
@@ -1206,6 +1224,10 @@
           "aria-label",
           data.paused ? "Play" : "Pause",
         );
+        const hint = data.paused ? t("Click to play") : t("Click to pause");
+        if (deps.picture.title !== hint) deps.picture.title = hint;
+        const hit = deps.picture.querySelector?.(".zentral-video-enlarge-hit");
+        if (hit && hit.title !== hint) hit.title = hint;
         deps.playButton.title = data.paused ? "Play" : "Pause";
         deps.muteButton.setAttribute(
           "aria-label",

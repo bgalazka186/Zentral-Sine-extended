@@ -520,7 +520,7 @@
           hit = document.createElement("div");
           hit.className = "zentral-video-enlarge-hit";
           hit.title =
-            "Double-click to enlarge / return; drag anywhere on enlarged video to move";
+            "Click to play or pause; double-click to enlarge or return";
           hit.setAttribute("aria-hidden", "true");
           picture.append(hit);
           listen(

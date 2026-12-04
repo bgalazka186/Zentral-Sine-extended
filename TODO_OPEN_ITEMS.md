@@ -324,10 +324,15 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 - A fresh launch: the lower Triple View panel and the Notes 30/40/30 split.
 - The old roadmap's "live Zen check owed" (OW-66): the Notes and panel flows it listed.
 
-## 7. PARKED OR LATER
+## 7. Parked items revisited for 3.5.0
+
+The existing diagnostic logging switch now captures synchronous feature initialization times when enabled **before startup**. Copy diagnostics samples scope counts and panel state on demand; no sampler runs in the background. The first console paste reports individual boot states, core script load time when available, visible health-dot tooltips, Video language, and active scope timers by window. A reported boot state is not a substitute for an isolated boot test or proof that a feature renders correctly.
+
+For the remaining machine-specific work, use the same first paste with two normal windows and a Little Zen window open. An eligible local timer in both windows is not automatically redundant: UI, previews, and per-window cleanup must remain independent. Compare the memory estimate with Task Manager at the same instant and record which Windows memory column is used. Do not infer a leak from two unlike counters.
+
+### Deferred implementation or real-browser validation
 - Lazy-loading Notes: the saving (about 40-60 ms once per start) does not justify the risk; the test-reader groundwork stays (`tests/helpers/read-notes-source.cjs`).
-- Profile `loader/ZentralRuntime.js` (49 ms own code at load).
-- One "diagnostic mode" switch (logger buffer, start-up summary per feature, init timings, panel-state sampling).
+- Compare the reported `loader/ZentralRuntime.js` own-load timing with the historical 49 ms; a Gecko startup profile is needed for a call breakdown.
 - One boot test per feature (like `tests/widgets-boot-no-create-failures.test.cjs`).
 - Multiple windows: only the popup gate and the optional "first window only" mode exist; de-duplicating timers across normal windows needs real multi-window testing.
 
