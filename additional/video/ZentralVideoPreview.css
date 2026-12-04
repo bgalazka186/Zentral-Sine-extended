@@ -1228,14 +1228,82 @@
 #zentral-video-watch-queue button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 #zentral-video-watch-queue .zvp-queue-details { order: 4; min-width: 0; font: 500 11px/1.4 system-ui; }
+/* THE BIG VIEW IS A WINDOW, NOT A MODAL. It used to be centred at min(1280px, 100vw - 32px)
+   with `overflow: auto` and a 10 px padding ring all round: a wall of chrome you could not
+   move, could not resize, and which covered the browser while it was open. It is now placed by
+   --zvp-big-x/y/w/h (written by the grip bar and the eight edges), falls back to a sensible
+   centred default, and keeps its chrome to a hairline so the picture is what you see. */
 #zentral-video-watch-queue[data-enlarged] {
-  position: fixed !important; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%);
-  width: min(1280px, calc(100vw - 32px)) !important; max-height: calc(100vh - 32px) !important;
-  overflow: auto !important; z-index: 10000 !important; margin: 0 !important; padding: 10px !important;
+  position: fixed !important; z-index: 10000 !important; margin: 0 !important;
+  left: 50% !important; top: 50% !important;
+  transform: translate(-50%, -50%);
+  width: min(1280px, calc(100vw - 32px)) !important;
+  max-height: calc(100vh - 24px) !important; overflow: hidden !important;
+  padding: 4px !important; border-width: 1px !important;
+  box-shadow: 0 12px 40px #0009 !important; clip-path: none !important;
   background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor))) !important;
-  box-shadow: 0 18px 60px #000a !important; clip-path: none !important;
 }
-#zentral-video-watch-queue[data-enlarged] browser { width: 100% !important; aspect-ratio: 16 / 9 !important; max-height: calc(100vh - 180px) !important; }
+/* A placed window overrides the centre-of-screen default completely: no transform, no 50 %. */
+#zentral-video-watch-queue[data-enlarged][data-big-moved] {
+  left: var(--zvp-big-x, 8px) !important; top: var(--zvp-big-y, 8px) !important;
+  transform: none !important;
+  width: var(--zvp-big-w, min(1280px, calc(100vw - 32px))) !important;
+  height: var(--zvp-big-h, auto) !important;
+  max-height: none !important;
+  display: flex !important; flex-direction: column !important;
+}
+/* The picture gets the height that is left, so resizing the window resizes the video. */
+#zentral-video-watch-queue[data-enlarged][data-big-moved] .zvp-queue-stage {
+  flex: 1 1 auto; max-height: none; aspect-ratio: auto; min-height: 80px;
+}
+#zentral-video-watch-queue[data-enlarged] browser {
+  width: 100% !important; height: 100% !important;
+  aspect-ratio: 16 / 9 !important; max-height: calc(100vh - 24px) !important;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved] .zvp-queue-stage > .zvp-queue-browser {
+  height: 100% !important;
+}
+/* ---- the window's own handles: small, and never over the picture -------------------------- */
+/* The middle of the stage is a remote <browser>: it composites above HTML and swallows pointer
+   events, so a drag started on the picture cannot reach us. The grips are therefore a grip bar
+   over the head and eight thin edges -- the picture stays the picture, and every handle is on
+   the frame. 6 px edges are hittable without being visible chrome. */
+#zentral-video-watch-queue .zvp-queue-grip,
+#zentral-video-watch-queue .zvp-queue-mover,
+#zentral-video-watch-queue .zvp-queue-bigscale { display: none; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip {
+  display: block; position: absolute; z-index: 6; touch-action: none;
+  background: transparent;
+}
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover {
+  display: block; position: absolute; z-index: 7; top: 0; left: 12px; right: 96px; height: 18px;
+  cursor: grab; touch-action: none; border-radius: 3px;
+}
+#zentral-video-watch-queue[data-big-moving] .zvp-queue-mover { cursor: grabbing; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale {
+  display: flex; position: absolute; z-index: 8; top: 1px; right: 3px; gap: 1px;
+  opacity: .28; transition: opacity .12s ease;
+}
+#zentral-video-watch-queue[data-enlarged]:hover .zvp-queue-bigscale,
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale:focus-within { opacity: 1; }
+#zentral-video-watch-queue .zvp-queue-bigscale button {
+  width: 18px; height: 18px; min-width: 0; padding: 0; font: 600 11px/1 system-ui;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+#zentral-video-watch-queue .zvp-queue-bigscale button:nth-child(2) { width: auto; padding: 0 4px; font-size: 9px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="n"] { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="s"] { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="w"] { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="e"] { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="nw"] { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"] { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"] { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+/* One hairline instead of a ring: the frame is the window's edge, not a border to look at. */
+#zentral-video-watch-queue[data-enlarged] { outline: 1px solid color-mix(in srgb, currentColor 22%, transparent); outline-offset: -1px; }
+/* The playlist panel is a sidebar surface; it is closed when the card is enlarged, so this is
+   only a guard against it being left open by a stale attribute. */
+#zentral-video-watch-queue .zentral-video-playlist-panel { display: none !important; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 2; }
 /* The enlarged card is 1280 px wide: the same single row simply has more room. */
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-item { order: 2; white-space: normal; }

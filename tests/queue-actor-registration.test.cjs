@@ -101,8 +101,11 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 // by zooming the browser out (the owner could not click YouTube's own play button at 320 px).
 {
   assert.match(card, /function applyQueueZoom\(browser\)/, "the queue owns one zoom entry point");
+  // Up to the NEXT function, not a fixed count of characters: a fixed window silently stopped
+  // covering the end of this one the moment it grew, and reported a missing call that was there.
   const zoomAt = card.indexOf("const QUEUE_ZOOM = {");
-  const body = card.slice(zoomAt, zoomAt + 1800);
+  const zoomEnd = card.indexOf("// controls=0", zoomAt);
+  const body = card.slice(zoomAt, zoomEnd > zoomAt ? zoomEnd : zoomAt + 4000);
   assert.match(body, /ZoomManager\.setZoomForBrowser\(/, "it uses the browser-window zoom, as the panels do");
   assert.match(body, /QUEUE_ZOOM = \{ small: 0\.\d+, big: 0\.\d+ \}/, "both values are below 1: that is the point");
   // THE BOX vs THE ZOOM. Zoom already keeps the picture at the same on-screen size, so

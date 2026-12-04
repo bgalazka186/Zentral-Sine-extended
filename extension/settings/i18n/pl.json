@@ -1426,5 +1426,10 @@
  "Captions": "Napisy",
  "Pin source": "Przypnij źródło",
  "Reporting sidebar lag": "Zgłaszanie opóźnień paska bocznego",
- "Copy diagnostics first. For a sidebar comparison run tools/console/live-check.js, then tools/console/video-ab.js in the Browser Console. For a stall, record the same action in about:profiling and include the idle baseline.": "Najpierw skopiuj diagnostykę. Aby porównać działanie paska bocznego, uruchom w konsoli przeglądarki tools/console/live-check.js, a następnie tools/console/video-ab.js. W razie zacięć nagraj tę samą czynność w about:profiling i dołącz pomiar w spoczynku."
+ "Copy diagnostics first. For a sidebar comparison run tools/console/live-check.js, then tools/console/video-ab.js in the Browser Console. For a stall, record the same action in about:profiling and include the idle baseline.": "Najpierw skopiuj diagnostykę. Aby porównać działanie paska bocznego, uruchom w konsoli przeglądarki tools/console/live-check.js, a następnie tools/console/video-ab.js. W razie zacięć nagraj tę samą czynność w about:profiling i dołącz pomiar w spoczynku.",
+ "Drag to move": "Przeciągnij, aby przenieść",
+ "Fit": "Dopasuj",
+ "Smaller": "Mniejszy",
+ "Bigger": "Większy",
+ "Reset size and position": "Przywróć rozmiar i położenie"
 }

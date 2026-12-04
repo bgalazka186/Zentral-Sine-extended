@@ -11750,13 +11750,204 @@ __zentralShim.register = function (def) {
           watchControls();
           return true;
         }
+        // ---- the big view's own geometry: move, resize, scale ---------------------------
+        // WHY A GRIP AND NOT THE PICTURE. The middle of this card is a remote <browser>: it
+        // composites above every HTML sibling and eats pointer events, so a drag started there
+        // never reaches us -- the enlarged CLONE can be grabbed by its picture, an embed cannot.
+        // So the embed big view is moved and resized from a small grip bar and thin edges,
+        // which is also what the owner asked for: "make its borders and unnecessary elements
+        // small so I can grab it, move it into a corner, change its size, and do something else
+        // in my browser".
+        const QUEUE_BIG_Z = { min: 0.6, max: 1.6, step: 0.1 };
+        let queueBigRect = null;          // { x, y, w, h } in viewport px, null = default placement
+        let queueBigZoom = 1;             // one value for the provider's own UI and the stage
+        let queueBigDrag = null;
+        let queueBigTick = null;
+        let queueBigPending = null;
+        function queueBigBounds(next) {
+          const margin = 4;
+          const maxW = Math.max(160, window.innerWidth - margin * 2);
+          const maxH = Math.max(120, window.innerHeight - margin * 2);
+          const w = Math.min(Math.max(160, next.w), maxW);
+          const h = Math.min(Math.max(120, next.h), maxH);
+          return {
+            w, h,
+            // Keep at least a grip's worth of the card on screen: a card dragged fully past an
+            // edge could never be grabbed back.
+            x: Math.min(Math.max(margin - w + 48, next.x), window.innerWidth - 48),
+            y: Math.min(Math.max(0, next.y), window.innerHeight - 28),
+          };
+        }
+        function applyQueueBigRect() {
+          const card = watchCard;
+          if (!card || !card.hasAttribute('data-enlarged')) return false;
+          const rect = queueBigRect
+            ? queueBigBounds(queueBigRect)
+            : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+          // When no rect is stored the CSS keeps the card centred; a stored one takes over.
+          if (queueBigRect) {
+            card.style.setProperty('--zvp-big-x', Math.round(rect.x) + 'px');
+            card.style.setProperty('--zvp-big-y', Math.round(rect.y) + 'px');
+            card.style.setProperty('--zvp-big-w', Math.round(rect.w) + 'px');
+            card.style.setProperty('--zvp-big-h', Math.round(rect.h) + 'px');
+            card.setAttribute('data-big-moved', 'true');
+          } else {
+            card.removeAttribute('data-big-moved');
+            for (const prop of ['--zvp-big-x', '--zvp-big-y', '--zvp-big-w', '--zvp-big-h'])
+              card.style.removeProperty(prop);
+          }
+          // The stage's maximum was a fixed 46vh/320 px for the sidebar; in the big view it is
+          // whatever height is left after the toolbar, which is what makes a resized card
+          // actually show a bigger picture instead of the same small one.
+          card.style.setProperty('--zvp-big-stage-h', Math.max(80, Math.round(rect.h - 74)) + 'px');
+          return true;
+        }
+        function queueBigZoomBy(delta) {
+          queueBigZoom = Math.min(QUEUE_BIG_Z.max, Math.max(QUEUE_BIG_Z.min,
+            Math.round((queueBigZoom + delta) * 100) / 100));
+          if (watchBrowser) applyQueueZoom(watchBrowser);
+          if (watchCard) watchCard.setAttribute('data-big-zoom', String(Math.round(queueBigZoom * 100)));
+          return queueBigZoom;
+        }
+        function queueBigReset() {
+          queueBigRect = null; queueBigZoom = 1;
+          if (watchCard) watchCard.removeAttribute('data-big-zoom');
+          if (watchBrowser) applyQueueZoom(watchBrowser);
+          applyQueueBigRect();
+          return true;
+        }
+        function queueBigDragStart(event, mode, edge) {
+          const card = watchCard;
+          if (!card || !card.hasAttribute('data-enlarged') || event.button !== 0) return;
+          if (event.target.closest?.('button,input,select')) return;
+          const start = queueBigRect || (() => {
+            const r = card.getBoundingClientRect();
+            return { x: r.left, y: r.top, w: r.width, h: r.height };
+          })();
+          queueBigDrag = { id: event.pointerId, target: event.currentTarget, mode, edge,
+            x: event.clientX, y: event.clientY, start, moved: false };
+          event.preventDefault();
+        }
+        function queueBigDragMove(event, then) {
+          if (!queueBigDrag || event.pointerId !== queueBigDrag.id) return;
+          const dx = event.clientX - queueBigDrag.x;
+          const dy = event.clientY - queueBigDrag.y;
+          if (!queueBigDrag.moved) {
+            if (Math.hypot(dx, dy) < 3) return;
+            queueBigDrag.moved = true;
+            try { queueBigDrag.target.setPointerCapture(queueBigDrag.id); } catch (_) {}
+            if (queueBigDrag.edge) watchCard?.setAttribute('data-big-resizing', 'true');
+            else watchCard?.setAttribute('data-big-moving', 'true');
+          }
+          event.preventDefault();
+          const s0 = queueBigDrag.start;
+          queueBigPending = queueBigDrag.edge
+            ? (() => {
+                // `right` and `bottom` stay put while the top/left edge moves: the same maths
+                // the enlarged clone uses, so the two surfaces feel the same.
+                let { x, y, w, h } = s0;
+                if (queueBigDrag.edge.includes('e')) w = s0.w + dx;
+                if (queueBigDrag.edge.includes('s')) h = s0.h + dy;
+                if (queueBigDrag.edge.includes('w')) { w = s0.w - dx; x = s0.x + dx; }
+                if (queueBigDrag.edge.includes('n')) { h = s0.h - dy; y = s0.y + dy; }
+                const b = queueBigBounds({ x, y, w, h });
+                return b;
+              })()
+            : queueBigBounds({ ...s0, x: s0.x + dx, y: s0.y + dy });
+          if (queueBigTick === null && typeof window.requestAnimationFrame === 'function')
+            queueBigTick = window.requestAnimationFrame(() => {
+              queueBigTick = null;
+              if (!queueBigPending) return;
+              queueBigRect = queueBigPending; queueBigPending = null;
+              applyQueueBigRect();
+            });
+          else if (queueBigTick === null) { queueBigRect = queueBigPending; queueBigPending = null; applyQueueBigRect(); }
+        }
+        function queueBigDragEnd() {
+          if (!queueBigDrag) return;
+          const drag = queueBigDrag;
+          queueBigDrag = null;
+          if (queueBigPending) { queueBigRect = queueBigPending; queueBigPending = null; }
+          watchCard?.removeAttribute('data-big-moving');
+          watchCard?.removeAttribute('data-big-resizing');
+          if (!drag.moved) return;
+          try { drag.target.releasePointerCapture(drag.id); } catch (_) {}
+          applyQueueBigRect();
+        }
+        function mountQueueBigGrips() {
+          const card = watchCard;
+          if (!card || card.hasAttribute('data-grips')) return false;
+          card.setAttribute('data-grips', 'true');
+          // One delegated set of listeners on the card: eight edges plus the grip bar, no
+          // per-handle wiring and nothing added to the stage.
+          for (const edge of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+            const grip = document.createElement('div');
+            grip.className = 'zvp-queue-grip';
+            grip.dataset.edge = edge;
+            grip.setAttribute('aria-hidden', 'true');
+            card.append(grip);
+          }
+          const mover = document.createElement('div');
+          mover.className = 'zvp-queue-mover';
+          mover.setAttribute('aria-hidden', 'true');
+          mover.title = t("Drag to move");
+          card.append(mover);
+          const zoom = document.createElement('div');
+          zoom.className = 'zvp-queue-bigscale';
+          const minus = document.createElement('button');
+          const label = document.createElement('button');
+          const plus = document.createElement('button');
+          minus.type = label.type = plus.type = 'button';
+          minus.textContent = '−'; plus.textContent = '+';
+          label.textContent = t("Fit");
+          minus.title = t("Smaller"); plus.title = t("Bigger");
+          label.title = t("Reset size and position");
+          minus.setAttribute('aria-label', minus.title);
+          plus.setAttribute('aria-label', plus.title);
+          label.setAttribute('aria-label', label.title);
+          minus.addEventListener('click', () => queueBigZoomBy(-QUEUE_BIG_Z.step));
+          plus.addEventListener('click', () => queueBigZoomBy(QUEUE_BIG_Z.step));
+          label.addEventListener('click', queueBigReset);
+          zoom.append(minus, label, plus);
+          card.append(zoom);
+          const pick = (event) => {
+            const grip = event.target.closest?.('.zvp-queue-grip');
+            if (grip) { queueBigDragStart(event, 'resize', grip.dataset.edge); return; }
+            if (event.target.closest?.('.zvp-queue-mover')) { queueBigDragStart(event, 'move', ''); }
+          };
+          card.addEventListener('pointerdown', pick, true);
+          card.addEventListener('pointermove', queueBigDragMove, true);
+          for (const type of ['pointerup', 'pointercancel', 'blur'])
+            window.addEventListener(type, queueBigDragEnd, true);
+          return true;
+        }
+        // Double-click on the picture asks for the big view -- except where the embed lives,
+        // because that surface never delivers the event to us (it belongs to the provider).
+        function bindQueueDoubleClick() {
+          const card = watchCard;
+          if (!card || card.hasAttribute('data-dbl')) return false;
+          card.setAttribute('data-dbl', 'true');
+          card.addEventListener('dblclick', (event) => {
+            if (event.target.closest?.('button,input,select,.zvp-queue-grip,.zvp-queue-mover')) return;
+            // Inside the stage the target is the poster or a strip; the <browser> itself cannot
+            // be reached from here, and that is the one place a double-click is unavailable.
+            if (!event.target.closest?.('.zvp-queue-stage, .zvp-card-head')) return;
+            setQueueBig(!card.hasAttribute('data-enlarged'));
+          }, true);
+          return true;
+        }
         function setQueueBig(on) {
           const card = watchCard;
           if (!card || disposed) return false;
           const big = !!on;
           if (big) {
-            // One surface: leave the queue's clean embed before the clone takes over.
-            if (enterBigPreview()) {
+            // EMBEDDED FIRST. The big view used to be the enlarged clone and nothing else --
+            // `enterBigPreview()` switches the preview to the queue's source and enlarges it --
+            // so asking for it with the embed playing either replaced the player or, when the
+            // clone was unavailable, did nothing at all while the button claimed otherwise.
+            // The owner wants the embed itself in the big view, movable and resizable, so the
+            // card enlarges first; the clone path is only for a queue that has no element yet.
+            if (!watchBrowser && enterBigPreview()) {
               card.setAttribute('data-enlarged-via-preview','true');
               watchControls();
               return true;
@@ -11772,7 +11963,17 @@ __zentralShim.register = function (def) {
           // no second wording of the same action on the card.
           if (big) {
             try { card.focus?.({ preventScroll: true }); } catch (_) {}
+            // A second, different meaning for the big view: it is a window now, so it takes the
+            // stored geometry (or the default placement) and the provider's UI is scaled by the
+            // one zoom value instead of being pinned at 100 %.
+            try { applyQueueBigRect(); } catch (_) {}
+            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
+            // The playlist is a preview surface; with the embed enlarged it would open behind
+            // the card, so it is closed here rather than left to look "broken".
             playQueue?.close();
+          } else {
+            try { applyQueueBigRect(); } catch (_) {}
+            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
           }
           try { watchControls(); } catch (_) {}
           return true;
@@ -12215,6 +12416,9 @@ __zentralShim.register = function (def) {
           rowEdit.append(edit, up, down, mark, shuffle);
           details.append(summary, list, rowEdit);
           card.append(head, stage, seekRow, row, notice, label, details);
+          // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
+          try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
+          try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
             summary, edit, up, down, mark, shuffle, noticeText, retry, openSite,
@@ -12468,10 +12672,13 @@ __zentralShim.register = function (def) {
         function applyQueueZoom(browser) {
           const target = browser || watchBrowser;
           if (!target) return false;
-          let zoom = QUEUE_ZOOM.small;
+          // In the big view the owner controls the scale; in the sidebar it is the fixed pair
+          // that made the provider's buttons clickable.
+          const big = !!watchCard?.hasAttribute('data-enlarged');
+          let zoom = big ? QUEUE_ZOOM.big * queueBigZoom : QUEUE_ZOOM.small;
           try {
             const host = target.parentNode?.getBoundingClientRect?.();
-            if (host && host.width >= 340) zoom = QUEUE_ZOOM.big;
+            if (!big && host && host.width >= 340) zoom = QUEUE_ZOOM.big;
             if (typeof ZoomManager !== 'undefined' && ZoomManager?.setZoomForBrowser) {
               ZoomManager.setZoomForBrowser(target, zoom);
             } else {

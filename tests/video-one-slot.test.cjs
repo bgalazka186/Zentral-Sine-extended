@@ -271,21 +271,30 @@ resync.click();
 assert.equal(starts, 4, 'resync reloads the queued entry, not a new player');
 assert.equal(q.watchQueue.state().diverged, false);
 
-// ---- 5b. the big view reuses the enlarged preview, one picture at a time ---------------
-// Give the queue's own browser to discovery, as the real scan does, then press Big.
+// ---- 5b. THE BIG VIEW IS THE EMBED ITSELF, AND IT IS A WINDOW -------------------------
+// This asserted the opposite until the owner asked for it: "make so embedded video in sidebar
+// also goes into big mode when double-clicked, and make embedded video big mode more in line
+// with video preview one -- being able to move it around smoothly across screen". So with an
+// embed playing, Big enlarges the CARd and leaves the player exactly where it is; the enlarged
+// clone is only what a queue with no element yet falls back to.
 sources.push({ browser: active.browser, data: { kind: 'video', paused: false } });
 const leaseBeforeBig = owner.current, indexBeforeBig = q.watchQueue.state().index;
 q.watchQueue.big(true);
-assert.equal(card().getAttribute('data-enlarged-via-preview'), 'true',
-  'the big view opens through the enlarged preview');
-assert.equal(card().getAttribute('data-superseded'), 'true',
-  'the queue card yields the picture, so the same video is never on screen twice');
-assert.ok(/#zentral-video-watch-queue\[data-superseded\] \.zvp-queue-stage/.test(css),
-  'the yielded card clips its stage in CSS');
+assert.equal(card().getAttribute('data-enlarged'), 'true',
+  'the big view enlarges the queue card, which holds the embed');
+assert.ok(!card().hasAttribute('data-enlarged-via-preview'),
+  'and does not hand the picture to the clone: the embed is the player the owner asked for');
+assert.ok(!card().hasAttribute('data-superseded'), 'the card keeps its own picture');
+assert.equal(owner.current, leaseBeforeBig, 'the queue player is not replaced by a second one');
+assert.ok(card().querySelector('.zvp-queue-mover'),
+  'the enlarged card has a grip bar: the middle is a <browser> and cannot be dragged');
+assert.equal(card().querySelectorAll('.zvp-queue-grip').length, 8,
+  'and eight thin edges, so it can be resized from any side or corner');
+assert.ok(/#zentral-video-watch-queue\[data-enlarged\]\[data-big-moved\]/.test(css),
+  'a moved card is placed by its own variables, not by the centre of the screen');
 q.watchQueue.big(false);
-assert.ok(!card().hasAttribute('data-superseded'), 'leaving the big view restores the card');
-assert.ok(!card().hasAttribute('data-enlarged-via-preview'));
-assert.equal(closedEnlarges, 1, 'one click returns from the enlarged preview');
+assert.ok(!card().hasAttribute('data-enlarged'), 'leaving the big view restores the card');
+assert.equal(closedEnlarges, 0, 'the enlarged clone was never involved');
 assert.equal(owner.current, leaseBeforeBig, "the queue's player survives the round trip");
 assert.equal(q.watchQueue.state().index, indexBeforeBig);
 sources.length = 0;
