@@ -1128,13 +1128,19 @@
 /* ONE toolbar row under the picture: transport, then the secondary actions. The two
    groups live inside it, so no rule can apply twice and nothing wraps. 26 px targets. */
 #zentral-video-watch-queue .zvp-queue-controls {
-  order: 3; display: flex; flex-wrap: nowrap; gap: 4px; align-items: center;
+  order: 3; display: flex; gap: 4px; align-items: center;
+  /* Wrap between the groups, never inside one: at sidebar width the second group used to
+     be clipped (the owner's "the ♪ icon gets pushed out"). */
+  flex-wrap: wrap; row-gap: 3px;
 }
 #zentral-video-watch-queue .zvp-queue-row-main,
 #zentral-video-watch-queue .zvp-queue-row-more {
   display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0;
+  flex: 0 0 auto;
 }
 #zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; }
+/* The big view is 1280 px wide: there, the whole toolbar is one line again. */
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { flex-wrap: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls button {
   flex: 0 0 auto; width: 26px; height: 26px; min-width: 0; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;

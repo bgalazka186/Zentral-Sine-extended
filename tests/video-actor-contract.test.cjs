@@ -112,3 +112,31 @@ for (const [name, text] of [['preview', previewSrc], ['sidebar', sidebarSrc]]) {
 ok('no frame scripts in the module; the actor is the only transport');
 
 console.log(`video-actor-contract (${passed} passed)`);
+
+// ---- the two owner reports that came from this contract -------------------------------
+// (a) "the next item does not switch": `ended` is a RULE in the actor, not the raw flag.
+{
+  assert.match(actorSrc, /static finished\(media\) \{/, 'the actor owns one definition of "finished"');
+  const body = actorSrc.slice(actorSrc.indexOf('static finished(media)'), actorSrc.indexOf('async preview(data)'));
+  assert.match(body, /media\.ended\) return true/, 'the element flag still counts');
+  assert.match(body, /media\.paused/,
+    'and so does a paused element at the very end: a provider embed ends that way');
+  assert.match(actorSrc, /ended: ZentralVideoActor\.finished\(media\)/,
+    'the State reply uses that rule, so the queue advances on it');
+  ok('a provider end (paused at the end, no flag) is reported as finished');
+}
+// (b) "our play button does not work": an audible play() from a message is refused, a muted
+// one is allowed, and the reply says which happened.
+{
+  const control = actorSrc.slice(actorSrc.indexOf('case "toggle":'), actorSrc.indexOf('case "mute":'));
+  assert.match(control, /media\.play\(\)\.catch\(/, 'the first attempt is the audible one');
+  assert.match(control, /media\.muted = true; media\.play\(\)\.catch\(/, 'a refusal retries muted');
+  assert.match(actorSrc, /case "playMuted":/, 'the queue can ask for a muted start explicitly');
+  assert.match(actorSrc, /case "unmute":/, 'and an explicit press can bring the sound back');
+  assert.match(previewSrc, /url\.searchParams\.set\('mute','1'\)/,
+    'the first open asks the embed to start muted, so the picture actually starts');
+  assert.match(previewSrc, /if \(watchBrowser && watchState\.muted\) \{ queueControl\('unmute'\); return; \}/,
+    'the speaker control unmutes a muted embed instead of hiding the picture');
+  ok('a refused play is retried muted and unmuted by an explicit press');
+}
+console.log('video-actor-contract (' + passed + ' passed)');

@@ -3644,7 +3644,7 @@
         }
         function unloadWatch() {
           detachTransport();
-          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
           window.ZentralMediaPlayer?.release(watchLease);
           watchControls();
         }
@@ -3653,7 +3653,7 @@
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
-          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
           // The playlist panel and the big queue card belong to this queue only.
           playQueue?.close();
           if (wasBig) setQueueBig(false);
@@ -4040,7 +4040,7 @@
         // stage, the controls sit in a sibling row. Exactly one of poster / browser /
         // owned picture is visible at a time, which is what makes it read as one player.
         let watchPicture = null;
-        let watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
+        let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
         let watchNotice = null;
         // The provider can navigate itself (YouTube's own Next button, a redirect). The
         // queue never guesses: it reports the divergence and offers one click back.
@@ -4080,6 +4080,10 @@
             return sendTransport({ action: 'seek', value: bounded });
           }
           if (kind === 'toggle') return sendTransport({ action: 'toggle' });
+          // The speaker control: an explicit unmute is a real gesture, so it is allowed
+          // even when the first start had to be muted.
+          if (kind === 'unmute') return sendTransport({ action: 'unmute' });
+          if (kind === 'playMuted') return sendTransport({ action: 'playMuted' });
           if (kind === 'rate') return sendTransport({ action: 'rateRelative', value: Number(value) });
           return false;
         }
@@ -4092,6 +4096,11 @@
             watchState.time = command.value;
           } else if (command.action === 'toggle') {
             watchState.paused = !watchState.paused;
+          } else if (command.action === 'unmute') {
+            watchState.muted = false;
+          } else if (command.action === 'playMuted') {
+            watchState.muted = true;
+            watchState.paused = false;
           }
           watchControls();
           actorQuery('Control', {
@@ -4102,6 +4111,7 @@
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;
+            if (typeof data.muted === 'boolean') watchState.muted = data.muted;
             watchControls();
           }).catch(() => {});
           return true;
@@ -4161,6 +4171,9 @@
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
             // Provider-side end: advance exactly like the old frame script did, once.
+            // `ended` is the actor's rule (flag OR paused at the very end), not the raw
+            // element flag: a provider embed ends by pausing and the flag is gone by the
+            // next read, which is why the queue never advanced to the next item.
             if (media.ended === true && !watchEnded) {
               // Reset with the NEXT player, not with the next poll: a new entry starts a new
               // video, and its own end must advance the queue again.
@@ -4182,6 +4195,8 @@
             } catch (_) {}
             if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
+            // A started-muted picture says so, so the speaker control can unmute on purpose.
+            if (typeof media.muted === 'boolean') watchState.muted = media.muted;
             if (typeof media.paused === 'boolean' && media.paused !== watchState.paused) {
               watchState.paused = media.paused;
               schedulePoll();      // a paused player is read less often
@@ -4322,7 +4337,13 @@
           const sleep = button('','☾',() => {},'sleep');
           // YouTube's own UI is opt-in: its chrome covers the play area at sidebar width.
           const source = button('','⚙',() => setYouTubeControls(!watchYouTubeControls),'youtube-ui');
-          const audio = button('','♪',() => setAudioOnly(!watchAudioOnly),'audio-only');
+          const audio = button('','♪',() => {
+            // Two different needs, one control when the title changes: a muted embed is
+            // unmuted (an explicit press, which the autoplay policy allows); otherwise the
+            // picture is collapsed to audio only, exactly as before.
+            if (watchBrowser && watchState.muted) { queueControl('unmute'); return; }
+            setAudioOnly(!watchAudioOnly);
+          },'audio-only');
           const big = button('','⛶',() => setQueueBig(!watchCard?.hasAttribute('data-enlarged')),'big');
           const iconTitles = { prev:t("Previous"), toggle:t("Play"), next:t("Next"), close:t("Close queue"),
             sleep:t("Sleep original tab"), source:t("YouTube controls"),
@@ -4483,8 +4504,10 @@
           ui.big.setAttribute('aria-label', ui.big.title);
           ui.big.textContent = watchCard.hasAttribute('data-enlarged') ? '⤢' : '⛶';
           ui.audio.hidden = !ready;
-          ui.audio.setAttribute('aria-pressed', String(watchAudioOnly));
-          ui.audio.title = watchAudioOnly ? t("Show picture") : t("Audio only");
+          ui.audio.setAttribute('aria-pressed', String(watchAudioOnly || watchState.muted));
+          ui.audio.title = watchState.muted ? t("Unmute")
+            : watchAudioOnly ? t("Show picture") : t("Audio only");
+          ui.audio.setAttribute('aria-label', ui.audio.title);
           ui.source.hidden = !ready;
           ui.source.setAttribute('aria-pressed', String(watchYouTubeControls));
           // The title says what the press will do, and the picture explains why the mode
@@ -4578,7 +4601,7 @@
           if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);
           // Poster first, always. The browser appears only when the owner presses play,
           // so the slot is never a blank embedded page that eats the first click.
-          watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:entry.title };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title };
           watchControls();
           if (startSeconds === false) return true;
           return openWatch(entry, startSeconds);
@@ -4633,6 +4656,11 @@
           url.searchParams.set('disablekb','1');
           url.searchParams.set('playsinline','1');
           url.searchParams.set('iv_load_policy','3');
+          // A first start from our own button carries no user activation into the embed, so
+          // an audible autoplay is refused and the provider paints its own play button over
+          // the clean picture. Starting muted is allowed; the speaker control unmutes with
+          // an explicit press (the reply tells us it happened).
+          if (!url.searchParams.has('mute')) url.searchParams.set('mute','1');
           return url.href;
         }
         const watchQueue = {

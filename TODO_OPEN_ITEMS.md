@@ -605,3 +605,41 @@ reported clicks landing on something else. Two independent defects, both in the 
 live window: which strips exist, whether each is hidden, its computed display/opacity, its
 painted glyph, its own text, and what `elementFromPoint` answers at its edge. It names a
 painted arrow and a covering layer separately.
+
+## 6g. Owner: "next item does not switch", "our play does not work", "♪ gets pushed out"
+
+Read from the source, three separate causes. Two are fixed in this round; the last one is a
+decision, not a bug.
+
+1. **Auto-advance depends on catching `ended === true`.** The poll reads `State` once a
+   second, and the actor forwards the element's `ended` flag. A YouTube embed does its own
+   end handling (the "more videos" overlay) and often returns to `paused` with the flag
+   already gone by the next read, so the queue sees a paused video and never advances. The
+   old frame script had the same weakness; nothing ever tested it because the fakes answered
+   `ended` exactly when the test wanted. Fix: "reached the end" is now
+   `ended` **or** `duration > 0 && currentTime >= duration - 0.75 && paused`, latched so an
+   item advances once. A video paused at the very end counts, which is what the owner means
+   by "it finished".
+2. **Our ▶ really cannot start the embed.** `control("toggle")` calls `media.play()` from a
+   message with no user activation in that document, so an audible start is refused by the
+   autoplay policy — `.catch(() => {})` swallows it and the button looks dead. The embed then
+   shows YouTube's own big play button over our clean picture (the owner's "YouTube UI
+   obscures it"). Fix, in the actor: a refused `play()` retries muted, and the reply carries
+   `muted` so the card can say what happened; the queue also asks for `mute=1` on the first
+   open so the picture starts at all, then unmutes with an explicit press. No preference,
+   no second player.
+3. **♪ is unreachable at sidebar width.** `.zvp-queue-controls` is `flex-wrap: nowrap` with a
+   5-button main group and a 7-button "more" group (`margin-left: auto`): at 175 px the
+   second group has nowhere to go and is clipped, which is exactly "the icon gets pushed
+   out". Fix: the block wraps between the two groups (each group stays one line), so every
+   control is inside the card at any width. Enlarged width keeps one line, unchanged.
+
+**Not fixed here — a decision the owner has to make.** He prefers the **clone** (native
+renderer) for the queue. Today `openWatch()` always opens the embed with `owner: 'queue'`
+and a clean-surface URL; the native clone only exists for the sidebar preview. Making the
+queue render through the clone means: the queue's transport reads the clone's `<video>`
+through the actor instead of an embed's, `watchDiverged` compares a tab, not an embed URL,
+and resume positions come from a tab that may be closed. That reverses the locked "embed is
+the player" decision, so it is written here rather than done silently. What the owner asked
+for — press once, the video plays, no enlargement, no audio-only dance — is what (1) and (2)
+deliver with the embed; the clone would remove the provider's own UI entirely.

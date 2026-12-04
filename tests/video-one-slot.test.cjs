@@ -74,7 +74,11 @@ const actor = {
     actorQueries.push({ name, data });
     // Real actor shapes: `State` reports the player whatever its state, `List` hides a
     // finished (and a too-small) media element because Discovery depends on that.
-    if (name === 'State') return Promise.resolve({ ...media });
+    // The real actor's rule: `ended` is the flag OR a paused element at the very end. A
+    // provider embed ends by pausing, so a fake that only copies the flag cannot catch the
+    // bug the owner reported ("the next item does not switch").
+    if (name === 'State') return Promise.resolve({ ...media,
+      ended: media.ended === true || (media.paused && media.duration > 0 && media.currentTime >= media.duration - 0.75) });
     if (name === 'List') {
       if (media.ended || media.videoWidth === 0) return Promise.resolve([]);
       return Promise.resolve([{ ...media, kind: 'video' }]);
@@ -294,8 +298,15 @@ sources.length = 0;
   assert.ok(/const rowMain = el\('div','zvp-queue-row-main'\)/.test(source),
     'the transport group is not also a toolbar block');
   assert.ok(/const rowMore = el\('div','zvp-queue-row-more'\)/.test(source));
-  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: nowrap/.test(css),
-    'the toolbar is one non-wrapping row');
+  // One block, two groups. At sidebar width the block wraps BETWEEN the groups (the owner's
+  // "the ♪ icon gets pushed out": the second group had nowhere to go and was clipped); a
+  // group never wraps inside itself, and the big view is one line again.
+  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: wrap/.test(css),
+    'the toolbar wraps between its groups at sidebar width');
+  assert.ok(/#zentral-video-watch-queue \.zvp-queue-row-main,\n#zentral-video-watch-queue \.zvp-queue-row-more \{[^}]*flex-wrap: nowrap/.test(css),
+    'a group never wraps inside itself');
+  assert.ok(/#zentral-video-watch-queue\[data-enlarged\] \.zvp-queue-controls \{ flex-wrap: nowrap; \}/.test(css),
+    'the big view is one row');
   // (b) the seek must send the argument the actor reads, or nothing moves.
   const seekSend = previewSrc.slice(previewSrc.indexOf("if (kind === 'seek') return sendTransport"), previewSrc.indexOf("if (kind === 'toggle')"));
   assert.ok(!/time:/.test(seekSend), 'a seek never sends `time`: the actor reads `value`');
@@ -360,6 +371,35 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   const noticeAfter = card().querySelector('.zvp-queue-notice');
   assert.equal(noticeAfter.hidden, false, 'the end is reported, once');
   assert.match(noticeAfter.textContent, /Finished/);
+}
+
+// ---- 6d. the provider's way of ending: paused at the very end, no flag -----------------
+// This is the owner's report. YouTube's embed ends by pausing the element (its own overlay
+// covers the picture) and `ended` is already false by the next read; the queue used to sit
+// there forever. The real actor folds that state into `ended` (ZentralVideoActor.finished),
+// and the fake above mirrors it, so the queue must advance here too.
+{
+  const startsBefore = starts;
+  q.watchQueue.start([
+    { title: 'A', url: 'https://youtu.be/aaaaaaaaaaa' },
+    { title: 'B', url: 'https://youtu.be/bbbbbbbbbbb' },
+  ], { autoplay: true });
+  await drain();
+  const indexNow = q.watchQueue.state().index;
+  media.ended = false;
+  media.paused = true;
+  media.duration = 300;
+  media.currentTime = 299.6;      // the last frame, no `ended` flag
+  for (let i = 0; i < 4; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().index, indexNow + 1, 'a video paused at its end advances');
+  assert.equal(starts, startsBefore + 2, 'one player for the first item, one for the next');
+  // Not at the end: a pause in the middle must never advance.
+  const middleIndex = q.watchQueue.state().index;
+  media.currentTime = 120;
+  media.duration = 300;
+  media.paused = true;
+  for (let i = 0; i < 3; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().index, middleIndex, 'a pause in the middle is just a pause');
 }
 
 // ---- 7. one surface at a time ----------------------------------------------------------

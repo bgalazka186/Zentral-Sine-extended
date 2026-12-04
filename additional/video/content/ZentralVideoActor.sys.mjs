@@ -1160,7 +1160,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       live: media.duration === Infinity,
       paused: !!media.paused,
-      ended: !!media.ended,
+      ended: ZentralVideoActor.finished(media),
       muted: !!media.muted,
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
@@ -1316,6 +1316,19 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     };
   }
 
+  // "Finished" is not only the element's `ended` flag. A provider embed often ends by
+  // returning to a paused element at the very end (YouTube's own overlay), and the flag is
+  // gone before the next read; a video paused within the last second of its duration has
+  // finished just as surely, and the queue must advance on it.
+  static finished(media) {
+    if (!media) return false;
+    if (media.ended) return true;
+    const duration = Number(media.duration);
+    const now = Number(media.currentTime);
+    return !!media.paused && Number.isFinite(duration) && duration > 0 &&
+      Number.isFinite(now) && now >= duration - 0.75;
+  }
+
   async preview(data) {
     this.renderer ??= new ZentralVideoRenderer(this.document);
     return this.renderer.start(data);
@@ -1339,8 +1352,19 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       return null;
     switch (action) {
       case "toggle":
-        if (media.paused) media.play().catch(() => {});
-        else media.pause();
+        if (!media.paused) { media.pause(); break; }
+        // A message carries no user activation into this document, so an AUDIBLE play() is
+        // refused by the autoplay policy and the button looks dead (the owner's "our play
+        // button doesn't work", with the provider's own button then over the picture).
+        // A muted play() is allowed; the reply reports `muted` so the card can say so.
+        media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+        break;
+      case "playMuted":
+        media.muted = true;
+        media.play().catch(() => {});
+        break;
+      case "unmute":
+        media.muted = false;
         break;
       case "mute":
         media.muted = !media.muted;
