@@ -2380,7 +2380,31 @@ const __zentralEmbeddedLoader = (function () {
           scan();
         }, 75);
       }
-      async function scan(all = false, resumeOnly = false) {
+      let running = null, manual = null;
+      function scan(all = false, resumeOnly = false) {
+        if (running && deps.scanning) {
+          if (all) deps.queuedFullScan = true;
+          return running.promise;
+        }
+        const job = { all };
+        running = job;
+        job.promise = runScan(all, resumeOnly).finally(() => { if (running === job) running = null; });
+        return job.promise;
+      }
+      // An explicit request joins a full scan or waits for the current short pass. It does
+      // not turn on periodic discovery or clear renderer failures, pins, or the watch queue.
+      function discoverOnce() {
+        if (manual) return manual;
+        const job = running;
+        manual = (async () => {
+          if (job && !job.all) await job.promise;
+          if (deps.disposed || !deps.enabled() || deps.compactPaused || deps.testingAll) return null;
+          if (job?.all) return await job.promise;
+          return await scan(true);
+        })().finally(() => { manual = null; });
+        return manual;
+      }
+      async function runScan(all = false, resumeOnly = false) {
         if (
           deps.disposed ||
           !deps.enabled() ||
@@ -2472,7 +2496,7 @@ const __zentralEmbeddedLoader = (function () {
             deps.current = null;
             deps.resetRendering();
             deps.refreshCard();
-            return;
+            return 0;
           }
           // Check the current video each pass; rotate through the other tabs in
           // bounded batches so hundreds of open tabs never stall the chrome UI.
@@ -2529,48 +2553,55 @@ const __zentralEmbeddedLoader = (function () {
               (deps.scanCursor + (all ? items.length : 12)) % items.length;
           }
           const now = Date.now();
-          const found = (
-            await Promise.all(
-              batch.map(async (item) => {
-                const browser = item.browser;
-                const wasDirty = deps.dirtyBrowsers.delete(browser);
-                const cached = deps.discoveryCache.get(browser);
-                const global = browser?.browsingContext?.currentWindowGlobal;
-                const cacheAgeLimit = cached?.sources.length
-                  ? deps.DISCOVERY_CACHE_MS
-                  : deps.EMPTY_DISCOVERY_CACHE_MS;
-                if (
-                  !all &&
-                  !wasDirty &&
-                  cached &&
-                  cached.global === global &&
-                  now - cached.at < cacheAgeLimit
-                ) {
-                  deps.metrics.discoveryCacheHits++;
-                  return cached.sources.map((source) => ({
-                    ...source,
-                    tab: item.tab,
-                    panel: item.panel,
-                  }));
-                }
-                if (wasDirty) deps.metrics.dirtyInspections++;
-                if (cached && cached.global !== global)
-                  deps.discoveryLocks.delete(browser);
-                // Each uncached browser starts with the preferred transport.
-                const result = await inspectBrowser(item);
-                if (
-                  generation === deps.scanGeneration &&
-                  !deps.dirtyBrowsers.has(browser)
-                )
-                  deps.discoveryCache.set(browser, {
-                    global,
-                    at: Date.now(),
-                    sources: result,
-                  });
-                return result;
-              }),
+          const inspect = async (item) => {
+            const browser = item.browser;
+            const wasDirty = deps.dirtyBrowsers.delete(browser);
+            const cached = deps.discoveryCache.get(browser);
+            const global = browser?.browsingContext?.currentWindowGlobal;
+            const cacheAgeLimit = cached?.sources.length
+              ? deps.DISCOVERY_CACHE_MS
+              : deps.EMPTY_DISCOVERY_CACHE_MS;
+            if (
+              !all &&
+              !wasDirty &&
+              cached &&
+              cached.global === global &&
+              now - cached.at < cacheAgeLimit
+            ) {
+              deps.metrics.discoveryCacheHits++;
+              return cached.sources.map((source) => ({
+                ...source,
+                tab: item.tab,
+                panel: item.panel,
+              }));
+            }
+            if (wasDirty) deps.metrics.dirtyInspections++;
+            if (cached && cached.global !== global)
+              deps.discoveryLocks.delete(browser);
+            // Each uncached browser starts with the preferred transport.
+            const result = await inspectBrowser(item);
+            if (global !== browser.browsingContext?.currentWindowGlobal || !browser.isConnected) return [];
+            if (
+              generation === deps.scanGeneration &&
+              !deps.dirtyBrowsers.has(browser)
             )
-          ).flat();
+              deps.discoveryCache.set(browser, {
+                global,
+                at: Date.now(),
+                sources: result,
+              });
+            return result;
+          };
+          // A full pass can cover hundreds of loaded tabs. Limit simultaneous browser IPC,
+          // and recheck tab state: another batch may have slept or navigated while waiting.
+          const found = [];
+          for (let i = 0; i < batch.length; i += 8) {
+            if (!discoveryRequestCurrent(generation) || deps.compactPaused) return;
+            const slice = batch.slice(i,i+8).filter(({tab}) => !tab ||
+              (tab.isConnected && !tab.closing && tab.linkedPanel && !tab.hasAttribute("pending") &&
+               !tab.hasAttribute("discarded") && (!tab.hasAttribute("zen-dormant") || tab.getAttribute("zen-dormant") === "false")));
+            found.push(...(await Promise.all(slice.map(inspect))).flat());
+          }
           if (deps.disposed || generation !== deps.scanGeneration) return;
           deps.diagnostics.found = found.length;
           if (found.length) deps.diagnostics.lastError = "";
@@ -2672,6 +2703,7 @@ const __zentralEmbeddedLoader = (function () {
             }
           }
           deps.refreshCard();
+          return deps.sources.length;
         } catch (error) {
           if (discoveryRequestCurrent(generation)) {
             deps.recordError(error);
@@ -2683,7 +2715,7 @@ const __zentralEmbeddedLoader = (function () {
             deps.metrics.lastScanMs = Date.now() - scanStarted;
             if (deps.queuedFullScan) {
               deps.queuedFullScan = false;
-              setTimeout(() => scan(true), 0);
+              if (!manual || all) setTimeout(() => scan(true), 0);
             } else if (deps.queuedDiscovery || deps.dirtyBrowsers.size) {
               queueDiscovery();
             }
@@ -2711,6 +2743,7 @@ const __zentralEmbeddedLoader = (function () {
         inspectFrame,
         inspectBrowser,
         queueDiscovery,
+        discoverOnce,
         scan,
       };
     },
@@ -5850,14 +5883,27 @@ const __zentralEmbeddedLoader = (function () {
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
           }); deps.box._handoff=handoff;
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff];
+          const discover = document.createElement("button"); discover.type = "button";
+          discover.textContent = "↻"; discover.className = "zvp-find-video";
+          const scanResult = document.createElement("span"); scanResult.setAttribute("role", "status");
+          discover.addEventListener("click", async () => {
+            if (discover.disabled) return;
+            discover.disabled = true; scanResult.textContent = t("Searching…");
+            try {
+              const n = await deps.discoverOnce();
+              scanResult.textContent = n == null ? t("Scan unavailable") : n ? `${t("Sources found")}: ${n}` : t("No video found");
+            } catch (_) { scanResult.textContent = t("Scan unavailable"); }
+            finally { discover.disabled = false; }
+          });
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here")];
+            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            discover.title = t("Find videos now"); discover.setAttribute("aria-label", discover.title);
             extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
           };
           deps.box._translateTools();
-          deps.box._toolLayout = { tools, grid, extra };
+          deps.box._toolLayout = { tools, grid, extra, discover };
           deps.box.append(
             head,
             deps.sourceList,
@@ -5865,7 +5911,7 @@ const __zentralEmbeddedLoader = (function () {
             deps.picture,
             grip,
             deps.seekBar,
-            bar, tools,
+            bar, tools, scanResult,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:var(--zvp-bar-wrap,nowrap)!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
@@ -6123,6 +6169,13 @@ const __zentralEmbeddedLoader = (function () {
             layout.tools.hidden = !side;
             for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
           }
+          if (layout.discover) {
+            const empty = side && !deps.sources.length;
+            const parent = empty ? deps.box : side ? layout.grid : deps.controlBar;
+            if (layout.discover.parentNode !== parent) {
+              if (empty) layout.tools.before(layout.discover); else parent.append(layout.discover);
+            }
+          }
           const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
           if (layout.seekOnPicture !== seekOnPicture) {
             layout.seekOnPicture = seekOnPicture;
@@ -6176,8 +6229,9 @@ const __zentralEmbeddedLoader = (function () {
         const count = deps.sources.length;
         if (deps.box._handoff) {
           deps.box._handoff.hidden = !deps.canContinue(deps.current);
-          deps.box._handoff.title = deps.current?.data.live ? t("Continue live") : t("Continue here");
-          deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
+          const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
+          if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
+          if (deps.box._handoff.getAttribute("data-zvp-label") !== deps.box._handoff.title) deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
@@ -6290,12 +6344,10 @@ const __zentralEmbeddedLoader = (function () {
             deps.current.data.duration > 0;
           deps.box._skipBackButton.hidden =
             !deps.current ||
-            (!isEnlarged &&
-              (!canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF)));
+            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF));
           deps.box._skipForwardButton.hidden =
             !deps.current ||
-            (!isEnlarged &&
-              (!canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF)));
+            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF));
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&
@@ -6661,7 +6713,7 @@ const __zentralEmbeddedLoader = (function () {
               .map(([name, result]) => `${name}: ${result}`)
               .join("\n") +
             `\nExperimental bridge: ${deps.experimentalBridgeDisabled() ? "disabled" : "enabled (restart after bridge updates)"}` +
-            `\nDiscovery: ${deps.discoveryChoice()} (using ${deps.discoveryWinner || "probing"}; ${deps.scanIntervalMs() ? deps.scanIntervalMs() / 1000 + " s checks" : "events/manual only"})` +
+            `\nDiscovery: ${deps.discoveryChoice()} (using ${deps.discoveryWinner || "probing"}; ${deps.scanIntervalMs() > 0 ? deps.scanIntervalMs() / 1000 + " s checks" : "events/manual only"})` +
             `\nActive renderer: ${deps.previewMode || "searching"} (setting: ${deps.rendererChoice()})` +
             (!deps.experimentalBridgeDisabled() && deps.lastExperiment
               ? `\nExperiment: ${JSON.stringify(deps.lastExperiment)}`
@@ -8697,7 +8749,7 @@ __zentralShim.register = function (def) {
           inspectFrame,
           inspectBrowser,
           queueDiscovery,
-          scan,
+          discoverOnce, scan,
         } = window.__zentralVideoLoader.create("video/ZentralVideoDiscovery", {
           get ACTOR() {
             return ACTOR;
@@ -9419,6 +9471,7 @@ __zentralShim.register = function (def) {
           refreshSettingList,
         } = window.__zentralVideoLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
+          discoverOnce: () => discoverOnce(),
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
           get ACTOR() {
             return ACTOR;
@@ -11266,7 +11319,7 @@ __zentralShim.register = function (def) {
               const name = 'Zentral:QueueVideoEnded';
               const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls(t("Finished")); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
-              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
+              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument===content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {
                 mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
                 queueEndHooks.add(b);
@@ -11312,8 +11365,11 @@ __zentralShim.register = function (def) {
                 (!expected || (href===expected.href && (!expected.epoch || (epoch===expected.epoch && v.currentSrc===expected.src))))) {
               if(op==='settings') { v.volume=expected.volume; v.muted=expected.muted; v.playbackRate=expected.rate; }
               if(op==='align' && Number.isFinite(expected.align) && Number.isFinite(v.duration)) v.currentTime=Math.min(expected.align,v.duration);
-              if(op==='pause' && !v.paused && Math.abs(v.currentTime-expected.time)<2) v.pause();
-              result={href,epoch,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
+              let pausedByUs=false;
+              if(op==='pause' && !v.paused && v.muted===expected.muted && v.volume===expected.volume &&
+                v.playbackRate===expected.rate && Math.abs(v.currentTime-expected.time)<2) { v.pause(); pausedByUs=v.paused; }
+              if(op==='undoPause' && v.paused && expected.pausedByUs && Math.abs(v.currentTime-expected.time)<0.1) v.play().catch(()=>{});
+              result={href,epoch,pausedByUs,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
                 duration:Number.isFinite(v.duration)?v.duration:0, muted:v.muted,volume:v.volume,rate:v.playbackRate};
             }
           } catch (_) {}
@@ -11363,7 +11419,10 @@ __zentralShim.register = function (def) {
                 }
                 if(orig.live || Math.abs(frame.time-now.time)<3) {
                   const paused=await probe(b,'pause',now);
-                  if(!paused?.paused || !own()) return false;
+                  if(!paused?.pausedByUs) return false;
+                  // Game Mode can exit, or the candidate lease can disappear while the pause IPC is in flight.
+                  // Undo only our own pause, on the same document, media URL and unchanged position.
+                  if(!own()) { if(tab.isConnected && tab.linkedBrowser===b) await probe(b,'undoPause',paused); return false; }
                   success=true; sleepOffer={tab,b,url,paused,lease}; watchControls(t("Continued here")); return true;
                 }
               }
@@ -11380,7 +11439,9 @@ __zentralShim.register = function (def) {
           const {tab,b,url,paused,lease}=offer;
           const safe=()=>permitted(tab) && watchLease===lease && sleepOffer===offer && tab.isConnected && tab.linkedBrowser===b &&
             b.currentURI?.spec===url && tab!==gBrowser.selectedTab && !tab.soundPlaying && !tab.closing && !tab.sharingState?.sharing && !tab.hasAttribute('sharing');
-          if(!safe() || !(await probe(b,'read',paused))?.paused || !safe()) return false;
+          if(!safe()) return false;
+          const now=await probe(b,'read',paused);
+          if(!now?.paused || Math.abs(now.time-paused.time)>=0.1 || !safe()) return false;
           if(typeof gBrowser.explicitUnloadTabs!=='function' || (await gBrowser.explicitUnloadTabs([tab]))===false) return false;
           if(sleepOffer===offer) { sleepOffer=null; watchControls(); } return true;
         }
@@ -11835,7 +11896,7 @@ __zentralShim.register = function (def) {
             return { owner: lease?.owner || null, detected: !!source, playing: !!source && !source.data.paused };
           },
           destroy,
-          refresh: scan,
+          refresh: scan, discoverOnce,
           // OW-113: the same live getter Boost reads from the window, useful for diagnostics too.
           sourceTab: sourceTabGetter,
           diagnostics: () => ({

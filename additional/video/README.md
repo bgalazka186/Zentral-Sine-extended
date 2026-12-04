@@ -54,6 +54,8 @@ Temporary enlarged preview is owned by `controllers/ZentralVideoEnlarge.js`; see
 
 Use **Play group in Video** on the group's hover card, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
 
+**Missing a playing video?** Click **Find videos now** on the empty Video card, or open **Video controls → Find videos now** if another source is already listed. This checks loaded tabs and panel players once, bypassing cached “no video” results. It leaves sleeping tabs, your pinned source, playlist and automatic scan interval alone.
+
 **Picture controls.** Click the centre to play or pause; the speaker button mutes without pausing. Double-click the centre, or choose **Video controls → Enlarge**, for the large preview. On a VOD the left and right edges skip ten seconds. Indefinite-duration streams show **LIVE** rather than a seek bar.
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.

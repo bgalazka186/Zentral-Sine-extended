@@ -691,7 +691,31 @@
           scan();
         }, 75);
       }
-      async function scan(all = false, resumeOnly = false) {
+      let running = null, manual = null;
+      function scan(all = false, resumeOnly = false) {
+        if (running && deps.scanning) {
+          if (all) deps.queuedFullScan = true;
+          return running.promise;
+        }
+        const job = { all };
+        running = job;
+        job.promise = runScan(all, resumeOnly).finally(() => { if (running === job) running = null; });
+        return job.promise;
+      }
+      // An explicit request joins a full scan or waits for the current short pass. It does
+      // not turn on periodic discovery or clear renderer failures, pins, or the watch queue.
+      function discoverOnce() {
+        if (manual) return manual;
+        const job = running;
+        manual = (async () => {
+          if (job && !job.all) await job.promise;
+          if (deps.disposed || !deps.enabled() || deps.compactPaused || deps.testingAll) return null;
+          if (job?.all) return await job.promise;
+          return await scan(true);
+        })().finally(() => { manual = null; });
+        return manual;
+      }
+      async function runScan(all = false, resumeOnly = false) {
         if (
           deps.disposed ||
           !deps.enabled() ||
@@ -783,7 +807,7 @@
             deps.current = null;
             deps.resetRendering();
             deps.refreshCard();
-            return;
+            return 0;
           }
           // Check the current video each pass; rotate through the other tabs in
           // bounded batches so hundreds of open tabs never stall the chrome UI.
@@ -840,48 +864,55 @@
               (deps.scanCursor + (all ? items.length : 12)) % items.length;
           }
           const now = Date.now();
-          const found = (
-            await Promise.all(
-              batch.map(async (item) => {
-                const browser = item.browser;
-                const wasDirty = deps.dirtyBrowsers.delete(browser);
-                const cached = deps.discoveryCache.get(browser);
-                const global = browser?.browsingContext?.currentWindowGlobal;
-                const cacheAgeLimit = cached?.sources.length
-                  ? deps.DISCOVERY_CACHE_MS
-                  : deps.EMPTY_DISCOVERY_CACHE_MS;
-                if (
-                  !all &&
-                  !wasDirty &&
-                  cached &&
-                  cached.global === global &&
-                  now - cached.at < cacheAgeLimit
-                ) {
-                  deps.metrics.discoveryCacheHits++;
-                  return cached.sources.map((source) => ({
-                    ...source,
-                    tab: item.tab,
-                    panel: item.panel,
-                  }));
-                }
-                if (wasDirty) deps.metrics.dirtyInspections++;
-                if (cached && cached.global !== global)
-                  deps.discoveryLocks.delete(browser);
-                // Each uncached browser starts with the preferred transport.
-                const result = await inspectBrowser(item);
-                if (
-                  generation === deps.scanGeneration &&
-                  !deps.dirtyBrowsers.has(browser)
-                )
-                  deps.discoveryCache.set(browser, {
-                    global,
-                    at: Date.now(),
-                    sources: result,
-                  });
-                return result;
-              }),
+          const inspect = async (item) => {
+            const browser = item.browser;
+            const wasDirty = deps.dirtyBrowsers.delete(browser);
+            const cached = deps.discoveryCache.get(browser);
+            const global = browser?.browsingContext?.currentWindowGlobal;
+            const cacheAgeLimit = cached?.sources.length
+              ? deps.DISCOVERY_CACHE_MS
+              : deps.EMPTY_DISCOVERY_CACHE_MS;
+            if (
+              !all &&
+              !wasDirty &&
+              cached &&
+              cached.global === global &&
+              now - cached.at < cacheAgeLimit
+            ) {
+              deps.metrics.discoveryCacheHits++;
+              return cached.sources.map((source) => ({
+                ...source,
+                tab: item.tab,
+                panel: item.panel,
+              }));
+            }
+            if (wasDirty) deps.metrics.dirtyInspections++;
+            if (cached && cached.global !== global)
+              deps.discoveryLocks.delete(browser);
+            // Each uncached browser starts with the preferred transport.
+            const result = await inspectBrowser(item);
+            if (global !== browser.browsingContext?.currentWindowGlobal || !browser.isConnected) return [];
+            if (
+              generation === deps.scanGeneration &&
+              !deps.dirtyBrowsers.has(browser)
             )
-          ).flat();
+              deps.discoveryCache.set(browser, {
+                global,
+                at: Date.now(),
+                sources: result,
+              });
+            return result;
+          };
+          // A full pass can cover hundreds of loaded tabs. Limit simultaneous browser IPC,
+          // and recheck tab state: another batch may have slept or navigated while waiting.
+          const found = [];
+          for (let i = 0; i < batch.length; i += 8) {
+            if (!discoveryRequestCurrent(generation) || deps.compactPaused) return;
+            const slice = batch.slice(i,i+8).filter(({tab}) => !tab ||
+              (tab.isConnected && !tab.closing && tab.linkedPanel && !tab.hasAttribute("pending") &&
+               !tab.hasAttribute("discarded") && (!tab.hasAttribute("zen-dormant") || tab.getAttribute("zen-dormant") === "false")));
+            found.push(...(await Promise.all(slice.map(inspect))).flat());
+          }
           if (deps.disposed || generation !== deps.scanGeneration) return;
           deps.diagnostics.found = found.length;
           if (found.length) deps.diagnostics.lastError = "";
@@ -983,6 +1014,7 @@
             }
           }
           deps.refreshCard();
+          return deps.sources.length;
         } catch (error) {
           if (discoveryRequestCurrent(generation)) {
             deps.recordError(error);
@@ -994,7 +1026,7 @@
             deps.metrics.lastScanMs = Date.now() - scanStarted;
             if (deps.queuedFullScan) {
               deps.queuedFullScan = false;
-              setTimeout(() => scan(true), 0);
+              if (!manual || all) setTimeout(() => scan(true), 0);
             } else if (deps.queuedDiscovery || deps.dirtyBrowsers.size) {
               queueDiscovery();
             }
@@ -1022,6 +1054,7 @@
         inspectFrame,
         inspectBrowser,
         queueDiscovery,
+        discoverOnce,
         scan,
       };
     },

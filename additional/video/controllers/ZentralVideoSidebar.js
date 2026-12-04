@@ -514,14 +514,27 @@
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
           }); deps.box._handoff=handoff;
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff];
+          const discover = document.createElement("button"); discover.type = "button";
+          discover.textContent = "↻"; discover.className = "zvp-find-video";
+          const scanResult = document.createElement("span"); scanResult.setAttribute("role", "status");
+          discover.addEventListener("click", async () => {
+            if (discover.disabled) return;
+            discover.disabled = true; scanResult.textContent = t("Searching…");
+            try {
+              const n = await deps.discoverOnce();
+              scanResult.textContent = n == null ? t("Scan unavailable") : n ? `${t("Sources found")}: ${n}` : t("No video found");
+            } catch (_) { scanResult.textContent = t("Scan unavailable"); }
+            finally { discover.disabled = false; }
+          });
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video"); summary.textContent = t("Video controls"); enlarge.title = t("Enlarge");
-            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here")];
+            const shortLabels = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            discover.title = t("Find videos now"); discover.setAttribute("aria-label", discover.title);
             extra.forEach((button, index) => button.setAttribute("data-zvp-label", shortLabels[index]));
           };
           deps.box._translateTools();
-          deps.box._toolLayout = { tools, grid, extra };
+          deps.box._toolLayout = { tools, grid, extra, discover };
           deps.box.append(
             head,
             deps.sourceList,
@@ -529,7 +542,7 @@
             deps.picture,
             grip,
             deps.seekBar,
-            bar, tools,
+            bar, tools, scanResult,
           );
           bar.style.cssText =
             "display:flex!important;flex:0 0 auto!important;flex-wrap:var(--zvp-bar-wrap,nowrap)!important;align-items:center!important;gap:0!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;box-sizing:border-box!important;overflow:hidden!important";
@@ -787,6 +800,13 @@
             layout.tools.hidden = !side;
             for (const button of layout.extra) (side ? layout.grid : deps.controlBar).append(button);
           }
+          if (layout.discover) {
+            const empty = side && !deps.sources.length;
+            const parent = empty ? deps.box : side ? layout.grid : deps.controlBar;
+            if (layout.discover.parentNode !== parent) {
+              if (empty) layout.tools.before(layout.discover); else parent.append(layout.discover);
+            }
+          }
           const seekOnPicture = side && deps.current?.data.kind === "video" && !deps.videoHidden;
           if (layout.seekOnPicture !== seekOnPicture) {
             layout.seekOnPicture = seekOnPicture;
@@ -840,8 +860,9 @@
         const count = deps.sources.length;
         if (deps.box._handoff) {
           deps.box._handoff.hidden = !deps.canContinue(deps.current);
-          deps.box._handoff.title = deps.current?.data.live ? t("Continue live") : t("Continue here");
-          deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
+          const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
+          if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
+          if (deps.box._handoff.getAttribute("data-zvp-label") !== deps.box._handoff.title) deps.box._handoff.setAttribute("data-zvp-label",deps.box._handoff.title);
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
@@ -954,12 +975,10 @@
             deps.current.data.duration > 0;
           deps.box._skipBackButton.hidden =
             !deps.current ||
-            (!isEnlarged &&
-              (!canSeek || !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF)));
+            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_BACK_BUTTON_PREF));
           deps.box._skipForwardButton.hidden =
             !deps.current ||
-            (!isEnlarged &&
-              (!canSeek || !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF)));
+            !canSeek || (!isEnlarged && !deps.featureOn(deps.SKIP_FORWARD_BUTTON_PREF));
         }
         deps.seekBar.hidden = !(
           Number.isFinite(deps.current?.data.duration) &&
@@ -1325,7 +1344,7 @@
               .map(([name, result]) => `${name}: ${result}`)
               .join("\n") +
             `\nExperimental bridge: ${deps.experimentalBridgeDisabled() ? "disabled" : "enabled (restart after bridge updates)"}` +
-            `\nDiscovery: ${deps.discoveryChoice()} (using ${deps.discoveryWinner || "probing"}; ${deps.scanIntervalMs() ? deps.scanIntervalMs() / 1000 + " s checks" : "events/manual only"})` +
+            `\nDiscovery: ${deps.discoveryChoice()} (using ${deps.discoveryWinner || "probing"}; ${deps.scanIntervalMs() > 0 ? deps.scanIntervalMs() / 1000 + " s checks" : "events/manual only"})` +
             `\nActive renderer: ${deps.previewMode || "searching"} (setting: ${deps.rendererChoice()})` +
             (!deps.experimentalBridgeDisabled() && deps.lastExperiment
               ? `\nExperiment: ${JSON.stringify(deps.lastExperiment)}`

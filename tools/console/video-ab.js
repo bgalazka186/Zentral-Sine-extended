@@ -8,10 +8,9 @@
 (async () => {
   const w = Services.wm.getMostRecentWindow('navigator:browser'), gb = w?.gBrowser;
   const owner = w?.ZentralMediaPlayer, video = w?.ZentralVideoPreview, q = video?.watchQueue;
-  if (!gb || !q || owner?.current || q.state().length || [...gb.tabs].some(t => t.soundPlaying))
+  if (!gb || !q || !owner || owner.current || q.state().length || [...gb.tabs].some(t => t.soundPlaying))
     return 'SKIP: use a normal window with Video enabled, no queue and no playing audio';
   if (w.__zentralVideoABRunning) return 'SKIP: a comparison is already running';
-  w.__zentralVideoABRunning = true;
   const initial = gb.selectedTab, own = new Map(), phases = [], checks = [];
   const url = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', sleep = n => new Promise(r=>setTimeout(r,n));
   const game = () => !!w.ZentralBoost?.gameModeState?.()?.on, initialGame = game();
@@ -83,6 +82,7 @@
       validCpuSamples:samples.filter(s=>Number.isFinite(s.cpu)).length, droppedFrames: first ? frames.at(-1)?.dropped-first.dropped : null,
       samples, media:frames}; phases.push(row); console.log('VIDEO A/B',phase,row);
   }
+  w.__zentralVideoABRunning = true;
   try {
     const parked=w.__zentralDemoPlayerRoundTrip?.();
     if(parked) { lease=parked; checks.push('Notes leave/return: PASS'); owner.release(lease); lease=null; }

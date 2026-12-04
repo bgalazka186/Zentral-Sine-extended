@@ -1126,7 +1126,7 @@
           inspectFrame,
           inspectBrowser,
           queueDiscovery,
-          scan,
+          discoverOnce, scan,
         } = window.ZentralModuleLoader.create("video/ZentralVideoDiscovery", {
           get ACTOR() {
             return ACTOR;
@@ -1848,6 +1848,7 @@
           refreshSettingList,
         } = window.ZentralModuleLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
+          discoverOnce: () => discoverOnce(),
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
           get ACTOR() {
             return ACTOR;
@@ -3695,7 +3696,7 @@
               const name = 'Zentral:QueueVideoEnded';
               const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls(t("Finished")); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
-              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
+              const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument===content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {
                 mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
                 queueEndHooks.add(b);
@@ -3741,8 +3742,11 @@
                 (!expected || (href===expected.href && (!expected.epoch || (epoch===expected.epoch && v.currentSrc===expected.src))))) {
               if(op==='settings') { v.volume=expected.volume; v.muted=expected.muted; v.playbackRate=expected.rate; }
               if(op==='align' && Number.isFinite(expected.align) && Number.isFinite(v.duration)) v.currentTime=Math.min(expected.align,v.duration);
-              if(op==='pause' && !v.paused && Math.abs(v.currentTime-expected.time)<2) v.pause();
-              result={href,epoch,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
+              let pausedByUs=false;
+              if(op==='pause' && !v.paused && v.muted===expected.muted && v.volume===expected.volume &&
+                v.playbackRate===expected.rate && Math.abs(v.currentTime-expected.time)<2) { v.pause(); pausedByUs=v.paused; }
+              if(op==='undoPause' && v.paused && expected.pausedByUs && Math.abs(v.currentTime-expected.time)<0.1) v.play().catch(()=>{});
+              result={href,epoch,pausedByUs,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
                 duration:Number.isFinite(v.duration)?v.duration:0, muted:v.muted,volume:v.volume,rate:v.playbackRate};
             }
           } catch (_) {}
@@ -3792,7 +3796,10 @@
                 }
                 if(orig.live || Math.abs(frame.time-now.time)<3) {
                   const paused=await probe(b,'pause',now);
-                  if(!paused?.paused || !own()) return false;
+                  if(!paused?.pausedByUs) return false;
+                  // Game Mode can exit, or the candidate lease can disappear while the pause IPC is in flight.
+                  // Undo only our own pause, on the same document, media URL and unchanged position.
+                  if(!own()) { if(tab.isConnected && tab.linkedBrowser===b) await probe(b,'undoPause',paused); return false; }
                   success=true; sleepOffer={tab,b,url,paused,lease}; watchControls(t("Continued here")); return true;
                 }
               }
@@ -3809,7 +3816,9 @@
           const {tab,b,url,paused,lease}=offer;
           const safe=()=>permitted(tab) && watchLease===lease && sleepOffer===offer && tab.isConnected && tab.linkedBrowser===b &&
             b.currentURI?.spec===url && tab!==gBrowser.selectedTab && !tab.soundPlaying && !tab.closing && !tab.sharingState?.sharing && !tab.hasAttribute('sharing');
-          if(!safe() || !(await probe(b,'read',paused))?.paused || !safe()) return false;
+          if(!safe()) return false;
+          const now=await probe(b,'read',paused);
+          if(!now?.paused || Math.abs(now.time-paused.time)>=0.1 || !safe()) return false;
           if(typeof gBrowser.explicitUnloadTabs!=='function' || (await gBrowser.explicitUnloadTabs([tab]))===false) return false;
           if(sleepOffer===offer) { sleepOffer=null; watchControls(); } return true;
         }
@@ -4264,7 +4273,7 @@
             return { owner: lease?.owner || null, detected: !!source, playing: !!source && !source.data.paused };
           },
           destroy,
-          refresh: scan,
+          refresh: scan, discoverOnce,
           // OW-113: the same live getter Boost reads from the window, useful for diagnostics too.
           sourceTab: sourceTabGetter,
           diagnostics: () => ({
