@@ -76,8 +76,45 @@
     try { lease.onRelease?.(); } catch (error) { console.warn("[ZentralMediaPlayer] release callback failed", error); } finally { notify(); }
     return true;
   }
+  // Allow-list, not a pattern that has to be rewritten whenever our own surface changes:
+  // exact origin + path, a known key set, no duplicate keys, exact values. No `URL` global is
+  // involved, so the same check runs in the window and in a bare test sandbox.
+  const PLAYER_KEYS = {
+    'https://www.youtube-nocookie.com/embed/': {
+      autoplay: /^1$/, controls: /^[01]$/, modestbranding: /^[01]$/, rel: /^[01]$/,
+      disablekb: /^[01]$/, playsinline: /^[01]$/, iv_load_policy: /^[13]$/, start: /^\d{1,7}$/,
+    },
+    'https://player.twitch.tv/': {
+      autoplay: /^true$/, parent: /^player\.twitch\.tv$/, channel: /^[\w-]{1,25}$/,
+      video: /^v\d{1,20}$/, time: /^(?:\d+[hms]){1,3}$/,
+    },
+  };
+  function playerURLAllowed(src) {
+    if (typeof src !== 'string' || src.length > 512) return false;
+    for (const [prefix, allowed] of Object.entries(PLAYER_KEYS)) {
+      if (!src.startsWith(prefix)) continue;
+      const rest = src.slice(prefix.length);
+      const mark = rest.indexOf('?');
+      if (mark < 0) return false;
+      const path = rest.slice(0, mark), query = rest.slice(mark + 1);
+      if (prefix === 'https://www.youtube-nocookie.com/embed/' ? !/^[\w-]{11}$/.test(path) : path !== '') return false;
+      const seen = new Set();
+      for (const pair of query.split('&')) {
+        const eq = pair.indexOf('=');
+        if (eq < 1) return false;
+        const key = pair.slice(0, eq), value = pair.slice(eq + 1);
+        // An unknown key, a repeated key or a value outside the provider's own grammar fails.
+        if (!Object.hasOwn(allowed, key) || seen.has(key) || !allowed[key].test(value)) return false;
+        seen.add(key);
+      }
+      if (prefix === 'https://www.youtube-nocookie.com/embed/') return seen.has('autoplay');
+      const channel = seen.has('channel'), vod = seen.has('video');
+      return seen.has('autoplay') && seen.has('parent') && channel !== vod;
+    }
+    return false;
+  }
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
-    if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    if (!playerURLAllowed(src)) throw Error('Invalid player URL');
     if (!host || host.isConnected === false) throw Error('Player host disconnected');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.

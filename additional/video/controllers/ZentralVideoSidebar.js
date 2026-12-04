@@ -484,10 +484,12 @@
             sourceMenuButton.setAttribute("aria-expanded", String(open));
           });
           bar.append(sourceMenuButton);
-          // -10 s / +10 s sit next to play/pause in the normal card too; each has
-          // its own visibility preference (always shown while enlarged).
+          // -10 s / +10 s exist EXACTLY ONCE per picture. A video source already gets the
+          // queue's own edge strips, so the sidebar creates none for it (the owner's
+          // "two sets of them"); other sources keep the pair in the bar.
           const skipButtons = [];
-          for (const seconds of [-10, 10]) {
+          const wantsSkip = deps.current?.data.kind !== "video" || !!deps.videoHidden;
+          for (const seconds of wantsSkip ? [-10, 10] : []) {
             const button = document.createElement("button");
             button.type = "button";
             button.className =
@@ -504,9 +506,11 @@
             );
             skipButtons.push(button);
           }
-          deps.playButton.after(skipButtons[0], skipButtons[1]);
-          deps.box._skipBackButton = skipButtons[0];
-          deps.box._skipForwardButton = skipButtons[1];
+          if (skipButtons.length) {
+            deps.playButton.after(skipButtons[0], skipButtons[1]);
+            deps.box._skipBackButton = skipButtons[0];
+            deps.box._skipForwardButton = skipButtons[1];
+          }
           const head = document.createElement("div");
           head.className = "zvp-card-head";
           const heading = document.createElement("strong"); heading.textContent = t("Video");

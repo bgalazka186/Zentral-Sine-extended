@@ -46,3 +46,22 @@ deps.videoHidden = false; deps.current.data.kind = 'audio'; ui.arrangeControls()
 assert.deepEqual(picture.children, [], 'audio sources never get edge strips');
 assert.deepEqual(controlBar.children, [playButton, back, forward], 'the bar keeps them');
 console.log('PASS: ±10 s live on the picture edge for video, in the bar otherwise');
+
+// ---- no second pair of skip buttons ------------------------------------------------
+// A video source already gets the queue's edge strips. The sidebar must not create a
+// second pair that it then moves onto the same picture (the owner: "2 sets of them").
+{
+  const sidebar = fs.readFileSync(require.resolve('../additional/video/controllers/ZentralVideoSidebar.js'), 'utf8');
+  assert.match(sidebar, /const wantsSkip = deps\.current\?\.data\.kind !== "video" \|\| !!deps\.videoHidden;/,
+    'the skip pair is created only where the picture has none');
+  assert.match(sidebar, /if \(skipButtons\.length\) \{/, 'no buttons, no insertion');
+}
+// Hovering the middle of the picture must not draw the arrows over the video.
+{
+  const css = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.css'), 'utf8');
+  assert.ok(!/\.zentral-video-preview-picture:is\(:hover,:focus-within\)\s*\n?\s*>\s*\.zentral-video-preview-skip/.test(css),
+    'the picture itself never reveals the skip strips');
+  assert.ok(!css.includes("[data-enlarged] .zentral-video-preview-picture:is(:hover,:focus-within)"),
+    'the enlarged preview never pins them open either');
+}
+console.log('PASS one pair of skip strips, revealed only by their own hover');

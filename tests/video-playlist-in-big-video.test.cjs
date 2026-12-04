@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const { document, Ev } = require('./helpers/fake-dom.cjs')();
 const src = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
-const block = src.slice(src.indexOf('        const queueEndHooks ='), src.indexOf('        const onPref = () =>', src.indexOf('const queueEndHooks =')));
+const block = src.slice(src.indexOf('        let sleepOffer = null'), src.indexOf('        const onPref = () =>', src.indexOf('let sleepOffer = null')));
 
 // ---- the sidebar card: a bar to hang the Playlist toggle on, and a picture ----
 const root = document.documentElement;

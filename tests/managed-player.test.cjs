@@ -54,3 +54,31 @@ assert.throws(()=>owner.open(opts,services),/superseded/);
 assert.equal(owner.current,newest);assert.equal(live,1);assert.equal(high,1);
 owner.release(newest);assert.equal(live,0);
 console.log('PASS reentrant replacement never orphans a remote browser');
+
+// The player's own surface switches must pass its allow-list. The exact "?autoplay=1" tail
+// used to reject every clean-surface URL, so the queue failed with "Player unavailable".
+{
+  const src = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
+  const allowBody = src.slice(src.indexOf('const PLAYER_KEYS'), src.indexOf('function open({'));
+  const allowed = vm.runInNewContext(allowBody + '\nplayerURLAllowed');
+  const accept = [
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3',
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&start=42',
+    'https://player.twitch.tv/?channel=test&parent=player.twitch.tv&autoplay=true',
+    'https://player.twitch.tv/?video=v123&parent=player.twitch.tv&autoplay=true&time=1h2m3s',
+  ];
+  const reject = [
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&evil=1',
+    'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?controls=0',
+    'https://www.youtube-nocookie.com/embed/short?autoplay=1',
+    'https://evil.com/embed/aqz-KE-bpKQ?autoplay=1',
+    'http://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
+    'https://player.twitch.tv/?channel=test&parent=evil.com&autoplay=true',
+    'https://player.twitch.tv/?channel=test&video=v1&parent=player.twitch.tv&autoplay=true',
+    'javascript:alert(1)',
+  ];
+  for (const url of accept) assert.equal(allowed(url), true, 'must accept ' + url);
+  for (const url of reject) assert.equal(allowed(url), false, 'must reject ' + url);
+  console.log('PASS player allow-list accepts the clean surface and still rejects everything else');
+}

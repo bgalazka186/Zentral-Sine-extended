@@ -491,3 +491,29 @@ For the remaining machine-specific work, use the same first paste with two norma
 - For the separate reveal investigation, `tools/console/measure-compact-reveal.js` now compares the last eight completed labelled runs. Reset `zen.workspace.zentral.diagnostics.reveal_history` to forget them. This probe is not required for Video acceptance.
 - Ask the mod authors the requests in 1.4 (M1-M9) with the numbers, so the fix is upstream and the owner stops carrying patches.
 - After P2, re-measure the combination (runs A-C) before touching anything else.
+
+## 6c. Owner round 3 — "player unavailable", dead strips, huge controls
+
+Cause first, in the order the reports arrive:
+
+1. **`Invalid player URL` / "Player unavailable".** `loader/ZentralMediaPlayer.js` validated `src`
+   with an exact regex ending in `?autoplay=1`. The clean surface adds `controls=0&…`, so *every*
+   queue open threw. Nothing tested the allow-list, so it shipped. Fix: a real allow-list
+   (`playerURLAllowed`) — exact origin + path, a known key set, no repeated keys, exact values —
+   and a test that accepts the clean surface and rejects everything else.
+2. **Dead ±10 s on the clone.** Every queue transport call went through
+   `browser.messageManager` + `loadFrameScript`, which do not exist on Zen 1.25. The buttons were
+   painted and bound; each click returned `false` silently. Fix: drive the player through the
+   registered `ZentralVideoBridge…Child` actor (`List` for ids/keys/clock, `Control` for
+   seek/toggle/rate), exactly like discovery already does.
+3. **Two sets of ±10 s and always visible.** One pair was created in the sidebar bar and moved
+   onto the picture, a second pair by the queue. Fix: for a video source the sidebar creates *no*
+   skip buttons at all (the picture already has a pair), and the strips reveal only while the
+   strip itself is hovered or focused — not when the pointer is anywhere on the picture.
+4. **Huge embed controls.** YouTube's UI was the fallback because the clean surface failed (1).
+   With (1) fixed the default is `controls=0`; the card chrome also shrinks to a single 26 px row.
+5. **Two players at once in the big view.** The queue card stayed visible under the enlarged
+   preview. Fix: while the enlarged preview owns the picture the queue collapses to its head, and
+   leaving it restores the card (never a second renderer).
+
+Gate: `383/383` + the new allow-list contract, plus the existing one-slot/queue/big-view suites.

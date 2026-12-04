@@ -44,10 +44,12 @@ assert.ok(panelBlock.includes('snapshot.playing ? "❙❙" : "▶"'), 'play stay
 // The watch card mounts its controls with glyphs as well: no worded transport buttons.
 assert.ok(!/button\('',\s*t\(/.test(previewSrc), 'no watch-card button is created from a word');
 
+async function main() {
 // ---- 2-6. the queue card itself ---------------------------------------------------------
+// Bound by function names, not by a marker that may disappear with dead code.
 const block = previewSrc.slice(
-  previewSrc.indexOf('        const queueEndHooks ='),
-  previewSrc.indexOf('        const onPref = () =>', previewSrc.indexOf('const queueEndHooks =')),
+  previewSrc.indexOf('        let sleepOffer = null, watchSession = 0, listRevision = 0;'),
+  previewSrc.indexOf('        const onPref = () =>', previewSrc.indexOf('let sleepOffer = null')),
 );
 
 const root = document.documentElement;
@@ -63,21 +65,32 @@ box._enlargeAction = { click: () => { enlarges += 1; } };
 
 const sent = [];
 let active = null, starts = 0, endedCb = null, transportCb = null;
+// The actor is the transport now: `List` describes the embed's media, `Control` moves it.
+const actorQueries = [];
+const media = { id: 7, kind: 'video', currentTime: 0, duration: 120, paused: false,
+  ended: false, pageMediaKey: 'k1', currentSrc: 'https://blob/1', videoId: 'aaaaaaaaaaa' };
+const actor = {
+  sendQuery(name, data) {
+    actorQueries.push({ name, data });
+    if (name === 'List') return Promise.resolve([{ ...media }]);
+    if (name === 'Control') {
+      if (data.action === 'seek' && Number.isFinite(data.time)) media.currentTime = data.time;
+      if (data.action === 'toggle') media.paused = !media.paused;
+      return Promise.resolve({ currentTime: media.currentTime, duration: media.duration,
+        paused: media.paused, muted: false });
+    }
+    return Promise.resolve(null);
+  },
+};
 const owner = {
   open(opts) {
     assert.ok(!active, 'one managed player at a time');
     starts += 1;
     const browser = document.createElement('browser');
     opts.host.append(browser);
-    browser.messageManager = {
-      addMessageListener(name, cb) {
-        if (name === 'Zentral:QueueEnded') endedCb = cb;
-        if (name === 'Zentral:QueueTransport') transportCb = cb;
-      },
-      removeMessageListener() {},
-      loadFrameScript() {},
-      sendAsyncMessage(name, data) { sent.push({ name, data }); },
-    };
+    // A browsing context with one current window global, like the real browser.
+    browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => actor } };
+    browser.currentURI = { spec: opts.src };
     return (active = { ...opts, browser });
   },
   release(lease) {
@@ -104,6 +117,7 @@ Object.getPrototypeOf(document.createElement('i')).toggleAttribute = function (n
 let sources = [], selected = null, enlargeCalls = 0, closedEnlarges = 0;
 const scope = {
   disposed: false, t: (text) => text, window: fakeWindow, document, URL, enabled: () => true,
+  ACTOR: 'ZentralVideoBridgeTest', EXPERIMENT_HELPER_ID: 'test',
   mount() {}, Services: {}, box, picture, sources,
   get current() { return selected; },
   select: (source) => { selected = source; },
@@ -146,31 +160,49 @@ assert.equal(q.watchQueue.state().poster, false);
 assert.ok(poster.hidden, 'the poster yields the slot to the player');
 
 // ---- 5. one progress bar, driven by the embed's own clock ------------------------------
-assert.ok(transportCb, 'the transport channel is attached to the player document');
-transportCb({ data: { time: 30, duration: 120, paused: false, videoId: 'aaaaaaaaaaa' } });
+// The clock is read from the actor (`List`), never from a frame script.
+// the first read settles on the next microtask
+assert.ok(actorQueries.some((entry) => entry.name === 'List'), 'the embed clock is read from the actor');
+// The read is async (a real actor query): drain it like the event loop would.
+const drain = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+media.currentTime = 30;
+// One read is still in flight from the open; the poll is single-flight by design.
+q.watchQueue.poll?.();
+await drain();
+q.watchQueue.poll?.();
+await drain();
 assert.equal(q.watchQueue.state().time, 30);
 assert.equal(q.watchQueue.state().duration, 120);
 const seek = card().querySelector('.zvp-queue-seek');
 assert.equal(seek.value, '250', 'the bar shows 30 s of 120 s');
 seek.value = '500';
 seek.dispatchEvent(new Ev('change'));
-const seekMessage = sent.find((m) => m.name === 'Zentral:QueueCommand' && m.data?.type === 'seek');
+const seekMessage = actorQueries.filter((m) => m.name === 'Control').pop();
 assert.ok(seekMessage, 'an input on the bar seeks the embed');
+assert.equal(seekMessage.data.action, 'seek');
 assert.equal(Math.round(seekMessage.data.time), 60, 'the bar seeks to the reported duration');
-// Edge skip is relative to the reported clock, and seeks the same player.
-sent.length = 0;
+// Edge skip is relative to the reported clock, and moves the same media element.
+actorQueries.length = 0;
 card().querySelector('.zvp-queue-edge-forward').click();
-assert.equal(Math.round(sent[0].data.time), 40, 'the forward edge target adds ten seconds');
+const skip = actorQueries.find((m) => m.name === 'Control');
+assert.ok(skip, 'the edge strip reaches the embed, not a dead message manager');
+// The press seeks from the clock it started with (state is updated by the same press).
+assert.equal(Math.round(skip.data.time), 70, 'the forward edge adds ten seconds to the live clock');
+assert.equal(skip.data.id, 7, 'the strip controls the actor-described media element');
 // Hover-only: the arrows are invisible until the stage is hovered.
 assert.ok(/#zentral-video-watch-queue \.zvp-queue-edge\s*\{[^}]*opacity:\s*0/.test(css),
   'edge targets start invisible');
-assert.ok(/#zentral-video-watch-queue\[data-has-player\][^{]*:hover[^{]*\.zvp-queue-edge/.test(css),
-  'edge targets appear only on hover of the player slot');
+assert.ok(/#zentral-video-watch-queue \.zvp-queue-edge:is\(:hover,:focus-visible\)/.test(css),
+  'each edge target appears only when that strip itself is hovered');
+assert.ok(!/zvp-queue-stage:is\(:hover/.test(css),
+  'hovering the picture never reveals the arrows');
 
 // ---- 4. Hide video / Big picture work while the embed plays ---------------------------
 assert.equal(byAction('big').hidden, false, 'Big picture is offered while the embed is playing');
+// Nothing discoverable behind the queue yet: the fixed card is the honest fallback.
+assert.equal(sources.length, 0);
 byAction('big').click();
-assert.equal(card().getAttribute('data-enlarged'), 'true', 'Big picture enlarges the queue card');
+assert.equal(card().getAttribute('data-enlarged'), 'true', 'Big picture falls back to the fixed card');
 // Audio only keeps the lease (the browser stays connected) and collapses the picture.
 byAction('audio-only').click();
 assert.equal(q.watchQueue.state().audioOnly, true);
@@ -193,7 +225,11 @@ assert.match(active.src, /controls=0/);
 // ---- 6. YouTube's own Next is reported, never silently obeyed -------------------------
 sent.length = 0;
 const before = q.watchQueue.state().index;
-transportCb({ data: { time: 2, duration: 200, paused: false, videoId: 'zzzzzzzzzzz' } });
+media.currentTime = 2; media.duration = 200; media.videoId = 'zzzzzzzzzzz';
+q.watchQueue.poll?.();
+await drain();
+q.watchQueue.poll?.();
+await drain();
 assert.equal(q.watchQueue.state().index, before, 'the queue does not move itself');
 assert.equal(q.watchQueue.state().diverged, true, 'the divergence is reported');
 const notice = card().querySelector('.zvp-queue-notice');
@@ -205,6 +241,31 @@ resync.click();
 assert.equal(starts, 4, 'resync reloads the queued entry, not a new player');
 assert.equal(q.watchQueue.state().diverged, false);
 
+// ---- 5b. the big view reuses the enlarged preview, one picture at a time ---------------
+// Give the queue's own browser to discovery, as the real scan does, then press Big.
+sources.push({ browser: active.browser, data: { kind: 'video', paused: false } });
+const leaseBeforeBig = owner.current, indexBeforeBig = q.watchQueue.state().index;
+q.watchQueue.big(true);
+assert.equal(card().getAttribute('data-enlarged-via-preview'), 'true',
+  'the big view opens through the enlarged preview');
+assert.equal(card().getAttribute('data-superseded'), 'true',
+  'the queue card yields the picture, so the same video is never on screen twice');
+assert.ok(/#zentral-video-watch-queue\[data-superseded\] \.zvp-queue-stage/.test(css),
+  'the yielded card clips its stage in CSS');
+q.watchQueue.big(false);
+assert.ok(!card().hasAttribute('data-superseded'), 'leaving the big view restores the card');
+assert.ok(!card().hasAttribute('data-enlarged-via-preview'));
+assert.equal(closedEnlarges, 1, 'one click returns from the enlarged preview');
+assert.equal(owner.current, leaseBeforeBig, "the queue's player survives the round trip");
+assert.equal(q.watchQueue.state().index, indexBeforeBig);
+sources.length = 0;
+
+
+// ---- 6b. no dead transport API ---------------------------------------------------------
+// The queue moved to the registered actor; a frame-script call would silently do nothing.
+assert.ok(!/loadFrameScript/.test(previewSrc), 'the queue never installs frame scripts');
+assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message manager');
+
 // ---- 7. one surface at a time ----------------------------------------------------------
 // The queue taking the lease stops a preview receiver that was drawing into this card, so a
 // clone and an embed can never be visible together.
@@ -212,22 +273,6 @@ assert.ok(stopCalls >= 1, 'opening the queue stops the preview surface first');
 // A player owned by another surface clips the queue browser instead of sharing the screen.
 scope.window.ZentralMediaPlayer = owner;   // unchanged: the owner object is shared
 assert.equal(card().getAttribute('data-foreign-player'), null, 'the queue still owns the surface');
-// ---- 8. the big view reuses the enlarged preview when the queue's video is known -------
-const enlargeBefore = enlargeCalls;
-scope.sources.push({ browser: active.browser, data: { kind: 'video' } });
-q.watchQueue.big(false);        // leave the fallback big card first
-if (card().hasAttribute('data-enlarged')) q.watchQueue.big(false);
-q.watchQueue.big(true);
-assert.equal(enlargeCalls, enlargeBefore + 1, 'the queue video opens the enlarged preview, not a second one');
-assert.equal(selected, scope.sources[0], 'the preview renders the queue\'s own video');
-assert.ok(card().hasAttribute('data-enlarged-via-preview'), 'the card records which big view it is in');
-// Return: the enlarged preview closes and the queue keeps its lease and position.
-const leaseBefore = owner.current, indexBefore = q.watchQueue.state().index;
-q.watchQueue.big(false);
-assert.equal(closedEnlarges, 1, 'one click returns from the enlarged preview');
-assert.equal(owner.current, leaseBefore, 'the queue\'s player survives the round trip');
-assert.equal(q.watchQueue.state().index, indexBefore);
-
 // ---- cleanup: one lease, no leftovers -------------------------------------------------
 q.watchQueue.close();
 assert.equal(active, null);
@@ -235,3 +280,5 @@ assert.equal(card(), undefined);
 assert.equal(enlarges, 0, 'nothing here needed the enlarged preview to act');
 
 console.log('PASS icons-only sidebar, poster-first slot, bounded card, embed-driven seek, hover edges, audio-only, Next notice, one surface, big view via the enlarged preview');
+}
+main().catch((error) => { console.error(error); process.exit(1); });

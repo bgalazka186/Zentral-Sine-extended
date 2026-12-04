@@ -4,18 +4,38 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const { document, Ev } = require('./helpers/fake-dom.cjs')();
 const src = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
 const root = document.documentElement, box = { parentNode: root, after: el => root.append(el) };
-let active, starts = 0, end;
+let active, starts = 0;
+// The queue's end-of-video signal is its own clock read, not a frame script.
+const media = { id: 1, kind: 'video', currentTime: 0, duration: 100, paused: false, ended: false,
+  pageMediaKey: 'k', currentSrc: 'https://blob' };
+// A resolution that lands on the spot: the real query is async, but these assertions are
+// written in order, so the fixture answers synchronously instead of adding microtasks.
+const now = (value) => ({ then(run) { run(value); return { catch() {} }; } });
+const actor = { sendQuery(name) {
+  if (name === 'List') {
+    const snapshot = { ...media, ended: endedOnce };
+    endedOnce = false;
+    return now([snapshot]);
+  }
+  if (name === 'Control') return now({ currentTime: media.currentTime, duration: media.duration, paused: media.paused });
+  return now(null);
+} };
+// One-shot: the embed reports "ended" for exactly one read, like a real document that then
+// navigates to the next entry.
+let endedOnce = false;
+const end = () => { endedOnce = true; q.poll(); };
 const owner = {
   open(opts) {
     assert.ok(!active); starts++;
     const browser = document.createElement('browser'); opts.host.append(browser);
-    browser.messageManager = { addMessageListener(name, cb) { if (name === 'Zentral:QueueEnded') end = cb; }, removeMessageListener() {}, loadFrameScript() {} };
+    browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => actor } };
+    browser.currentURI = { spec: opts.src };
     return active = { ...opts, browser };
   },
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
 };
-const q = vm.runInNewContext(src.slice(src.indexOf('        const queueEndHooks ='), src.indexOf('        const onPref = () =>', src.indexOf('const queueEndHooks ='))) + '\nwatchQueue',
-  { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, Math: Object.assign(Object.create(Math), { random: () => 0 }) });
+const q = vm.runInNewContext(src.slice(src.indexOf('        let sleepOffer = null'), src.indexOf('        const onPref = () =>', src.indexOf('let sleepOffer = null'))) + '\nwatchQueue',
+  { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, ACTOR: 'ZentralVideoBridgeTest', Math: Object.assign(Object.create(Math), { random: () => 0 }) });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
 // Poster first (owner decision): the list is live, nothing loads until the click.
 assert.equal(q.start(items), true);

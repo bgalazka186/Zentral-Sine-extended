@@ -5873,10 +5873,12 @@ const __zentralEmbeddedLoader = (function () {
             sourceMenuButton.setAttribute("aria-expanded", String(open));
           });
           bar.append(sourceMenuButton);
-          // -10 s / +10 s sit next to play/pause in the normal card too; each has
-          // its own visibility preference (always shown while enlarged).
+          // -10 s / +10 s exist EXACTLY ONCE per picture. A video source already gets the
+          // queue's own edge strips, so the sidebar creates none for it (the owner's
+          // "two sets of them"); other sources keep the pair in the bar.
           const skipButtons = [];
-          for (const seconds of [-10, 10]) {
+          const wantsSkip = deps.current?.data.kind !== "video" || !!deps.videoHidden;
+          for (const seconds of wantsSkip ? [-10, 10] : []) {
             const button = document.createElement("button");
             button.type = "button";
             button.className =
@@ -5893,9 +5895,11 @@ const __zentralEmbeddedLoader = (function () {
             );
             skipButtons.push(button);
           }
-          deps.playButton.after(skipButtons[0], skipButtons[1]);
-          deps.box._skipBackButton = skipButtons[0];
-          deps.box._skipForwardButton = skipButtons[1];
+          if (skipButtons.length) {
+            deps.playButton.after(skipButtons[0], skipButtons[1]);
+            deps.box._skipBackButton = skipButtons[0];
+            deps.box._skipForwardButton = skipButtons[1];
+          }
           const head = document.createElement("div");
           head.className = "zvp-card-head";
           const heading = document.createElement("strong"); heading.textContent = t("Video");
@@ -7605,8 +7609,45 @@ __zentralShim.register = function (def) {
     try { lease.onRelease?.(); } catch (error) { console.warn("[ZentralMediaPlayer] release callback failed", error); } finally { notify(); }
     return true;
   }
+  // Allow-list, not a pattern that has to be rewritten whenever our own surface changes:
+  // exact origin + path, a known key set, no duplicate keys, exact values. No `URL` global is
+  // involved, so the same check runs in the window and in a bare test sandbox.
+  const PLAYER_KEYS = {
+    'https://www.youtube-nocookie.com/embed/': {
+      autoplay: /^1$/, controls: /^[01]$/, modestbranding: /^[01]$/, rel: /^[01]$/,
+      disablekb: /^[01]$/, playsinline: /^[01]$/, iv_load_policy: /^[13]$/, start: /^\d{1,7}$/,
+    },
+    'https://player.twitch.tv/': {
+      autoplay: /^true$/, parent: /^player\.twitch\.tv$/, channel: /^[\w-]{1,25}$/,
+      video: /^v\d{1,20}$/, time: /^(?:\d+[hms]){1,3}$/,
+    },
+  };
+  function playerURLAllowed(src) {
+    if (typeof src !== 'string' || src.length > 512) return false;
+    for (const [prefix, allowed] of Object.entries(PLAYER_KEYS)) {
+      if (!src.startsWith(prefix)) continue;
+      const rest = src.slice(prefix.length);
+      const mark = rest.indexOf('?');
+      if (mark < 0) return false;
+      const path = rest.slice(0, mark), query = rest.slice(mark + 1);
+      if (prefix === 'https://www.youtube-nocookie.com/embed/' ? !/^[\w-]{11}$/.test(path) : path !== '') return false;
+      const seen = new Set();
+      for (const pair of query.split('&')) {
+        const eq = pair.indexOf('=');
+        if (eq < 1) return false;
+        const key = pair.slice(0, eq), value = pair.slice(eq + 1);
+        // An unknown key, a repeated key or a value outside the provider's own grammar fails.
+        if (!Object.hasOwn(allowed, key) || seen.has(key) || !allowed[key].test(value)) return false;
+        seen.add(key);
+      }
+      if (prefix === 'https://www.youtube-nocookie.com/embed/') return seen.has('autoplay');
+      const channel = seen.has('channel'), vod = seen.has('video');
+      return seen.has('autoplay') && seen.has('parent') && channel !== vod;
+    }
+    return false;
+  }
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
-    if (!/^https:\/\/(?:www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1|player\.twitch\.tv\/\?(?:channel=\w{1,25}|video=v\d{1,20})&parent=player\.twitch\.tv&autoplay=true)$/.test(src)) throw Error('Invalid player URL');
+    if (!playerURLAllowed(src)) throw Error('Invalid player URL');
     if (!host || host.isConnected === false) throw Error('Player host disconnected');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.
@@ -11273,12 +11314,13 @@ __zentralShim.register = function (def) {
 
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
-        const queueEndHooks = new WeakSet();
         let sleepOffer = null, watchSession = 0, listRevision = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         // Slot modes. The browser layer is only ever hidden by style (removing the node
         // makes ZentralMediaPlayer drop the lease), so every mode is a class on the card.
         let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
+        // The actor transport: the embed's media id and a one-second clock read.
+        let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
         const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
@@ -11602,8 +11644,12 @@ __zentralShim.register = function (def) {
             const list = typeof sources !== 'undefined' && Array.isArray(sources) ? sources : [];
             queueBigPreviousIndex = list.indexOf(typeof current !== 'undefined' ? current : null);
             select(source, false, false);
+            // The enlarged preview IS the big view. The queue card collapses to its head
+            // first, so the same video is never on screen twice (two players, two chromes).
+            if (watchCard) watchCard.setAttribute('data-superseded','true');
             openEnlarged();
             queueBigViaPreview = !!box?.hasAttribute('data-enlarged');
+            if (!queueBigViaPreview && watchCard) watchCard.removeAttribute('data-superseded');
           } catch (error) {
             watchFailed('big view could not reuse the enlarged preview', error);
             queueBigViaPreview = false;
@@ -11613,6 +11659,7 @@ __zentralShim.register = function (def) {
         function leaveBigPreview() {
           if (!queueBigViaPreview) return false;
           queueBigViaPreview = false;
+          if (watchCard) watchCard.removeAttribute('data-superseded');
           try { closeEnlargedAction?.(); } catch (_) {}
           const list = typeof sources !== 'undefined' && Array.isArray(sources) ? sources : [];
           const previous = list[queueBigPreviousIndex];
@@ -11663,9 +11710,7 @@ __zentralShim.register = function (def) {
         // over it. They therefore have their own slot: the browser sits in a clipped
         // stage, the controls sit in a sibling row. Exactly one of poster / browser /
         // owned picture is visible at a time, which is what makes it read as one player.
-        const QUEUE_TRANSPORT = 'Zentral:QueueTransport';
-        const QUEUE_OPENED = 'Zentral:QueueEnded';
-        let watchTransportOff = null, watchPosterWait = null, watchPicture = null;
+        let watchPicture = null;
         let watchState = { time:0, duration:0, paused:true, quality:'', videoId:'', title:'' };
         let watchNotice = null;
         // The provider can navigate itself (YouTube's own Next button, a redirect). The
@@ -11684,117 +11729,128 @@ __zentralShim.register = function (def) {
           watchNotice = message || null;
           watchControls();
         }
-        function detachTransport() {
-          try { watchTransportOff?.(); } catch (_) {}
-          watchTransportOff = null;
-          if (watchPosterWait != null) clearTimeout(watchPosterWait);
-          watchPosterWait = null;
-        }
         // Listen in the queue player's own document. Reports position and provider
         // navigation, accepts seeks and play/pause. Never inspects other tabs.
-        function attachTransport(lease, entry) {
-          detachTransport();
-          const browser = lease.browser, mm = browser.messageManager;
-          if (!mm?.addMessageListener || !mm?.loadFrameScript) return;
-          const onMessage = message => {
-            const data = message?.data;
-            if (browser !== watchBrowser || lease !== watchLease || !data) return;
-            if (data.videoId && watchState.videoId && data.videoId !== watchState.videoId) {
-              watchState.videoId = data.videoId;
-              watchState.title = String(data.title || watchState.title || '').slice(0,160);
-              notifyQueue(t("Playing a different video"));
-              watchControls();
-              return;
-            }
-            if (data.videoId) watchState.videoId = data.videoId;
-            if (Number.isFinite(data.time)) watchState.time = Math.max(0, data.time);
-            if (Number.isFinite(data.duration)) watchState.duration = Math.max(0, data.duration);
-            if (typeof data.paused === 'boolean') watchState.paused = data.paused;
-            if (data.quality) watchState.quality = String(data.quality).slice(0,24);
-            if (!watchState.title && data.title) watchState.title = String(data.title).slice(0,160);
-            watchControls();
-          };
-          mm.addMessageListener(QUEUE_TRANSPORT, onMessage);
-          watchTransportOff = () => { try { mm.removeMessageListener(QUEUE_TRANSPORT, onMessage); } catch (_) {} };
-          // One second of sample time per report. Seeks, pauses and provider navigation
-          // flush immediately, so the bar never waits for the next tick.
-          const script = `(function(){
-            const MM='${QUEUE_TRANSPORT}';
-            let last=-1, lastPlay=null, timer=0, ended=false, sent=null;
-            const idOf=u=>{ const m=/\\/embed\\/([\\\\w-]{11})/.exec(u||''); if(m) return m[1];
-              const c=/[?&]channel=(\\\\w{1,25})/.exec(u||''); return c? 'twitch:'+c[1] : ''; };
-            function video(){ const vids=[...content.document.querySelectorAll('video')]
-              .filter(v=>v.isConnected && v.readyState>=1 && v.videoWidth>0 && !v.closest('.ad-showing,.ad-interrupting'));
-              return vids.length===1 ? vids[0] : null; }
-            function report(force){
-              if(ended) return;
-              const v=video(); if(!v) return;
-              const now=Date.now();
-              if(!force && now-last<1000) return;
-              last=now;
-              const state={ time:v.currentTime, duration:Number.isFinite(v.duration)?v.duration:0,
-                paused:v.paused, videoId:idOf(content.location.href), title:content.document.title };
-              const key=JSON.stringify(state);
-              if(!force && key===sent) return;
-              sent=key; sendAsyncMessage(MM, state);
-            }
-            sendAsyncMessage(MM+':ready',{});
-            for(const type of ['timeupdate','pause','play','seeked','loadedmetadata','ratechange']){
-              content.addEventListener(type,()=>report(true),true);
-            }
-            // Leaving the video we were given is not our navigation: report it and let
-            // the card offer the way back instead of silently reloading.
-            new content.MutationObserver(()=>report(true)).observe(content.document.documentElement,{subtree:true,childList:true});
-            addEventListener('unload',()=>{ ended=true; clearInterval(timer); sendAsyncMessage(MM,{paused:true,ended:true}); },true);
-            timer=setInterval(()=>report(false),1000);
-            report(true);
-          })()`;
-          mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(script), true);
-          // A hidden tab or a provider that never starts must not leave a blank slot.
-          watchPosterWait = setTimeout(() => {
-            watchPosterWait = null;
-            if (browser === watchBrowser && !watchState.time && !watchState.duration) {
-              watchState.paused = true;
-              notifyQueue(t("Player did not start"));
-            }
-          }, 12000);
-        }
-        // Every transport action goes through the embed's frame script: it is the one
-        // player, so the bar, the edge arrows and the keyboard all move that clock.
+        // Every transport action goes through the registered content actor. The frame-script
+        // message manager that used to carry these calls no longer exists on current Gecko,
+        // which is why the strip buttons and the bar were painted but inert.
         function queueControl(kind, value) {
-          if (kind === 'seek') return sendTransport({ type:'seek', time: Number(value) });
+          if (kind === 'seek') return sendTransport({ action: 'seek', time: Number(value) });
           if (kind === 'seekRelative') {
             const target = watchState.time + Number(value);
             const bounded = watchState.duration > 0
               ? Math.max(0, Math.min(target, watchState.duration - 0.25))
               : Math.max(0, target);
-            return sendTransport({ type:'seek', time: bounded });
+            return sendTransport({ action: 'seek', time: bounded });
           }
-          if (kind === 'toggle') return sendTransport({ type:'toggle' });
+          if (kind === 'toggle') return sendTransport({ action: 'toggle' });
+          if (kind === 'rate') return sendTransport({ action: 'rateRelative', value: Number(value) });
           return false;
         }
+        // A control is optimistic: the embed accepts it and the next read reflects it, so the
+        // bar moves on the press instead of on the following poll.
         function sendTransport(command) {
-          const mm = watchBrowser?.messageManager;
-          if (!mm?.sendAsyncMessage) return false;
-          try { mm.sendAsyncMessage(QUEUE_COMMAND, command); return true; } catch (_) { return false; }
+          const hit = queueMedia();
+          if (!hit) return false;
+          if (command.action === 'seek' && Number.isFinite(command.time)) {
+            watchState.time = command.time;
+          } else if (command.action === 'toggle') {
+            watchState.paused = !watchState.paused;
+          }
+          watchControls();
+          actorQuery('Control', {
+            id: hit.id, action: command.action, value: command.value, time: command.time,
+            pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
+          }).then(data => {
+            if (!data) return;
+            if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
+            if (Number.isFinite(data.duration)) watchState.duration = data.duration;
+            if (typeof data.paused === 'boolean') watchState.paused = data.paused;
+            watchControls();
+          }).catch(() => {});
+          return true;
         }
-        // Child-side command handler, loaded once per browser with the reporter.
-        function queueCommandScript() {
-          const MM = QUEUE_COMMAND;
-          return `(function(){
-            const MM='${MM}';
-            addMessageListener(MM, m=>{
-              const cmd=m.data||{};
-              const vids=[...content.document.querySelectorAll('video')]
-                .filter(v=>v.isConnected && v.videoWidth>0);
-              const v=vids[0]; if(!v) return;
-              try{
-                if(cmd.type==='seek' && Number.isFinite(cmd.time)) v.currentTime=Math.max(0,Math.min(cmd.time,v.duration-0.25));
-                else if(cmd.type==='toggle') { if(v.paused) v.play().catch(()=>{}); else v.pause(); }
-                else if(cmd.type==='rate' && Number.isFinite(cmd.rate)) v.playbackRate=cmd.rate;
-              }catch(_){}
-            },false);
-          })()`;
+        // The embed's own media element, as the actor last described it. Its id is stable for
+        // the document, which is what makes `Control` safe (and what replaces frame scripts).
+        function queueMedia() {
+          const browser = watchBrowser;
+          if (!browser?.browsingContext) return null;
+          const hit = watchMedia;
+          if (!hit || hit.browser !== browser) return null;
+          return hit;
+        }
+        // The one top document of the queue browser; never a scan and never a URL disclosure.
+        function queueGlobal() {
+          try {
+            const context = watchBrowser?.browsingContext;
+            const last = context?.currentWindowGlobal;
+            if (last && !last.isClosed) return last;
+          } catch (_) {}
+          return null;
+        }
+        function actorQuery(name, data) {
+          const global = queueGlobal();
+          if (!global) return Promise.resolve(null);
+          try { return global.getActor(ACTOR).sendQuery(name, data); } catch (_) { return Promise.resolve(null); }
+        }
+        // Poll the embed's clock. This replaces the frame-script reporter: it also notices a
+        // provider-side "next video", a pause made in the frame and the end of the video.
+        function pollTransport() {
+          refreshQueueClock();
+        }
+        function refreshQueueClock() {
+          if (!watchBrowser || !watchLease) return;
+          if (watchPollBusy) return;
+          watchPollBusy = true;
+          const browser = watchBrowser;
+          actorQuery('List', { requireAudio: false, cacheAudio: false }).then(list => {
+            watchPollBusy = false;
+            if (browser !== watchBrowser || !Array.isArray(list)) return;
+            const media = list.find(entry => entry.kind === 'video') || null;
+            if (!media) return;
+            watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            const idNow = queueVideoId(watchBrowser.currentURI?.spec || '');
+            if (media.videoId && watchState.videoId && media.videoId !== watchState.videoId) {
+              watchState.videoId = media.videoId;
+              notifyQueue(t("Playing a different video"));
+            } else if (idNow) watchState.videoId = idNow;
+            // Provider-side end: advance exactly like the old frame script did, once.
+            if (media.ended === true && !watchEnded) {
+              watchEnded = true;
+              const entry = watchItems[watchIndex];
+              if (entry) entry.watched = true;
+              listRevision++;
+              if (watchItems[watchIndex + 1]) playWatch(watchIndex + 1);
+              else { unloadWatch(); watchControls(t("Finished")); }
+              return;
+            }
+            if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
+            if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
+            if (typeof media.paused === 'boolean') watchState.paused = media.paused;
+            if (!watchState.time && !watchState.duration && watchPollCount++ > 6 && !watchPosterWarned) {
+              watchPosterWarned = true;
+              notifyQueue(t("Player did not start"));
+            }
+            watchControls();
+          }).catch(() => { watchPollBusy = false; });
+        }
+        function attachTransport(lease) {
+          detachTransport();
+          if (!lease?.browser) return;
+          // One cheap read to learn the media id before the first press.
+          refreshQueueClock();
+          watchPoll = setInterval(pollTransport, 1000);
+        }
+        // The provider's header is gone in the clean surface; the bar's progress is the clock.
+        function seekFromBar(fraction) {
+          if (!Number.isFinite(fraction) || !(watchState.duration > 0)) return false;
+          const time = Math.max(0, Math.min(watchState.duration - 0.25, watchState.duration * Math.max(0, Math.min(1, fraction))));
+          return queueControl('seek', time);
+        }
+        function detachTransport() {
+          if (watchPoll != null) clearInterval(watchPoll);
+          watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
+          watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
           if (!ui.details.open) return;
@@ -11899,10 +11955,13 @@ __zentralShim.register = function (def) {
           seek.addEventListener('pointerdown', () => { scrubbing = true; });
           for (const type of ['pointerup','pointercancel','blur'])
             seek.addEventListener(type, () => { scrubbing = false; });
+          seek.addEventListener('input', () => {
+            if (!scrubbing || !(watchState.duration > 0)) return;
+            seekFromBar(Number(seek.value) / 1000);
+          });
           seek.addEventListener('change', () => {
             scrubbing = false;
-            if (!watchState.duration) return;
-            queueControl('seek', (Number(seek.value) / 1000) * watchState.duration);
+            seekFromBar(Number(seek.value) / 1000);
           });
           const elapsed = el('span','zvp-queue-time','0:00');
           const total = el('span','zvp-queue-time');
@@ -12124,25 +12183,10 @@ __zentralShim.register = function (def) {
             const b = watchBrowser = watchLease.browser;
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
-            const mm = b.messageManager;
-            if (mm) {
-              const name = QUEUE_OPENED;
-              const ended = () => {
-                if (b !== watchBrowser || entry !== watchItems[watchIndex]) return;
-                entry.watched = true; listRevision++;
-                if (watchItems[watchIndex+1]) playWatch(watchIndex+1);
-                else { unloadWatch(); watchControls(t("Finished")); }
-              };
-              mm.addMessageListener(name, ended);
-              watchOff = () => { try { mm.removeMessageListener(name, ended); } catch (_) {} };
-              const still = `addEventListener('ended', e => { if (e.isTrusted && e.target?.localName === 'video' && e.target.ended && e.target.ownerDocument === content.document && !content.document.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]')) sendAsyncMessage('${QUEUE_OPENED}'); }, true);`;
-              if (!queueEndHooks.has(b)) {
-                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(still), true);
-                mm.loadFrameScript('data:application/javascript,'+encodeURIComponent(queueCommandScript()), true);
-                queueEndHooks.add(b);
-              }
-              try { attachTransport(watchLease, entry); } catch (error) { watchFailed('progress channel unavailable', error); }
-            }
+            // The end-of-video handover is our own poll, not a frame script: the poll
+            // notices `ended` the same second the embed does and never installs anything
+            // into the provider's document.
+            try { attachTransport(watchLease); } catch (error) { watchFailed('progress channel unavailable', error); }
             watchControls();
             return true;
           } catch (error) {
@@ -12195,6 +12239,7 @@ __zentralShim.register = function (def) {
             time: watchState.time, duration: watchState.duration, paused: watchState.paused,
             quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
             diverged: watchDiverged() }),
+          poll: () => refreshQueueClock(),
           playlist: {
             toggle: () => toggleMenu(),
             isOpen: () => menuOpen(),
@@ -12221,37 +12266,52 @@ __zentralShim.register = function (def) {
         function canContinue(s) {
           return !handoffBusy && !watchItems.length && !window.ZentralMediaPlayer?.current && !!handoffEntry(s);
         }
-        // Runs once in the target browser's top document; no installed listener or delayed frame script.
-        function mediaProbe(name, op, expected) {
-          let result = null;
+        // The handoff reads and changes the TARGET TAB through the same registered actor the
+        // queue uses. The frame-script probe that used to do this is gone from current Gecko,
+        // so "Continue here" would have silently done nothing (and kept the tab unpaused).
+        function targetGlobal(b) {
           try {
-            const d=content.document, href=d.location.href, epoch=content.performance.timeOrigin;
-            const vids=[...d.querySelectorAll('video')].filter(v=>v.isConnected && v.readyState>=2 && !v.ended && v.videoWidth>0);
-            const v=vids.length===1 && vids[0];
-            if (v && !d.querySelector('.ad-showing,.ad-interrupting,[data-a-target="video-ad-label"]') &&
-                (!expected || (href===expected.href && (!expected.epoch || (epoch===expected.epoch && v.currentSrc===expected.src))))) {
-              if(op==='settings') { v.volume=expected.volume; v.muted=expected.muted; v.playbackRate=expected.rate; }
-              if(op==='align' && Number.isFinite(expected.align) && Number.isFinite(v.duration)) v.currentTime=Math.min(expected.align,v.duration);
-              let pausedByUs=false;
-              if(op==='pause' && !v.paused && v.muted===expected.muted && v.volume===expected.volume &&
-                v.playbackRate===expected.rate && Math.abs(v.currentTime-expected.time)<2) { v.pause(); pausedByUs=v.paused; }
-              if(op==='undoPause' && v.paused && expected.pausedByUs && Math.abs(v.currentTime-expected.time)<0.1) v.play().catch(()=>{});
-              result={href,epoch,pausedByUs,src:v.currentSrc,time:v.currentTime,paused:v.paused,live:v.duration===Infinity,
-                duration:Number.isFinite(v.duration)?v.duration:0, muted:v.muted,volume:v.volume,rate:v.playbackRate};
+            const global = b?.browsingContext?.currentWindowGlobal;
+            if (global && !global.isClosed) return global;
+          } catch (_) {}
+          return null;
+        }
+        async function probe(b, op = 'read', expected = null) {
+          const global = targetGlobal(b);
+          if (!global) return null;
+          let actor;
+          try { actor = global.getActor(ACTOR); } catch (_) { return null; }
+          try {
+            if (op === 'read' || op === 'settings' || op === 'align' || op === 'pause' || op === 'undoPause') {
+              const list = await actor.sendQuery('List', { requireAudio: false, cacheAudio: false });
+              const media = (list || []).find(entry => entry.kind === 'video');
+              if (!media) return null;
+              const href = b.currentURI?.spec || '';
+              if (expected?.href && href !== expected.href) return null;
+              if (expected?.epoch && media.documentId && expected.documentId && media.documentId !== expected.documentId) return null;
+              if (op === 'pause' || op === 'undoPause' || op === 'align' || op === 'settings') {
+                const action = op === 'settings' ? null : (op === 'align' ? 'seek' : 'toggle');
+                if (action) {
+                  const value = op === 'align' && Number.isFinite(expected?.align) ? expected.align : undefined;
+                  const reply = await actor.sendQuery('Control', {
+                    id: media.id, action, value, time: value,
+                    pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
+                  });
+                  const paused = op === 'pause' ? !!reply?.paused : (op === 'undoPause' ? !!reply?.paused : false);
+                  return { href, documentId: media.documentId, pausedByUs: op === 'pause' && paused,
+                    src: media.currentSrc, time: reply?.currentTime ?? media.currentTime,
+                    paused: !!reply?.paused, live: media.duration === Infinity,
+                    duration: Number.isFinite(media.duration) ? media.duration : 0,
+                    muted: !!reply?.muted, volume: reply?.volume ?? 1, rate: reply?.playbackRate ?? media.playbackRate ?? 1 };
+                }
+              }
+              return { href, documentId: media.documentId, pausedByUs: false, src: media.currentSrc,
+                time: media.currentTime, paused: !!media.paused, live: media.duration === Infinity,
+                duration: Number.isFinite(media.duration) ? media.duration : 0,
+                muted: !!media.muted, volume: 1, rate: 1 };
             }
           } catch (_) {}
-          sendAsyncMessage(name,result);
-        }
-        function probe(b, op='read', expected=null) {
-          const mm=b?.messageManager; if(!mm) return Promise.resolve(null);
-          const name='Zentral:Handoff:'+Date.now()+':'+(++handoffMessage);
-          return new Promise(resolve=>{
-            const done=v=>{clearTimeout(timer);try{mm.removeMessageListener(name,receive);}catch(_){} resolve(v);};
-            const receive=m=>done(m.data), timer=setTimeout(()=>done(null),1200);
-            try { mm.addMessageListener(name,receive); mm.loadFrameScript('data:application/javascript,'+
-              encodeURIComponent(`(${mediaProbe})(${JSON.stringify(name)},${JSON.stringify(op)},${JSON.stringify(expected)})`),false); }
-            catch(_){done(null);}
-          });
+          return null;
         }
         async function continueHere(s=current, stillWanted=()=>true) {
           if(disposed || !enabled() || !canContinue(s)) return false;
