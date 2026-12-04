@@ -1144,7 +1144,7 @@ Order is the owner's order. Each block states the approach and what stops it.
 - The pref half (every read has an owner) shipped here as §6; 10.7 still owns the *declared but
   never read* direction and the default-drift half.
 
-### 10.3 Fake-vs-real checks for every fake in the suite — [ME]
+### 10.3 Fake-vs-real checks for every fake in the suite — [done, `f6a7156`]
 - **Approach:** one registry test that walks `tests/` for fake actors/fake Services/fake browsers,
   and for each fake asserts its surface is a subset of the real file's surface: message kinds a
   fake actor answers ⊆ the actor's `receiveMessage` switch; fields a fake Services answers ⊆ the
@@ -1156,7 +1156,11 @@ Order is the owner's order. Each block states the approach and what stops it.
   (`tests/helpers/fake-zen-browser.cjs`, `fake-dom.cjs` exist). The first step is an inventory of
   which fakes are duplicated; consolidation is a separate decision. If the inventory cannot be
   done for one file without changing it, that file is listed and left alone.
-- **Status:** ready after 10.2 (the pair tests define what "the real surface" is).
+- **Done:** `tests/fake-vs-real.test.cjs` (5 passed) is the registry. It found two fakes that
+  invented behaviour and both were tightened, not loosened: `queue-triage-notice` answered every
+  kind with the same object; `video-watch-queue` ignored the Control action. The registry reports
+  any unregistered test that defines a fake `sendQuery`, so it cannot silently go stale. No
+  consolidation of the duplicated inline fakes was attempted -- that is a separate decision.
 
 ### 10.4 Notes embed resume positions — [ME], needs one owner fact
 - **Approach:** a Notes video remembers where it stopped, keyed by the same identity the video
