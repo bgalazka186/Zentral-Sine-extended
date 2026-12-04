@@ -131,14 +131,8 @@ Zen prefs in the owner's profile: `sidebar-keep-hover.duration` = 450 (fresh pro
 ### 1.6 Work plan, in order
 
 - **P1 [OWNER] profile** (E4) and the idle runs (E2, E3). Until then F3 stays open.
-- **P2 [ME] make the sidebar layout pass cheap** (F4, F5): measure what each read costs with the probe's counters; cut the pass to what the current state needs
-  (skip entirely in compact mode while the sidebar is only revealing; no `positionPanel()` unless the sidebar width really changed; read once, write once,
-  never read after a write in the same frame; replace polled reads with ResizeObserver data; write `--zentral-safe-*` only when the value changed by 1 px or more
-  and never during Zen's reveal animation). Add a **budget test** (maximum passes and root writes per reveal) and a diagnostics line with the pass cost.
-- **P3 [ME] stricter audit**: every `:has()`, every `will-change`, every always-on observer in Zentral; remove or scope what has no visible job.
-- **P4 [ME] Hardcore Performance Mode** (1.7): the experiment switch from the owner's request.
-- **P5 [ME] Boost "mod tuner"** (1.8): a Light profile that sets the other mods' own prefs, with undo.
-- **P6 [ME] Game Mode strengthening** (1.9).
+- **P2–P4 implemented.** Sidebar layout budgets and idle timer contracts run in the suite (`tests/sidebar-layout-budget.test.cjs`, `tests/idle-timer-budget.test.cjs`). The audit findings and exceptions are in `docs/perf-audit-p3.md` and `docs/perf-audit-p4.md`. Compare real reveal costs after P1 rather than treating those budgets as frame measurements.
+- **P5 retired; P6 implemented.** No Mods button on the Boost card. Game Mode behaviour has regression coverage in `tests/p6-game-mode-heavy.test.cjs`; real playback through entry/exit remains in the owner run above.
 - **P7 [DECIDE] compact reveal hardening** (1.10) after P2 and E5.
 
 ### 1.7 Hardcore Performance Mode (owner's specification, kept; implement after P1-P3 or as the way to run the A/B)
@@ -242,11 +236,6 @@ view feature: the note's Markdown keeps the plain link, so exports and other app
 
 Wanted: one file if possible; otherwise HTML plus its assets as one zip that works when sent. Facts: Notes stores notes as `.md` files and pasted pictures
 under `assets/<note-id>/`, and already has an "Export all (zip)" action; whether that zip includes the pictures is the first thing to check.
-Steps: **[ME]** read the export code and test what it does with pictures; compare formats (single self-contained `.html` with pictures inlined as `data:` URIs,
-about a third larger; Markdown plus `images/` folder in a zip, which works in Obsidian and needs a zip writer, Gecko has `nsIZipWriter`; one Markdown file with
-`data:` images, huge and unreadable; PDF, not editable) on: works offline, one file or one zip, opens without Zentral, size, re-import into Notes; then propose
-and wait for the owner's choice. Build with tests: round trip, a missing picture, a huge picture, a note without pictures, name collisions.
-
 **ANSWER to the first question (checked 2026-12-02):** the export zip did **not** include the pictures. `exportZip` wrote one `.md` per note and nothing else, so every
 `![alt](assets/<id>/<file>)` in the archive pointed at a file the archive did not have. The pictures were already being carried by the *backup* zip, and the zip
 writer already skips compression for image formats, so the fix was small.
@@ -301,9 +290,7 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 ---------------------------------------------------------------------------------------------------------------------------
 ## 4. ZEN 1.25b / FIREFOX 161 and "Little Zen" (owner request)
 
-1. **[ME]** Run the compatibility audit as in `docs/zen-1243b-compat-audit.md` and `docs/zen-125t-compat-audit.md`; write `docs/zen-125b-compat-audit.md`
-   (compact sidebar attributes, toolbox and sidebar ids, tab and folder APIs, essentials, prefs). This replaces the old "1.24.3b audit" row.
-   **DONE 2026-12-03 — `docs/zen-125b-compat-audit.md`.** Done against the **real `1.25b` tree** (tag → commit `046d15f`, published 2026-11-29,
+1. **Source compatibility audit complete:** `docs/zen-125b-compat-audit.md`. Done against the **real `1.25b` tree** (tag → commit `046d15f`, published 2026-11-29,
    Firefox 161.0, source downloaded, not audit by release-notes prose). Every host Zentral uses is still there under the same id
    (`#navigator-toolbox`, `#zen-essentials`, `#tabbrowser-tabs`, `#tabbrowser-tabpanels`, `#zen-appcontent-wrapper`, `#browser`); `zen-compact-mode` and
    `zen-right-side` are still written where Zentral reads them; the Little Zen gate is still keyed on the attribute 1.25b actually ships
@@ -319,15 +306,14 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
    inside a panel, glance + `Cmd/Ctrl+1-9`, and compact mode with many tabs. One item is deliberately **not** patched: the addon-folder path has no
    `zen-glance-tab` guard (the tab-drag code does); a one-line guard is proposed in the doc but not applied, because nothing shows a glance tab
    reaching it today and a change without a failing test behind it is a guess.
-2. **[OWNER]** A capture with a Little Zen window open (paste `tools/console/window-gate.js` in the Browser Console): `location.href`, `windowtype`, `chromehidden`, `window.toolbar.visible`, the root
+2. **[OWNER]** A capture with a Little Zen window open (include Little Zen in the `live-check.js` inventory): `location.href`, `windowtype`, `chromehidden`, `window.toolbar.visible`, the root
    attributes, `window.opener`. The old plan already found that Little Zen exists on the Twilight channel and that its window type was still unconfirmed.
-3. **[ME]** Check the popup gate (`zentralWindowSkipReason`, loader and standalone shim) against the capture; add its signature if it is not skipped; test; keep failing open.
+3. **[AFTER CAPTURE]** Check the popup gate (`zentralWindowSkipReason`, loader and standalone shim) against the capture; add its signature if it is not skipped; test; keep failing open.
 4. **CSS audit complete (static).** Six standalone chrome sheets checked; full-pack runtime sheets are window-local. See `docs/zen-125b-compat-audit.md` and `tools/audit-window-css.cjs`. Actual startup cost still requires the live run.
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 5. TRANSLATION LEFTOVERS (Polish is the template; the Settings window and the status dots are done)
-- On-screen text of Video, RSS and Library outside their settings. **[ME]**
-- Settings window: switching back to English while the window stays open keeps the Polish until it is rebuilt. **[ME]**
+- **[OWNER]** Check the Video tools and playlist, RSS and Library labels in Polish. Check Polish → English with Settings open: the language observer rebuilds the open shell from English keys. Report the exact remaining untranslated label, if any.
 - A second language only if wanted (`docs/ADDING_A_LANGUAGE.md`, section 7). **[DECIDE]**
 
 ---------------------------------------------------------------------------------------------------------------------------
@@ -399,9 +385,6 @@ Where Zentral Notes is already ahead: calendar and reminders, Agenda folder, ver
 - Q15. Which of the zen-notes ideas in 3.2 do you want (tabs, live reload, Obsidian/Show in folder, rename = rename file, selection toolbar, Library view)?
 
 ## 9. THE ASSISTANT'S PROPOSALS
-- A **performance budget test** in the repo (maximum passes and root writes per reveal, no `setInterval` without a registry entry), so a regression fails a test.
 - A **baseline runner**: one console snippet that runs the standard routine, labels the run, and prints a one-table comparison with the previous runs stored in the profile.
-- Build the probe's frame sampler into Copy diagnostics as an optional, off-by-default "Frame health" section.
-- A short **"how to report a lag" card** in Settings > Logs & Diagnostics (probe + Copy diagnostics + the profiler link).
 - Ask the mod authors the requests in 1.4 (M1-M9) with the numbers, so the fix is upstream and the owner stops carrying patches.
 - After P2, re-measure the combination (runs A-C) before touching anything else.
