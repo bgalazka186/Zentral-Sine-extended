@@ -208,6 +208,33 @@
         "Probe",
         "State",
       ]);
+      // THE LEASE, NOT A COPY OF ITS RULES. The actor's `receiveMessage` throws
+      // "disabled: Experimental Video Bridge disabled in settings" for exactly these kinds
+      // unless the message carried the lease (`authorizeExperiments`), and the legacy
+      // frame-script path used to add it to every request. When these kinds moved onto the
+      // actor, `send()` forwarded the caller's data only -- so Ready, Probe, Preview, Health
+      // and both controls arrived without a lease and were all refused. The owner saw fifteen
+      // of those lines in one console paste, native/stream stopped at a stale-looking helper,
+      // and the preview fell through to the slow still-frame path.
+      // `tests/transport-lease-payload.test.cjs` reads this list out of the actor's own switch
+      // and fails if the two drift apart, so it cannot become a stale copy.
+      const LEASE_KINDS = new Set([
+        "Ready",
+        "Probe",
+        "Preview",
+        "Health",
+        "ControlPreview",
+        "ControlHealth",
+      ]);
+      // What the lease is made of. One expression, used by both channels.
+      function leasePayload() {
+        return deps.liveBridgeEnabled()
+          ? {
+              experimentalEnabled: !deps.experimentalBridgeDisabled(),
+              previewEnabled: deps.normalLivePreviewEnabled(),
+            }
+          : {};
+      }
       function actorBridge(browser) {
         return {
           async send(kind, data) {
@@ -217,30 +244,53 @@
             } catch (_) {}
             if (!global || global.isClosed) throw new Error("No content document for the player");
             const actor = global.getActor(deps.ACTOR);
-            const result = await actor.sendQuery(kind, data);
+            // The caller's fields first, the lease second: a caller can never set the two
+            // flags from outside, which is what makes the grant the parent's decision.
+            const payload = LEASE_KINDS.has(kind)
+              ? Object.assign({}, data, leasePayload())
+              : data;
+            const result = await actor.sendQuery(kind, payload);
             if (kind === "Control") deps.methodState.actor = "working (content replied)";
             return result;
           },
         };
       }
+      // The frame-script channel is gone from current Gecko: a browser's message manager is
+      // undefined there, so `bridge()` throws "Browser frame message manager unavailable".
+      // Falling back to it anyway replaced a real actor error with that sentence.
+      function hasFrameChannel(browser) {
+        try {
+          return typeof browser?.messageManager?.loadFrameScript === "function";
+        } catch (_) {
+          return false;
+        }
+      }
+      function actorFor(browser) {
+        try {
+          const global = browser?.browsingContext?.currentWindowGlobal || null;
+          if (!global || global.isClosed) return null;
+          if (typeof global.getActor !== "function") return null;
+          return global.getActor(deps.ACTOR) ? global : null;
+        } catch (_) {
+          return null;
+        }
+      }
       function query(browser, kind, data = {}) {
         // Actor first: it is the only channel that exists on every current build.
-        if (ACTOR_KINDS.has(kind)) {
-          let usable = false;
-          try {
-            usable = !!browser?.browsingContext?.currentWindowGlobal &&
-              !browser.browsingContext.currentWindowGlobal.isClosed;
-          } catch (_) { usable = false; }
-          if (usable) {
-            return actorBridge(browser).send(kind, data).catch((error) => {
-              // The document may have navigated between the check and the query.
-              if (String(error).includes("No content document") && typeof bridge === "function") {
-                return legacyQuery(browser, kind, data);
-              }
-              throw error;
-            });
-          }
+        const global = actorFor(browser);
+        if (global && (ACTOR_KINDS.has(kind) || !hasFrameChannel(browser))) {
+          return actorBridge(browser).send(kind, data).catch((error) => {
+            // The document may have navigated between the check and the query.
+            if (String(error).includes("No content document") && hasFrameChannel(browser)) {
+              return legacyQuery(browser, kind, data);
+            }
+            throw error;
+          });
         }
+        // `Preview`, `ControlPreview`, `ControlHealth` and `StopPreview` are implemented by the
+        // actor but were missing from `ACTOR_KINDS`, so on this build they were handed to
+        // `bridge()` and died with "Browser frame message manager unavailable" before any
+        // content code ran. Whenever an actor is there, it is asked first.
         return legacyQuery(browser, kind, data);
       }
       function legacyQuery(browser, kind, data = {}) {
@@ -281,12 +331,7 @@
               requestId,
               kind,
               ...data,
-              ...(deps.liveBridgeEnabled()
-                ? {
-                    experimentalEnabled: !deps.experimentalBridgeDisabled(),
-                    previewEnabled: deps.normalLivePreviewEnabled(),
-                  }
-                : {}),
+              ...leasePayload(),
             });
           } catch (error) {
             state.pending.delete(requestId);
@@ -333,11 +378,8 @@
           return limited(
             browser.browsingContext.currentWindowGlobal
               .getActor(deps.ACTOR)
-              .sendQuery(kind, {
-                ...data,
-                experimentalEnabled: !deps.experimentalBridgeDisabled(),
-                previewEnabled: deps.normalLivePreviewEnabled(),
-              }),
+              // One lease, one expression: the same helper the actor channel uses.
+              .sendQuery(kind, { ...data, ...leasePayload() }),
             kind === "Preview" || kind === "ControlPreview" ? 9000 : 1500,
             mode + " " + kind,
           );
