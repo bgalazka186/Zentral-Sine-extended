@@ -34,6 +34,12 @@ helper whose build differs ("helper-version: Stale helper"), and no restart can 
 different constants — the owner restarted into the same error for a whole round.
 `tests/video-build-contract.test.cjs` enforces it: one build string, one helper id, three files.
 
+**Edit the build string in `additional/video/build.json`, never in the three files by hand**, then
+run `node tools/sync-video-build.cjs` (or `--set <build>` to do both). The record is the only
+authority: a drifted source file is repaired from it, never obeyed, so a parent bumped on its own
+cannot rewrite the helpers to match the mistake. `--check` is safe to run anywhere and writes
+nothing.
+
 ## Feature lifecycle contract (instructions for future AI edits)
 
 Source: `loader/README.md` — Core schedules and owns work; features own behavior. Do not add feature-specific preferences, DOM selectors, visual changes or native patches to the scheduler. Existing sidebar geometry/appearance code is legacy ownership, not a pattern for new features.
