@@ -950,3 +950,61 @@ value once a second while playing (correct — it is the clock) plus `profile`/`
 state change. If the owner's next probe still shows a big `@title` count on an idle card, the next
 suspect is `decorateSiteHeader`/`syncSiteGroups`, not this path — that is a separate audit with
 its own test.
+
+---
+
+## 6l. Feature audit for an open-items list, found by reading the tree (owner asked, 2026-12-02)
+
+The owner's fourth point: *"search for more still open items that should be in todo like 'continue
+in video' button for when I watch video on youtube and I want to close the site without stopping
+listening to the video"*. Every row below was checked against the source **today**, not remembered.
+Status: **[have]** exists and works, **[half]** exists but does not do the owner's version,
+**[missing]** nothing in the tree, **[blocked]** needs a decision or a locked rule first.
+
+### 6l.1 "Continue in video" (the owner's own example)
+
+| # | Capability | State | Where / why |
+| :-- | :--- | :--- | :--- |
+| 1 | Pull a playing tab into the sidebar card (`↪`), pausing the original so it is not heard twice, then optionally unload it | **[have]** | `continueHere()` + `sleepOriginal()`; button title "Continue here" / "Continue live" |
+| 2 | Same, but **as the card opens**, not only from a button | **[missing]** | `canContinue()` requires `!watchItems.length && !window.ZentralMediaPlayer?.current`, i.e. the card must be empty. There is no "the tab I just closed was playing → take it" path |
+| 3 | Survive **closing the YouTube tab** without losing the video | **[half]** | the queue holds a *copy* in the embed once it owns the lease, so closing the source tab after `↪` is fine — but closing it **before** `↪` loses it, and nothing offers to take it over |
+| 4 | Automatic offer (a notice + one press) when a video tab is closed while playing | **[missing]** | `canContinue` is only ever read on refresh, so the offer appears only if the card is empty *and* the tab is still alive; a closing tab is gone before any refresh |
+| 5 | "Continue in video" from the tab's **context menu** (right-click a YouTube tab → play it in the sidebar) | **[missing]** | no tab-menu entry anywhere in `additional/video` |
+
+Proposed split (cheap → expensive):
+- **6l.1a [done]** A `TabClose`/`TabCloseRequested` observer that, when the closing tab is the
+  current source (or is a playing video and the card is empty), calls the existing `continueHere`
+  with the tab captured **before** it is removed. Reuses the whole proven handoff; no new setting,
+  no new allow-list entry. Test: a fake tab close mid-playback offers the video, a paused one does
+  not, and a second close does not double-take.
+
+  **Shipped:** `offerClosingVideo(tab)` runs in the existing `TabClose` branch **before**
+  `discoveryCache.delete`, reads the closing tab's video from the discovery cache (or from the
+  card's live `sources`), and refuses unless `canContinue(source)` agrees — so the offer cannot
+  out-promise the ↪ button. It is **one press**, not a popup: the existing ↪ becomes visible and
+  its title says *"Keep the video after the tab closes"*; the press runs `continueClosing()`, which
+  hands the captured source straight to the same `continueHere()`. `closeWatch()` and
+  `watchQueue.start()` both `clearClosingOffer()`, so an offer cannot outlive its source, and
+  `closeWatch` cancels the timer. Proof: `tests/tab-close-continue.test.cjs` (5 passed: where the
+  offer is made, that it shares the gate instead of copying its rules, that it is one press and
+  never plays anything by itself, that every path clears it, and that no new button appeared).
+  Red before the change: nothing offers a closing tab. 401/401.
+- **6l.1b** The tab context menu item, which is the discoverable version of the same action.
+  **[DECIDE]** one entry ("Play in sidebar") or two ("Play" / "Play audio only")?
+- **6l.1c** "Take the video out of a tab and close it" as one press, i.e. `↪` then
+  `sleepOriginal()` with the tab actually closed. Today the owner can do it in two presses and it
+  remembers the original tab; closing it is a separate decision because it is destructive.
+
+### 6l.2 Other open items found in the same pass
+
+| # | Item | State | Note |
+| :-- | :--- | :--- | :--- |
+| 6 | Video into a note ("Embed video", allow-listed, click to load) — `TODO 2.3` | **[missing]** | `"Embed video"` appears nowhere in `additional/notes`; the plan exists, the code does not |
+| 7 | Mini/lightweight player — `TODO 2.1` | **[blocked]** | needs the owner's Q9 answer (external mpv or in-browser); do not start before it |
+| 8 | A group becomes a playlist — `TODO 2.2` | **[half]** | `Play YouTube group` exists in the video module; the external Tab Groups 1.6 header entry point that the plan names has not been wired |
+| 9 | Picture-in-Picture of the *clone* | **[missing]** | the clone has its own enlarged window; Firefox's PiP is not used. Probably **not** wanted now that the big view exists — listed so it is a decision, not an omission |
+| 10 | The big window's resize knob is drawn but the picture stops drag on `Alt` | **[have, deliberate]** | 6j.6 closed this as the owner chose; listed so nobody re-opens it as a bug |
+| 11 | The idle `@title`/`@aria-label` writes the probe showed | **[have]** | fixed in 6k; the *next* probe is the check, and `decorateSiteHeader`/`syncSiteGroups` is the next suspect if a count survives |
+| 12 | `docs/perf-probe-2026-12-02.md` "video holds two content processes while idle" | **[open observation]** | not a defect yet: needs one measurement with the card closed vs open before it becomes a task |
+
+Rule for this section: a row only becomes a numbered task when it has a test that fails today.

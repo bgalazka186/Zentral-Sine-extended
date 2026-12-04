@@ -1432,5 +1432,8 @@
  "Smaller": "Mniejszy",
  "Bigger": "Większy",
  "Reset size and position": "Przywróć rozmiar i położenie",
- "Audio only: show the picture first": "Tylko dźwięk: najpierw pokaż obraz"
+ "Audio only: show the picture first": "Tylko dźwięk: najpierw pokaż obraz",
+ "Keep this video after the tab closes": "Zachowaj to wideo po zamknięciu karty",
+ "Keep the video after the tab closes": "Zachowaj wideo po zamknięciu karty",
+ "Keep the video": "Zachowaj wideo"
 }

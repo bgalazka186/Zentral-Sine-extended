@@ -531,7 +531,11 @@
           const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
           handoff.addEventListener("click",async ()=>{
             handoff.disabled=true;
-            try { if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
+            try {
+              // A tab that was just closed is the same button: the module knows which source it
+              // kept (6l.1a), and it is tried first because its tab is gone and cannot wait.
+              if (deps.hasClosingOffer?.()) { if (await deps.continueClosing?.()) return; }
+              if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
               deps.box._feedback.textContent=t("Transfer unavailable; check the original tab");
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
@@ -882,9 +886,18 @@
         );
         const count = deps.sources.length;
         if (deps.box._handoff) {
-          deps.box._handoff.hidden = !deps.canContinue(deps.current);
-          const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
-          if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
+          // A closing tab has already failed `canContinue` (it needs an empty card), so the offer
+          // is its own reason for the button to be visible -- and its own title, in words that
+          // say what happened rather than what the button usually does.
+          const offered = !!deps.hasClosingOffer?.();
+          deps.box._handoff.hidden = !(offered || deps.canContinue(deps.current));
+          const label = offered
+            ? t("Keep the video after the tab closes")
+            : deps.current?.data.live ? t("Continue live") : t("Continue here");
+          if (deps.box._handoff.title !== label) {
+            deps.box._handoff.title = label;
+            deps.box._handoff.setAttribute("aria-label", label);
+          }
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;

@@ -5923,7 +5923,11 @@ const __zentralEmbeddedLoader = (function () {
           const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
           handoff.addEventListener("click",async ()=>{
             handoff.disabled=true;
-            try { if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
+            try {
+              // A tab that was just closed is the same button: the module knows which source it
+              // kept (6l.1a), and it is tried first because its tab is gone and cannot wait.
+              if (deps.hasClosingOffer?.()) { if (await deps.continueClosing?.()) return; }
+              if(!await deps.continueHere() && deps.box?._feedback && !deps.disposed) {
               deps.box._feedback.textContent=t("Transfer unavailable; check the original tab");
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
@@ -6274,9 +6278,18 @@ const __zentralEmbeddedLoader = (function () {
         );
         const count = deps.sources.length;
         if (deps.box._handoff) {
-          deps.box._handoff.hidden = !deps.canContinue(deps.current);
-          const label = deps.current?.data.live ? t("Continue live") : t("Continue here");
-          if (deps.box._handoff.title !== label) deps.box._handoff.title = label;
+          // A closing tab has already failed `canContinue` (it needs an empty card), so the offer
+          // is its own reason for the button to be visible -- and its own title, in words that
+          // say what happened rather than what the button usually does.
+          const offered = !!deps.hasClosingOffer?.();
+          deps.box._handoff.hidden = !(offered || deps.canContinue(deps.current));
+          const label = offered
+            ? t("Keep the video after the tab closes")
+            : deps.current?.data.live ? t("Continue live") : t("Continue here");
+          if (deps.box._handoff.title !== label) {
+            deps.box._handoff.title = label;
+            deps.box._handoff.setAttribute("aria-label", label);
+          }
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
         const summary = deps.current?.data.live ? t("LIVE") : count === 1 ? "1 source" : `${count} sources`;
@@ -9603,6 +9616,10 @@ __zentralShim.register = function (def) {
           text: label => t(label),
           discoverOnce: () => discoverOnce(),
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
+          // The tab-closed offer (6l.1a): the sidebar's one button serves both, and only the
+          // offer knows which source to take, so the controller asks instead of deciding.
+          hasClosingOffer: () => !!closingOffer,
+          continueClosing: () => continueClosing(),
           get ACTOR() {
             return ACTOR;
           },
@@ -11405,7 +11422,7 @@ __zentralShim.register = function (def) {
           // Order matters: the panel is closed while its host still exists, so nothing is left
           // holding a detached surface.
           try { playQueue?.close(); } catch (_) {}
-          sleepOffer=null; unloadWatch();
+          sleepOffer=null; clearClosingOffer(); unloadWatch();
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
@@ -13043,7 +13060,7 @@ __zentralShim.register = function (def) {
             if (!entries.length || !enabled()) return false;
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
-            closeWatch(); watchSession++; watchItems = entries;
+            closeWatch(); clearClosingOffer(); watchSession++; watchItems = entries;
             // Poster state: the list is live, nothing is loaded and nothing eats a click.
             // `start(items, {autoplay:true})` is for console tools and the live test only.
             const autoplay = arguments[1]?.autoplay === true;
@@ -13186,6 +13203,70 @@ __zentralShim.register = function (def) {
             handoffBusy=false; if(!disposed && box) refreshCard();
           }
           return false;
+        }
+        // ---- THE TAB CLOSES, THE VIDEO STAYS (6l.1a, owner's "continue in video") ----------
+        // The owner: "when I watch video on youtube and I want to close the site without stopping
+        // listening to the video". `continueHere()` already does the hard part -- it proves the
+        // target is playing, waits for the copy to really play, aligns the clock, pauses the
+        // original and offers to unload it -- but it could only be started from the card's ↪
+        // button while the tab was still there. `TabClose` arrives BEFORE the tab is detached, so
+        // the handoff can reuse that exact path instead of a second implementation.
+        //
+        // What is deliberately NOT done here:
+        //   - no scan: the closing tab's video is taken from the discovery cache, which is what the
+        //     sidebar is already showing; a cache miss simply means no offer;
+        //   - no prompt: closing a tab is not the owner asking for a queue entry, so the offer is
+        //     ONE press on the card (the ↪ button, which becomes visible and titled for this), not
+        //     a popup he has to dismiss;
+        //   - nothing while the queue/preview already owns a player, while the card has a queue,
+        //     in a private/container tab, or for a muted/paused tab: those are `canContinue`'s
+        //     existing rules, reused rather than restated.
+        let closingOffer = null, closingOfferTimer = null;
+        function closingSource(tab) {
+          if (!tab?.linkedBrowser) return null;
+          const cached = (() => {
+            try { return discoveryCache.get(tab.linkedBrowser) || null; } catch (_) { return null; }
+          })();
+          const entries = Array.isArray(cached?.sources) ? cached.sources : [];
+          const hit = entries.find(s => s?.browser === tab.linkedBrowser && s?.data?.kind === 'video');
+          if (hit) return hit;
+          // The card's own live source is the same browser; reuse it so a close right after a
+          // scan does not depend on the cache surviving.
+          const live = sources.find(s => s?.browser === tab.linkedBrowser && s?.data?.kind === 'video');
+          return live || null;
+        }
+        function offerClosingVideo(tab) {
+          try {
+            if (!enabled() || disposed) return false;
+            const source = closingSource(tab);
+            const entry = source && handoffEntry(source);
+            if (!entry) return false;
+            // The same gate the ↪ button uses, so this cannot offer what the button would refuse.
+            if (!canContinue(source)) return false;
+            closingOffer = { source, at: Date.now() };
+            if (watchCard) {
+              watchCard.setAttribute('data-closing-offer', 'true');
+              if (watchCard._controls?.handoff) {
+                watchCard._controls.handoff.hidden = false;
+                watchCard._controls.handoff.title = t("Keep this video after the tab closes");
+                watchCard._controls.handoff.setAttribute('aria-label', watchCard._controls.handoff.title);
+              }
+              watchControls(t("Keep the video"));
+            }
+            return true;
+          } catch (error) { watchFailed('could not offer the closing video', error); return false; }
+        }
+        function clearClosingOffer() {
+          if (closingOfferTimer != null) { clearTimeout(closingOfferTimer); closingOfferTimer = null; }
+          closingOffer = null;
+          watchCard?.removeAttribute('data-closing-offer');
+        }
+        async function continueClosing() {
+          const offer = closingOffer;
+          if (!offer) return false;
+          clearClosingOffer();
+          // Same entry point, same proofs: the offer only decides WHICH source, never HOW.
+          try { return !!(await continueHere(offer.source)); } catch (_) { return false; }
         }
         async function sleepOriginal(permitted=()=>true) {
           const offer=sleepOffer; if(!offer) return false;
@@ -13349,8 +13430,12 @@ __zentralShim.register = function (def) {
             !tab?.soundPlaying
           )
             return;
-          if (event.type === "TabClose")
+          if (event.type === "TabClose") {
+            // Before the cache entry goes: the closing tab may be the video the owner wants to
+            // keep. This is the owner's "continue in video", the automatic half.
+            try { offerClosingVideo(tab); } catch (_) {}
             discoveryCache.delete(tab?.linkedBrowser);
+          }
           queueDiscovery(tab?.linkedBrowser);
         };
 
