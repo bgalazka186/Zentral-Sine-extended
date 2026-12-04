@@ -11104,6 +11104,25 @@ __zentralShim.register = function (def) {
         function closeWatch() {
           unloadWatch(); watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
         }
+        function shuffleUpcoming() {
+          // Fisher–Yates on the unplayed tail only. Neither the current lease nor
+          // the source group/note is touched, and Previous still follows history.
+          for (let i = watchItems.length - 1; i > watchIndex + 1; i--) {
+            const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
+            [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
+          }
+          watchControls();
+        }
+        function fillQueueList(ui) {
+          if (!ui.details.open) return;
+          const items = document.createDocumentFragment();
+          watchItems.forEach((entry, i) => {
+            const option = document.createElement('option'); option.value = String(i);
+            option.textContent = `${entry.watched ? '✓ ' : ''}${i+1}. ${entry.title}`;
+            items.append(option);
+          });
+          ui.list.replaceChildren(items); ui.list.value = String(watchIndex);
+        }
         function watchControls(status = '') {
           if (!watchCard) return;
           // Mount controls once. Next/Previous update the same focusable nodes and
@@ -11123,8 +11142,17 @@ __zentralShim.register = function (def) {
             const toggle = button('Play', () => watchBrowser ? unloadWatch() : playWatch(watchIndex));
             const next = button('Next', () => playWatch(watchIndex+1));
             button('Close queue', closeWatch);
-            watchCard.append(head, label, row);
-            ui = watchCard._controls = { position, label, prev, toggle, next };
+            const details = el('details', 'zvp-queue-details'), summary = el('summary', ''); summary.textContent = 'Playlist';
+            const list = el('select', ''); list.setAttribute('aria-label','Play a playlist item');
+            list.addEventListener('change', () => playWatch(Number(list.value)));
+            const mark = el('button', ''); mark.type = 'button';
+            mark.addEventListener('click', () => { const item = watchItems[watchIndex]; item.watched = !item.watched; watchControls(); });
+            const shuffle = el('button', ''); shuffle.type = 'button'; shuffle.textContent = 'Shuffle upcoming';
+            shuffle.addEventListener('click', shuffleUpcoming);
+            details.append(summary, list, mark, shuffle);
+            details.addEventListener('toggle', () => { if (details.open) fillQueueList(ui); else list.replaceChildren(); });
+            watchCard.append(head, label, row, details);
+            ui = watchCard._controls = { position, label, prev, toggle, next, details, list, mark, shuffle };
           }
           ui.position.textContent = `${watchIndex+1} / ${watchItems.length}`;
           ui.label.textContent = watchItems[watchIndex].title + (status ? ' · '+status : '');
@@ -11132,6 +11160,9 @@ __zentralShim.register = function (def) {
           ui.prev.disabled = !watchIndex;
           ui.next.disabled = watchIndex+1 >= watchItems.length;
           ui.toggle.textContent = watchBrowser ? 'Unload video' : 'Play';
+          ui.mark.textContent = watchItems[watchIndex].watched ? 'Mark unwatched' : 'Mark watched';
+          ui.shuffle.disabled = watchItems.length - watchIndex < 3;
+          fillQueueList(ui);
         }
         function playWatch(index) {
           if (!enabled() || !watchItems[index]) return false;
@@ -11151,7 +11182,7 @@ __zentralShim.register = function (def) {
             const mm = b.messageManager;
             if (mm) {
               const name = 'Zentral:QueueVideoEnded';
-              const ended = () => { if (b !== watchBrowser) return; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
+              const ended = () => { if (b !== watchBrowser) return; entry.watched = true; if (watchItems[index+1]) playWatch(index+1); else { unloadWatch(); watchControls('Finished'); } };
               mm.addMessageListener(name,ended); watchOff = () => { try { mm.removeMessageListener(name,ended); } catch (_) {} };
               const script = `addEventListener('ended', e => { if(e.isTrusted && e.target?.localName === 'video' && e.target.ended && !e.target.closest('.ad-showing')) sendAsyncMessage('Zentral:QueueVideoEnded'); }, true);`;
               if (!queueEndHooks.has(b)) {

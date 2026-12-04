@@ -1004,3 +1004,7 @@
 #zentral-video-watch-queue button:hover:not(:disabled) { background: color-mix(in srgb,currentColor 16%,transparent); }
 #zentral-video-watch-queue button:disabled { opacity: .45; }
 #zentral-video-watch-queue button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+#zentral-video-watch-queue .zvp-queue-details { order: 4; min-width: 0; font: 500 11px/1.4 system-ui; }
+#zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
+#zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
