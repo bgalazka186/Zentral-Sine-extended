@@ -50,6 +50,48 @@ What decides the fix:
 - CPU up in `fullscreen` and `cloneSize` unchanged → the cost is the embed's own resolution switch, and the answer is to
   cap or freeze the hidden embed while audio only is on, not to touch the clone.
 
+### 15F. THE ANSWER, from the owner's own numbers (2026-12-05, `tools/console/fullscreen-cost.min.js`, cleaned-up build)
+
+The owner ran all three phases; the third run's `{big, fullscreen, after}` object is the measurement this entry was
+waiting for. **Fullscreen doubles the CPU. Fullscreen does not touch one Zentral attribute.**
+
+| phase | median CPU | median MiB | median FPS | max frame gap | the four surfaces |
+| :-- | --: | --: | --: | --: | :-- |
+| `big` | **38.97 %** | 3781.9 | 179.8 | 27.9 ms | lease `queue`, audio-only **on**, `browsers: 2`, visible `zentral-video-preview-player`, `cardBig: false`, `cardFullscreen: false`, `previewExpanded: false`, document fullscreen **false**, `cloneSize: null` |
+| `fullscreen` | **153.45 %** | 3859.6 | 162.3 | 23.8 ms | identical, except `documentFullScreen: true` |
+| `after` | **42.34 %** | 3826.1 | 179.3 | 19.8 ms | identical to `big` again |
+
+**What that proves, and only that:**
+
+1. The jump is **+114.5 points, ×3.94**, and it is in **every one of the six samples** (149.3–158.1 %), not an outlier.
+2. It is **not** OW-154 and not a second surface: `browsers` stays 2, `visibleBrowsers` stays one name, and no Zentral
+   attribute changes on any sample of any phase. The probe watched exactly what the owner described (audio-only card)
+   and the card is **idle** in both states — because it is collapsed to the sidebar, where `data-enlarged` is false.
+3. RSS **+78 MB** and FPS **−17.5** with the same 2 processes, so the extra work is one existing renderer doing more,
+   not a new process or a new surface.
+4. `cardBig: false` in the `big` phase is a **fact about the run, not a bug**: the probe reports surface state, and the
+   owner's card was not in big-picture mode during it. So the `big` number is the **sidebar/queue** baseline, *not* the
+   "big picture is fine" state the owner described. The comparison that answers his report directly (big-card vs
+   big-card-fullscreen, clone present) is the run below.
+
+**What is left, and it is one paste:** the same three phases, called **without `await`** (the four install lines in the
+owner's paste are from the previous build), with the **big card opened first** and `cloneSize` expected non-null. The
+probe now also records, per sample, whether the document is visible, the preview's own reported mode/health, and the
+media element's decoded frame size and paused state — so the run says *which* picture is decoding large.
+
+**The two candidates, both still on the table and both fixable in this repo:**
+
+- **V1 — the document is genuinely fullscreen, i.e. one renderer is now presenting 1920×1080 every frame.** Fix:
+  never let fullscreen outlive the moment it is needed, and never give it a picture that is meant to stay hidden.
+- **V2 — fullscreen enables a second, hidden decoder.** This is the shape AGENTS.md already records for
+  the video actor: the same picker ran in both panes, and the fix was "frame is the authority" (only the visible frame
+  hosts a decoder). Under fullscreen the card and the preview may again both satisfy the "is this visible" test.
+
+**Next task (one, then measure):** `tools/console/fullscreen-cost.js` → `2026-12-06.1`, recording the preview's own
+`health()`/mode and the media element's `videoWidth×videoHeight`/`paused` per sample (so V1 and V2 are told apart from
+the paste alone), plus the instruction line telling the owner to open the big card first. Then the owner's rerun
+decides; no code that claims a fix until then. This entry stays at the top until its numbers land.
+
 ## Next up: OW-154, one video slot (first in execution order)
 
 Owner report after 3.5.1, four blocking regressions plus four new requests. All of it is one problem: **two players are on
@@ -2384,3 +2426,42 @@ claims to have fixed 14.8, and this entry says so rather than counting the 14.1 
 
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
+
+---
+
+## 15. OFf-chrome plan: the spike first, then small safe steps (owner asked it here, 2026-12-05)
+
+**Full plan: `docs/PLAN_SEPARATION.md`** (saved verbatim from the owner's paste, 497 lines, 30 tasks). This section is
+the queue entry: what runs, in which order, and what it must not overtake.
+
+**Why here and not at the end** (owner's instruction: *"somewhere in the middle after we fix bugs and do things that it
+will not affect and before items it will break 100%"*):
+
+| it goes after | because |
+| :-- | :-- |
+| the console-paste fix and the fullscreen CPU report (both above this line) | those are bugs in a shipped path; this plan measures, it does not repair |
+| §14.1–14.8's writer probes | the plan's T-W3 would re-run the same feature-cost probe, on code §14 is about to change; running T-W3 first would measure a tree that is about to move |
+| VQ (§VQ, done to VQ-2.9b) | the plan's T0.2 re-verifies symbols in the video module, so it wants VQ settled, not half-moved |
+
+| it goes before | because it would break it |
+| :-- | :-- |
+| **T-Q3** (lazy pseudo-tabs) | rewrites `addManagedPseudoTab`'s tab creation: any Notes work that assumes `discardBrowser` parking has to come after it |
+| **T-K5–K9** (worker facade + one function each) | edits the calendar's call sites, which §C1 (dead language route) and the ICS/agenda work sit in |
+| **T-W4/W5** (stopwatch, weather, date writers) | rewrites every write in `paintFace` and the two neighbours; any widget appearance task queued behind this plan would conflict |
+| **T-H1/H2** (hosted page) | the only lane here that changes how a panel gets its content — nothing else may be in flight when it lands |
+
+**Order inside the plan** (its own order, unchanged): Lane 0 (T0.1–T0.3, orientation, no code) → Lane S (T-S1…S11,
+snippets and one report, **stop and ask the owner after S11**) → Lane W (T-W1, W2 audits, then W3 measure; W4/W5 code
+only when the owner picks gaps) → Lane Q (Q0–Q2 read-only now, Q3/Q4 need the owner's "go") → Lane K and Lane H only
+after their gates pass and the owner says "go".
+
+**Rules that bind every task in it** (from the plan's own Task protocol, not negotiable): never edit
+`ZentralNotes.uc.js`, `ZentralNotes.css`, `*.standalone.uc.js`, `loader/standalone/*`, `zentral/upstream/*` or any
+`standalone.lock.json` except where a task names it; a new test must be shown failing first; the verify chain
+(`build-standalone --keep-version`, `--check`, `build-z-map --check`, `tests-baseline`, `check-settings-consistency`)
+after any change outside `docs/` and `tools/console/`; no polling, no `setInterval`; probes print counts and ids,
+never URLs, titles or note text.
+
+**Status: not started.** First task when this section becomes current: **T0.1** (baseline into
+`docs/hosted-spike-report.md`), then T0.2/T0.3, then T-S1. Nothing in `docs/PLAN_SEPARATION.md` has been executed yet —
+this entry exists so the plan is in the queue, not so it can be skipped.

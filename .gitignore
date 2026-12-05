@@ -25,6 +25,7 @@ docs/*
 !docs/PLAN_CODING_AGENT_FOLLOWUP_RESTORE.md
 !docs/video-audit-checklist.md
 !docs/PLAN_DIAGNOSTICS.md
+!docs/PLAN_SEPARATION.md
 !docs/ADDING_A_LANGUAGE.md
 !docs/MENU_BASELINE.md
 !docs/perf-results.md

@@ -158,7 +158,7 @@ var __zentralAutoClipboard = function (options) {
 };
 /* zentral-clipboard-prelude:end */
 var __pasteLog = __zentralAutoClipboard();
-const FULLSCREEN_COST_VERSION = "2026-12-05.2";
+const FULLSCREEN_COST_VERSION = "2026-12-06.1";
 // The browser window, whichever of the several doorways exists on this Gecko. Returns null instead of throwing, so a
 // wrong console gets one sentence rather than a stack.
 function windowFor() {
@@ -218,6 +218,52 @@ globalThis.fullscreenCost = function (phase) {
       })(),
       // The one self-rescheduling clock read; a second poll loop is what a doubling usually is.
       pollMs: w.ZentralVideoPreview?.queuePollIntervalMs?.() ?? null,
+      // WHICH picture is decoding, and how big. This is the evidence that tells the two candidates apart:
+      //   V1 one renderer presenting a bigger surface (document genuinely fullscreen) -> every size here is real
+      //   V2 a second, hidden decoder started by the transition -> a node with a frame size but no visible box, or the
+      //      preview's own health() reporting a picture the owner cannot see.
+      // Read-only: no pref, no DOM write, no actor request that changes state.
+      documentVisible: (() => { try { return w.document.visibilityState || null; } catch (_) { return null; } })(),
+      preview: (() => {
+        const api = w.ZentralVideoPreview;
+        if (!api || typeof api !== "object") return null;
+        const out = { mode: null, requested: null, fallbackReason: null, picture: null, error: null };
+        try { const s = api.surface?.(); if (s) { out.mode = s.renderer ?? null; out.requested = s.requested ?? null; out.picture = !!s.cloneHosts?.length; } } catch (e) { out.error = String(e).slice(0, 80); }
+        try { const a = api.audioOnlyProbe?.(); if (a?.preview) { out.mode = a.preview.mode ?? out.mode; out.requested = a.preview.requested ?? out.requested; out.fallbackReason = a.preview.fallbackReason || out.fallbackReason; out.picture = a.preview.picture ?? out.picture; } } catch (e) { out.error = out.error || String(e).slice(0, 80); }
+        return out;
+      })(),
+      // Every media element either surface owns, by size and paused state. A hidden one that is decoding is V2.
+      media: (() => {
+        const out = [];
+        const seen = new Set();
+        const add = (where, node) => {
+          if (!node || seen.has(node)) return;
+          seen.add(node);
+          let box = null;
+          try {
+            const v = node.querySelector?.("video");
+            box = v ? v.getBoundingClientRect() : null;
+          } catch (_) {}
+          out.push({
+            where,
+            w: node.videoWidth || 0,
+            h: node.videoHeight || 0,
+            paused: node.paused !== false,
+            readyState: node.readyState ?? null,
+            // The layout box tells "presented" from "decoded but not shown".
+            box: box ? { w: Math.round(box.width), h: Math.round(box.height) } : null,
+          });
+        };
+        for (const v of q("#zentral-video-watch-queue video, #zentral-video-preview video")) add("chrome", v);
+        for (const b of all) {
+          // A <browser> is a separate document; the only thing readable from here is its box.
+          let box = null;
+          try { box = b.getBoundingClientRect(); } catch (_) {}
+          out.push({ where: "browser", w: 0, h: 0, paused: null, readyState: null,
+            box: box ? { w: Math.round(box.width), h: Math.round(box.height) } : null });
+        }
+        return out;
+      })(),
     };
   };
   const settle = 4000;      // let a transition finish before the first sample
@@ -277,7 +323,8 @@ __pasteLog.hold("still setting up");
 console.log("[fullscreen cost] installed " + FULLSCREEN_COST_VERSION + " · console: " +
   (typeof Services === "undefined" ? "PAGE console (WRONG — use Browser Console, Ctrl+Shift+J)" : "browser") +
   " · window found: " + (windowFor() ? "yes" : "NO"));
-console.log("[fullscreen cost] 1) with the big card open, audio only, playing:   fullscreenCost('big')");
-console.log("[fullscreen cost] 2) press f/fullscreen, wait ~36 s:               fullscreenCost('fullscreen')");
-console.log("[fullscreen cost] 3) leave fullscreen, wait, then:                 fullscreenCost('after')");
+console.log("[fullscreen cost] 1) OPEN the big card first (its ⛶ button), audio only, playing:  fullscreenCost('big')");
+console.log("[fullscreen cost] 2) press f / the fullscreen button, wait ~36 s:                fullscreenCost('fullscreen')");
+console.log("[fullscreen cost] 3) leave fullscreen, wait, then:                              fullscreenCost('after')");
 console.log("[fullscreen cost] No await needed: each call prints its report when it finishes, and the last one is copied.");
+console.log("[fullscreen cost] The card must be BIG in all three phases: that is the state the owner reported as fine.");

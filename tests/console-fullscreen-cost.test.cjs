@@ -51,6 +51,18 @@ test("the three phases are stated, in order, with the wait between them", () => 
   assert.match(src, /36 s|~36/, "the owner is told how long one phase takes");
 });
 
+test("each sample records which picture is decoding, so V1 and V2 are told apart by the paste", () => {
+  // The owner's run showed CPU tripling with every surface attribute unchanged, so the next paste has to say WHICH
+  // picture grew: one renderer presenting a bigger surface (V1, genuine fullscreen) or a second decoder that the
+  // transition started (V2). Both are read-only: sizes, paused flags, and the preview's own report.
+  assert.match(src, /documentVisible:/, "the document's visibility is recorded per sample");
+  assert.match(src, /preview: \(\(\) => \{/, "the preview's own mode/picture report is recorded");
+  assert.match(src, /media: \(\(\) => \{/, "every media element and its layout box is recorded");
+  assert.match(src, /box: box \? \{ w: Math\.round\(box\.width\)/, "a decoded size without a visible box is the V2 signature");
+  // And it must stay read-only: a phase that turns pages, prefs or players would change what it measures.
+  assert.ok(!/requestFullscreen|setFullScreen|=\s*window\.fullScreen/.test(src), "the probe never enters or leaves fullscreen itself");
+});
+
 test("the instructions are held OFF the clipboard until a phase actually runs", () => {
   // The owner's failure: the prelude copied the four install lines and the clipboard held a manual instead of a report.
   // The rule the tool must follow: stay held, and copy explicitly when a phase finishes.
