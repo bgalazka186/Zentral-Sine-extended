@@ -928,6 +928,20 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which
   press reaches which handler, and whether the big card's own fullscreen control is wired at all. Any fix needs a test
   that fails on the current code.
+  **Done (two real defects, both in the source, both red-tested):**
+  1. **The delegation was dead code.** `queueFullscreen()` delegates to `window.ZentralVideoPreview?.enlarged`, but the
+     public surface built in `ZentralVideoPreview.uc.js` never had an `enlarged` key — the enlarge controller lives in
+     `ZentralVideoSidebar.js` and was never published. So every press took the fallback, which sets
+     `window.fullScreen` without a user gesture (refusable) while the card claimed `data-enlarged-fullscreen`: the button
+     said "fullscreen", the screen did not change. Fixed by publishing the controller (`deps.enlargedController` from
+     `publishEnlargeHandles()`, exposed as `get enlarged()`), so both enlarged surfaces use the one state machine.
+  2. **The geometry could never win.** `applyQueueBigRect()` sets `data-big-moved` on every enlarged card, and
+     `[data-enlarged][data-big-moved]` sets `left/top/width/height` with `!important`. The fullscreen rule carries fewer
+     attributes, so `100vw/100vh` never applied where the window was placed. Fixed by remembering the placement and
+     dropping `data-big-moved` while fullscreen lasts, restoring it (values included) on exit.
+  Also corrected: the exit path now undoes with the path that ENTERED (`_zvpFsDelegated`), so a fallback that entered is
+  not "undone" by toggling the controller INTO fullscreen. `tests/video-queue-fullscreen.test.cjs` is 8 passes; red when
+  `enlarged` is renamed, when the placement is not dropped, and when the exit ignores which path entered.
 
 - **VQ-6.13** [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
   no positions) and restore them as a poster-state queue at startup. Cleared when the queue closes.

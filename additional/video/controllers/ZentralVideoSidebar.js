@@ -103,6 +103,10 @@
       const publishEnlargeHandles = () => {
         deps.openEnlarged = () => enlarged.open?.();
         deps.closeEnlargedAction = () => enlarged.close?.();
+        // VQ-6.16: the controller ITSELF, not a wrapper. The queue card asks it for `toggleFullscreen()` so both enlarged
+        // surfaces share one fullscreen state machine (`ownedFullscreen`, the Escape order, the button's own title) --
+        // the reason the queue's delegation was dead code was that nobody published this.
+        deps.enlargedController = enlarged;
       };
       const enlarged = window.ZentralModuleLoader.create(
         "video/enlarge",

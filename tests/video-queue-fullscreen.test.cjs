@@ -183,6 +183,76 @@ test("VQ-3b.3: leaving the big view leaves fullscreen first", () => {
   assert.ok(previewAttr > exitAt, "and before the clone path clears its marker");
 });
 
+test("VQ-6.16 (owner: 'Pełny ekran in the big picture does not work'): the card's fullscreen is actually reachable", () => {
+  // WHY THIS TEST EXISTS. Two things break the owner's press, and neither is visible in the delegation tests above,
+  // because those hand the card a controller object that the real build never has.
+  //
+  // 1. The delegate. `queueFullscreen()` calls `window.ZentralVideoPreview?.enlarged?.toggleFullscreen()`. That object is
+  //    built in this file's public surface, and it does not carry `enlarged` -- the enlarge controller belongs to the
+  //    sidebar block and is never published onto it. So the call is always skipped and the fallback runs instead. The
+  //    fallback sets `window.fullScreen` for the window, which is not what "fullscreen for this picture" means, and on
+  //    a browser where a call without a user gesture is refused it does nothing at all while `data-enlarged-fullscreen`
+  //    claims otherwise: the card says it is fullscreen and the screen does not change.
+  const surface = slice("        window.ZentralVideoPreview = {", '        };\n        window.addEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);')
+  // `queueFullscreen()` looks up `window.ZentralVideoPreview?.enlarged`, so THAT name is the requirement -- a different
+  // property (or a wrapper that is not there) makes the delegation dead code again, silently.
+  assert.match(surface, /get enlarged\(\)\s*\{\s*\n\s*return enlargeController;/,
+    "the public surface publishes the enlarge controller as `enlarged`, the name the card reads");
+  // 2. The geometry. `applyQueueBigRect()` marks every enlarged card `data-big-moved`, which the CSS honours with
+  //    `left/top/width/height` and `!important`. The fullscreen rule does not carry `data-big-moved`, so it can never beat
+  //    that pair: the `100vw/100vh` rule is dead code while the window is placed. Fullscreen has to undo the placement
+  //    explicitly, or the card stays a placed window of its old size inside a fullscreen browser.
+  const fsRule = css.match(/#zentral-video-watch-queue\[data-enlarged-fullscreen\][^{]*\{([^}]*)\}/);
+  assert.ok(fsRule, "the fullscreen rule exists");
+  // The card's own handles are hidden in fullscreen; the same must be true of the placement that sizes it.
+  const movedRule = css.match(/#zentral-video-watch-queue\[data-enlarged\]\[data-big-moved\]\s*\{([^}]*)\}/);
+  assert.ok(movedRule, "the placed-window rule exists");
+  assert.match(movedRule[1], /left:\s*var\(--zvp-big-x/, "and it is the one that places the window");
+
+  // The behaviour, not just the source shape: a placed card must stop being placed while fullscreen lasts, and be put
+  // back exactly as it was. The card's own style bag is asserted, because that is what the CSS reads.
+  const placed = world({ controller: "none" });
+  placed.watchCard.setAttribute("data-big-moved", "true");
+  const bag = {
+    values: { "--zvp-big-x": "40px", "--zvp-big-y": "60px", "--zvp-big-w": "800px", "--zvp-big-h": "450px" },
+    getPropertyValue(k) { return this.values[k] ?? ""; },
+    setProperty(k, v) { this.values[k] = String(v); },
+  };
+  // The fixture's own `setAttribute` overwrites `style` with a string, so the bag is reinstalled right before the press.
+  placed.watchCard.setAttribute = function (n, v) { this.map.set(n, String(v)); this.style = bag; };
+  placed.watchCard.style = bag;
+  assert.equal(placed.api.queueFullscreen(true), true);
+  assert.equal(placed.watchCard.hasAttribute("data-big-moved"), false,
+    "the placement attribute is dropped, or the fullscreen rule can never win against it");
+  assert.equal(placed.watchCard.getAttribute("data-enlarged-fullscreen"), "true");
+  assert.equal(placed.api.queueExitFullscreen(), true);
+  assert.equal(placed.watchCard.getAttribute("data-big-moved"), "true", "and the placement is back afterwards");
+  assert.equal(bag.getPropertyValue("--zvp-big-w"), "800px", "with the size it had");
+
+  // Exiting must ask the SAME controller the enter path asked. The old exit test (`card._zvpFsOwned === undefined`) is
+  // only true when the fallback never ran, so it silently skipped the controller and left `window.fullScreen` on.
+  const both = world();                       // controller present, delegated both ways
+  both.api.queueFullscreen(true);
+  both.api.queueExitFullscreen();
+  assert.equal(both.calls.toggle, 2, "the controller switched it both ways, so the window state is symmetrical");
+
+  // The other half, which is the bug the symmetry would have introduced: if the FALLBACK entered (controller absent),
+  // the controller must not be asked on exit -- its own state is still false, so toggling would switch the window INTO
+  // fullscreen and leave it there after the picture left.
+  const fallbackThenController = world({ controller: "none" });
+  fallbackThenController.api.queueFullscreen(true);
+  assert.equal(fallbackThenController.scope.window.fullScreen, true, "the fallback entered");
+  const late = { toggleFullscreen: () => { late.calls = (late.calls || 0) + 1; } };
+  fallbackThenController.scope.window.ZentralVideoPreview = { enlarged: late };
+  fallbackThenController.api.queueExitFullscreen();
+  assert.equal(late.calls, undefined, "a controller that never entered is not asked to toggle");
+  assert.equal(fallbackThenController.scope.window.fullScreen, false, "and the fallback undoes its own switch");
+
+  // 3. Leaving the big view must also clear the placement, or the next open re-applies a fullscreen rect.
+  const bigBlock = slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {");
+  assert.match(bigBlock, /queueExitFullscreen/, "leaving the big view leaves fullscreen first (unchanged)");
+});
+
 (async () => {
   let passed = 0;
   for (const [name, fn] of tests) { await fn(); passed += 1; console.log("ok -", name); }

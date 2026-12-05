@@ -2362,6 +2362,12 @@
           set closeEnlargedAction(value) {
             closeEnlargedAction = value;
           },
+          get enlargedController() {
+            return enlargeController;
+          },
+          set enlargedController(value) {
+            enlargeController = value;
+          },
         });
         const video_ZentralVideoCaptionsAvailable =
           window.ZentralModuleLoader.load(
@@ -3283,6 +3289,9 @@
         // Set by the sidebar controller so the queue can open/close the same enlarged card
         // without a second copy of the enlarge controller.
         let openEnlarged = null, closeEnlargedAction = null;
+        // VQ-6.16: the enlarge controller itself, published by the sidebar block (`publishEnlargeHandles`) so the queue's
+        // fullscreen goes through the one state machine instead of a second copy of the ownership rule.
+        let enlargeController = null;
         let canvas = null;
         let caption = null;
         let playButton = null;
@@ -5332,6 +5341,23 @@
                 delegated = true;
               }
             } catch (_) {}
+            // Which path entered, so the exit knows which one to undo. Without this the two are guessed from
+            // `_zvpFsOwned`, which cannot tell "the controller entered" from "someone else was already fullscreen".
+            card._zvpFsDelegated = delegated;
+            // VQ-6.16: the placed-window rule (`[data-enlarged][data-big-moved]`: left/top/width/height with `!important`)
+            // is the one that sizes an enlarged card, and `applyQueueBigRect()` sets `data-big-moved` on EVERY enlarged
+            // card. The fullscreen rule carries fewer attributes, so it could never win -- the card stayed a placed
+            // window of its old size inside a fullscreen browser. Remember the placement, drop it while fullscreen
+            // lasts, and put it back on the way out.
+            card._zvpFsPlacement = {
+              moved: card.hasAttribute('data-big-moved'),
+              x: card.style?.getPropertyValue?.('--zvp-big-x') || '',
+              y: card.style?.getPropertyValue?.('--zvp-big-y') || '',
+              w: card.style?.getPropertyValue?.('--zvp-big-w') || '',
+              h: card.style?.getPropertyValue?.('--zvp-big-h') || '',
+              stage: card.style?.getPropertyValue?.('--zvp-big-stage-h') || '',
+            };
+            card.removeAttribute('data-big-moved');
             card.setAttribute("data-enlarged-fullscreen", "true");
             if (!delegated) {
               card._zvpFsOwned = !window.fullScreen;
@@ -5341,16 +5367,40 @@
           }
           let delegated = false;
           try {
+            // VQ-6.16: this condition is NOT symmetrical with the enter path, and must not be. `_zvpFsOwned` is only
+            // set by the fallback, so it says "the fallback switched the window". If that is what happened, asking the
+            // controller to TOGGLE would switch it INTO fullscreen (its own state is still false) and leave the window
+            // state on. So: delegate only when the delegation was what entered, and undo the fallback's own switch
+            // otherwise. The symmetric case -- controller present at both ends -- is covered by the test file.
+            // VQ-6.16: undo with the path that entered. `_zvpFsDelegated` is written by the enter path in this session;
+            // for a fullscreen that predates it, the old rule still holds (`_zvpFsOwned` means the fallback switched it).
             const controller = window.ZentralVideoPreview?.enlarged;
-            if (card._zvpFsOwned === undefined && controller && typeof controller.toggleFullscreen === "function") {
+            const enteredByController = card._zvpFsDelegated === true
+              || (card._zvpFsDelegated === undefined && card._zvpFsOwned === undefined);
+            if (enteredByController && controller && typeof controller.toggleFullscreen === "function") {
               controller.toggleFullscreen();
               delegated = true;
             }
           } catch (_) {}
           card.removeAttribute("data-enlarged-fullscreen");
+          // VQ-6.16: the placement comes back exactly as it was, attribute included -- fullscreen borrows the geometry,
+          // it does not consume it, so the next drag starts from the rect the owner left.
+          const placement = card._zvpFsPlacement;
+          card._zvpFsPlacement = null;
+          if (placement && placement.moved) {
+            card.setAttribute('data-big-moved', 'true');
+            try {
+              for (const key of ['x', 'y', 'w', 'h']) {
+                const value = placement[key];
+                if (value) card.style?.setProperty?.('--zvp-big-' + key, value);
+              }
+              if (placement.stage) card.style?.setProperty?.('--zvp-big-stage-h', placement.stage);
+            } catch (_) {}
+          }
           // Undo ONLY what this card set. A fullscreen the owner had for another reason survives.
           if (!delegated && card._zvpFsOwned) { try { window.fullScreen = false; } catch (_) {} }
           card._zvpFsOwned = undefined;
+          card._zvpFsDelegated = undefined;
           const saved = card._zvpFsRect;
           card._zvpFsRect = null;
           if (saved) {
@@ -7842,6 +7892,15 @@
           }),
           // Return the big preview to its sidebar card without touching the queue.
           closeEnlarged: () => closeEnlargedAction?.(),
+          // VQ-6.16 (owner: "Pełny ekran in the big picture does not work"). `queueFullscreen()` delegates to
+          // `window.ZentralVideoPreview?.enlarged?.toggleFullscreen()` -- the ONE state machine that owns
+          // `window.fullScreen` -- but nothing ever published that object here, so the call was always skipped and the
+          // card fell back to setting the window state itself: on a build where that is refused without a user gesture
+          // the card claimed fullscreen while the screen did not change. The controller is private to the sidebar
+          // block, which is why this is a handle and not an import.
+          get enlarged() {
+            return enlargeController;
+          },
           // Stop the preview's own receiver/clone. The queue calls this before it takes the
           // lease, so a clone and an embed can never be visible at the same time.
           stopPreviewSurface: () => { try { resetRendering(); return true; } catch (error) { watchFailed('could not stop the preview surface', error); return false; } },

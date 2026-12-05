@@ -113,7 +113,7 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/notes/ZentralNotes.css | 3060 | 6 | `.zentral-notes-sheet .zn-cal-drag-preview` |
 | additional/notes/ZentralNotes.css | 3069 | 8 | `.zentral-notes-sheet .zn-cal-drag-hint` |
 | additional/notes/ZentralNotes.css | 3082 | 4 | `.zentral-notes-sheet .zn-cal-resize-handle` |
-| additional/video/controllers/ZentralVideoSidebar.js | 221 | 5 | `"position:absolute;inset:0;z-index:5;background:var(--zl-video-canvas,` |
+| additional/video/controllers/ZentralVideoSidebar.js | 225 | 5 | `"position:absolute;inset:0;z-index:5;background:var(--zl-video-canvas,` |
 | additional/video/ZentralVideoPreview.css | 132 | 3 | `#zentral-video-preview .zentral-video-preview-subtitles` |
 | additional/video/ZentralVideoPreview.css | 300 | 2 | `#zentral-video-preview canvas` |
 | additional/video/ZentralVideoPreview.css | 303 | 1 | `#zentral-video-preview .zentral-video-preview-player` |
