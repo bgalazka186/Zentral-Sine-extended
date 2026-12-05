@@ -224,6 +224,10 @@ finished work and reports bugs himself.
 - **VQ-1.11** [ME] `playerURLAllowed` in `loader/ZentralMediaPlayer.js` accepts `embed/videoseries` and
   `embed/live_stream` (11 characters each). This is the second line of defence behind VQ-1.1: reject both literals there
   too. Test.
+  **[done 2026-12-05]** Satisfied by VQ-1.1's second gate, whose own test (`video-embed-id-guard`, "the managed player's
+  allow-list refuses a mode path — the second gate") already drove it. Verified here directly against the loader with
+  `?autoplay=1` appended, which is the shape the queue actually builds: `videoseries` and `live_stream` are refused,
+  a real 11-character id passes. No code change; the item is closed with the check rather than left to look unstarted.
 - **VQ-1.12** [ME] `watchEntry` URL robustness: `youtu.be/<id>/` (trailing slash) is rejected because `pathname.slice(1)`
   keeps the slash. Accept an optional trailing slash for `youtu.be`, `watch/`, and `www.youtu.be`; ignore tracking
   params (`si=`, `feature=`, `pp=`). Twitch `/<channel>/videos/<id>` and `/<channel>/clip/<slug>` get a reason code
