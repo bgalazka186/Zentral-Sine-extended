@@ -750,6 +750,13 @@ a card that is no longer inheriting chrome effects.
 - **VQ-3b.4** [ME] After 3b.3: the honest measurement, once, in one commit — `fullscreenCost('big')` / `('fullscreen')`
   / `('after')` on the big card with audio only **and** with the embed's own picture, both at rest and playing, reported
   in this file with the numbers. Nothing in 3b.3 may be called a performance fix before that paste exists.
+  **Tool ready 2026-12-06, measurement still owed:** `fullscreen-cost.js` is `2026-12-06.5` and now reads the QUEUE
+  CARD's own fullscreen (`data-enlarged-fullscreen` + its `.zvp-queue-fullscreen` button) per sample, and its
+  `fullscreen` phase **refuses** itself unless the card carried that attribute in every sample — before this a document
+  fullscreen from YouTube's own `f`, or the preview card, would have been reported under the queue card's name (the same
+  mislabelling the probe already suffered once). Replay harness gained `cardFullscreen`; `tests/console-fullscreen-cost`
+  14 passes, red when the new refusal is removed. **No number is claimed until the owner's paste arrives** (they cannot
+  test right now), and nothing above 3b.3 is described as a performance fix.
 
 ### Phase 4b. The group's ▶ play button must always be there (owner report, 2026-12-05)
 

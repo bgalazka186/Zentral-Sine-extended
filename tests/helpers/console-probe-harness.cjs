@@ -34,7 +34,11 @@ function startProbe(options = {}) {
   const source = fs.readFileSync(FILE, "utf8");
   const timers = [];
   const log = () => {};
-  const card = element(options.cardEnlarged ? { "data-enlarged": "true" } : {}, { w: 600, h: 340 });
+  // VQ-3b.4: the queue card's own fullscreen lives on the CARD (`data-enlarged-fullscreen`, set by setQueueBig/queueFullscreen).
+  const cardAttrs = {};
+  if (options.cardEnlarged) cardAttrs["data-enlarged"] = "true";
+  if (options.cardFullscreen) cardAttrs["data-enlarged-fullscreen"] = "true";
+  const card = element(cardAttrs, { w: 600, h: 340 });
   const previewAttrs = {};
   if (options.previewEnlarged) previewAttrs["data-enlarged"] = "true";
   if (options.documentFullScreen) previewAttrs["data-enlarged-fullscreen"] = "true";
@@ -49,7 +53,7 @@ function startProbe(options = {}) {
     ZentralMediaPlayer: { current: { owner: "queue" } },
     fullScreen: !!options.documentFullScreen,
     getComputedStyle: () => ({ display: "block" }),
-    ZentralVideoPreview: { surface: () => ({ renderer: "native", cloneHosts: [] }) },
+    ZentralVideoPreview: { surface: () => ({ renderer: "native", cloneHosts: [] }), enlarged: { toggleFullscreen: () => true } },
   };
   const sandbox = {
     console: { log, warn: log, error: log, info: log },

@@ -80,6 +80,11 @@ test("it reads BOTH elements that can be enlarged, and says which one is", () =>
   assert.match(src, /card\?\.hasAttribute\('data-enlarged'\)/, "the queue card is checked");
   assert.match(src, /previewBox:/, "the preview's own box is reported, so open-but-0x0 differs from closed");
   assert.match(src, /enlargeUi:/, "the card's own fullscreen control is reported, separately from YouTube's `f`");
+  // VQ-3b.4: the queue card's own fullscreen is read from the CARD, with its button's state, and the phase refuses
+  // itself when only the document (YouTube's `f`) or only the preview card was fullscreen.
+  assert.match(src, /queueFullscreen: \(\(\) => \{/, "the queue card's own fullscreen state is recorded per sample");
+  assert.match(src, /card\.querySelector\('\.zvp-queue-fullscreen'\)/, "and its button, which is a different element");
+  assert.match(src, /the queue card's own fullscreen \(data-enlarged-fullscreen\) was on in/, "the verdict names it");
 });
 
 test("a phase that measured the wrong state refuses itself", () => {
@@ -101,9 +106,15 @@ test("the verdict replays: no enlarge = REFUSED, preview enlarged = ok, still fu
   const preview = await runProbe({ phase: "big", previewEnlarged: true });
   assert.equal(preview.during.enlargedOn, "preview");
   assert.match(preview.verdict, /^ok:/);
-  const fullscreen = await runProbe({ phase: "fullscreen", previewEnlarged: true, documentFullScreen: true });
+  // VQ-3b.4: the `fullscreen` phase is the big QUEUE card's fullscreen, so it must be the card that carries the
+  // attribute. A run where only the preview or the document was fullscreen is refused -- that state is YouTube's own
+  // `f` or the preview card, and calling it the queue card's would be the same mislabelling this probe already suffered.
+  const previewOnly = await runProbe({ phase: "fullscreen", previewEnlarged: true, documentFullScreen: true });
+  assert.match(previewOnly.verdict, /REFUSED/, "the preview being fullscreen is not the queue card's fullscreen");
+  const fullscreen = await runProbe({ phase: "fullscreen", cardEnlarged: true, cardFullscreen: true, documentFullScreen: true });
+  assert.equal(fullscreen.during.queueFullscreen.attribute, true, "the card's own state is read");
   assert.match(fullscreen.verdict, /^ok:/);
-  const after = await runProbe({ phase: "after", previewEnlarged: true, documentFullScreen: true });
+  const after = await runProbe({ phase: "after", cardEnlarged: true, cardFullscreen: true, documentFullScreen: true });
   assert.match(after.verdict, /REFUSED/);
 });
 

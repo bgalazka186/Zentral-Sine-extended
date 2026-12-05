@@ -158,7 +158,7 @@ var __zentralAutoClipboard = function (options) {
 };
 /* zentral-clipboard-prelude:end */
 var __pasteLog = __zentralAutoClipboard();
-const FULLSCREEN_COST_VERSION = "2026-12-06.4";
+const FULLSCREEN_COST_VERSION = "2026-12-06.5";
 // The browser window, whichever of the several doorways exists on this Gecko. Returns null instead of throwing, so a
 // wrong console gets one sentence rather than a stack.
 function windowFor() {
@@ -245,6 +245,23 @@ globalThis.fullscreenCost = function (phase) {
         } catch (_) { return null; }
       })(),
       documentFullScreen: !!w.fullScreen || !!w.document.fullscreenElement,
+      // VQ-3b.3/VQ-3b.4: the queue card's OWN fullscreen button and state. The preview's `enlargeUi` below is the
+      // enlarged-preview card, a different surface: until this was read, a run of the big QUEUE card could pass the
+      // `fullscreen` phase verdict (the document was fullscreen) while nothing was known about the card's button.
+      queueFullscreen: (() => {
+        if (!card) return { present: false };
+        const button = card.querySelector('.zvp-queue-fullscreen');
+        const read = (node) => node ? {
+          present: true,
+          pressed: node.getAttribute('aria-pressed'),
+          label: node.getAttribute('title') || node.getAttribute('aria-label') || null,
+        } : { present: false };
+        return {
+          ...read(button),
+          attribute: card.hasAttribute('data-enlarged-fullscreen'),
+          cardBig: card.hasAttribute('data-enlarged'),
+        };
+      })(),
       // The clone is the preview's own <video>; if it has a frame size while fullscreen is on, it is still decoding.
       cloneSize: (() => {
         const v = preview?.querySelector('video');
@@ -356,6 +373,15 @@ globalThis.fullscreenCost = function (phase) {
             " samples — the phase did not cover one state. Re-run and leave fullscreen on for the whole phase.";
         if (phase === "after" && fs > 0)
           return "REFUSED (measured, not usable): the document was still fullscreen in " + fs + " sample(s).";
+        // VQ-3b.4: a phase is only "the card's fullscreen" if the CARD said so in every sample. The document being
+        // fullscreen can come from YouTube's own `f` inside the embed, which is a different picture and a different fix.
+        if (phase === "fullscreen") {
+          const cardFs = rows.filter(r => r.queueFullscreen?.attribute).length;
+          if (cardFs !== rows.length)
+            return "REFUSED (measured, not usable): the queue card's own fullscreen (data-enlarged-fullscreen) was on in " +
+              cardFs + "/" + rows.length + " samples — if the document was fullscreen instead, this run measured the " +
+              "embed's own fullscreen or the preview card, not the big queue card's button.";
+        }
         return "ok: one state for the whole phase (enlarged: " + enlarged + ", fullscreen samples: " + fs + "/" + rows.length + ")";
       })(),
       note: 'CPU is the whole browser process tree; one core = 100 %. Compare the three phases, not two runs. ' +
