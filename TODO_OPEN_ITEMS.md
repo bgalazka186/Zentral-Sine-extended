@@ -1333,7 +1333,7 @@ Order is the owner's order. Each block states the approach and what stops it.
   side is testable in node) → 12.3 the parent switches to it, the frame script stays until the owner's live check →
   12.4 owner live check on the four sites → 12.5 fold the frame script away (only after a clean live run).
 
-#### 12.1 Probe and phase-0 record — [done, `ad7af1c`]
+#### 12.1 Probe and phase-0 record — [done, `cb00d97`]
 - `tools/console/zen-css-probe.js` grew a `capabilities` block: `registerWindowActor` present?, `WindowGlobal.getActor`
   present?, and — the one that decides 12.2 — `typeof browsingContext.currentWindowGlobal.getActor("<a name that does
   not exist>")`: if asking for a missing actor returns `null` in the page's own process, a child actor can be attached
