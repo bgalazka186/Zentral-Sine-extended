@@ -11820,7 +11820,10 @@ __zentralShim.register = function (def) {
             return parts.length === 1 && ID.test(parts[0]) && !mode(parts[0]) ? "yt:" + parts[0] : null;
           }
           if (["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)) {
-            const id = url.pathname === "/watch"
+            // VQ-1.12: `/watch/` is the same page as `/watch`, so the path is compared without its trailing slash.
+            // Query parameters (`si`, `feature`, `pp`, `t`, `list`) are not identity and are not read here except `v`.
+            const path = url.pathname.replace(/\/$/, "") || "/";
+            const id = path === "/watch"
               ? (url.searchParams.get("v") || "")
               : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
             return ID.test(id) && !mode(id) ? "yt:" + id : null;

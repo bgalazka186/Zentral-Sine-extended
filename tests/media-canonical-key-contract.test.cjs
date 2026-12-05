@@ -48,6 +48,9 @@ const TABLE = [
   ["https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1", "yt:aaaaaaaaaaa", "embed URL"],
   ["https://www.youtube-nocookie.com/embed/aaaaaaaaaaa", "yt:aaaaaaaaaaa", "nocookie embed"],
   ["https://www.youtube.com/shorts/aaaaaaaaaaa", "yt:aaaaaaaaaaa", "short"],
+  ["https://www.youtube.com/watch/?v=aaaaaaaaaaa", "yt:aaaaaaaaaaa", "watch page with a trailing slash (VQ-1.12)"],
+  ["https://www.youtube.com/embed/aaaaaaaaaaa/", "yt:aaaaaaaaaaa", "embed with a trailing slash"],
+  ["https://www.youtube.com/shorts/aaaaaaaaaaa/", "yt:aaaaaaaaaaa", "short with a trailing slash"],
   ["https://www.youtube.com/live/aaaaaaaaaaa", "yt:aaaaaaaaaaa", "live permalink"],
   ["  https://youtu.be/aaaaaaaaaaa  ", "yt:aaaaaaaaaaa", "surrounded by whitespace"],
   // A channel is a channel regardless of case or www.

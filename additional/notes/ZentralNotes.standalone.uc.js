@@ -17191,7 +17191,10 @@ __zentralShim.register = function (def) {
         return parts.length === 1 && ID.test(parts[0]) && !mode(parts[0]) ? "yt:" + parts[0] : null;
       }
       if (["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)) {
-        const id = url.pathname === "/watch"
+        // VQ-1.12: `/watch/` is the same page as `/watch`, so the path is compared without its trailing slash.
+        // Query parameters (`si`, `feature`, `pp`, `t`, `list`) are not identity and are not read here except `v`.
+        const path = url.pathname.replace(/\/$/, "") || "/";
+        const id = path === "/watch"
           ? (url.searchParams.get("v") || "")
           : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
         return ID.test(id) && !mode(id) ? "yt:" + id : null;
@@ -17215,7 +17218,9 @@ __zentralShim.register = function (def) {
         if (parts.length !== 1) return null;
         id = parts[0];
       } else if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].includes(host)) {
-        if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
+        // VQ-1.12: same rule as `canonicalMediaKey` — a trailing slash is not a different page, and neither parser may
+        // be stricter than the other, or a note shows a player for a link the queue refuses (or the reverse).
+        if (url.pathname.replace(/\/$/, "") === "/watch") id = url.searchParams.get("v") || "";
         else {
           const m = /^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname);
           if (m) id = m[1];

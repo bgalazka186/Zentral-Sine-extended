@@ -217,6 +217,14 @@ finished work and reports bugs himself.
   keeps the slash. Accept an optional trailing slash for `youtu.be`, `watch/`, and `www.youtu.be`; ignore tracking
   params (`si=`, `feature=`, `pp=`). Twitch `/<channel>/videos/<id>` and `/<channel>/clip/<slug>` get a reason code
   (VQ-2.7), not a silent null. Test table. See also VQ-2.6.
+  **[done 2026-12-05]** Three parsers had the same hole and all three are fixed: `canonicalMediaKey` in Video, the copy
+  in Notes, and Notes' `parseYouTubeUrl` (used for embeds inside a note), which compared `pathname === "/watch"`
+  exactly. `youtu.be/X/`, `www.youtu.be/X/`, `youtube.com/watch/?v=X`, `embed/X/` and `shorts/X/` now all name the same
+  video. Tracking parameters were already ignored by the key, and a test now pins that (`si`, `feature`, `pp`, plus a
+  `list` that is not read). `tests/video-entry-url-shapes.test.cjs` (4 passes), and the new shapes were added to the
+  shared 39-address contract table so the two copies cannot drift again. Twitch `/<channel>/videos/<id>` answers
+  `bad-id` and a clip answers `clip` (VQ-2.7's vocabulary). `youtu.be/X/` was already accepted by the key — the failing
+  shape was `watch/`, which the old parser read as a path it did not recognise.
 - **VQ-1.13** [ME] The Notes embed's resume reporter (`startResumeReporting`, `ZentralNotes.uc.js`, about line 17745)
   stops for good after 3 failed reads (about 15 s). A slow start, a pre-roll ad or a minimised window means that embed
   never saves its position. Retry with backoff (5 s, 10 s, 20 s, then every 30 s) until the lease is released; at most
