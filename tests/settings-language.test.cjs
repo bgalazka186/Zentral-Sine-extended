@@ -91,6 +91,33 @@ test("every hand-built row's label and description (ZentralFeatureSettings.js) h
   const missing = handBuilt.filter((t) => !(t in pl) && !SAME.test(t));
   assert.deepEqual(missing, [], "untranslated rows: " + missing.map((t) => t.slice(0, 60)).join(" | "));
 });
+// §10.10, the owner's chosen scope: the video card's on-screen text is display-only and is translated through the
+// SAME table (`runtime.settingsText`). The dead-entry rule above already covered it in one direction (nothing in
+// pl.json may be unasked for). This is the other direction, and the one that matters for a person using the card in
+// Polish: every string the card can DRAW — button `title`/`aria-label` tooltips, the playlist rows, the notice line,
+// the method names — must have a Polish text. A missing one is silent in the UI (the English passes through), which is
+// why it needs a test and not a reading pass.
+test("every string the video card can draw has a Polish text (titles, tooltips, playlist rows, notices)", () => {
+  const videoFile = read("additional/video/ZentralVideoPreview.uc.js");
+  const literal = /\bt\(\s*"((?:[^"\\]|\\.)*)"/g;
+  const drawn = new Set();
+  for (const m of videoFile.matchAll(literal)) drawn.add(JSON.parse('"' + m[1] + '"'));
+  // The card's controls are icon-only: the words a person reads ARE `title`/`aria-label`, so the two `t()` calls that
+  // fill them (the iconTitles table and the per-control assignments) are the tooltips. Asserting they are in `drawn`
+  // keeps a future control from being wired with a literal that skips the table.
+  assert.match(videoFile, /const iconTitles = \{ prev:t\("Previous"\), play:t\("Play"\), next:t\("Next"\)/,
+    "the playlist buttons take their tooltips from t()");
+  assert.match(videoFile, /node\.title = title; node\.setAttribute\("aria-label", title\)/,
+    "and both the tooltip and the accessible name are set from that table");
+  assert.ok(drawn.size >= 50, "the card's whole vocabulary is read (" + drawn.size + " strings)");
+  for (const tooltip of ["Big queue view", "Save playlist to a note", "Close queue", "Reorder playlist",
+    "Move earlier", "Move later", "Mark watched", "Shuffle upcoming"]) {
+    assert.equal(drawn.has(tooltip), true, "a playlist tooltip is translated through t(): " + tooltip);
+  }
+  const missing = [...drawn].filter((text) => !(text in pl) && !SAME.test(text)).sort();
+  assert.deepEqual(missing, [], "the video card would draw English on a Polish profile: " + missing.join(" | "));
+});
+
 test("no Polish entry is dead: every key is a layout text, a schema text or a literal settingsText(...) argument", () => {
   const known = new Set();
   for (const c of layout.categories) { known.add(c.label); known.add(c.group); if (c.description) known.add(c.description); for (const s of c.sections) known.add(s.label); }
