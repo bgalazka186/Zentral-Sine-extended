@@ -3844,6 +3844,14 @@
           // A day of video is not a timestamp; treat it as noise rather than seeking past the end.
           return seconds > 86400 ? 0 : seconds;
         }
+        // VQ-2.4: a `watch?v=X&list=PL…` link names one video AND a playlist; the queue plays the video (a playlist
+        // player is VQ-9). Saying so once is the difference between "it obeyed" and "it lost 49 videos".
+        function playlistLinkNote(raw) {
+          let url; try { url = new URL(String(raw ?? '').trim()); } catch (_) { return false; }
+          const host = url.hostname.toLowerCase();
+          if (host !== 'youtube.com' && host !== 'www.youtube.com' && host !== 'm.youtube.com' && host !== 'music.youtube.com') return false;
+          return url.pathname === '/playlist' || !!url.searchParams.get('list');
+        }
         function watchEntry(item) {
           // VQ-2.7: the decision is `explainEntry`'s, and this function only builds the player URL for a verdict that
           // says yes. One list of hosts, one list of reserved paths, one reason vocabulary.
@@ -5742,6 +5750,10 @@
             // `start(items, {autoplay:true})` is for console tools and the live test only.
             const autoplay = arguments[1]?.autoplay === true;
             const ok = playWatch(0, autoplay ? undefined : false);
+            // VQ-2.4: one sentence, once, and only when a playlist link was actually part of what was queued. A batch
+            // from a site group is not a playlist link, so only the first entry's own address is asked.
+            if (ok && playlistLinkNote(items[0]?.url) && !items.some(item => item?.url && !playlistLinkNote(item.url)))
+              notifyQueue(t("Playlist link: playing this video only"));
             if (!ok && !watchCard) closeWatch(); // never strand an invisible queue that blocks the next request
             return ok;
           },
@@ -6637,6 +6649,7 @@
             queueAddNotice,
             queueNoteTitle,
             startSecondsFrom,
+            playlistLinkNote,
             pushHistory,
             popHistory,
             acceptQueueItems,

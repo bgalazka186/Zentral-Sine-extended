@@ -388,9 +388,18 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   `youtube.com/clip/…` answers `clip`. `tests/video-start-time.test.cjs` (7 passes).
 - **VQ-2.4** [ME] `watch?v=X&list=PL...`: play X only and show the one-line notice "Playlist link: playing this video
   only" until VQ-9 exists. `/playlist?list=` gets a reason code. See also §8 Q16.
+  **[done 2026-12-05]** `playlistLinkNote(url)` (pure, YouTube hosts only) and one notice from `start()`, shown only
+  when the batch is genuinely a playlist link rather than a site group. The sentence is in `pl.json`. `/playlist?list=`
+  already answers `playlist-url` from VQ-2.7. `tests/video-playlist-link-notice.test.cjs` (4 passes).
 - **VQ-2.5** [ME] Twitch: read `?t=1h2m3s` on VODs. Extend the reserved top-level paths with `dashboard moderator u team
   login signup embed clips bits gift redeem broadcast`, and remove the duplicate `jobs`. Test: no duplicates, every
   reserved name is rejected as a channel.
+  **[done 2026-12-05]** No code change was needed beyond what VQ-2.1 already did: the shared `MEDIA_KEY_TWITCH_RESERVED`
+  Set contains all twelve names the task lists, has no duplicate `jobs`, and `startSecondsFrom` reads `?t=1h2m3s` on
+  VODs (VQ-2.3 shipped the reader for both providers). A task that turns out to be already true still gets its test
+  (`tests/video-twitch-reserved.test.cjs`, 5 passes) and its TODO note, so "done" is backed by an assertion rather than
+  by a reading. The test walks all 38 reserved names, checks for duplicates in the source, and checks that a channel
+  page (`/<chan>/videos`, `/about`, `/schedule`) is still refused.
 - **VQ-2.6** [ME] Twitch clips (`clips.twitch.tv/<slug>`, `twitch.tv/<chan>/clip/<slug>`): add only if the managed player
   allow-list can take a clip embed host with a test. Otherwise give a "clip not supported" reason code. Do not weaken the
   allow-list. See also VQ-1.12.
