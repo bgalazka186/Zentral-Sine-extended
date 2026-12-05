@@ -293,6 +293,16 @@ finished work and reports bugs himself.
 
 - **VQ-2.1** [ME] Pure function `canonicalMediaKey(url)` in Video and in Notes (two copies) plus a contract test that runs
   the same URL table through both. Keys: `yt:<id>`, `tw:c:<channel lowercase>`, `tw:v:<id>`.
+  **[done 2026-12-05]** Two verbatim copies (Video sits at the top of its queue code, Notes just above
+  `parseYouTubeUrl`) and `tests/media-canonical-key-contract.test.cjs` (7 passes) runs one 36-address table through
+  both: they must agree with each other *and* with the table. Three findings while writing it:
+  (a) `videoseries` and `live_stream` are 11 characters, so the new function also accepted them until the mode set
+  was added — the same trap VQ-1.1 fixed, one layer down; (b) Notes' `parseTwitchUrl` accepted a one-word path as a
+  channel without consulting Twitch's reserved list, so a note embedding `twitch.tv/directory` built a player for a
+  channel that does not exist while the Video card refused the same link — it now asks `canonicalMediaKey`;
+  (c) a sixth test asserts the *verdict* rather than the text: whatever Notes can embed, the key must name.
+  `tests/helpers/boot-video.cjs` and `tests/helpers/read-video-source.cjs` are new (the seam is filled at the end of
+  the module's setup, so a suite has to call the registered `init()`), modelled on `ow-113-video-source-tab`.
 - **VQ-2.2** [ME] Dedupe by canonical key everywhere (start, add, `playlistNoteBody`, `noteQueueEntries`). The old
   raw-URL check treated `youtu.be/X` and `youtube.com/watch?v=X` as different videos. Pref
   `video.queue.allow_duplicates`, default off. A skipped duplicate shows the notice "Already queued".

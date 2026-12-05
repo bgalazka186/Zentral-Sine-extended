@@ -11705,6 +11705,44 @@ __zentralShim.register = function (def) {
           if (list.length <= MAX_QUEUE_ENTRIES) return { entries: list, dropped: 0 };
           return { entries: list.slice(0, MAX_QUEUE_ENTRIES), dropped: list.length - MAX_QUEUE_ENTRIES };
         }
+        // VQ-2.1: the identity of a playable thing, independent of the address shape that named it, so
+        // `youtu.be/X` and `youtube.com/watch?v=X` are ONE entry in a queue and one resume point.
+        // Standalone Notes and Video cannot import each other, so this function exists twice, verbatim, and
+        // `tests/media-canonical-key-contract.test.cjs` runs one URL table through both copies.
+        // It answers a key or null; saying WHY something is not playable is VQ-2.7's job.
+        const MEDIA_KEY_YOUTUBE_MODES = new Set(['videoseries', 'live_stream']);
+        // A one-word Twitch path is a channel unless it is one of Twitch's own pages; `/directory` is not a streamer.
+        const MEDIA_KEY_TWITCH_RESERVED = new Set(['about','bits','broadcast','clips','collections','creatorcamp',
+          'dashboard','directory','downloads','drops','embed','following','friends','gift','inventory','jobs','legal',
+          'login','messages','moderator','p','popout','prime','privacy','product','purchases','redeem','search',
+          'security','settings','signup','store','subscriptions','team','turbo','u','videos','wallet']);
+        function canonicalMediaKey(raw) {
+          let url;
+          try { url = new URL(String(raw ?? "").trim()); } catch (_) { return null; }
+          if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+          const host = url.hostname.toLowerCase();
+          const ID = /^[A-Za-z0-9_-]{11}$/;
+          // `videoseries` and `live_stream` are each 11 characters, so they pass every id test (VQ-1.1): they name a
+          // list player, not a video, and must not become a key either.
+          const mode = (id) => MEDIA_KEY_YOUTUBE_MODES.has(String(id || "").toLowerCase());
+          if (host === "youtu.be" || host === "www.youtu.be") {
+            const parts = url.pathname.split("/").filter(Boolean);
+            return parts.length === 1 && ID.test(parts[0]) && !mode(parts[0]) ? "yt:" + parts[0] : null;
+          }
+          if (["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)) {
+            const id = url.pathname === "/watch"
+              ? (url.searchParams.get("v") || "")
+              : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
+            return ID.test(id) && !mode(id) ? "yt:" + id : null;
+          }
+          if (["twitch.tv","www.twitch.tv","m.twitch.tv"].includes(host)) {
+            const segs = url.pathname.split("/").filter(Boolean);
+            if (segs.length === 2 && /^videos?$/.test(segs[0]) && /^\d{1,20}$/.test(segs[1])) return "tw:v:" + segs[1];
+            if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]) && !MEDIA_KEY_TWITCH_RESERVED.has(segs[0].toLowerCase()))
+              return "tw:c:" + segs[0].toLowerCase();
+          }
+          return null;
+        }
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (error) { watchFailed('unreadable item URL', error); return null; }
           if (u.protocol !== 'https:' || u.port || u.username || u.password) {
@@ -14366,6 +14404,7 @@ __zentralShim.register = function (def) {
         if (window.__zentralVideoTestSeam) {
           Object.assign(window.__zentralVideoTestSeam, {
             CAPTURE_RATES: [...CAPTURE_RATES],
+            canonicalMediaKey,
             captureRateTenths,
             captureIntervalMs,
             captureRateDescription,

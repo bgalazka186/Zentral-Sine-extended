@@ -2694,6 +2694,44 @@
     const TRANSCLUSION_VIDEO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:mp4|m4v|webm|ogv|ogg)$/i;
     // Only the HTTPS watch/short/embed forms on exact YouTube hosts are accepted. IDs are
     // validated before any embed URL is formed; arbitrary hosts never become frames.
+    // VQ-2.1: the identity of a playable thing, independent of the address shape that named it, so
+    // `youtu.be/X` and `youtube.com/watch?v=X` are ONE entry in a queue and one resume point.
+    // Standalone Notes and Video cannot import each other, so this function exists twice, verbatim, and
+    // `tests/media-canonical-key-contract.test.cjs` runs one URL table through both copies.
+    // It answers a key or null; saying WHY something is not playable is VQ-2.7's job.
+    const MEDIA_KEY_YOUTUBE_MODES = new Set(['videoseries', 'live_stream']);
+    // A one-word Twitch path is a channel unless it is one of Twitch's own pages; `/directory` is not a streamer.
+    const MEDIA_KEY_TWITCH_RESERVED = new Set(['about','bits','broadcast','clips','collections','creatorcamp',
+      'dashboard','directory','downloads','drops','embed','following','friends','gift','inventory','jobs','legal',
+      'login','messages','moderator','p','popout','prime','privacy','product','purchases','redeem','search',
+      'security','settings','signup','store','subscriptions','team','turbo','u','videos','wallet']);
+    function canonicalMediaKey(raw) {
+      let url;
+      try { url = new URL(String(raw ?? "").trim()); } catch (_) { return null; }
+      if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+      const host = url.hostname.toLowerCase();
+      const ID = /^[A-Za-z0-9_-]{11}$/;
+      // `videoseries` and `live_stream` are each 11 characters, so they pass every id test (VQ-1.1): they name a
+      // list player, not a video, and must not become a key either.
+      const mode = (id) => MEDIA_KEY_YOUTUBE_MODES.has(String(id || "").toLowerCase());
+      if (host === "youtu.be" || host === "www.youtu.be") {
+        const parts = url.pathname.split("/").filter(Boolean);
+        return parts.length === 1 && ID.test(parts[0]) && !mode(parts[0]) ? "yt:" + parts[0] : null;
+      }
+      if (["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)) {
+        const id = url.pathname === "/watch"
+          ? (url.searchParams.get("v") || "")
+          : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
+        return ID.test(id) && !mode(id) ? "yt:" + id : null;
+      }
+      if (["twitch.tv","www.twitch.tv","m.twitch.tv"].includes(host)) {
+        const segs = url.pathname.split("/").filter(Boolean);
+        if (segs.length === 2 && /^videos?$/.test(segs[0]) && /^\d{1,20}$/.test(segs[1])) return "tw:v:" + segs[1];
+        if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]) && !MEDIA_KEY_TWITCH_RESERVED.has(segs[0].toLowerCase()))
+          return "tw:c:" + segs[0].toLowerCase();
+      }
+      return null;
+    }
     function parseYouTubeUrl(raw) {
       let url;
       try { url = new URL(String(raw ?? "").trim()); } catch (_) { return null; }
@@ -2729,7 +2767,10 @@
       if (!["twitch.tv", "www.twitch.tv", "m.twitch.tv"].includes(host)) return null;
       const segs = url.pathname.split("/").filter(Boolean);
       if (!segs.length || segs.length > 2) return null;
-      if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]))
+      // VQ-2.1: one verdict for "is this playable". `canonicalMediaKey` is that verdict, and it knows Twitch's
+      // reserved top-level paths; this parser used to accept `/directory` as a channel and build a player for a
+      // streamer who does not exist, while the Video card refused the same link.
+      if (segs.length === 1 && canonicalMediaKey(url.href) === "tw:c:" + segs[0].toLowerCase())
         return { kind: "channel", channel: segs[0], label: segs[0] };
       if (segs.length === 2 && (segs[0] === "videos" || segs[0] === "video") && /^\d{1,20}$/.test(segs[1]))
         return { kind: "video", video: segs[1], label: "Twitch video " + segs[1] };
@@ -17564,7 +17605,7 @@
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        noteWatchEntries, collectNoteEmbeds, noteQueueEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, collectNoteEmbeds, noteQueueEntries, canonicalMediaKey, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
