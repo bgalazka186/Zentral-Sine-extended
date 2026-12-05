@@ -603,6 +603,13 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-3.1** [ME] A queue started by a user gesture (the group button, "Play embeds in Video", the ↪ button, a menu
   entry) opens the player immediately. The poster state only for: a restored queue, Game Mode, or an explicit
   `{poster:true}`. Test: gesture start opens a lease; `{poster:true}` does not.
+  **[done 2026-12-06]** One rule, `startWantsPlayback(opts)`, and the marker is the `source` descriptor every gesture
+  entry point already passed: `{source:{group}}` (site-group button), `{source:{noteTitle}}` (both Notes rows),
+  `{source:{tab}}` (the tab menu item and a pasted address). `{poster:true}`, `{restored:true}` and Game Mode
+  (`zen.workspace.zentral.boost.game_mode`, read live in try/catch) keep the poster; the console's `{autoplay:true}` is
+  unchanged. Notes changed from `{autoplay:true}` to the gesture marker, which is the owner-visible part of this fix:
+  "Play embeds in Video" used to open a poster. `tests/video-gesture-autoplay.test.cjs` (5 passes, red against the old
+  `arguments[1]?.autoplay` line with `{"group":"Watch later"} must open the player, not a poster`).
 - **VQ-3.2** [ME] Autoplay diagnostics: after each `openWatch`, within 3 clock reads, record
   `playing | paused-at-start | no-media` in `watchQueue.state().autoplay`. Log
   `[Zentral video] watch queue · autoplay blocked` once per session. Add it to `tests/console/live-video-test.js`.

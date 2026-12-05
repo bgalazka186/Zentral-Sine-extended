@@ -30650,10 +30650,13 @@
         // this note" and "this note's saved list"). A note whose only content is a list still gets the playlist row.
         if (queue && !n.trashed) {
           const queued = noteQueueEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
+          // VQ-3.1: these ARE the owner's gesture, so the queue must start playing. It says so with `source`, the
+          // same descriptor the Video module's own buttons pass — `{poster:true}`, a restore and Game Mode stay posters.
+          const gesture = { source: { noteTitle: n.title || "" } };
           if (queued.length)
-            items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(queued, { autoplay: true }) });
+            items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(queued, gesture) });
           if (queued.length > 1)
-            items.unshift({ icon: "play", label: "Play this playlist in Video", action: () => queue.start(queued, { autoplay: true }) });
+            items.unshift({ icon: "play", label: "Play this playlist in Video", action: () => queue.start(queued, gesture) });
         }
         return noteHeader.length ? [...noteHeader, ...items] : items;
       };

@@ -7,7 +7,7 @@
  *     which is the same reading `siteGroupTabUrl()` in the video module has always used for the site
  *     groups. Nothing here navigates, restores or reloads a tab.
  *
- * The queue is the existing one: `watchQueue.start([{url,title}], { autoplay: true })`, one entry. No
+ * The queue is the existing one: `watchQueue.start([{url,title}], { source: { tab } })`, one entry. No
  * second player and no second play path; the source is checked to prove it.
  */
 const assert = require("node:assert/strict");
@@ -102,8 +102,11 @@ test("the module wires the row into the real tab menu, and queues through the ex
   assert.match(video, /menu\.addEventListener\("popupshowing", onShowing\)/);
   assert.match(video, /item\.addEventListener\("command", onCommand\)/);
   assert.match(video, /tabPlay\?\.destroy\(\)/, "the row does not outlive the module");
-  // The command starts the queue that already exists — one entry, autoplay — and never builds a player.
-  assert.match(video, /watchQueue\.start\(result\.items, \{ autoplay: true \}\)/);
+  // The command starts the queue that already exists — one entry, and it plays — and never builds a player.
+  // VQ-3.1: "plays" is carried by the gesture marker, not by `autoplay` (which stays reserved for console tools), so
+  // the assertion is about the intent: a `source` descriptor on a `start()` call whose rule says "a gesture plays".
+  assert.match(video, /watchQueue\.start\(result\.items, \{ source: \{ tab:/);
+  assert.match(video, /function startWantsPlayback\(opts\)/);
   // A refusal reaches the owner as a sentence in the card's own notice line.
   assert.match(video, /notifyQueue\(t\(result\.reason\)\)/);
   // And it is optional: the module loads the part with `optional: true` and degrades to a grey row.

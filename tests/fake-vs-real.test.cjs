@@ -84,6 +84,13 @@ const REGISTRY = [
     answers: ['State', 'List', 'Control'],
   },
   {
+    file: 'tests/video-gesture-autoplay.test.cjs',
+    which: 'actor',
+    why: 'the poster rule: start() opens a lease or does not; the clock is only read after it',
+    answers: ['State', 'List', 'Control'],
+    controlActions: ['seek', 'toggle'],
+  },
+  {
     file: 'tests/queue-triage-notice.test.cjs',
     which: 'actor',
     why: 'the triage section reports what State answered',

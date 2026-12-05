@@ -13732,6 +13732,22 @@ __zentralShim.register = function (def) {
           watchControls();
           return watchAudioOnly;
         }
+        // VQ-3.1: WHO asked for the video decides whether the first entry starts by itself.
+        // A person pressed a button (a site group, "Play embeds in Video", "Play this tab in Video", a menu item,
+        // a pasted address) — that is a gesture, and a gesture must start playing. A restored queue, Game Mode and
+        // an explicit `{poster:true}` must NOT: the first of those would play at startup, and Game Mode's whole point
+        // is a poster. The marker is the `source` descriptor each gesture entry point already passes, so this is a
+        // rule about callers that exist, not a new flag invented here.
+        const GESTURE_SOURCES = ['group', 'noteTitle', 'tab'];
+        function startWantsPlayback(opts) {
+          if (!opts || typeof opts !== 'object') return false;
+          if (opts.poster === true) return false;
+          if (opts.autoplay === true) return true;          // console tools and the live check
+          if (opts.restored === true) return false;         // VQ-6.13's restore says so itself
+          // Game Mode is Boost's preference, read live and guarded: a missing pref (or Boost not loaded) is "off".
+          try { if (Services.prefs.getBoolPref('zen.workspace.zentral.boost.game_mode', false)) return false; } catch (_) {}
+          return GESTURE_SOURCES.some(key => typeof opts.source?.[key] === 'string');
+        }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
           mount();
@@ -13920,10 +13936,10 @@ __zentralShim.register = function (def) {
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
-            // Poster state: the list is live, nothing is loaded and nothing eats a click.
-            // `start(items, {autoplay:true})` is for console tools and the live test only.
-            const autoplay = arguments[1]?.autoplay === true;
-            const ok = playWatch(0, autoplay ? undefined : false);
+            // VQ-3.1: the owner's gesture starts playing; only a restore, Game Mode or an explicit `{poster:true}`
+            // keeps the poster. Before this, every entry point except the console's `{autoplay:true}` opened on a
+            // poster, so a button the owner pressed looked like it had done nothing until a second click.
+            const ok = playWatch(0, startWantsPlayback(arguments[1]) ? undefined : false);
             // VQ-2.4: one sentence, once, and only when a playlist link was actually part of what was queued. A batch
             // from a site group is not a playlist link, so only the first entry's own address is asked.
             if (ok && playlistLinkNote(items[0]?.url) && !items.some(item => item?.url && !playlistLinkNote(item.url)))
@@ -14890,7 +14906,9 @@ __zentralShim.register = function (def) {
             const result = tabPlayApi.planTabPlay(tab, { store: sessionStore(), eligible: item => !!watchEntry(item) });
             // A refusal is said out loud in the card's own notice line, never silently dropped.
             if (!result.ok) { notifyQueue(t(result.reason)); return; }
-            if (!watchQueue.start(result.items, { autoplay: true })) notifyQueue(t("Player unavailable"));
+            // VQ-3.1: a menu item pressed by the owner is a gesture, so it starts playing (not `autoplay`, which is
+            // reserved for console tools); the marker names the tab so the poster rule can see a gesture.
+            if (!watchQueue.start(result.items, { source: { tab: String(tab?.label || "tab") } })) notifyQueue(t("Player unavailable"));
           };
           menu.addEventListener("popupshowing", onShowing);
           item.addEventListener("command", onCommand);
@@ -14917,7 +14935,8 @@ __zentralShim.register = function (def) {
           playAddress: (raw) => {
             const result = tabPlayApi?.planAddressPlay(raw, { eligible: item => !!watchEntry(item) });
             if (!result?.ok) return result?.reason || "No address to play";
-            return watchQueue.start(result.items, { autoplay: true }) ? "" : t("Player unavailable");
+            // VQ-3.1: a pasted address is the owner's gesture too.
+            return watchQueue.start(result.items, { source: { tab: "address" } }) ? "" : t("Player unavailable");
           },
           // The queue registers the same window actor the capture bridge uses, because its
           // clock and every transport control read that actor. Published so the card that
