@@ -33,7 +33,13 @@ Do not claim a fix here without the probe's number. This entry is not "done" unt
 
 **Reading done (2026-12-05), and the one fact that matters:** the card has **no fullscreen of its own** — `ZentralVideoPreview.uc.js`
 has no `requestFullscreen`, no `setFullScreen`, no `mozRequestFullScreen`; `data-enlarged-fullscreen` exists only in the
-standalone build. So `f` and "the fullscreen button" are **YouTube's own**, inside the embed. In audio only the queue hides
+standalone build. **CORRECTION 2026-12-06:** the second half was right, the first half was wrong and is corrected here so
+no fix is built on it — `additional/video/controllers/ZentralVideoEnlarge.js:196-227` has had its **own** fullscreen all
+along (`window.fullScreen = true/false` + `data-enlarged-fullscreen` on the preview box, `ownedFullscreen` remembering
+who set it, `ZentralVideoPreview.css:628` for its geometry), and VQ-3b.3 has now given the big queue card a door into that
+same path. So the owner's `f` may well have been the card's own button, and the "two fullscreen entry points" risk was
+real and is now closed: one state machine, two surfaces asking it. The report is still not "done" — the measurement is
+VQ-3b.4's paste (probe `2026-12-06.5`). So `f` and "the fullscreen button" are **YouTube's own**, inside the embed. In audio only the queue hides
 its own picture and hands the picture to the cloned preview, while the embed keeps playing (it owns the clock and the
 sound). That means **two decode paths are alive at once by design**, and `f` makes YouTube switch to its largest video
 variant inside the embed — so the small hidden embed that was decoding a cheap stream starts decoding a 1080p one, on
