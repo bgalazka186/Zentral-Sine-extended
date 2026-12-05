@@ -97,6 +97,15 @@ the ≡ button opens the big queue view instead, so the controls are always reac
 item URL`, `item is not a plain https video page`, `no supported player for this page`, `player could not open the entry`,
 `playlist view unavailable`) is logged once as `[Zentral video] watch queue · …`, so the `zent` console filter shows it.
 
+**What the card says about the current entry.** One state, three answers, and the sentence plus the buttons both come
+from it: **playing** (or nothing decided yet); **waiting for a click** when the embed loaded but its autoplay was blocked
+— that is not a failure, the ▶ is highlighted and the card says “Press play to start this video”; and **this video cannot
+play here** when the embed has no video element at all (unavailable, region or age blocked, embedding refused), which
+offers Retry and opening the original site. A stream with no duration is **live**; with
+`video_preview.live_max_minutes` above 0 (default 0, wait forever) a stream that never starts becomes
+**this stream did not start in time**, logged once, so one dead channel cannot hold the queue forever. `state()` reports
+the same word (`entryState`), so a paste says what the card showed instead of re-deriving it.
+
 **One Browser Console paste for the live test (Ctrl+Shift+J).** `tests/console/live-video-test.js` is the single paste that covers this feature end to end: state, the `zent`-visible failure log, the big-video playlist controls, the one-player rule, the active-entry invariant and a bounded CPU/memory row (at rest vs. with the test player live). It opens and closes no tab, writes no preference, prints no URL or tab title, and stops itself after 90 s; anything it starts is closed again. Read the last line: `RESULT: n pass, m fail, k skip`, where a skip names what was missing. Two older, narrower pastes are still available: `tools/console/live-check.js` for the whole pack's state report, and `tools/console/video-ab.js` for the full-site vs. embedded comparison (about three minutes, opens temporary tabs, keep an inconclusive result as inconclusive).
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.

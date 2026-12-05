@@ -3626,6 +3626,8 @@
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
         // VQ-3.3: the browser whose context was already told about the owner's activation, so it is asked once per player.
         let watchActivationFor = null;
+        // VQ-5.1/VQ-5.3: when this entry's player opened, for the live limit (a stream has no clock to be late against).
+        let watchOpenedAt = 0;
         const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
@@ -4590,6 +4592,83 @@
         // The Big button must never promise a picture it cannot show. In audio only the queue
         // card has no picture; there is something to enlarge only if the preview can draw the
         // clone, which is exactly what `enterBigPreview()` requires.
+        // VQ-5.1: ONE ENTRY STATE, ONE WORD, THREE ANSWERS.
+        //
+        // The card used to explain itself from two independent poll counters (`watchPollCount > 3` = "no element",
+        // `> 6` = "element but no clock"), so "Player did not start" meant two different failures and a video that was
+        // merely PAUSED AT 0 waiting for a click reported the same sentence as one that cannot play here at all. The
+        // decision is now a function of what the player reported, and everything that has to say something reads it:
+        //
+        //   poster          no player open (a queue sitting on its poster) — not a state, the absence of one
+        //   ok              playing, or a player whose own report is not in yet
+        //   paused-at-start AUTOPLAY BLOCKED: loaded, waiting for a click. NOT a failure; press play.
+        //   live            no finite duration (a stream). Distinct from "ok at 0 s" on purpose.
+        //   failed:<why>    no-media | live-expired | unreachable — each with a sentence and, where it can help, Retry.
+        //
+        // `live-expired` is VQ-5.3's trigger (an offline channel, or a stream that never starts) folded in here: the
+        // limit is read live, so a pref change needs no restart, and 0 means "wait forever".
+        function queueLiveLimitSeconds() {
+          try {
+            const minutes = Number(Services.prefs.getIntPref('zen.workspace.zentral.video_preview.live_max_minutes', 0));
+            return Number.isFinite(minutes) && minutes > 0 ? minutes * 60 : 0;
+          } catch (_) { return 0; }
+        }
+        function entryState() {
+          if (!watchBrowser && !watchLease) return { kind: 'poster', reason: null };
+          const autoplay = watchAutoplay?.result || null;
+          if (autoplay === 'no-media') return { kind: 'failed:no-media', reason: 'no-media' };
+          if (autoplay === 'paused-at-start') return { kind: 'paused-at-start', reason: null };
+          const duration = Number(watchState.duration);
+          // An element that says it is playing while its clock never moves is the old `> 6 polls` case, and it is a
+          // failure — but the count is a settling signal HERE, inside the one function that decides, not a message
+          // source in two places.
+          if (autoplay === 'playing' && !(Number(watchState.time) > 0) && !(duration > 0) && watchPollCount > 6)
+            return { kind: 'failed:unreachable', reason: 'unreachable' };
+          const live = autoplay === 'playing' && !Number.isFinite(duration);
+          if (live) {
+            const limit = queueLiveLimitSeconds();
+            // A stream has no clock to be "late" against, so the limit is measured from when this entry opened.
+            const elapsed = Math.max(0, Number(watchOpenedAt) ? (Date.now() - watchOpenedAt) / 1000 : 0);
+            if (limit > 0 && elapsed > limit) return { kind: 'failed:live-expired', reason: 'live-expired' };
+            return { kind: 'live', reason: null };
+          }
+          return { kind: 'ok', reason: null };
+        }
+        // One console line per entry, for a failure the state reports -- the sentence itself is the card's, so the
+        // owner's console and the card can never disagree. `watchFailed` is already the single log call.
+        function announceEntryState() {
+          const state = entryState();
+          if (!entryStateFailed(state) || watchPosterWarned) return false;
+          watchPosterWarned = true;
+          if (state.kind === 'failed:unreachable')
+            watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount, element: true });
+          else if (state.kind === 'failed:live-expired')
+            watchFailed('live did not start', { host: 'embed', polls: watchPollCount, limitSeconds: queueLiveLimitSeconds() });
+          else
+            watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount });
+          return true;
+        }
+        function entryStateFailed(state) {
+          const name = state?.kind || entryState().kind;
+          return typeof name === 'string' && name.startsWith('failed:');
+        }
+        // ▶ is offered for a player that exists and can be started by pressing play — and NOT for one that is not there:
+        // a play button on a video that refused to load is a button that lies.
+        function entryStatePlaysOnPress(state) {
+          const name = state?.kind || entryState().kind;
+          return name === 'paused-at-start';
+        }
+        function entryStateNotice(state) {
+          const name = state?.kind || entryState().kind;
+          switch (name) {
+            case 'paused-at-start': return t("Press play to start this video");
+            case 'failed:no-media': return t("This video cannot play here");
+            case 'failed:live-expired': return t("This stream did not start in time");
+            case 'failed:unreachable': return t("Player did not start");
+            case 'live': return t("Live");
+            default: return '';
+          }
+        }
         function syncBigAvailability() {
           const card = watchCard;
           if (!card) return false;
@@ -5283,15 +5362,11 @@
             if (!media) {
               // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
               recordAutoplay('no-media', false);
-              // No video element at all (embedding refused, region block, ad wall): the
-              // owner must be told once and offered a way out, not left with a blank slot.
-              if (watchPollCount++ > 3 && !watchPosterWarned) {
-                watchPosterWarned = true;
-                notifyQueue(t("Player did not start"));
-                // One line the owner can read in the browser console; the referrer is left
-                // exactly as it is until we know what the embed itself reports (Error 153?).
-                watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount });
-              }
+              // VQ-5.1: the sentence and the buttons are the card's job (watchControls reads the state). What happens
+              // here is one console line per entry, for the owner's paste.
+              watchPollCount++;
+              announceEntryState();
+              watchControls();
               return;
             }
             // VQ-3.3: the embed has a video now, so ask Gecko to carry the owner's activation into its browsing context.
@@ -5340,17 +5415,15 @@
               watchState.paused = media.paused;
               schedulePoll();      // a paused player is read less often
             }
-            if (!watchState.time && !watchState.duration && watchPollCount++ > 6 && !watchPosterWarned) {
-              watchPosterWarned = true;
-              notifyQueue(t("Player did not start"));
-              // Same single line: the element is there, the clock is not.
-              watchFailed('embed did not start', { host: 'embed', referrerSet: true, polls: watchPollCount, element: true });
-            }
+            watchPollCount++;
+            announceEntryState();
             watchControls();
           }).catch(() => { watchPollBusy = false; });
         }
         function attachTransport(lease) {
           detachTransport();
+          // VQ-5.3: the live limit counts from here, so "this stream never started" has a start to measure from.
+          watchOpenedAt = Date.now();
           if (!lease?.browser) return;
           // One cheap read to learn the media id before the first press.
           refreshQueueClock();
@@ -5389,6 +5462,7 @@
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
+          watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
           watchActivationFor = null;
           watchPosterWarned = false; watchEnded = false;
@@ -5719,6 +5793,19 @@
             ui.audio.title = audioTitle;
             setIfChanged(ui.audio, 'aria-label', audioTitle);
           }
+          // VQ-5.1: a video that is waiting for a click shows a ▶, prominently -- pressing it is the fix. The poster's
+          // own play button keeps its own path; this is the transport row's, so the owner never has to find the poster.
+          try {
+            if (ui.play) {
+              const plays = entryStatePlaysOnPress(state);
+              setIfChanged(ui.play, 'data-entry-plays-on-press', plays ? 'true' : null);
+              const playTitle = plays ? t("Press play to start this video") : t("Play");
+              if (ui.play.getAttribute('title') !== playTitle) {
+                ui.play.title = playTitle;
+                setIfChanged(ui.play, 'aria-label', playTitle);
+              }
+            }
+          } catch (_) {}
           // The ⚙ exists only where it can change something (see hasSurfaceSwitch).
           setFlag(ui.source, 'hidden', !ready || !hasSurfaceSwitch(entry));
           setIfChanged(ui.source, 'aria-pressed', String(watchYouTubeControls));
@@ -5749,14 +5836,21 @@
           // A notice is one line in normal flow, with the one action that fixes it.
           const text = ui.noticeText || ui.notice.querySelector('.zvp-queue-notice-text');
           const resync = ui.resync;
+          // VQ-5.1: the sentence and the buttons come from the entry STATE, never from a poll counter and never from
+          // matching on the sentence itself. A notice the caller passed still wins (it is a live answer to what the
+          // owner just did), but a stalled player no longer manufactures "did not start" on its own.
+          const state = entryState();
+          const stateText = entryStateNotice(state);
           // A provider navigation is a notice with one fix, not a silent queue edit.
-          const message = diverged ? t("Playing a different video") : (watchNotice || '');
+          const message = diverged ? t("Playing a different video") : (watchNotice || stateText || '');
           if (text.textContent !== message) text.textContent = message;
           setFlag(ui.notice, 'hidden', !message);
-          // Retry / open-site belong to a failure, not to a provider navigation.
-          const failing = !diverged && !!message && /unavailable|did not start/i.test(message);
+          // Retry / open-site belong to a failure, not to a provider navigation and not to a video that is merely paused.
+          const failing = !diverged && entryStateFailed(state);
           setFlag(ui.retry, 'hidden', !failing);
           setFlag(ui.openSite, 'hidden', !failing);
+          // The state is visible on the card itself, so a screenshot says which of the three answers it is.
+          setIfChanged(watchCard, 'data-entry-state', state.kind);
           setFlag(resync, 'hidden', !diverged);
           // The undo is offered with its own sentence, and only while it is pending.
           setFlag(ui.undo, 'hidden', !queueUndo);
@@ -6096,6 +6190,9 @@
             providerUI: !!watchYouTubeControls,
             // VQ-3.2: `{result, reads}` for the entry that is open, `null` when nothing was opened (a poster queue).
             autoplay: watchAutoplay,
+            // VQ-5.1: the one word the card draws — `poster | ok | paused-at-start | live | failed:<why>` — so a paste
+            // reports what was shown instead of re-deriving it from three counters.
+            entryState: entryState(),
             diverged: watchDiverged() }),
           poll: () => refreshQueueClock(),
           playlist: {

@@ -795,13 +795,30 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 
 ### Phase 5. Failed, live and dead items
 
-- **VQ-5.1** [ME] Entry state `ok | failed:<reason> | live`. Distinguish `no-media` (unavailable, region, age or
+- **VQ-5.1** [done 2026-12-06] [ME] Entry state `ok | failed:<reason> | live`. Distinguish `no-media` (unavailable, region, age or
   embedding blocked) from `paused-at-start` (autoplay blocked: show ▶ prominently, not a failure). Fixes the false
   "Player did not start" for a video that is merely paused at 0. See also VQ-1.19, VQ-1.20.
+
+  **Done:** `entryState()` in `ZentralVideoPreview.uc.js` answers `poster | ok | paused-at-start | live |
+  failed:no-media | failed:live-expired | failed:unreachable`; `entryStateNotice`, `entryStateFailed` and
+  `entryStatePlaysOnPress` are the only readers, so the sentence, the Retry/open-site buttons, the ▶ highlight and the
+  console line cannot disagree. The card carries the word as `data-entry-state`, and `state().entryState` reports it, so a
+  paste says what was shown. The two poll-count notice sites (`> 3` no element, `> 6` element without a clock) are gone;
+  the counter survives only inside `entryState()` as the settling signal for `failed:unreachable`, and one
+  `announceEntryState()` does the single `watchFailed` line per entry. `paused-at-start` is NOT a failure: it shows
+  "Press play to start this video" and a highlighted ▶. `tests/video-entry-state.test.cjs` (7 passes; red when
+  paused-at-start is treated as a failure and red when the notice-text regex comes back).
 - **VQ-5.2** [ME] Pref `video.queue.skip_failed_after` seconds (0 = off, default off; options 5, 10, 20). Skipped entries
   show ⚠ and are not marked watched.
 - **VQ-5.3** [ME] Live items (duration not finite): pref `video.queue.live_max_minutes` (0 = wait forever, default 0).
   When the limit passes, advance. This also covers an offline Twitch channel. See also VQ-1.27.
+  **Half done with VQ-5.1 (2026-12-06):** the *state* half exists — `queueLiveLimitSeconds()` reads
+  `zen.workspace.zentral.video_preview.live_max_minutes` live (0 = forever, no restart needed), `watchOpenedAt` is set
+  when the transport attaches, and the entry becomes `failed:live-expired` ("This stream did not start in time", one
+  `live did not start` console line) once the limit passes. Shipped as a real pref: schema row + `preferences.json`
+  text twin + `standalone.json` `preferenceOrder` + `layout.json` order + pl.json. **Still owed here: the ADVANCE** —
+  when the state is `failed:live-expired` the queue should move to the next item once, with the skipped entry marked ⚠ and
+  NOT watched. That needs the same one-shot rule as VQ-5.2 and will land with it.
 - **VQ-5.4** [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
 
 ### Phase 6. Easier playlist management
