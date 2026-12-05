@@ -119,6 +119,11 @@ absent rather than empty.
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.
 
+**Copy the queue.** Two small icons: **⧉** copies the queue as Markdown (`1. [title](url)`, brackets in a title escaped),
+**⛓** copies bare URLs, one per line, for whatever only accepts links. Both copy the whole queue as it stands —
+duplicates included, order as shown — and neither touches playback or the network. A title with no URL is a line without
+a link in Markdown and is absent from the URL list, which says how many entries it copied.
+
 **Sleep timer.** ☾ cycles **off → after this item → 15 → 30 → 60 min**, and it is a one-shot timeout, never an interval:
 each value cancels the one before it, so two timers can never race, and closing the queue cancels whatever was armed.
 "After this item" is checked by the end-of-video path before it advances — the queue stops there instead of rolling on.

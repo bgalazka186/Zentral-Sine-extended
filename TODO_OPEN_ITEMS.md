@@ -866,7 +866,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   item" is consulted by the end-of-video path via `queueSleepAllowsAdvance()` and spends itself — the queue stops
   instead of rolling into the next title. `tests/video-skip-failed.test.cjs` is 11 passes; red when the stop is ignored
   and red when minutes are read as seconds. The timer lives in memory only.
-- **VQ-6.11** [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
+- **VQ-6.11** [done 2026-12-06] [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
+  **Done:** one pure pair of formatters (`queueCopyText('markdown'|'urls')`) and one write
+  (`queueCopyToClipboard`, the tree's own `nsIClipboardHelper` helper); two small icons **⧉** / **⛓** in the second row,
+  each with its hover title. Markdown is `1. [title](url)` with `[ ] \` escaped (a `[live]` title would otherwise close
+  the link text); a title with no URL is a line without a link. URL mode is bare links, one per line, duplicates kept,
+  order as shown, and it reports how many it copied. Nothing here pauses playback, reaches the network or keeps a copy.
+  `tests/video-skip-failed.test.cjs` is 12 passes; red when the escape is dropped and red when URL mode falls back to
+  titles. pl.json: five titles.
 - **VQ-6.12** [done 2026-12-06] [ME] The card shows "⏭ <title of next item>" on one line (truncated), plus the `2 / 7` position.
   **Done:** `queueNextLine()` beside `queuePosition()`; a `.zvp-queue-next` line under the transport row, created hidden and
   shown only while a next entry exists (the last item shows no line at all, not an empty one); CSS truncates it with

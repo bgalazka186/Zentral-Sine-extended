@@ -195,6 +195,49 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.11: the queue copies as Markdown or as bare URLs, and the paste is the queue", () => {
+  const pasted = [];
+  const scope = {
+    watchItems: [
+      { title: "One", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa" },
+      { title: "Two [live]", url: "https://youtu.be/bbbbbbbbbbb?t=30" },
+      { title: "Three", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa" },   // a duplicate must stay
+      { title: "Four" },                                                         // no URL: Markdown only
+    ],
+    watchIndex: 0,
+    notifyQueue: (m) => { scope.notice = m; },
+    // The product writes through the same helper the rest of the tree uses; the fake records the bytes it was given,
+    // so the assertion is about the pasted text, not about a function having been called.
+    Components: {
+      classes: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (t) => pasted.push(t) }) } },
+      interfaces: { nsIClipboardHelper: {} },
+    },
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.11: COPY THE QUEUE.", "        // VQ-6.10: THE SLEEP TIMER.") +
+    "\n({ queueCopyText, queueCopy })", scope);
+
+  const lines = api.queueCopyText("markdown").split("\n");
+  assert.equal(lines.length, 4, "every entry, duplicates included");
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0], "1. [One](https://www.youtube.com/watch?v=aaaaaaaaaaa)", "number, title, link");
+  assert.equal(lines[1], "2. [Two \\[live\\]](https://youtu.be/bbbbbbbbbbb?t=30)",
+    "a bracket in a title is escaped, or it ends the link early");
+  assert.equal(lines[3], "4. Four", "a title without a URL is still a line, not an empty link");
+
+  const urls = api.queueCopyText("urls").split("\n");
+  assert.equal(urls.length, 3, "URL mode lists the entries that have a URL");
+  assert.deepEqual(urls, [
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+    "https://youtu.be/bbbbbbbbbbb?t=30",
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+  ], "bare URLs, one per line, no titles, duplicates kept");
+  // Two small icons in the second row, each with its own hover title.
+  assert.match(file, /copyMd\.dataset\.zvpAction = 'copy-markdown'/, "the Markdown icon exists");
+  assert.match(file, /copyUrls\.dataset\.zvpAction = 'copy-urls'/, "and the URL one");
+  assert.match(file, /copyMd\.title = t\("Copy queue as Markdown"\)/, "with a hover title that explains it");
+});
+
 test("VQ-6.10: the sleep timer is one one-shot timeout, cycles off → item → 15 → 30 → 60, and is cancelled", () => {
   const cancelled = [];
   const armed = [];

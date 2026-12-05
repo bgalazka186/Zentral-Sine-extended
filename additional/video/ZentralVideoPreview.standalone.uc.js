@@ -12026,6 +12026,49 @@ __zentralShim.register = function (def) {
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.11: COPY THE QUEUE. Two formats, one pure pair of formatters and one write: Markdown for a chat or a
+        // note, bare URLs for whatever only accepts links. Nothing here reaches the network, keeps a copy of the queue
+        // anywhere, or touches playback -- a copy that paused the video would be a worse feature than no copy.
+        function queueEntryUrl(entry) {
+          const url = entry && (entry.url || entry.src);
+          return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+        }
+        function queueEntryTitle(entry) {
+          const title = String(entry && entry.title || '').replace(/\s+/g, ' ').trim();
+          return title || t("Untitled");
+        }
+        function queueCopyText(format) {
+          const lines = [];
+          for (let i = 0; i < watchItems.length; i++) {
+            const entry = watchItems[i];
+            if (!entry) continue;
+            const url = queueEntryUrl(entry);
+            const title = queueEntryTitle(entry);
+            if (format === 'urls') { if (url) lines.push(url); continue; }
+            // Markdown: brackets and backslashes in the title are escaped, or "[live]" closes the link text early.
+            const label = title.replace(/([\\\[\]])/g, '\\$1');
+            lines.push(url ? `${lines.length + 1}. [${label}](${url})` : `${lines.length + 1}. ${label}`);
+          }
+          return lines.join('\n');
+        }
+        function queueCopyToClipboard(text) {
+          if (!text) return false;
+          try {
+            Components.classes["@mozilla.org/widget/clipboardhelper;1"]
+              .getService(Components.interfaces.nsIClipboardHelper).copyString(text);
+            return true;
+          } catch (_) { return false; }
+        }
+        function queueCopy(format) {
+          const text = queueCopyText(format);
+          const count = text ? text.split('\n').length : 0;
+          const ok = queueCopyToClipboard(text);
+          // The notice is the whole feedback: a small icon cannot change shape to say "copied" without lying about it.
+          try {
+            notifyQueue(ok ? t("Copied to the clipboard") : t("Could not copy the queue"));
+          } catch (_) {}
+          return ok ? count : 0;
+        }
         // VQ-6.10: THE SLEEP TIMER. One one-shot timeout, never an interval, and never two at once: each change arms the
         // new deadline and cancels the old id first. `off -> item -> 15 -> 30 -> 60 -> off` is the whole control, because
         // five buttons on a 175 px sidebar would cost more room than the feature is worth. "item" means "stop when the
@@ -13788,6 +13831,15 @@ __zentralShim.register = function (def) {
           const close = button('','✕',() => closeWatch(),'close');
           // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
           const sleep = button('','☾',() => queueSleepCycle(),'sleep');
+          // VQ-6.11: two small icons, Markdown and bare URLs. Their whole explanation is the hover title.
+          const copyMd = button('','⧉',() => queueCopy('markdown'),'copy-markdown');
+          copyMd.dataset.zvpAction = 'copy-markdown';
+          copyMd.title = t("Copy queue as Markdown");
+          copyMd.setAttribute('aria-label', copyMd.title);
+          const copyUrls = button('','⛓',() => queueCopy('urls'),'copy-urls');
+          copyUrls.dataset.zvpAction = 'copy-urls';
+          copyUrls.title = t("Copy queue as URLs");
+          copyUrls.setAttribute('aria-label', copyUrls.title);
           // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
           // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
           const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');
@@ -13908,7 +13960,7 @@ __zentralShim.register = function (def) {
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
