@@ -13,7 +13,15 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const src = fs.readFileSync(path.join(root, "tools/console/fullscreen-cost.js"), "utf8");
 let passed = 0;
-const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+const sync = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+// An async test must finish before the summary line, or a failure would print after "N passed".
+const pending = [];
+const test = (name, fn) => {
+  const result = fn();
+  if (result && typeof result.then === "function") { pending.push(result.then(() => { passed++; console.log("ok -", name); })); return; }
+  passed++; console.log("ok -", name);
+};
+const finishWhenIdle = async () => { await Promise.all(pending); };
 
 test("it is a probe: no tab is opened, selected, unloaded or reloaded", () => {
   for (const forbidden of ["gBrowser.addTab(", ".loadURI(", "SessionStore.", "gBrowser.removeTab(", ".reload(",
@@ -63,6 +71,42 @@ test("each sample records which picture is decoding, so V1 and V2 are told apart
   assert.ok(!/requestFullscreen|setFullScreen|=\s*window\.fullScreen/.test(src), "the probe never enters or leaves fullscreen itself");
 });
 
+test("it reads BOTH elements that can be enlarged, and says which one is", () => {
+  // The owner's three runs all reported cardBig:false with no other enlarge signal, because this probe read only the
+  // queue card. `data-enlarged` is set on the *preview* box by video/enlarge (ZentralVideoEnlarge.js:220,:410) and the
+  // queue card carries its own for the big-picture view; a probe that reads one of them can label a real state wrongly.
+  assert.match(src, /enlargedOn: \[/, "the report names which element is enlarged");
+  assert.match(src, /preview\?\.hasAttribute\('data-enlarged'\)/, "the preview box is checked");
+  assert.match(src, /card\?\.hasAttribute\('data-enlarged'\)/, "the queue card is checked");
+  assert.match(src, /previewBox:/, "the preview's own box is reported, so open-but-0x0 differs from closed");
+  assert.match(src, /enlargeUi:/, "the card's own fullscreen control is reported, separately from YouTube's `f`");
+});
+
+test("a phase that measured the wrong state refuses itself", () => {
+  // Numbers from the wrong state are worse than no numbers: the owner's three 'big' runs were the sidebar baseline and
+  // looked like a data point about big picture. The report now carries a verdict that has to be ok: for use.
+  assert.match(src, /verdict: \(\(\) => \{/);
+  assert.match(src, /REFUSED \(measured, not usable\): no picture is enlarged/);
+  assert.match(src, /if \(phase === "after" && fs > 0\)/);
+});
+
+test("the verdict replays: no enlarge = REFUSED, preview enlarged = ok, still fullscreen after = REFUSED", async () => {
+  // Red-first, against the real one-line probe: with only the preview carrying `data-enlarged` (the real code path,
+  // ZentralVideoEnlarge.js:410) the "big" phase must be usable, and an empty window must refuse itself. The earlier
+  // version of this probe read only the queue card, which is how three real runs got labelled as the wrong state.
+  const { runProbe } = require("./helpers/console-probe-harness.cjs");
+  const none = await runProbe({ phase: "big" });
+  assert.equal(none.during.enlargedOn, "none");
+  assert.match(none.verdict, /REFUSED/);
+  const preview = await runProbe({ phase: "big", previewEnlarged: true });
+  assert.equal(preview.during.enlargedOn, "preview");
+  assert.match(preview.verdict, /^ok:/);
+  const fullscreen = await runProbe({ phase: "fullscreen", previewEnlarged: true, documentFullScreen: true });
+  assert.match(fullscreen.verdict, /^ok:/);
+  const after = await runProbe({ phase: "after", previewEnlarged: true, documentFullScreen: true });
+  assert.match(after.verdict, /REFUSED/);
+});
+
 test("the instructions are held OFF the clipboard until a phase actually runs", () => {
   // The owner's failure: the prelude copied the four install lines and the clipboard held a manual instead of a report.
   // The rule the tool must follow: stay held, and copy explicitly when a phase finishes.
@@ -96,4 +140,4 @@ test("the prelude copies are still in sync with the tool", () => {
     [path.join(root, "tools/apply-console-clipboard.cjs"), "--check"], { stdio: "pipe" });
 });
 
-console.log(`\nconsole-fullscreen-cost (${passed} passed)`);
+finishWhenIdle().then(() => console.log(`\nconsole-fullscreen-cost (${passed} passed)`));

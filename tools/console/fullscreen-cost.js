@@ -158,7 +158,7 @@ var __zentralAutoClipboard = function (options) {
 };
 /* zentral-clipboard-prelude:end */
 var __pasteLog = __zentralAutoClipboard();
-const FULLSCREEN_COST_VERSION = "2026-12-06.1";
+const FULLSCREEN_COST_VERSION = "2026-12-06.4";
 // The browser window, whichever of the several doorways exists on this Gecko. Returns null instead of throwing, so a
 // wrong console gets one sentence rather than a stack.
 function windowFor() {
@@ -205,10 +205,45 @@ globalThis.fullscreenCost = function (phase) {
       lease: w.ZentralMediaPlayer?.current?.owner || null,
       browsers: all.length,
       visibleBrowsers: all.filter(visible).map(b => b.className || b.localName),
+      // The enlarge/fullscreen attributes live on TWO different elements, which is why the first build of this probe
+      // reported cardBig:false while the owner had the card open: `data-enlarged` is set on the *preview* box by
+      // video/enlarge (ZentralVideoEnlarge.js:220, :410), and the queue card carries its own `data-enlarged` for the
+      // big-picture view. Reading only the queue card made one perfectly normal state look like "nothing is big".
+      // Both are read now, and the report says WHICH element is enlarged instead of leaving it to be inferred.
+      enlargedOn: [
+        preview?.hasAttribute('data-enlarged') ? "preview" : null,
+        card?.hasAttribute('data-enlarged') ? "queue" : null,
+      ].filter(Boolean).join("+") || "none",
       cardBig: !!card?.hasAttribute('data-enlarged'),
-      cardFullscreen: !!card?.hasAttribute('data-enlarged-fullscreen'),
+      cardFullscreen: !!card?.hasAttribute('data-enlarged-fullscreen') || !!preview?.hasAttribute('data-enlarged-fullscreen'),
       queueAudioOnly: !!card?.hasAttribute('data-audio-only'),
-      previewExpanded: !!preview?.hasAttribute('data-expanded'),
+      previewExpanded: !!preview?.hasAttribute('data-expanded') || !!preview?.hasAttribute('data-enlarged'),
+      // The hit-target the enlarge card binds its own fullscreen to, and the state it would flip. This is the card's
+      // OWN fullscreen (video/enlarge: `window.fullScreen = true` + `data-enlarged-fullscreen`), which is a different
+      // thing from YouTube's `f` inside the embed. Reporting it is the difference between "the owner used YouTube's
+      // fullscreen" and "the card took the window fullscreen", and those two have different fixes.
+      enlargeUi: (() => {
+        const card = preview;
+        if (!card) return null;
+        const hit = card.querySelector('.zentral-video-enlarge-hit');
+        const button = card.querySelector('.zentral-video-enlarge-fullscreen');
+        const read = (node) => node ? {
+          present: true,
+          pressed: node.getAttribute('aria-pressed'),
+          label: node.getAttribute('title') || node.getAttribute('aria-label') || null,
+          display: (() => { try { return w.getComputedStyle?.(node)?.display ?? null; } catch (_) { return null; } })(),
+        } : { present: false };
+        // `present: false` means the card is not rendered at all (the CSS hides the hit target when not enlarged).
+        return { hit: read(hit), fullscreenButton: read(button), windowFullScreen: !!w.fullScreen };
+      })(),
+      // The box of each element, so "open but 0x0" cannot be confused with "not open".
+      previewBox: (() => {
+        if (!preview) return null;
+        try {
+          const r = preview.getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height), hidden: !!preview.hidden };
+        } catch (_) { return null; }
+      })(),
       documentFullScreen: !!w.fullScreen || !!w.document.fullscreenElement,
       // The clone is the preview's own <video>; if it has a frame size while fullscreen is on, it is still decoding.
       cloneSize: (() => {
@@ -230,6 +265,13 @@ globalThis.fullscreenCost = function (phase) {
         const out = { mode: null, requested: null, fallbackReason: null, picture: null, error: null };
         try { const s = api.surface?.(); if (s) { out.mode = s.renderer ?? null; out.requested = s.requested ?? null; out.picture = !!s.cloneHosts?.length; } } catch (e) { out.error = String(e).slice(0, 80); }
         try { const a = api.audioOnlyProbe?.(); if (a?.preview) { out.mode = a.preview.mode ?? out.mode; out.requested = a.preview.requested ?? out.requested; out.fallbackReason = a.preview.fallbackReason || out.fallbackReason; out.picture = a.preview.picture ?? out.picture; } } catch (e) { out.error = out.error || String(e).slice(0, 80); }
+        // The runtime's own counters, so "the attach failed once" and "the attach is retrying every poll" are told
+        // apart by the next paste. Read-only; the object it returns is already a copy (`{ ...diagnostics }`).
+        try {
+          const d = api.diagnostics?.();
+          if (d) out.retries = { failures: d.metrics?.failures ?? null, methods: d.methods ?? null,
+            actorReady: d.actorRegistered ?? null, build: d.build ?? null };
+        } catch (e) { out.error = out.error || String(e).slice(0, 80); }
         return out;
       })(),
       // Every media element either surface owns, by size and paused state. A hidden one that is decoding is V2.
@@ -300,8 +342,25 @@ globalThis.fullscreenCost = function (phase) {
         lease: [...new Set(rows.map(r => String(r.lease)))],
       },
       samples: rows,
+      // A verdict, so a phase that measured the wrong state says so instead of waiting to be noticed. The owner's three
+      // runs all reported `cardBig: false` because the probe read the wrong element; the numbers were real, the label was
+      // not. This line refuses to let that pass silently again.
+      verdict: (() => {
+        const enlarged = [...new Set(rows.map(r => r.enlargedOn))].join('/');
+        const fs = rows.filter(r => r.documentFullScreen).length;
+        if (phase === "big" && enlarged === "none")
+          return "REFUSED (measured, not usable): no picture is enlarged in any sample (enlargedOn: none) — this is the " +
+            "sidebar/queue baseline, not the big-card state. Re-run with the card open.";
+        if (phase === "fullscreen" && fs !== rows.length)
+          return "REFUSED (measured, not usable): the document was fullscreen in only " + fs + "/" + rows.length +
+            " samples — the phase did not cover one state. Re-run and leave fullscreen on for the whole phase.";
+        if (phase === "after" && fs > 0)
+          return "REFUSED (measured, not usable): the document was still fullscreen in " + fs + " sample(s).";
+        return "ok: one state for the whole phase (enlarged: " + enlarged + ", fullscreen samples: " + fs + "/" + rows.length + ")";
+      })(),
       note: 'CPU is the whole browser process tree; one core = 100 %. Compare the three phases, not two runs. ' +
-        'If `browsers` is 2 or `visible` changes to two names, this is OW-154 again, not a fullscreen cost.',
+        'If `browsers` is 2 or `visible` changes to two names, this is OW-154 again, not a fullscreen cost. ' +
+        'A verdict saying REFUSED means the numbers are real but describe a different state than the phase name claims.',
     };
   })();
   // Printing from inside the tool means `await` is a convenience, not a requirement: a console that does not support

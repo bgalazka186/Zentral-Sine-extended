@@ -50,6 +50,48 @@ What decides the fix:
 - CPU up in `fullscreen` and `cloneSize` unchanged → the cost is the embed's own resolution switch, and the answer is to
   cap or freeze the hidden embed while audio only is on, not to touch the clone.
 
+### 15G. Third run (2026-12-06, `2026-12-06.1`): three phases, all labelled `big`, and the probe was reading the wrong element
+
+The owner ran `fullscreenCost('big')` three times and got three clean reports. What they say:
+
+| run | median CPU | median MiB | `cardBig` | everything else |
+| :-- | --: | --: | :-- | :-- |
+| 1 | **25.69 %** | 2568.9 | false, every sample | `browsers: 2`, one visible name, audio-only on, `cloneSize: null`, no document fullscreen, `enlargedOn` did not exist yet |
+| 2 | **25.69 %** | 2568.9 | false, every sample | identical |
+| 3 | **25.69 %** | 2568.9 | false, every sample | identical |
+
+**What is real:** CPU is stable at 25.7 % (samples 23.3–37.5) and memory at 2.5 GB in this window state, and the two
+runs are the same to the third decimal, so the measurement is repeatable. **What is not usable:** all three describe
+the *same* state, and it is not the one the phase name claims.
+
+**Why `cardBig` was false, from source and not from a guess:** `data-enlarged` is set on TWO different elements.
+`ZentralVideoEnlarge.js:410` sets it on the **preview box** (`window.__zentralVideoLoader.create("video/enlarge")`,
+created by `ZentralVideoSidebar.js:108`); the **queue card** carries its own `data-enlarged` for the big-picture view.
+The probe read only the queue card (`document.getElementById('zentral-video-watch-queue')`), so a perfectly open
+enlarged preview reported `cardBig: false` — which is also what the previous build reported. **That label, not the
+owner's clicking, is the reason the run cannot be compared.** The probe now reads both, reports `enlargedOn:
+preview|queue|preview+queue|none` and the preview's own box, and every report carries a **verdict** that refuses itself:
+`REFUSED (measured, not usable): no picture is enlarged…` for a `big` phase with nothing enlarged, `REFUSED` for a
+`fullscreen` phase that was fullscreen in fewer than all samples, `REFUSED` for an `after` phase that was still
+fullscreen. Version `2026-12-06.3`; three new tests replay the one-line paste against a fake window
+(`tests/helpers/console-probe-harness.cjs`), and the element-choice bug fails that test when it is re-introduced.
+
+**A second finding, from the same paste, that is NOT explained yet:** `preview.fallbackReason` reads
+`Klonowanie natywne · ramka: Error: presentation: Receiver disconnected`. That string is produced by
+`ZentralVideoRendering.js:447` when the `Health` answer never arrives during the 3 s presentation window — a **failed
+attach**, not a slow one. The same report says `mode: "native"` and `picture: true`, and
+`previewTransitionReason` is cleared by `resetRendering()` on every re-attach, so the text survives only until the next
+retry. Either the preview is in a retry loop (which would be a cost of its own) or the attach succeeded once and the
+health query failed once (harmless but must not be counted as a success). The next probe records, per sample,
+`preview.fallbackReason` plus the retry counters that already exist in `ZentralVideoPreview.diagnostics()`
+(`metrics.failures`, the per-method states) — two fields, no new machinery. Until that run, nothing here claims the
+fullscreen cost is caused by the native clone.
+
+**Not claimed:** that the 2× is the clone, the embed, or fullscreen at all. The two usable comparisons are still open,
+and both need the same one paste: (a) big card open, audio only — `big` vs `fullscreen` vs `after`, now with
+`enlargedOn: preview` in all three phases so the state is provable; (b) the same three phases with **audio-only off**,
+which separates "the clone is alive" from "fullscreen happened".
+
 ### 15F. THE ANSWER, from the owner's own numbers (2026-12-05, `tools/console/fullscreen-cost.min.js`, cleaned-up build)
 
 The owner ran all three phases; the third run's `{big, fullscreen, after}` object is the measurement this entry was
