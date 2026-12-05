@@ -1461,3 +1461,6 @@
 .zen-workspace-normal-tabs-section > .zsg-header[context="zsg-header-menu"] > .zvp-site-play { flex: 0 0 auto; align-self: center; appearance: none; border: none; border-radius: 4px; padding: 1px 4px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .zen-workspace-normal-tabs-section > .zsg-header[zsg-empty] > .zvp-site-play { display: none; }
 .zen-workspace-normal-tabs-section > .zsg-header > .zvp-site-play:is(:hover,:focus-visible) { background: color-mix(in srgb,currentColor 15%,transparent); }
+/* VQ-4b.2: an empty group's button stays in the layout (its presence is the owner's fix, VQ-4b.1) and looks
+   unavailable without being `disabled`, so the press still explains itself and the hover title still works. */
+.zen-workspace-normal-tabs-section > .zsg-header > .zvp-site-play[data-empty] { opacity: .45; cursor: default; }

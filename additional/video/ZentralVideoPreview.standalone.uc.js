@@ -14349,11 +14349,23 @@ __zentralShim.register = function (def) {
             }
           }
           if(!items.length) return t("No videos in this group");
+          // VQ-4.9 (folded into VQ-4b.3): a queue that is already running must not make this button refuse. The group
+          // is APPENDED to it, so nothing that is playing is interrupted; `start` is only for the no-queue case, where
+          // it replaces nothing. This is the same owner complaint as the disappearing button, one costume further on.
+          if (watchQueue.state?.().length) {
+            const result = watchQueue.add?.(items, { where: 'end' });
+            if (result && result.added > 0) return "";
+            if (result && result.added === 0) return t("No videos in this group");
+          }
           // VQ-1.14: the group's own label is the queue's name when it is saved.
           return watchQueue.start(items, { source: { group: label || '' } }) ? "" : t("Player unavailable");
         }
         // "Play YouTube group" / "Play Twitch group": the header's own provider, named.
         function siteGroupPlayTitle(provider) {
+          // VQ-4.9: with a queue running, the press adds to it rather than replacing it, and the title says so before
+          // it is pressed — a button whose label promises something it will not do is the same fault as a missing one.
+          const running = !!watchQueue.state?.().length;
+          if (running) return t("Add this group to the queue");
           return provider?.key === "twitch" ? t("Play Twitch group") : t("Play YouTube group");
         }
         // VQ-4b.1: the button is PERMANENT while the group's provider is one we host.
@@ -14375,6 +14387,9 @@ __zentralShim.register = function (def) {
             const want=hasVideos ? siteGroupPlayTitle(provider) : siteGroupEmptyTitle();
             if(old.title!==want) { old.title=want; old.setAttribute("aria-label",want); }
             if(hasVideos) delete old.dataset.empty; else old.dataset.empty="true";
+            // VQ-4b.2: `aria-disabled`, never `disabled` — the button must stay focusable and pressable, because the
+            // press is what explains itself (VQ-4.2) and `disabled` would also swallow the hover title.
+            old.setAttribute("aria-disabled", hasVideos ? "false" : "true");
             old.disabled = false;
             return;
           }
@@ -14384,12 +14399,15 @@ __zentralShim.register = function (def) {
           button.title = hasVideos ? siteGroupPlayTitle(provider) : siteGroupEmptyTitle();
           button.setAttribute("aria-label",button.title);
           if (!hasVideos) button.dataset.empty = "true";
+          button.setAttribute("aria-disabled", hasVideos ? "false" : "true");
           for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
           button.addEventListener("click",e=>{
             e.stopPropagation();
             const refusal = playSiteGroup(h);
             // Never write the refusal over the label: the next press has to look pressable.
-            const normal = siteGroupPlayTitle(siteGroupProvider(h) || provider);
+            // VQ-4b.2: and "normal" is the same function decoration used, so an empty group never ends up promising
+            // "Play YouTube group" after showing why it cannot.
+            const normal = siteGroupHasVideos(h) ? siteGroupPlayTitle(siteGroupProvider(h) || provider) : siteGroupEmptyTitle();
             button.title = refusal || normal;
             button.setAttribute("aria-label", button.title);
             if (refusal) {

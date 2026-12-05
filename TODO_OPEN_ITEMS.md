@@ -726,7 +726,7 @@ create yt playlist because of it, it should always be there."* The button is `zv
 (`ZentralVideoPreview.uc.js` `decorateSiteHeader`, ~6225). "Create yt playlist" is what that button does: it turns the
 group's tabs into a queue.
 
-- **VQ-4b.1** [ME] **The button is removed whenever a scan finds nothing playable, and it is never asked again.**
+- **VQ-4b.1** [done 2026-12-06] [ME] **The button is removed whenever a scan finds nothing playable, and it is never asked again.**
   `decorateSiteHeader` does `if(!provider || !siteGroupHasVideos(h)) { old?.remove(); return; }` — so a press while a tab
   is mid-navigation, an ad-only page, a sleeping tab whose lazy URL has not resolved, or a group whose first tab is
   still loading deletes the button. `syncSiteGroups()` runs only on `ZenWorkspacesUIUpdate`, on startup and on the
@@ -734,13 +734,15 @@ group's tabs into a queue.
   `addedNodes`, not at a tab's attributes changing (discarded → live). So the button stays gone until a workspace
   switch or a restart. This is the bug: **removal is permanent, and the test that proves it is a header that loses its
   button and must get it back after the group becomes playable again.**
-- **VQ-4b.2** [ME] With the button fixed, the empty-group answer must still be *visibly disabled with the reason*, not
+- **VQ-4b.2** [done 2026-12-06] [ME] With the button fixed, the empty-group answer must still be *visibly disabled with the reason*, not
   silently absent and not a disabled-looking control that does nothing. `playSiteGroup` already returns reason
   sentences; the button should carry them in `title`/`aria-label` and stay pressable, exactly like VQ-4.2 does for the
   sidebar's ↪.
-- **VQ-4b.3** [ME] VQ-4.9 and this item are the same button: a running queue must not make it refuse. Fix them in one
+- **VQ-4b.3** [done 2026-12-06] [ME] VQ-4.9 and this item are the same button: a running queue must not make it refuse. Fix them in one
   change (queue → "add to queue"), because a button that is present but always refuses is the same owner complaint in
-  a different costume.
+  a different costume. **Done in the same commit as 4b.2:** with a queue running the press appends through
+  `queueAdd(items, {where:'end'})` instead of refusing, and the title says "Add this group to the queue" before it is
+  pressed (`siteGroupPlayTitle` reads the live queue length, so it is right at decoration time and after a press).
 
 **Why it is here and not in Phase 4's order:** it is an owner report about a button that can vanish. VQ-4.1–4.9 build
 the *why* of a refusal (reason codes, disabled-vs-hidden); this item is about the box the refusal is written on. Do

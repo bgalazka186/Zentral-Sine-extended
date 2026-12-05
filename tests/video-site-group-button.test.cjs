@@ -17,9 +17,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const ROOT = path.resolve(__dirname, "..");
+
 const file = fs.readFileSync(path.join(__dirname, "..", "additional", "video", "ZentralVideoPreview.uc.js"), "utf8");
-let passed = 0;
-const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+// Collected, not run on the spot: one of these is async (the 2.5 s title restore), and a runner that does not await it
+// prints "passed" before the assertion has run — the same trap tests/live-video-test-snippet.test.cjs hit.
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
 
 // `decorateSiteHeader` calls `cleanTabTitle`, so the slice must carry it (same technique as
 // tests/video-site-group-providers.test.cjs: brace-matched, never counted).
@@ -72,7 +76,7 @@ function tab(url, { label = "tab", group = null, live = true } = {}) {
   return { tab: node, url, node };
 }
 
-function world({ sections = [], videoNow = () => true } = {}) {
+function world({ sections = [], videoNow = () => true, watchQueue = null } = {}) {
   const created = [];
   const observers = [];
   const ctx = {
@@ -94,18 +98,20 @@ function world({ sections = [], videoNow = () => true } = {}) {
       querySelectorAll: (sel) => (sel === SECTION ? sections : []),
     },
     MutationObserver: class { constructor(cb) { this.cb = cb; this.seen = []; observers.push(this); } observe() {} disconnect() {} },
-    setTimeout: () => 0, clearTimeout: () => {},
+    // Real timers: the press path schedules the 2.5 s label restore, and a stub that never fires made the test
+    // below pass against the buggy line (it only ever saw the *refusal*, never the restored label).
+    setTimeout, clearTimeout,
     t: (s) => s,
     window: { ZentralMediaPlayer: { current: null }, SessionStore: null },
     ChromeUtils: { importESModule: () => { throw new Error("no session store in a test"); } },
-    watchQueue: { start: () => true },
+    watchQueue: watchQueue || { start: () => true },
     watchFailed: () => {}, resetRendering: () => {}, groupObservers: new Map(),
   };
   // The real validator; `videoNow` decides whether a tab currently counts as playable. This is the moment that used
   // to delete the button, so it has to be controllable.
   ctx.watchEntry = (item) => (videoNow() ? { url: item.url } : null);
   const api = vm.runInNewContext(
-    block + "\n({ decorateSiteHeader, syncSiteGroups, siteGroupHasVideos, siteGroupProvider });", ctx);
+    block + "\n({ decorateSiteHeader, syncSiteGroups, siteGroupHasVideos, siteGroupProvider, playSiteGroup, siteGroupPlayTitle });", ctx);
   return { api, ctx, created, observers };
 }
 
@@ -173,4 +179,71 @@ test("the observer's subscription includes attributes, or nothing above can happ
     "narrowly: only the attributes that decide whether a tab is playable");
 });
 
-console.log("\nvideo-site-group-button (" + passed + " passed)");
+test("VQ-4.9: a running queue gets 'add to queue', not a refusal", () => {
+  // The owner cannot create a queue from a group while another queue runs today: playSiteGroup answers "Close the
+  // current player or queue first". VQ-4.9 makes it add. Both halves are asserted: the call reaches `add`, and the
+  // title says what the press will do.
+  const added = [];
+  const w = world({ videoNow: () => true, watchQueue: {
+    start: () => { throw new Error("a running queue must not be replaced"); },
+    add: (items, opts) => { added.push({ items, opts }); return { added: items.length, skipped: 0 }; },
+    state: () => ({ length: 2 }),
+  } });
+  const h = header({ label: "Watch later", site: "https://www.youtube.com/",
+    tabs: [tab("https://www.youtube.com/watch?v=aqz-KE-bpKQ", { group: "Watch later" })] });
+  w.api.decorateSiteHeader(h);
+  const refusal = w.api.playSiteGroup(h);
+  assert.equal(refusal, "", "no refusal sentence when the queue can take the group");
+  assert.equal(added.length, 1, "it went through queueAdd");
+  assert.equal(added[0].opts.where, "end", "appended after what is playing, so nothing is interrupted");
+  assert.match(h.children[0].title, /add/i, "and the button says so before it is pressed");
+});
+
+test("VQ-4b.2: the empty state is visibly disabled, and says why in words", () => {
+  const w = world({ videoNow: () => false });
+  const h = header({ label: "Watch later", site: "https://www.youtube.com/",
+    tabs: [tab("https://www.youtube.com/", { group: "Watch later" })] });
+  w.api.decorateSiteHeader(h);
+  const button = h.children[0];
+  assert.equal(button.dataset.empty, "true");
+  assert.match(button.title, /no video/i);
+  assert.match(button.getAttribute("aria-label"), /no video/i, "the reason is what a screen reader hears too");
+  assert.equal(button.getAttribute("aria-disabled"), "true", "announced as disabled, not left to look live");
+  assert.ok(!button.removed, "and it is still there");
+});
+
+test("VQ-4b.2: pressing an empty group's button does not re-label it as if it would play", () => {
+  // The press path used to restore `siteGroupPlayTitle()` after showing the refusal for 2.5 s, which on an empty
+  // group turned "No video in this group yet" into "Play YouTube group" — a promise the next press cannot keep.
+  const w = world({ videoNow: () => false });
+  const h = header({ label: "Watch later", site: "https://www.youtube.com/",
+    tabs: [tab("https://www.youtube.com/", { group: "Watch later" })] });
+  w.api.decorateSiteHeader(h);
+  const button = h.children[0];
+  button._listeners.click[0]({ stopPropagation() {} });
+  // The refusal is shown first, then the label returns after 2.5 s to whatever decoration would say NOW — the point
+  // is that it does not become a play title just because the transient refusal came from this very press.
+  return new Promise((resolve) => setTimeout(() => {
+    try {
+      assert.match(button.title, /no video/i);
+      assert.doesNotMatch(button.title, /^Play /, "the refusal is not overwritten by a play label");
+      assert.equal(button.getAttribute("aria-disabled"), "true");
+      assert.equal(button.dataset.empty, "true");
+      resolve();
+    } catch (e) { resolve(Promise.reject(e)); }
+  }, 2700));
+});
+
+test("VQ-4b.2: the empty state is styled as unavailable, and the CSS says so without hiding it", () => {
+  const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
+  const rule = css.match(/\.zvp-site-play\[data-empty\][^{]*\{([^}]*)\}/);
+  assert.ok(rule, "there is a rule for the empty button");
+  assert.match(rule[1], /opacity|cursor/, "it looks unavailable");
+  assert.doesNotMatch(rule[1], /display:\s*none|visibility:\s*hidden/, "but it is not removed from the layout");
+});
+
+(async () => {
+  let passed = 0;
+  for (const [name, fn] of tests) { await fn(); passed++; console.log("ok -", name); }
+  console.log("\nvideo-site-group-button (" + passed + " passed)");
+})().catch((e) => { console.error(e); process.exit(1); });
