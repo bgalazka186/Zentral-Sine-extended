@@ -40,6 +40,56 @@ authority: a drifted source file is repaired from it, never obeyed, so a parent 
 cannot rewrite the helpers to match the mistake. `--check` is safe to run anywhere and writes
 nothing.
 
+## When a test goes red (triage)
+
+A red test is information, never an obstacle. It says one of two things: **the source is wrong**, or **the test
+describes a rule that changed**. It never says "the assertion is inconvenient" — so the assertion is the last thing
+anything touches, and only with a document that says the rule changed.
+
+**Read the failure before touching anything.** The message names the file, the line and the expectation; the test's own
+header comment says which rule it defends and, often, which bug it was written for. A test whose header states a defect
+you just reintroduced is doing its job. Fix the source.
+
+**The three supported ways to make a red test green**
+
+1. **Fix the source.** The default answer, and the one that needs no justification.
+2. **Fix the test — only when a doc/TODO says the rule changed.** Then quote that document in the commit message and
+   say which rule changed and why. Two tests in this tree carry a `FAKE-SUBSET:` note for exactly this: a fake that
+   was *tightened*, with the real file's surface as the reference.
+3. **Tighten a fake.** When a fake answers more than the real thing does, the fake is the defect. Make it answer less
+   (`tests/fake-vs-real.test.cjs` enforces this direction): never add a method to a fake just to keep a test green.
+
+**Forbidden, in every case**
+
+- Deleting an assertion, an expectation, a `console.log` that is the test's own proof, or a whole test file.
+- Widening a regex, a match or a comparison so the failure stops matching.
+- `|| true`, `try { … } catch {}` around an assertion, `--passWithNoTests`, `t.skip`, a commented-out case.
+- Loosening a fake to answer something the real file does not answer.
+- Reordering the verify chain, or running a subset and calling it the suite.
+
+**The verify chain is the definition of green** (run it in this order, and do not skip a step because the change
+"cannot affect it"):
+
+```
+node tools/build-standalone.cjs --keep-version     # regenerate bundles from content
+node tools/build-standalone.cjs --check            # "Standalone packages are up to date"
+node tools/build-z-map.cjs --check
+node tools/tests-baseline.cjs                      # "N/N test files passed"
+node tools/check-settings-consistency.cjs          # "catalog checks passed"
+```
+
+`--keep-version` while the version is pinned; never `--bump` unless the release actually moves. A red test that
+passes when its own file is run alone is an ordering or shared-state defect: fix the leak, do not retry it.
+
+**Prove the fix, then prove the test.** Fixing the source is half the job: a test that has never failed proves
+nothing. Re-introduce the defect on purpose (a `/tmp` copy of the file first), watch the test fail with a message that
+names the defect, then restore the file and watch it pass. Record both outcomes in the commit message. Do this for
+every rule a task exists to protect; where the rule is a count or a list, the failure must name the number.
+
+**When the test is right and the source is right, the test is measuring the wrong thing.** That is a test defect:
+rewrite the *measurement* (read the source through the tree's own reader, e.g. `tests/helpers/read-notes-source.cjs`,
+not one file; wait for the real event instead of a timer) and say so. Do not weaken the rule.
+
 ## Feature lifecycle contract (instructions for future AI edits)
 
 Source: `loader/README.md` — Core schedules and owns work; features own behavior. Do not add feature-specific preferences, DOM selectors, visual changes or native patches to the scheduler. Existing sidebar geometry/appearance code is legacy ownership, not a pattern for new features.
