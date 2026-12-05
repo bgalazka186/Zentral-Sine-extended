@@ -49,6 +49,8 @@ docs/*
 !docs/frame-script-audit.md
 !docs/zen-internet-panel-css-forensics.md
 !docs/zen-internet-panel-css.md
+!docs/message-manager-measurement.md
+!docs/owner-questions-answered.md
 patches/
 zentral/upstream/
 

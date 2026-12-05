@@ -500,7 +500,7 @@ For the remaining machine-specific work, use the same first paste with two norma
   clipboard in a single pass.
 
 ## 8. QUESTIONS FOR THE OWNER
-**Nine of the fifteen are answered from the tree: `docs/owner-questions-answered.md` (A8).** Q1, Q3, Q5, Q6, Q7, Q8 and
+**Seven of the fifteen are answered from the tree: `docs/owner-questions-answered.md` (A8).** Q1, Q3, Q5, Q6, Q7, Q8 and
 Q10 no longer need him — the answer was a fact about this repository or was already on the record (§7b). Q2 and Q4 stay
 open but block nothing: they are hardware facts, not work. The six that are genuinely decisions stay his: Q9, Q11, Q12,
 Q13, Q14, Q15 — and Q16–Q19 (§11 playlist) are new and his too.
