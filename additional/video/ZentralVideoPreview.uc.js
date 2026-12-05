@@ -6243,15 +6243,34 @@
         function siteGroupPlayTitle(provider) {
           return provider?.key === "twitch" ? t("Play Twitch group") : t("Play YouTube group");
         }
+        // VQ-4b.1: the button is PERMANENT while the group's provider is one we host.
+        //
+        // It used to be deleted whenever `siteGroupHasVideos()` was false at that instant — a tab mid-navigation, an
+        // ad-only page, a sleeping tab whose lazy URL had not resolved — and nothing ever brought it back, because a
+        // header that is already built was never decorated again (the section observer watched added nodes only). That
+        // is the owner's "the play button can sometimes disappear … it should always be there". Removal is now only for
+        // a group we cannot play at all (no provider), and an empty group gets a marked, explained button instead.
+        function siteGroupEmptyTitle() { return t("No video in this group yet"); }
         function decorateSiteHeader(h) {
           if(disposed || !enabled() || !h.matches?.(siteHeader)) return;
           const old=h.querySelector(".zvp-site-play");
           const provider=siteGroupProvider(h);
-          if(!provider || !siteGroupHasVideos(h)) { old?.remove(); return; }
-          if(old) { const want=siteGroupPlayTitle(provider); if(old.title!==want) { old.title=want; old.setAttribute("aria-label",want); } return; }
+          if(!provider) { old?.remove(); return; }
+          const hasVideos=siteGroupHasVideos(h);
+          if(old) {
+            // One button per header, and it only ever changes what it SAYS: never removed while a provider is known.
+            const want=hasVideos ? siteGroupPlayTitle(provider) : siteGroupEmptyTitle();
+            if(old.title!==want) { old.title=want; old.setAttribute("aria-label",want); }
+            if(hasVideos) delete old.dataset.empty; else old.dataset.empty="true";
+            old.disabled = false;
+            return;
+          }
           const button=document.createElement("button"); button.type="button"; button.className="zvp-site-play";
           button.dataset.provider=provider.key;
-          button.textContent="▶"; button.title=siteGroupPlayTitle(provider); button.setAttribute("aria-label",button.title);
+          button.textContent="▶";
+          button.title = hasVideos ? siteGroupPlayTitle(provider) : siteGroupEmptyTitle();
+          button.setAttribute("aria-label",button.title);
+          if (!hasVideos) button.dataset.empty = "true";
           for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
           button.addEventListener("click",e=>{
             e.stopPropagation();
@@ -6284,9 +6303,24 @@
             if(groupObservers.has(section)) continue;
             section.querySelectorAll(":scope > " + siteHeader).forEach(decorateSiteHeader);
             const observer=new MutationObserver(records=>{
-              for(const rec of records) for(const el of rec.addedNodes) decorateSiteHeader(el);
+              for(const rec of records) {
+                for(const el of rec.addedNodes) decorateSiteHeader(el);
+                // VQ-4b.1: a tab that was asleep (discarded/pending/dormant) and is now live makes its group playable
+                // again, and that is an ATTRIBUTE change, not a new node. Only those three attributes are watched, so
+                // this stays a narrow observer rather than a whole-subtree one.
+                if (rec.type === "attributes") {
+                  const owner = rec.target?.parentElement ?? rec.target;
+                  for (const el of section.querySelectorAll(":scope > " + siteHeader)) {
+                    if (el.parentElement === owner || owner === section) decorateSiteHeader(el);
+                  }
+                }
+              }
             });
-            observer.observe(section,{childList:true}); groupObservers.set(section,observer);
+            observer.observe(section,{childList:true,subtree:true,attributes:true,
+              attributeFilter:["pending","discarded","zen-dormant"]});
+            observer.observed = { childList:true, subtree:true, attributes:true,
+              attributeFilter:["pending","discarded","zen-dormant"] };
+            groupObservers.set(section,observer);
           }
         }
         const onPref = () => {

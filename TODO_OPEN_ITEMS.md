@@ -671,6 +671,54 @@ vanishes with no explanation.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".
 
+### Phase 3b. Free the big-view embed from the page it lives in (owner report, 2026-12-05)
+
+**Owner, verbatim in substance:** *"the embedded video, especially big view of it, is connected in many places to the
+primary Zentral web panel: it can react to things like semi transparency when unfocused, reloads etc."* And, separately:
+*"add fullscreen mode to big picture embedded video, watch out for performance of it."*
+
+Both are one subject: the big card is a `<browser>` **inside the browser window's own document**, so everything the
+chrome does to that document happens to the video too. The two items are ordered so the second (fullscreen) is built on
+a card that is no longer inheriting chrome effects.
+
+- **VQ-3b.1** [ME] **The big card must not inherit the chrome document's effects.** `#zentral-video-watch-queue` is
+  appended by `box.after(watchCard)` (`ZentralVideoPreview.uc.js` ~5702) into the same parent as the sidebar card, so a
+  rule written for that ancestor for another reason reaches the embed: an `opacity` or `filter` on an ancestor makes the
+  `<browser>` render through an offscreen surface (the "semi transparent when unfocused" report), a `transform` or
+  `contain` on an ancestor re-parents its compositing, and any rule with `transition` on opacity re-paints the whole
+  subtree every frame. In big view the card is `position:fixed` + `popover` (`ZentralVideoPreview.css` ~506-540), which
+  is exactly the element that follows the window's focus/blur styling. **The test is a stylesheet audit, not a browser:**
+  parse `additional/video/ZentralVideoPreview.css` (and the hardcore layer, which already overrides two of these) and
+  assert that every rule that can reach `#zentral-video-watch-queue[data-enlarged]` sets `opacity:1`, `filter:none`,
+  `transform:none`, `contain:style` (never `paint`/`layout`/`strict`), `will-change:auto`, and that no ancestor selector
+  (`:root`, `.zen-*`, `#navigator-toolbox`, `#tabbrowser-tabbox`) styles the card at all. Then one live check in
+  `tools/console/embed-geometry.js` (already reads the card's box) records `getComputedStyle` for those five properties
+  on the card and on its ancestors, so the owner's paste can show the one that is not neutral.
+- **VQ-3b.2** [ME] **"Reloads" must be counted before they are claimed.** A `<browser>` reloads when something calls
+  `loadURI` on it, when its remoteness changes, or when the element is re-created; the card itself never rebuilds the
+  browser while the queue is alive (`openWatch` is the only creator). The suspects are the chrome's own re-layout paths
+  that move the card's ancestor: `repositionGrid()` (`ZentralAppsLauncher.js` ~1363) does `sidebarContainer.insertBefore(grid,
+  gBrowser.tabContainer)` and logs "Expanded sidebar mode → grid placed in sidebar" — moving nodes next to the tab
+  container, which is the family of changes that can re-attach a `<browser>`. **Probe first:** `tools/console/` gains a
+  `queue-browser-lifetime.js` that observes the card's own subtree for `removedNodes`/`addedNodes` of `browser`, records
+  `currentURI` changes and `remoteness` changes per sample, and prints the stack (first non-wrapper line) of the
+  `appendChild`/`insertBefore` that moved it. One paste, and the reload gets an owner instead of a theory. No fix in this
+  step; the fix is chosen from what the probe names, exactly as with 14.1.
+- **VQ-3b.3** [ME] **Fullscreen for the big card** (owner request), with the performance rule built in rather than added
+  later: the card already has its OWN fullscreen in the preview controller (`video/enlarge`: `window.fullScreen = true` +
+  `data-enlarged-fullscreen`, `ZentralVideoEnlarge.js` ~196-227) and CSS for it (`ZentralVideoPreview.css` ~628), so the
+  queue card must use the **same** path, not a second one — "two entry points into fullscreen is how a transition escapes
+  the one-picture rule" (this file's own §At-the-top entry). Requirements: `f` and the card's ⛶ take one code path;
+  Escape and leaving fullscreen both restore the exact previous rect and the previous `window.fullScreen` state (the
+  controller already owns `ownedFullscreen`); **audio only + fullscreen** must not put a second picture anywhere (the
+  owner's own 2× report lives here); and the idle CPU of the card must not change while it is fullscreen and paused —
+  measured by `tools/console/fullscreen-cost.js`, whose three phases are exactly this comparison, run against the big
+  card now that the probe reads the right element. **No new timer, no new observer, no per-frame work:** the fullscreen
+  path is the existing attribute + `apply()`; anything that needs a `requestAnimationFrame` loop is refused by this item.
+- **VQ-3b.4** [ME] After 3b.3: the honest measurement, once, in one commit — `fullscreenCost('big')` / `('fullscreen')`
+  / `('after')` on the big card with audio only **and** with the embed's own picture, both at rest and playing, reported
+  in this file with the numbers. Nothing in 3b.3 may be called a performance fix before that paste exists.
+
 ### Phase 4b. The group's ▶ play button must always be there (owner report, 2026-12-05)
 
 **Owner, verbatim in substance:** *"annoying bug where play button can sometimes disappear from Youtube group and I cannot

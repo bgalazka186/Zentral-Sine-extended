@@ -204,12 +204,18 @@ test("▶ says which provider it is for, and the refusal is not YouTube's", () =
   assert.equal(api.playSiteGroup(empty), "No videos in this group");
 });
 
-test("a group with nothing playable gets no button at all", () => {
+test("a group with nothing playable keeps its button, marked and explained", () => {
+  // CHANGED 2026-12-06 (VQ-4b.1), deliberately, against the owner's report: this used to assert that no ▶ exists.
+  // The removal was the bug — a tab mid-navigation or asleep made the button vanish and nothing ever restored it.
+  // The original intent is kept and is what is asserted now: the owner must not mistake it for a working button.
   const { api } = world();
   const h = header({ label: "YouTube", site: "https://www.youtube.com/", tabs: [tab("https://www.youtube.com/feed/subscriptions", { group: "YouTube" })] });
   api.decorateSiteHeader(h);
-  // The old code decorated the header on the host alone and left a ▶ that could only refuse.
-  assert.equal(h.appended, undefined, "no ▶ on a group that would refuse");
+  assert.ok(h.appended, "the button is there, because it must always be there");
+  assert.equal(h.appended.dataset.empty, "true", "and it says it has nothing to play");
+  assert.match(h.appended.title, /no video/i, "in words, not by being absent");
+  // The refusal itself is unchanged: pressing it still answers with a sentence.
+  assert.equal(api.playSiteGroup(h), "No videos in this group");
 });
 
 console.log(`\nvideo-site-group-providers (${results.length} passed)`);
