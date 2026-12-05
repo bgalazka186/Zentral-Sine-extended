@@ -195,7 +195,8 @@ console.log('PASS reentrant replacement never orphans a remote browser');
 {
   const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
   const keys = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
-  const resume = playerSrc.slice(playerSrc.indexOf('function resumeURL(src, start)'), playerSrc.indexOf('function notify()'));
+  // VQ-1.8: `resumeURL` now asks `resumeKey`, so the slice carries it (the "helper outside the slice" trap again).
+  const resume = playerSrc.slice(playerSrc.indexOf('function resumeKey(src)'), playerSrc.indexOf('function notify()'));
   const allowed = vm.runInNewContext('(function(){' + keys + '; return playerURLAllowed;})()', { Object });
   const build = vm.runInNewContext(
     '(function(){' + resume + '; return resumeURL;})()', { positions: new Map() });
@@ -276,7 +277,8 @@ console.log('PASS reentrant replacement never orphans a remote browser');
 {
   const srcText = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
   assert.ok(!/loadFrameScript/.test(srcText), 'no position is collected through a frame script');
-  assert.match(srcText, /function checkpoint\(lease, seconds, ended\)/, 'the owner reports the clock');
+  // VQ-1.10 gave `checkpoint` the duration argument, so a stop near the end is stored as "finished".
+  assert.match(srcText, /function checkpoint\(lease, seconds, ended, duration\)/, 'the owner reports the clock');
   assert.match(srcText, /checkpoint,\n/, 'and the host can reach it');
   console.log('PASS resume positions come from the owning host, not a frame script');
 }

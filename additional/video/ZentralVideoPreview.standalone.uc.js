@@ -7916,19 +7916,51 @@ __zentralShim.register = function (def) {
   // Checkpoints come from the host that owns the clock (the queue's State poll). The
   // frame-script listener that used to fill this map does not exist on current Gecko, so
   // positions were never written and every resume started at 0.
-  function checkpoint(lease, seconds, ended) {
+  //
+  // VQ-1.8: keyed by the VIDEO, not by the URL that happened to carry it. `src` contains the player surface
+  // (`controls=0|1`, `disablekb=1`), so the clean picture and the provider UI were two keys for one video and
+  // switching surface (⚙) started from 0. A live channel has no position at all.
+  function resumeKey(src) {
+    if (typeof src !== 'string') return '';
+    const yt = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([\w-]{11})(?:[?#]|$)/.exec(src);
+    if (yt) return 'yt:' + yt[1];
+    if (!src.startsWith('https://player.twitch.tv/')) return '';
+    const vod = /[?&]video=v(\d{1,20})(?:&|$)/.exec(src);
+    if (vod) return 'tw:v:' + vod[1];
+    // A live channel's clock means nothing for the next visit, so it is not a resume key at all.
+    return '';
+  }
+  // VQ-1.10: a video stopped in its last 10 s, or past 95 %, is FINISHED. Storing that as a resume point makes the next
+  // open start a few seconds before the end, end at once and auto-advance — which reads as a broken queue.
+  function looksFinished(seconds, duration) {
+    const d = Number(duration);
+    if (!Number.isFinite(d) || d <= 0) return false;
+    return seconds >= d - 10 || seconds >= d * 0.95;
+  }
+  // VQ-1.9: `openedAt` is when a start position was REQUESTED. The first clock reads after that can still report 0
+  // because the seek has not landed, and deleting the point in that window lost it for good.
+  const START_GRACE_MS = 5000;
+  const openedAt = new WeakMap();
+  function checkpoint(lease, seconds, ended, duration) {
     if (!lease || current !== lease) return false;
-    const src = lease.src;
-    if (typeof src !== 'string' || src.includes('?channel=')) return false;
+    const key = resumeKey(lease.src);
+    if (!key) return false;
     if (!Number.isFinite(seconds) || seconds < 0) return false;
-    positions.delete(src);
-    if (!ended && seconds > 0) positions.set(src, Math.floor(seconds));
+    // A 0 right after a resumed open is the clock lagging the seek, not the owner rewinding. Ignore it.
+    if (seconds === 0 && !ended) {
+      const requested = openedAt.get(lease);
+      if (Number.isFinite(requested) && Date.now() - requested < START_GRACE_MS) return false;
+    }
+    positions.delete(key);
+    if (!ended && seconds > 0 && !looksFinished(seconds, duration)) positions.set(key, Math.floor(seconds));
     if (positions.size > 256) positions.delete(positions.keys().next().value);
     return true;
   }
+  function resumeSeconds(src) { return positions.get(resumeKey(src)) || 0; }
   function resumeURL(src, start) {
-    if (src.includes("?channel=") || start === null) return src;
-    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(src);
+    const key = resumeKey(src);
+    if (!key || start === null) return src;
+    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(key);
     if (!seconds) return src;
     if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
@@ -8048,7 +8080,11 @@ __zentralShim.register = function (def) {
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
         options.referrerInfo = info;
       }
-      browser.loadURI(services.io.newURI(resumeURL(src, startSeconds)), options);
+      const url = resumeURL(src, startSeconds);
+      // VQ-1.9: remember when a start position was ASKED for, so a 0 clock read in the next few seconds is not taken
+      // as "the owner rewound to the beginning".
+      if (Number.isFinite(startSeconds) || positions.has(resumeKey(src))) openedAt.set(lease, Date.now());
+      browser.loadURI(services.io.newURI(url), options);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify();
       if (current !== lease) throw Error("Player request superseded");
@@ -8058,6 +8094,8 @@ __zentralShim.register = function (def) {
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
     checkpoint,
+    resumeSeconds,
+    resumeKey,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
   window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
 })();
@@ -12996,7 +13034,9 @@ __zentralShim.register = function (def) {
             // video clears its own checkpoint instead of leaving a stale one.
             try {
               if (watchLease && Number.isFinite(media.currentTime))
-                window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true);
+                // VQ-1.10: the duration goes with it, so the player can recognise "stopped in its last seconds" as
+                // finished instead of storing a resume point three seconds before the end.
+                window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true, media.duration);
             } catch (_) {}
             if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);

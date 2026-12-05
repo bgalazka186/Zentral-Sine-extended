@@ -204,12 +204,23 @@ finished work and reports bugs himself.
   by the whole `src`, which contains `controls=0|1&disablekb=1`. Watching in the clean picture and then switching to the
   provider UI (⚙) starts from 0. Key by canonical key (VQ-2.1: `yt:<id>`, `tw:v:<id>`) instead of `src`; keep the
   `?channel=` exclusion. Test: checkpoint under the clean URL, resume under the provider-UI URL.
+  **[done 2026-12-05]** `resumeKey(src)` (`yt:<id>`, `tw:v:<id>`, and an empty key for a live channel, which is the
+  `?channel=` exclusion expressed as one rule instead of a string test). `resumeSeconds(src)` is published for tests
+  and for later callers. The loader cannot import the Video module's key, so the id is read from the player URL it
+  already validates — the allow-list is the boundary, and a URL that reached the loader is one it built.
 - **VQ-1.9** [ME] `checkpoint(lease, 0)` deletes the saved position. Right after a reopen with `start=300`, the first
   clock reads can report 0 before the seek lands; if the owner closes in that window, the resume point is gone. Ignore a 0
   reading for 5 s after an open that requested a start. Test with a fake clock. See also §6k.
+  **[done 2026-12-05]** `START_GRACE_MS = 5000` and a `WeakMap` of lease → open time, set when a start position was
+  requested or a stored position was used. A `0` inside that window is ignored; a `0` after it is honoured as "watched
+  from the beginning", which is a real state and must still clear the point.
 - **VQ-1.10** [ME] Resume near the end. A video stopped in its last 10 s (or past 95 %) is stored as a resume point, so
   the next open starts a few seconds before the end, ends at once and auto-advances. Treat that as finished: store
   nothing, start from 0. Test boundaries: 94 %, 95 %, last 10 s, unknown duration.
+  **[done 2026-12-05]** `looksFinished(seconds, duration)` and a fourth `checkpoint` argument. **The caller had to change
+  too:** the queue's transport in `ZentralVideoPreview.uc.js` now passes `media.duration`, or the new rule would never
+  have fired outside a test. Unknown duration keeps the old behaviour (the point is kept). The Notes embed reporter is
+  NOT changed here — it reports through its own `resume.report` and is VQ-1.13/VQ-1.32's contract.
 - **VQ-1.11** [ME] `playerURLAllowed` in `loader/ZentralMediaPlayer.js` accepts `embed/videoseries` and
   `embed/live_stream` (11 characters each). This is the second line of defence behind VQ-1.1: reject both literals there
   too. Test.
@@ -306,6 +317,11 @@ finished work and reports bugs himself.
 - **VQ-1.32** [ME] Unflushed position on release. The Notes embed reporter writes a position every 5 s, and a release
   (queue start, close, navigation) drops the last interval. Flush one final read in `onRelease` through the same
   reporter, best effort, no new timer. Test with a fake lease. See also VQ-1.13.
+
+**All three in `tests/media-resume-contract.test.cjs` (6 passes)**, which boots the real loader with a fake clock:
+surface switch resumes at 300; two videos keep two positions; a Twitch VOD resumes with `time=0h8m20s`; a live channel
+stores nothing; the 0-in-the-window read is ignored while a real 0 after it clears the point; and six duration
+boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the end).
 
 ### Phase 2. One parser, one add model
 

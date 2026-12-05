@@ -4932,7 +4932,9 @@
             // video clears its own checkpoint instead of leaving a stale one.
             try {
               if (watchLease && Number.isFinite(media.currentTime))
-                window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true);
+                // VQ-1.10: the duration goes with it, so the player can recognise "stopped in its last seconds" as
+                // finished instead of storing a resume point three seconds before the end.
+                window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true, media.duration);
             } catch (_) {}
             if (Number.isFinite(media.currentTime)) watchState.time = Math.max(0, media.currentTime);
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
