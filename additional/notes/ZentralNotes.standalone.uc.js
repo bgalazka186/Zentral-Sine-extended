@@ -14391,7 +14391,13 @@ __zentralShim.register = function (def) {
       const mark = rest.indexOf('?');
       if (mark < 0) return false;
       const path = rest.slice(0, mark), query = rest.slice(mark + 1);
-      if (prefix === 'https://www.youtube-nocookie.com/embed/' ? !/^[\w-]{11}$/.test(path) : path !== '') return false;
+      // VQ-1.1: the second gate. `videoseries` and `live_stream` are 11 characters and are YouTube player
+      // modes, not videos: a player built from one loads an error page. (VQ-9 reopens `videoseries` behind a
+      // pref, and must extend this line deliberately rather than by relaxing the id shape.)
+      const YOUTUBE_PLAYER_MODES = /^(?:videoseries|live_stream)$/i;
+      if (prefix === 'https://www.youtube-nocookie.com/embed/'
+        ? !/^[\w-]{11}$/.test(path) || YOUTUBE_PLAYER_MODES.test(path)
+        : path !== '') return false;
       const seen = new Set();
       for (const pair of query.split('&')) {
         const eq = pair.indexOf('=');

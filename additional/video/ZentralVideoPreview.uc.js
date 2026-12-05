@@ -3627,6 +3627,11 @@
         function watchFailed(where, error) {
           console.warn('[Zentral video] watch queue · ' + where, error);
         }
+        // VQ-1.1: YouTube's own player *modes* are 11 characters long, so every `[\w-]{11}` id check
+        // in this file passes them and builds a player that loads an error page. They are paths in
+        // YouTube's player, not videos. The second gate is `playerURLAllowed` in the loader.
+        const YOUTUBE_PLAYER_MODES = new Set(['videoseries', 'live_stream']);
+        const isYouTubePlayerMode = id => YOUTUBE_PLAYER_MODES.has(String(id || '').toLowerCase());
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (error) { watchFailed('unreadable item URL', error); return null; }
           if (u.protocol !== 'https:' || u.port || u.username || u.password) {
@@ -3637,6 +3642,11 @@
           if (u.hostname === 'youtu.be') id = u.pathname.slice(1);
           else if (['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(u.hostname))
             id = u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(?:embed|shorts|live|v)\/([^/]+)\/?$/.exec(u.pathname)?.[1];
+          if (isYouTubePlayerMode(id)) {
+            // A list-only or live-stream embed: it would play nothing, and the row would show an error.
+            watchFailed('this is a YouTube playlist/live-stream mode, not a video', 'embed/' + id);
+            return null;
+          }
           if (/^[\w-]{11}$/.test(id || '')) src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1';
           else if (['www.twitch.tv','twitch.tv','m.twitch.tv'].includes(u.hostname)) {
             const channel = /^\/(\w{1,25})\/?$/.exec(u.pathname), vod = /^\/videos?\/(\d{1,20})\/?$/.exec(u.pathname);
@@ -5275,7 +5285,10 @@
           // One builder for both surfaces: `cleanPlayerSrc` writes `controls=0` or
           // `controls=1` (round 10; before that the provider-UI branch handed back the
           // entry URL unchanged, so the press could never reload anything).
-          const src = cleanPlayerSrc(entry.src, !!watchYouTubeControls);
+          // `null` means "this is not a player URL I may rebuild" (VQ-1.1: a player mode, or a host this
+          // builder does not own). Fall back to the entry's own src, which the allow-list then judges —
+          // never to a half-built URL, and never to silence.
+          const src = cleanPlayerSrc(entry.src, !!watchYouTubeControls) || entry.src;
           // One surface: never leave a clone attached behind the queue's embed -- EXCEPT in
           // audio only, where the queue's picture is not drawn at all. There, tearing the
           // clone down left the owner with no picture anywhere ("the clone player disappears
@@ -5383,7 +5396,10 @@
           let url; try { url = new URL(src); } catch (_) { return src; }
           if (url.hostname !== 'www.youtube-nocookie.com') return src;
           const id = /^\/embed\/([\w-]{11})$/.exec(url.pathname)?.[1];
-          if (!id) return src;
+          // VQ-1.1: `videoseries` and `live_stream` match the id shape and are player modes. Building
+          // `…/embed/videoseries?autoplay=1&controls=0…` makes a dead player, so the surface asks for a
+          // normal video instead and the caller falls back to the entry's own URL.
+          if (!id || isYouTubePlayerMode(id)) return null;
           // Rebuilt from scratch, never edited in place. The managed player's allow-list is an
           // exact key set, so ANY inherited provider parameter (`cc_load_policy`, `mute`, …)
           // fails the whole URL with "Invalid player URL" — which is how the queue broke

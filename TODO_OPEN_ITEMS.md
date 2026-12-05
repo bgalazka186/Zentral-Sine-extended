@@ -148,6 +148,11 @@ finished work and reports bugs himself.
 
 - **VQ-1.1** [ME] `embed/videoseries` and `embed/live_stream` pass the 11-character id check in `watchEntry` and
   `cleanPlayerSrc` and produce a dead player. Reject both literals. Test: both URLs return null with a reason.
+  **[done 2026-12-05]** One `YOUTUBE_PLAYER_MODES` set and `isYouTubePlayerMode` next to `watchEntry`, used by
+  `watchEntry` (refused with the reason "this is a YouTube playlist/live-stream mode, not a video") and by
+  `cleanPlayerSrc` (returns `null`, and `openWatch` falls back to the entry's own src, which the allow-list then
+  judges). Second gate in `loader/ZentralMediaPlayer.js` `playerURLAllowed`, with the note that VQ-9 must extend it
+  deliberately. `tests/video-embed-id-guard.test.cjs` (7 passes, red before the change).
 - **VQ-1.2** [ME] Saved playlist loses entries whose title has `[` or `]`. `playlistNoteBody` escapes them but
   `playlistNoteEntries` reads titles with `\[[^\]]*\]`, so the line is skipped silently. Read the title with an
   escape-aware pattern and unescape it. Test: write then read titles `Foo [live] set`, `a\b`, `x](y`, `]`.

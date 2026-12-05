@@ -129,8 +129,14 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   const start = previewSrc.search(/function cleanPlayerSrc\(/);
   assert.ok(start > 0, 'cleanPlayerSrc exists and is a named function');
   const end = previewSrc.indexOf('\n        }', start);
+  // Its one helper (VQ-1.1's player-mode predicate) is declared in the same block; without it the
+  // lifted function throws and this test would fail for a reason that has nothing to do with the
+  // allow-list it is here to check.
+  const guardStart = previewSrc.indexOf('const YOUTUBE_PLAYER_MODES = new Set(');
+  const guardEnd = previewSrc.indexOf('\n', previewSrc.indexOf('const isYouTubePlayerMode', guardStart));
+  const guard = guardStart > 0 ? previewSrc.slice(guardStart, guardEnd).trim() : 'const isYouTubePlayerMode = () => false;';
   const build = vm.runInNewContext(
-    '(function(){' + previewSrc.slice(start, end + 10) + '; return cleanPlayerSrc;})()', { URL });
+    '(function(){' + guard + previewSrc.slice(start, end + 10) + '; return cleanPlayerSrc;})()', { URL });
   const cases = [
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&start=42',

@@ -28,7 +28,11 @@ const css = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPrevie
 {
   const at = card.indexOf('function openWatch(entry, startSeconds)');
   assert.ok(at > 0, 'the embed is opened in one place');
-  const body = card.slice(at, at + 1400);
+  // The window is measured against the teardown itself, not a fixed count of characters: a
+  // one-line fix elsewhere in `openWatch` (VQ-1.1's `cleanPlayerSrc` fallback) used to push the
+  // line past a magic 1400 and fail a test about something else.
+  const stop = card.indexOf('function openWatch(', at + 1);
+  const body = card.slice(at, stop > at ? card.lastIndexOf('\n        }', stop) : at + 2000);
   assert.match(body, /!watchAudioOnly && window\.ZentralMediaPlayer\?\.current\?\.owner !== 'queue'/,
     'the clone is torn down only when the queue will actually draw a picture');
   assert.match(body, /stopPreviewSurface/, 'and the hook that does it is still there');

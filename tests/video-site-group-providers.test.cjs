@@ -93,8 +93,10 @@ function world({ prefs = null, enabled = true } = {}, debug = false) {
     groupObservers: new Map(),
   };
   // The real validator, copied from the module's own `watchEntry` body -- a test that fakes it
-  // would prove nothing about Twitch, since Twitch support lives in the validator.
-  const wf = file.indexOf("        function watchEntry(item) {");
+  // would prove nothing about Twitch, since Twitch support lives in the validator. Its two helpers
+  // (VQ-1.1's player-mode set and predicate) are declared in the same block, so they come along.
+  const wf = file.indexOf("        const YOUTUBE_PLAYER_MODES = new Set(");
+  assert.ok(wf > 0, "the player-mode guard is still declared next to watchEntry");
   const we = file.indexOf("        function unloadWatch() {", wf);
   assert.ok(we > wf, "watchEntry body not found");
   const entrySrc = file.slice(wf, we) + "        return watchEntry;\n";
