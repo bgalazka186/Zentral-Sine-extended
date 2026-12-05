@@ -17315,8 +17315,21 @@ __zentralShim.register = function (def) {
     const MAX_NOTE_WALK_DEPTH = 64;
     // The walk itself, over blocks: separate from the parser so a test can hand it a cyclic tree directly
     // (a fake parser cannot reach a closure, and a test that cannot make a cycle cannot prove the guard).
+    // VQ-2.8: the numbered name for an unlabelled embed. `unnamed` counts the placeholders handed out so far, so the
+    // first unlabelled video is "YouTube video 1" even when labelled ones came before it.
+    function cleanEmbedLabel(label) {
+      return String(label ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+    }
+    function embedPlaceholder(provider, position) {
+      const name = provider === "twitch" ? "Twitch video" : "YouTube video";
+      const n = Number(position);
+      return Number.isInteger(n) && n > 0 ? name + " " + n : name;
+    }
     function collectNoteEmbeds(blocks) {
       const entries = [];
+      // Counts only the entries that NEED a placeholder, so "A talk" then an unlabelled video gives "YouTube video 1".
+      let unnamed = 0;
+      const placeholderFor = (provider) => embedPlaceholder(provider, ++unnamed);
       const visited = new WeakSet();
       // VQ-1.4: the document position of each embed, so `noteQueueEntries` can merge it with the list lines in
       // reading order. `order` is the top-level block index; a nested node gets its parent's position.
@@ -17333,12 +17346,18 @@ __zentralShim.register = function (def) {
         }
         if (node.t === "youtube") {
           const t = node.twitch;
-          entries.push({ title: node.alt || t?.label || "YouTube video", url: t
+          // VQ-2.8: an unlabelled embed is numbered, not all called "YouTube video": the owner has to be able to tell
+          // two rows apart, and the number follows the ones that have no label of their own.
+          const label = cleanEmbedLabel(node.alt || t?.label);
+          entries.push({ title: label || placeholderFor(t ? "twitch" : "youtube"), url: t
             ? "https://www.twitch.tv/" + (t.channel || "videos/" + t.video)
             : "https://youtu.be/" + node.videoId, blockIndex: here ?? 0 });
         } else if (node.t === "embed") {
           const spec = parseEmbedTarget(node.target);
-          if (spec?.youtube || spec?.twitch) entries.push({ url: spec.target, title: spec.twitch?.label || "YouTube video", blockIndex: here ?? 0 });
+          if (spec?.youtube || spec?.twitch) {
+            const label = cleanEmbedLabel(spec.twitch?.label);
+            entries.push({ url: spec.target, title: label || placeholderFor(spec.twitch ? "twitch" : "youtube"), blockIndex: here ?? 0 });
+          }
         } else for (const child of Object.values(node)) visit(child, here, (typeof depth === "number" ? depth : 0) + 1);
       }
       visit(blocks);
@@ -17463,6 +17482,7 @@ __zentralShim.register = function (def) {
       const out = [];
       const seen = new Set();
       let inFence = false;
+      let unnamed = 0;
       for (const line of String(body || "").split(/\r?\n/)) {
         // A fenced code block holds examples, not a queue. `hideFrontMatter` leaves fences alone, so this
         // reader is the one that has to know.
@@ -17480,7 +17500,10 @@ __zentralShim.register = function (def) {
         // Unescape exactly the three the writer escapes. An unknown escape (`a\b`) is left as written:
         // turning it into `ab` would corrupt a title that never used escaping at all.
         const label = String(m[1] == null ? "" : m[1]).replace(/\\([\\\[\]])/g, "$1");
-        out.push({ url, title: label || "Video" });
+        // VQ-2.8: an unlabelled LINE is numbered too, in the same vocabulary as an embed, so a note whose queue is
+        // twelve bare `![](…)` lines reads as twelve different videos instead of twelve rows called "Video".
+        if (!cleanEmbedLabel(label)) unnamed += 1;
+        out.push({ url, title: cleanEmbedLabel(label) || embedPlaceholder(parseMediaEmbed(url)?.provider, unnamed) });
       }
       return out;
     }

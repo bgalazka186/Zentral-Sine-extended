@@ -67,8 +67,8 @@ test("one function returns both, in document order", () => {
     "https://youtu.be/bbbbbbbbbbb",
     "https://www.twitch.tv/videos/123456789",
   ], "list line, list line, embed, list line — the order they appear in the note");
-  // An embed with no label carries the reader's existing fallback; VQ-2.8/VQ-7.3 improve it, not this task.
-  same(queue.map((e) => e.title), ["First list item", "Second list item", "Video", "Last list item"]);
+  // The unlabelled embed is numbered now (VQ-2.8): one placeholder, so "YouTube video 1", not a shared "Video".
+  same(queue.map((e) => e.title), ["First list item", "Second list item", "YouTube video 1", "Last list item"]);
 });
 
 test("the same address written twice is queued once", () => {

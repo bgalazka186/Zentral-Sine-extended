@@ -52,6 +52,8 @@ function watchEntryWorld() {
   const fn = vm.runInNewContext(
     "(function(){ var watchFailed = locals.watchFailed;" + constantsSource() + "\n" + key +
       functionSource(preview, "explainEntry") + "\n" + functionSource(preview, "entryDetail") + "\n" +
+      // VQ-2.8: the entry's title is built by these two, so the world carries them.
+      functionSource(preview, "placeholderTitle") + "\n" + functionSource(preview, "entryTitle") + "\n" +
       functionSource(preview, "watchEntry") + "; return watchEntry; })()",
     { ...sandbox, locals: { watchFailed: sandbox.watchFailed } },
   );

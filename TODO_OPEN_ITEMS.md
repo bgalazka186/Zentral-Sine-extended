@@ -399,6 +399,14 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   (both had asserted the sentences).
 - **VQ-2.8** [ME] Unlabelled entries get numbered placeholder titles ("YouTube video 3"), never the URL path. Applies to
   Notes (`noteWatchEntries`) and the Video card. See also VQ-7.3.
+  **[done 2026-12-05]** Video: `placeholderTitle(provider, position)` + `entryTitle(item, key, position)`, and
+  `watchEntry` no longer falls back to `u.pathname` (a queue row literally read `/embed/…`). Notes: `cleanEmbedLabel` +
+  `embedPlaceholder`, used by the tree walk AND by the line reader, so twelve bare `![](…)` lines are twelve different
+  rows instead of twelve called "Video". The number counts only the UNNAMED entries, so a labelled one does not leave a
+  gap ("A talk", then "YouTube video 1"). `tests/media-placeholder-titles.test.cjs` (6 passes).
+  Four existing suites had to carry the new helpers into their slices (`video-embed-id-guard`, `video-playlist-note`,
+  `video-playlist-roundtrip`, `notes-one-queue`), and two of them asserted the old shared `"Video"` fallback — both
+  now assert the numbered names, which is the point of the task.
 - **VQ-2.9** [ME] FOUNDATION: `queueAdd(entries, {where: 'end'|'next', playNow:false})`. It appends or inserts after the
   current entry into a running queue, creates the queue when none exists, never restarts the player, applies dedupe, the
   200 cap and the skipped notice, and returns `{added, skipped}`. `watchQueue.start` becomes close-old-queue plus

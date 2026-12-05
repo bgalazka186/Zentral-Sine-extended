@@ -42,7 +42,8 @@ const KEY = (() => {
 
 const api = new Function("URL", "return (function () {\n" +
   [KEY, grab("parseYouTubeUrl"), grab("parseTwitchUrl"), grab("parseMediaEmbed"),
-    grab("playlistNoteBody"), grab("playlistNoteEntries")].join("\n") +
+    grab("playlistNoteBody"), grab("cleanEmbedLabel"), grab("embedPlaceholder"),
+    grab("playlistNoteEntries")].join("\n") +
   "\nreturn { playlistNoteBody, playlistNoteEntries, parseMediaEmbed };\n}());")(URL);
 
 const OK = [
@@ -107,8 +108,10 @@ test("the other list shapes a person writes are read too (VQ-1.3)", () => {
   ].join("\n");
   const back = api.playlistNoteEntries(body);
   // Order = written order; duplicate addresses are dropped the same way they always were.
-  // An unlabelled entry carries the existing fallback title ("Video"); numbered placeholders are VQ-2.8.
-  assert.deepEqual(back.map((e) => e.title), ["One", "Two", "Three", "Four", "Five", "Six", "Video", "Video", "Video", "Ten"],
+  // VQ-2.8 replaced the old shared "Video" fallback: the three unlabelled lines are numbered, so they are three
+  // rows the owner can tell apart (a Twitch VOD, a Twitch channel, a YouTube video).
+  assert.deepEqual(back.map((e) => e.title),
+    ["One", "Two", "Three", "Four", "Five", "Six", "Twitch video 1", "Twitch video 2", "YouTube video 3", "Ten"],
     "each shape is one entry, in the written order: " + JSON.stringify(back));
   assert.equal(back[0].url, "https://youtu.be/bbbbbbbbbbb");
   assert.equal(back[5].url, "https://youtu.be/ddddddddddd", "an autolink keeps its address");

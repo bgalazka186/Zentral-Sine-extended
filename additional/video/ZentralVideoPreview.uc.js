@@ -3812,6 +3812,18 @@
             return { ok: false, reason: 'reserved-path', detail: entryDetail(u) };
           return { ok: false, reason: 'bad-id', detail: entryDetail(u) };
         }
+        // VQ-2.8: an unlabelled entry gets a NAME, numbered by position: "YouTube video 3" tells the owner which row
+        // he is looking at, and two rows are never identical. It is never the URL path.
+        function placeholderTitle(provider, position) {
+          const name = String(provider || '').startsWith('tw:c') ? 'Twitch channel'
+            : String(provider || '').startsWith('tw') ? 'Twitch video' : 'YouTube video';
+          const n = Number(position);
+          return Number.isInteger(n) && n > 0 ? name + ' ' + n : name;
+        }
+        function entryTitle(item, provider, position) {
+          const given = String(item?.title ?? '').replace(/\s+/g, ' ').trim();
+          return given ? given.slice(0, 160) : placeholderTitle(provider, position);
+        }
         function watchEntry(item) {
           // VQ-2.7: the decision is `explainEntry`'s, and this function only builds the player URL for a verdict that
           // says yes. One list of hosts, one list of reserved paths, one reason vocabulary.
@@ -3829,7 +3841,7 @@
               + '&parent=player.twitch.tv&autoplay=true';
           if (!src) { watchFailed('bad-id', entryDetail(u)); return null; }
           // The original page, kept for "open the full site" when an embed refuses to play.
-          return { src, url: u.href, title: String(item.title || u.pathname).slice(0,160) };
+          return { src, url: u.href, title: entryTitle(item, why.key, item?.position) };
         }
         function unloadWatch() {
           detachTransport();

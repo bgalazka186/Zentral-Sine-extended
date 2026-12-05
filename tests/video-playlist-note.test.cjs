@@ -47,6 +47,9 @@ const src = [
   grab("parseTwitchUrl"),
   grab("parseMediaEmbed"),
   grab("playlistNoteBody"),
+  // VQ-2.8: an unlabelled line gets a numbered placeholder, so the reader needs the two helpers that name it.
+  grab("cleanEmbedLabel"),
+  grab("embedPlaceholder"),
   grab("playlistNoteEntries"),
 ].join("\n");
 
