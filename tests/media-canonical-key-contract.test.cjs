@@ -70,8 +70,12 @@ const TABLE = [
   ["https://youtu.be/", null, "no id"],
   ["https://www.twitch.tv/directory", null, "a Twitch page, not a channel"],
   ["https://www.twitch.tv/videos", null, "the VOD index, not a video"],
-  ["https://www.twitch.tv/somestreamer/clip/SomeSlug", null, "a clip (VQ-2.6) is not supported yet"],
-  ["https://clips.twitch.tv/SomeSlug", null, "a clip host"],
+  // VQ-2.6: Twitch clips became playable when the allow-list took a clip host, and both address shapes name
+  // ONE clip — that is the whole point of a canonical key.
+  ["https://www.twitch.tv/somestreamer/clip/SomeSlug", "tw:clip:SomeSlug", "a clip, channel-relative"],
+  ["https://clips.twitch.tv/SomeSlug", "tw:clip:SomeSlug", "a clip, on its own host"],
+  ["https://clips.twitch.tv/SomeSlug/", "tw:clip:SomeSlug", "a clip with a trailing slash"],
+  ["https://clips.twitch.tv/", null, "the clip host with no slug"],
   ["http://youtu.be/aaaaaaaaaaa", null, "not https"],
   ["https://youtu.be:8443/aaaaaaaaaaa", null, "not a plain port"],
   ["https://user:pass@youtu.be/aaaaaaaaaaa", null, "credentials in the URL"],

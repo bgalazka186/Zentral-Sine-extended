@@ -403,6 +403,17 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-2.6** [ME] Twitch clips (`clips.twitch.tv/<slug>`, `twitch.tv/<chan>/clip/<slug>`): add only if the managed player
   allow-list can take a clip embed host with a test. Otherwise give a "clip not supported" reason code. Do not weaken the
   allow-list. See also VQ-1.12.
+  **[done 2026-12-05] Supported, deliberately.** The allow-list gained ONE prefix, `https://clips.twitch.tv/`, with its
+  own parameter set (`clip` 1-100 word characters, anchored — no dots or slashes, so a traversal cannot be spelled,
+  plus the `parent`/`autoplay` the queue already sends). Nothing on the `player.twitch.tv` or YouTube rules was
+  relaxed. Both address shapes give ONE key `tw:clip:<slug>`, so a clip cannot be queued twice; the entry builds
+  `clips.twitch.tv/?clip=…&parent=player.twitch.tv&autoplay=true`; and Notes can embed a clip in the same two shapes.
+  `tests/video-twitch-clip.test.cjs` (7 passes) asserts the allow-list accepts the player URL and rejects seven near
+  misses (traversal, duplicated key, wrong parent, missing autoplay, the old `/embed` path, an extra parameter, http).
+  YouTube clips stay refused with reason `clip`: there is no embed for one the queue may build. **The shared contract
+  test earned its keep here** — I changed the Video copy of `canonicalMediaKey` and not the Notes copy, and
+  `media-canonical-key-contract` failed with the two concrete rows before any other suite noticed. Three tables that
+  had asserted "clips are refused" were updated to the new policy on purpose, not to make them pass.
 - **VQ-2.7** [ME] `explainEntry(item)` returns a reason code: unreadable, not-https, playlist-url, channel-page,
   reserved-path, unsupported-host, clip, bad-id. `watchEntry` uses it. Test table.
   **[done 2026-12-05]** `explainEntry(item)` returns `{ok, reason, detail, key}`; `ENTRY_REASONS` is the declared

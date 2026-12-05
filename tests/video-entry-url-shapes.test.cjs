@@ -38,12 +38,15 @@ test("tracking parameters are noise, and the identity survives them", () => {
   ]) assert.equal(key(url), "yt:aaaaaaaaaaa", url);
 });
 
-test("a channel-relative Twitch VOD says why it is refused, and a clip says 'clip'", () => {
+test("a channel-relative Twitch VOD says why it is refused, and a clip is playable (VQ-2.6)", () => {
   // Twitch's own player URL is `player.twitch.tv/?video=v<id>`; `/<channel>/videos/<id>` names the same VOD but is a
   // page shape this queue does not build a player for. It must be a reason, never a silent null.
   assert.equal(why("https://www.twitch.tv/somestreamer/videos/123456789").reason, "bad-id");
-  assert.equal(why("https://www.twitch.tv/somestreamer/clip/SomeSlug").reason, "clip");
-  assert.equal(why("https://clips.twitch.tv/SomeSlug").reason, "clip");
+  // A clip became playable when the allow-list took `clips.twitch.tv` — the task's own condition. A YouTube clip is
+  // still a reason: no allowed embed exists for one.
+  assert.equal(why("https://www.twitch.tv/somestreamer/clip/SomeSlug").ok, true);
+  assert.equal(why("https://clips.twitch.tv/SomeSlug").ok, true);
+  assert.equal(why("https://www.youtube.com/clip/UgkxABC123").reason, "clip");
 });
 
 test("every shape the queue accepts produces a player URL that the allow-list will take", () => {

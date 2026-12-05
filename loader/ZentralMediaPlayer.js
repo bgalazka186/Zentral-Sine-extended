@@ -103,6 +103,12 @@
       autoplay: /^true$/, parent: /^player\.twitch\.tv$/, channel: /^[\w-]{1,25}$/,
       video: /^v\d{1,20}$/, time: /^(?:\d+[hms]){1,3}$/,
     },
+    // VQ-2.6: a Twitch CLIP is embedded from a different host than a channel or a VOD, so it gets its own prefix
+    // rather than a relaxed rule on the other one. Exact host, empty path (the query is the whole request), and a slug
+    // of 1-100 word characters — no dots, no slashes, so a traversal cannot be spelled.
+    'https://clips.twitch.tv/': {
+      autoplay: /^true$/, parent: /^player\.twitch\.tv$/, clip: /^[\w-]{1,100}$/,
+    },
   };
   function playerURLAllowed(src) {
     if (typeof src !== 'string' || src.length > 512) return false;
@@ -129,6 +135,7 @@
         seen.add(key);
       }
       if (prefix === 'https://www.youtube-nocookie.com/embed/') return seen.has('autoplay');
+      if (prefix === 'https://clips.twitch.tv/') return seen.has('autoplay') && seen.has('parent') && seen.has('clip');
       const channel = seen.has('channel'), vod = seen.has('video');
       return seen.has('autoplay') && seen.has('parent') && channel !== vod;
     }

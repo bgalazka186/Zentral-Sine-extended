@@ -3764,8 +3764,15 @@
               : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
             return ID.test(id) && !mode(id) ? "yt:" + id : null;
           }
+          // VQ-2.6: a clip has one identity whichever of Twitch's two address shapes named it, so `clips.twitch.tv/<slug>`
+          // and `twitch.tv/<channel>/clip/<slug>` must never queue the same clip twice.
+          if (host === "clips.twitch.tv" || host === "www.clips.twitch.tv") {
+            const slug = url.pathname.split("/").filter(Boolean);
+            return slug.length === 1 && /^[A-Za-z0-9_-]{1,100}$/.test(slug[0]) ? "tw:clip:" + slug[0] : null;
+          }
           if (["twitch.tv","www.twitch.tv","m.twitch.tv"].includes(host)) {
             const segs = url.pathname.split("/").filter(Boolean);
+            if (segs.length === 3 && segs[1] === "clip" && /^[A-Za-z0-9_-]{1,100}$/.test(segs[2])) return "tw:clip:" + segs[2];
             if (segs.length === 2 && /^videos?$/.test(segs[0]) && /^\d{1,20}$/.test(segs[1])) return "tw:v:" + segs[1];
             if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]) && !MEDIA_KEY_TWITCH_RESERVED.has(segs[0].toLowerCase()))
               return "tw:c:" + segs[0].toLowerCase();
@@ -3797,14 +3804,11 @@
               return { ok: false, reason: 'channel-page', detail: entryDetail(u) };
           }
           // VQ-2.3: a YouTube clip (`youtube.com/clip/Ug…`) is a different kind of thing from a video, and the reason
-          // says so rather than "no video id".
+          // says so rather than "no video id". YouTube clips have no embed the queue is allowed to build, so they stay
+          // refused; VQ-2.6's Twitch clips are playable (below) and are a different case entirely.
           if (youtube.includes(host) && /^\/clip\//.test(u.pathname))
             return { ok: false, reason: 'clip', detail: entryDetail(u) };
           const twitch = ['www.twitch.tv','twitch.tv','m.twitch.tv'];
-          if (/^(?:clips\.twitch\.tv|www\.clips\.twitch\.tv)$/.test(host))
-            return { ok: false, reason: 'clip', detail: entryDetail(u) };
-          if (twitch.includes(host) && /^\/\w{1,25}\/clips?\//.test(u.pathname))
-            return { ok: false, reason: 'clip', detail: entryDetail(u) };
           // The key is the verdict on "is this a playable video". Everything left is a host or a path that cannot be
           // played, and the only question is which sentence to show.
           const key = canonicalMediaKey(u.href);
@@ -3864,6 +3868,8 @@
           let src;
           if (why.key.startsWith('yt:'))
             src = 'https://www.youtube-nocookie.com/embed/' + why.key.slice(3) + '?autoplay=1';
+          else if (why.key.startsWith('tw:clip:'))
+            src = 'https://clips.twitch.tv/?clip=' + why.key.slice(8) + '&parent=player.twitch.tv&autoplay=true';
           else
             src = 'https://player.twitch.tv/?' + (why.key.startsWith('tw:v:') ? 'video=v' + why.key.slice(5) : 'channel=' + why.key.slice(5))
               + '&parent=player.twitch.tv&autoplay=true';

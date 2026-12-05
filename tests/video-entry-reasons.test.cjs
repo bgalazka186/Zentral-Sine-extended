@@ -66,8 +66,9 @@ test("every refusal has its own code", () => {
     ["https://www.twitch.tv/directory", "reserved-path"],
     ["https://www.twitch.tv/videos", "reserved-path"],
     ["https://www.twitch.tv/settings", "reserved-path"],
-    ["https://www.twitch.tv/somestreamer/clip/Slug", "clip"],
-    ["https://clips.twitch.tv/Slug", "clip"],
+    // VQ-2.6 made Twitch clips playable; YOUTUBE clips stay a reason, because there is no embed for them the queue
+    // may build.
+    ["https://www.youtube.com/clip/UgkxABC123", "clip"],
     ["https://vimeo.com/123456789", "unsupported-host"],
     ["http://youtu.be/aaaaaaaaaaa", "not-https"],
     ["https://youtu.be:8443/aaaaaaaaaaa", "not-https"],

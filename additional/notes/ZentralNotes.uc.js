@@ -2727,8 +2727,14 @@
           : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] || "");
         return ID.test(id) && !mode(id) ? "yt:" + id : null;
       }
+      // VQ-2.6: a clip is a clip from either of Twitch's two address shapes, and both must give ONE key.
+      if (host === "clips.twitch.tv" || host === "www.clips.twitch.tv") {
+        const slug = url.pathname.split("/").filter(Boolean);
+        return slug.length === 1 && /^[A-Za-z0-9_-]{1,100}$/.test(slug[0]) ? "tw:clip:" + slug[0] : null;
+      }
       if (["twitch.tv","www.twitch.tv","m.twitch.tv"].includes(host)) {
         const segs = url.pathname.split("/").filter(Boolean);
+        if (segs.length === 3 && segs[1] === "clip" && /^[A-Za-z0-9_-]{1,100}$/.test(segs[2])) return "tw:clip:" + segs[2];
         if (segs.length === 2 && /^videos?$/.test(segs[0]) && /^\d{1,20}$/.test(segs[1])) return "tw:v:" + segs[1];
         if (segs.length === 1 && /^[A-Za-z0-9_]{1,25}$/.test(segs[0]) && !MEDIA_KEY_TWITCH_RESERVED.has(segs[0].toLowerCase()))
           return "tw:c:" + segs[0].toLowerCase();
@@ -2769,8 +2775,18 @@
       try { url = new URL(String(raw ?? "").trim()); } catch (_) { return null; }
       if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
       const host = url.hostname.toLowerCase();
+      // VQ-2.6: `clips.twitch.tv/<slug>` is the other way a clip is addressed.
+      if (host === "clips.twitch.tv" || host === "www.clips.twitch.tv") {
+        const one = url.pathname.split("/").filter(Boolean);
+        return one.length === 1 && /^[A-Za-z0-9_-]{1,100}$/.test(one[0])
+          ? { kind: "clip", clip: one[0], label: "" } : null;
+      }
       if (!["twitch.tv", "www.twitch.tv", "m.twitch.tv"].includes(host)) return null;
       const segs = url.pathname.split("/").filter(Boolean);
+      // VQ-2.6: a channel-relative clip (`/<channel>/clip/<slug>`) is three segments, and it is checked before the
+      // two-segment limit — that limit was written when only a channel and a VOD existed.
+      if (segs.length === 3 && segs[1] === "clip" && /^[A-Za-z0-9_-]{1,100}$/.test(segs[2]))
+        return { kind: "clip", clip: segs[2], label: "" };
       if (!segs.length || segs.length > 2) return null;
       // VQ-2.1: one verdict for "is this playable". `canonicalMediaKey` is that verdict, and it knows Twitch's
       // reserved top-level paths; this parser used to accept `/directory` as a channel and build a player for a
@@ -2786,11 +2802,16 @@
       const youtube = parseYouTubeUrl(raw);
       if (youtube) return { provider: "youtube", id: youtube.id, label: "YouTube video", src: youtube.embedUrl };
       const twitch = parseTwitchUrl(raw);
-      if (twitch)
+      if (twitch) {
+        // VQ-2.6: a clip has its own host and its own parameter (`clip=`), never a channel or a video id.
+        if (twitch.kind === "clip")
+          return { provider: "twitch", id: twitch.clip, label: "", clip: twitch.clip,
+            src: "https://clips.twitch.tv/?clip=" + twitch.clip + "&parent=player.twitch.tv&autoplay=true" };
         return {
           provider: "twitch", id: twitch.channel || twitch.video, label: twitch.label,
           src: "https://player.twitch.tv/?" + (twitch.channel ? "channel=" + twitch.channel : "video=" + twitch.video),
         };
+      }
       return null;
     }
     // 2.3: "Embed video" edits the note's Markdown. Two pure functions, so the edit is checked without a DOM:

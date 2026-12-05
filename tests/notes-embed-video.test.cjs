@@ -51,7 +51,10 @@ test("every lookalike, every other host and every other path is refused", () => 
     "https://eviltwitch.tv/some_channel",
     "https://twitch.com/some_channel",
     "https://player.twitch.tv/?channel=some_channel",   // the player itself is not an address a note links to
-    "https://clips.twitch.tv/SomeClip",                 // clips are a different product with a different player
+    // VQ-2.6: clips became playable when the allow-list took `clips.twitch.tv`, so they are no longer in this list
+    // of refusals; the shape is asserted below with the other Twitch addresses.
+    "https://clips.twitch.tv/",                         // the clip host with no slug is still nothing
+    "https://clips.twitch.tv/a/b",                      // and a clip slug is one segment, never a path
     // schemes and addresses that carry something extra
     "http://twitch.tv/some_channel",
     "javascript:alert(1)",
