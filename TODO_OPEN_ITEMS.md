@@ -666,6 +666,33 @@ vanishes with no explanation.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".
 
+### Phase 4b. The group's ▶ play button must always be there (owner report, 2026-12-05)
+
+**Owner, verbatim in substance:** *"annoying bug where play button can sometimes disappear from Youtube group and I cannot
+create yt playlist because of it, it should always be there."* The button is `zvp-site-play` on the group header
+(`ZentralVideoPreview.uc.js` `decorateSiteHeader`, ~6225). "Create yt playlist" is what that button does: it turns the
+group's tabs into a queue.
+
+- **VQ-4b.1** [ME] **The button is removed whenever a scan finds nothing playable, and it is never asked again.**
+  `decorateSiteHeader` does `if(!provider || !siteGroupHasVideos(h)) { old?.remove(); return; }` — so a press while a tab
+  is mid-navigation, an ad-only page, a sleeping tab whose lazy URL has not resolved, or a group whose first tab is
+  still loading deletes the button. `syncSiteGroups()` runs only on `ZenWorkspacesUIUpdate`, on startup and on the
+  pref; a header whose child list is already built is never re-decorated, and the section observer only looks at
+  `addedNodes`, not at a tab's attributes changing (discarded → live). So the button stays gone until a workspace
+  switch or a restart. This is the bug: **removal is permanent, and the test that proves it is a header that loses its
+  button and must get it back after the group becomes playable again.**
+- **VQ-4b.2** [ME] With the button fixed, the empty-group answer must still be *visibly disabled with the reason*, not
+  silently absent and not a disabled-looking control that does nothing. `playSiteGroup` already returns reason
+  sentences; the button should carry them in `title`/`aria-label` and stay pressable, exactly like VQ-4.2 does for the
+  sidebar's ↪.
+- **VQ-4b.3** [ME] VQ-4.9 and this item are the same button: a running queue must not make it refuse. Fix them in one
+  change (queue → "add to queue"), because a button that is present but always refuses is the same owner complaint in
+  a different costume.
+
+**Why it is here and not in Phase 4's order:** it is an owner report about a button that can vanish. VQ-4.1–4.9 build
+the *why* of a refusal (reason codes, disabled-vs-hidden); this item is about the box the refusal is written on. Do
+VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes the button exists.
+
 ### Phase 5. Failed, live and dead items
 
 - **VQ-5.1** [ME] Entry state `ok | failed:<reason> | live`. Distinguish `no-media` (unavailable, region, age or
