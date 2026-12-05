@@ -31,6 +31,25 @@ one picture that is supposed to stay hidden.
 
 Do not claim a fix here without the probe's number. This entry is not "done" until the owner re-measures.
 
+**Reading done (2026-12-05), and the one fact that matters:** the card has **no fullscreen of its own** — `ZentralVideoPreview.uc.js`
+has no `requestFullscreen`, no `setFullScreen`, no `mozRequestFullScreen`; `data-enlarged-fullscreen` exists only in the
+standalone build. So `f` and "the fullscreen button" are **YouTube's own**, inside the embed. In audio only the queue hides
+its own picture and hands the picture to the cloned preview, while the embed keeps playing (it owns the clock and the
+sound). That means **two decode paths are alive at once by design**, and `f` makes YouTube switch to its largest video
+variant inside the embed — so the small hidden embed that was decoding a cheap stream starts decoding a 1080p one, on
+top of the clone. That is a plausible doubling, and it is verifiable rather than assumed: the probe reports the clone's
+own `videoWidth`/`videoHeight` and whether it is paused, next to the process-tree CPU.
+
+**The probe is ready: `tools/console/fullscreen-cost.js`** (tested: `tests/console-fullscreen-cost.test.cjs`, 8 passes;
+it opens no tab, writes no pref, copies its report). Copy the whole file into the Browser Console once, then:
+`await fullscreenCost("big")` → press `f` → `await fullscreenCost("fullscreen")` → leave fullscreen →
+`await fullscreenCost("after")`. The last report is on the clipboard.
+What decides the fix:
+- `browsers: 2` or `visible: two names` at any phase → this is OW-154 again (two pictures), not a fullscreen cost.
+- `cloneSize` keeps growing between `big` and `fullscreen` → the clone follows the window; it must not.
+- CPU up in `fullscreen` and `cloneSize` unchanged → the cost is the embed's own resolution switch, and the answer is to
+  cap or freeze the hidden embed while audio only is on, not to touch the clone.
+
 ## Next up: OW-154, one video slot (first in execution order)
 
 Owner report after 3.5.1, four blocking regressions plus four new requests. All of it is one problem: **two players are on

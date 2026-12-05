@@ -1,0 +1,65 @@
+"use strict";
+/* The fullscreen CPU probe (owner's report, 2026-12-05) must be safe to paste and honest about what it measured.
+ *
+ * It is a Browser Console tool, so it cannot be run here. What CAN be asserted: it uses no tab, no file, no preference;
+ * it names every surface instead of printing a bare number; it measures the whole process tree the way
+ * `watch-queue-cost.js` does; it tells the owner the exact order to run the three phases; and it carries the clipboard
+ * prelude so the report arrives without selecting text.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const src = fs.readFileSync(path.join(root, "tools/console/fullscreen-cost.js"), "utf8");
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+
+test("it is a probe: no tab is opened, selected, unloaded or reloaded", () => {
+  for (const forbidden of ["gBrowser.addTab(", ".loadURI(", "SessionStore.", "gBrowser.removeTab(", ".reload(",
+    "browser.loadURI("]) assert.ok(!src.includes(forbidden), "must not call " + forbidden);
+});
+
+test("it writes nothing: no pref, no file, no I/O", () => {
+  for (const forbidden of ["setBoolPref", "setIntPref", "setStringPref", "saveURI", "writeFile", "IOUtils.",
+    "PathUtils."]) assert.ok(!src.includes(forbidden), "must not call " + forbidden);
+});
+
+test("it measures the whole process tree, the same way watch-queue-cost does", () => {
+  assert.match(src, /ChromeUtils\.requestProcInfo\(\)/);
+  assert.match(src, /p\.children \|\| \[\]/, "children are included, not just the parent");
+  assert.match(src, /cpuTime/, "CPU comes from cpuTime deltas");
+  assert.match(src, /\/ 10000/, "ns per sample window to a percentage of one core");
+});
+
+test("it names each surface rather than counting them", () => {
+  for (const name of ["lease", "browsers", "visibleBrowsers", "cardBig", "cardFullscreen", "queueAudioOnly",
+    "documentFullScreen", "cloneSize"]) assert.match(src, new RegExp(name + ":"), name + " is reported");
+  assert.match(src, /cloneSize/, "the clone's own frame size is reported: a still-decoding clone is the suspect");
+});
+
+test("it says when two pictures are the answer instead of a fullscreen cost", () => {
+  assert.match(src, /OW-154/, "the report cross-references the one-slot rule");
+  assert.match(src, /browsers` is 2|browsers\} is 2|is 2 or `visible`/, "and says what number would mean that");
+});
+
+test("the three phases are stated, in order, with the wait between them", () => {
+  const order = ["fullscreenCost(\"big\")", "fullscreenCost(\"fullscreen\")", "fullscreenCost(\"after\")"];
+  const positions = order.map((call) => src.indexOf(call));
+  assert.ok(positions.every((p) => p > 0), "all three are named");
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, "in the order they must be run");
+  assert.match(src, /36 s|~36/, "the owner is told how long one phase takes");
+});
+
+test("the clipboard prelude is inlined verbatim, so the report copies itself", () => {
+  assert.match(src, /zentral-clipboard-prelude:start/);
+  assert.match(src, /__zentralAutoClipboard/);
+  assert.ok(src.indexOf("var __pasteLog = __zentralAutoClipboard();") > 0, "and it is actually installed");
+});
+
+test("the prelude copies are still in sync with the tool", () => {
+  require("node:child_process").execFileSync(process.execPath,
+    [path.join(root, "tools/apply-console-clipboard.cjs"), "--check"], { stdio: "pipe" });
+});
+
+console.log(`\nconsole-fullscreen-cost (${passed} passed)`);
