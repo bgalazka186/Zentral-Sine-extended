@@ -142,5 +142,13 @@ function world({ busy = false, refuse = false, doomed = false } = {}) {
     assert.match(src, /__zentralLiveTestRunning/, 'a second paste in the same window is refused');
   });
 
+  await test('it reports the VQ-3.2 autoplay answer as a row, not as a pass/fail', async () => {
+    // A blocked embed is a finding, not a probe defect: the row must show all three answers and never turn red for one.
+    assert.match(src, /check\("autoplay", "what the embed did when it was opened"/);
+    assert.match(src, /q\.state\(\)\?\.autoplay/);
+    assert.doesNotMatch(src, /throw[^\n]*autoplay/, 'no autoplay answer may throw');
+  });
+
+// The summary waits for every awaited test, otherwise it prints before the last one has counted itself.
   console.log(`\nlive-video-test-snippet (${passed} passed)`);
 })().catch((error) => { console.error(error); process.exitCode = 1; });

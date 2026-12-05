@@ -186,6 +186,16 @@
           const browser = queueCard?.querySelector("browser");
           return !!browser && browser === owner.current?.browser || "the playing browser is not inside the queue card";
         });
+        // VQ-3.2: the live test reports the same three answers the queue records, so an owner run says whether the
+        // embed played by itself. It is a REPORT row, not a pass/fail: a blocked embed is a finding, not a defect in
+        // the probe. `reads` says how many clock reads it took to decide.
+        check("autoplay", "what the embed did when it was opened", () => {
+          const answer = safe(() => q.state()?.autoplay, null);
+          if (!answer) return { skip: "no answer yet (a poster queue, or the embed has not been read)" };
+          return "autoplay: " + answer.result + " (after " + answer.reads + " clock read" +
+            (answer.reads === 1 ? "" : "s") + ")" + (answer.result === "paused-at-start"
+              ? " — blocked, which is what VQ-3.4 addresses" : "");
+        });
         check("surface", "one picture at a time", () => {
           // A clone left running behind the queue's embed would be the "two players" report.
           const card = doc.getElementById("zentral-video-preview");
