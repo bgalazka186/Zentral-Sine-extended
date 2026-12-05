@@ -195,6 +195,66 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.10: the sleep timer is one one-shot timeout, cycles off → item → 15 → 30 → 60, and is cancelled", () => {
+  const cancelled = [];
+  const armed = [];
+  let fired = null;
+  const scope = {
+    watchItems: [{ title: "a" }, { title: "b" }],
+    watchIndex: 0,
+    listRevision: 0,
+    t: (s) => s,
+    watchControls: () => {},
+    notifyQueue: (m) => { scope.notice = m; },
+    unloadWatch: () => { scope.unloaded = true; },
+    setTimeout: (fn, ms) => { const id = armed.length + 1; armed.push({ id, ms }); fired = fn; return id; },
+    clearTimeout: (id) => { cancelled.push(id); },
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.10: THE SLEEP TIMER.", "        // VQ-6.9: REPEAT.") +
+    "\n({ queueSleepCycle, queueSleepCancel, queueSleepState, queueSleepLabel, queueSleepAllowsAdvance })", scope);
+
+  assert.equal(api.queueSleepState(), "off");
+  assert.equal(api.queueSleepCycle(), "item", "first press: stop after this item");
+  assert.equal(api.queueSleepCycle(), 15);
+  assert.equal(api.queueSleepCycle(), 30);
+  assert.equal(api.queueSleepCycle(), 60);
+  // The fixture's setTimeout returns an id; the PRODUCT stores that id, and the assertion is about the one pending timer.
+  assert.equal(armed.length, 3, "a clock is armed only for the minute values, not for 'after this item'");
+  assert.equal(armed[armed.length - 1].ms, 60 * 60 * 1000, "and the last one is the value chosen last");
+  assert.ok(cancelled.length >= 2, "each change cancels the one before it, so two timers never race");
+
+  // Firing stops the player and says so, once.
+  fired();
+  assert.equal(scope.unloaded, true, "the timer stops the player");
+  assert.match(String(scope.notice), /sleep/i, "and says why");
+  assert.equal(api.queueSleepState(), "off", "then it is off, not armed for ever");
+
+  // Back to a deadline that actually holds a clock: 'item' has no timer by design, 15 does.
+  api.queueSleepCycle();   // item
+  api.queueSleepCycle();   // 15
+  const before = cancelled.length;
+  api.queueSleepCancel();
+  assert.ok(cancelled.length > before, "closing/leaving cancels the pending timer");
+  assert.equal(api.queueSleepState(), "off");
+  assert.match(api.queueSleepLabel(), /sleep/i, "and the icon has a hover title");
+
+  // "Stop after this item" must BEHAVE as a stop at the end of the video, not merely exist as a function name.
+  scope.unloaded = false; scope.notice = undefined;
+  api.queueSleepCycle();                       // item
+  assert.equal(api.queueSleepState(), "item");
+  assert.equal(api.queueSleepAllowsAdvance(), false, "the queue does not advance past the item");
+  assert.equal(scope.unloaded, true, "it stops the player instead");
+  assert.equal(api.queueSleepState(), "off", "and the timer is spent, not left armed");
+  api.queueSleepCycle(); api.queueSleepCycle();  // item -> 15
+  assert.equal(api.queueSleepAllowsAdvance(), true, "a clock deadline does not stop the queue between two items");
+  assert.equal(api.queueSleepState(), 15, "and stays armed");
+
+  // The button must not be a no-op again: it cycles, and the card's end-of-video path must ask before it advances.
+  assert.match(file, /const sleep = button\('','☾',\(\) => queueSleepCycle\(\),'sleep'\)/, "☾ is wired to the timer");
+  assert.match(file, /if \(!queueSleepAllowsAdvance\(\)\)/, "and the queue stops where the timer says it stops");
+});
+
 test("VQ-6.12: the card names the next item on one line, and stops when there is none", () => {
   // The owner's list is the only place the next title appears today, and the list is collapsed by default: while a
   // video plays the card says where you are but not what follows.

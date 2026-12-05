@@ -3895,6 +3895,8 @@
           watchControls();
         }
         function closeWatch() {
+          // VQ-6.10/VQ-8.2: a closed queue has no timers, so the sleep timer dies with it.
+          try { queueSleepCancel(); } catch (_) {}
           // Order matters: the panel is closed while its host still exists, so nothing is left
           // holding a detached surface.
           try { playQueue?.close(); } catch (_) {}
@@ -3910,6 +3912,71 @@
         }
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
+        }
+        // VQ-6.10: THE SLEEP TIMER. One one-shot timeout, never an interval, and never two at once: each change arms the
+        // new deadline and cancels the old id first. `off -> item -> 15 -> 30 -> 60 -> off` is the whole control, because
+        // five buttons on a 175 px sidebar would cost more room than the feature is worth. "item" means "stop when the
+        // current entry ends", which the end-of-video path checks before it advances (see queueSleepAllowsAdvance).
+        const QUEUE_SLEEP_ORDER = ['off', 'item', 15, 30, 60];
+        let queueSleepMode = 'off', queueSleepTimer = null;
+        function queueSleepState() {
+          return queueSleepMode;
+        }
+        function queueSleepCancel(silent = true) {
+          if (queueSleepTimer != null) { try { clearTimeout(queueSleepTimer); } catch (_) {} }
+          queueSleepTimer = null;
+          const was = queueSleepMode;
+          queueSleepMode = 'off';
+          if (!silent && was !== 'off') { try { notifyQueue(t("Sleep timer cancelled")); } catch (_) {} }
+          try { watchControls(); } catch (_) {}
+          return was;
+        }
+        function queueSleepFire() {
+          queueSleepTimer = null;
+          queueSleepMode = 'off';
+          try { unloadWatch(); } catch (_) {}
+          try { notifyQueue(t("Sleep timer: player stopped")); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
+        function queueSleepArm(minutes) {
+          if (queueSleepTimer != null) { try { clearTimeout(queueSleepTimer); } catch (_) {} }
+          queueSleepTimer = null;
+          if (!Number.isFinite(minutes) || minutes <= 0) return false;
+          queueSleepTimer = setTimeout(queueSleepFire, minutes * 60 * 1000);
+          return true;
+        }
+        function queueSleepCycle() {
+          const at = QUEUE_SLEEP_ORDER.indexOf(queueSleepMode);
+          // The cycle is cyclic, so "off -> item" must ARRIVE at 'item' -- assigning 'off' to 'off' would make the button
+          // do nothing visible and arm no clock.
+          queueSleepMode = QUEUE_SLEEP_ORDER[(at < 0 ? 0 : at + 1) % QUEUE_SLEEP_ORDER.length];
+          // `item` and the minute values are both "a deadline"; only the minute values need a clock. `item` is checked
+          // by the end-of-video path, which is already running.
+          if (queueSleepMode === 'off') queueSleepCancel();
+          else if (queueSleepMode === 'item') { if (queueSleepTimer != null) { try { clearTimeout(queueSleepTimer); } catch (_) {} } queueSleepTimer = null; }
+          else queueSleepArm(queueSleepMode);
+          try { watchControls(); } catch (_) {}
+          listRevision++;
+          return queueSleepMode;
+        }
+        function queueSleepLabel() {
+          const mode = queueSleepMode;
+          if (mode === 'item') return t("Sleep timer: stop after this item");
+          if (Number.isFinite(mode)) return `${t("Sleep timer")}: ${mode} min`;
+          return t("Sleep timer off");
+        }
+        function queueSleepGlyph() {
+          return queueSleepMode === 'off' ? '☾' : '☾·';
+        }
+        // The end-of-video path asks this BEFORE it advances: "stop after this item" is a stop, not a pause between two.
+        function queueSleepAllowsAdvance() {
+          if (queueSleepMode !== 'item') return true;
+          queueSleepMode = 'off';
+          try { unloadWatch(); } catch (_) {}
+          try { notifyQueue(t("Sleep timer: player stopped")); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          return false;
         }
         // VQ-6.9: REPEAT. One state, one icon, three values -- off -> all -> one -> off -- because a separate checkbox per
         // mode is how "repeat one" ends up meaning "repeat all" after a queue edit. The end-of-video path asks this
@@ -5432,6 +5499,8 @@
               // VQ-6.9: `one` replays the same entry, so it is NOT "watched" again and NOT finished. The mode decides
               // before anything is marked.
               const next = queueRepeatNext();
+              // VQ-6.10: "stop after this item" wins over advancing — the owner asked for a stop, not a roll-over.
+              if (!queueSleepAllowsAdvance()) { listRevision++; return; }
               if (entry && next !== watchIndex) entry.watched = true;
               listRevision++;
               if (next != null) {
@@ -5604,7 +5673,8 @@
           const toggle = button('','▶',() => watchBrowser ? sendTransport({action:'toggle'}) || 0 : playWatch(watchIndex),'play');
           const next = button('','⏭',() => playWatch(watchIndex+1),'next');
           const close = button('','✕',() => closeWatch(),'close');
-          const sleep = button('','☾',() => {},'sleep');
+          // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
+          const sleep = button('','☾',() => queueSleepCycle(),'sleep');
           // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
           // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
           const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');
@@ -5940,6 +6010,16 @@
             setIfChanged(ui.edit, 'aria-label', editTitle);
           }
           setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          // VQ-6.10: ☾ IS the sleep state, exactly as ⟲ is the repeat state.
+          try {
+            if (ui.sleep) {
+              const glyph = queueSleepGlyph();
+              if (ui.sleep.textContent !== glyph) ui.sleep.textContent = glyph;
+              const label = queueSleepLabel();
+              if (ui.sleep.getAttribute('title') !== label) { ui.sleep.title = label; setIfChanged(ui.sleep, 'aria-label', label); }
+              setIfChanged(ui.sleep, 'aria-pressed', queueSleepMode === 'off' ? 'false' : 'true');
+            }
+          } catch (_) {}
           // VQ-6.9: the repeat icon IS the state; `aria-pressed` reads true for anything but off.
           try {
             if (ui.repeat) {

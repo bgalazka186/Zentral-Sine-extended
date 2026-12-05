@@ -858,8 +858,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   `tests/video-skip-failed.test.cjs` is 10 passes; two of its assertions first proved only the function's arithmetic while
   the real caller still used the array neighbour — the test now reads the end-of-video path itself and fails red when that
   call is replaced.
-- **VQ-6.10** [ME] Sleep timer ⏲: "stop after this item", or in 15, 30 or 60 min. One one-shot timer, notice when it
+- **VQ-6.10** [done 2026-12-06] [ME] Sleep timer ⏲: "stop after this item", or in 15, 30 or 60 min. One one-shot timer, notice when it
   fires. See also VQ-8.2.
+  **Done:** ☾ was a button wired to an EMPTY function — it now cycles `off → item → 15 → 30 → 60 → off`. One `setTimeout`
+  at a time: each change clears the previous id before arming, `item` arms no clock at all (the end-of-video path already
+  runs there), `closeWatch()` cancels whatever was pending, and firing stops the player and says so. "Stop after this
+  item" is consulted by the end-of-video path via `queueSleepAllowsAdvance()` and spends itself — the queue stops
+  instead of rolling into the next title. `tests/video-skip-failed.test.cjs` is 11 passes; red when the stop is ignored
+  and red when minutes are read as seconds. The timer lives in memory only.
 - **VQ-6.11** [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
 - **VQ-6.12** [done 2026-12-06] [ME] The card shows "⏭ <title of next item>" on one line (truncated), plus the `2 / 7` position.
   **Done:** `queueNextLine()` beside `queuePosition()`; a `.zvp-queue-next` line under the transport row, created hidden and
