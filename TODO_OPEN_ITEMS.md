@@ -1276,7 +1276,42 @@ Order is the owner's order. Each block states the approach and what stops it.
   mechanism and a new decision. Two candidate scopes: (a) extend the existing table test to cover
   the video `title` strings, (b) add a runtime table for the card. Do not pick one silently.
 
+## 11. Playlist controls — adding to and deleting from the queue
+
+### 11.1 Add to the playlist from three sources — [ME], needs the add-path decision
+- **What the owner asked for (2026-12-02):** better playlist controls, with **one add button** that can add
+  (a) the **active** video, (b) the **clipboard**, or (c) a **pasted list**. A pasted list is one text blob where
+  addresses are separated by a space "or other symbols that can not be in a URL" — i.e. the separators are the
+  characters a URL can never contain, so the split can never cut an address in half.
+- **Existing, so this is an addition and not a second queue:** the playlist panel is `buildWatchCard()` in
+  `additional/video/ZentralVideoPreview.uc.js` (~:3776) — icon buttons with `title` tooltips, one `<select>` of items,
+  `queueView` (~:3712) as the view of `watchItems`, and `watchQueue.start(items)` as the ONLY way items enter. A queue
+  handed to Notes is `playlistNoteBody()`/`playlistNoteEntries()` (`additional/notes/ZentralNotes.uc.js` ~:2766), which
+  is the existing round-trip a pasted list can reuse.
+- **The separator rule to implement:** split on the characters a URL cannot contain — whitespace, `,` `;` and `|` at
+  minimum — then validate every piece through `watchEntry()` (the queue's own allow-list) so an address that cannot
+  be played is REPORTED, not silently dropped. Do not split on anything that can legally appear in a URL (`/`, `.`,
+  `?`, `&`, `=`, `#`, `:`, `-`, `_`, `~`, `%`).
+- **Needs the owner (do not guess):** does the one button open a small menu of the three sources (Active / Clipboard /
+  Paste list) or is there one button per source? And for "the active video": the video the card is playing now (the
+  queue's current entry), or a playing video found in a tab?
+- **Nothing is deleted, renamed or rewritten by this task.**
+
+### 11.2 Delete items from the queue — [ME], needs the delete-rule decision
+- **What the owner asked for:** "way to delete items from queue".
+- **Existing:** `watchItems` (`additional/video/ZentralVideoPreview.uc.js`) is the list, `watchIndex` the current
+  entry; `playWatch`, `queueMove` and `queueJump` already keep the two in step, and `saveQueueToNote()` rewrites the
+  note from the same list. There is no remove today (no `splice` on `watchItems` anywhere).
+- **Needs the owner (do not guess):** (a) one item at a time, or also a "clear watched / clear all"? (b) when the
+  deleted item is the one playing, does the queue stop, or advance to the next entry? (c) should delete be refused for
+  the entry that is playing?
+- **Every delete must keep the invariant the rest of the card relies on:** a delete of an entry BEFORE the current one
+  shifts `watchIndex` down by one so the same video stays current; a delete of the current entry follows the answer to
+  (b); `listRevision++` and `playQueue?.refresh()` so the list, the `<select>` and the big view never disagree.
+
 ### Sequence and halt count
 Nothing in §10 is halted now. Done: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7. Left, in order: 10.8 (the owner said
 to write it from `AGENTS.md`), 10.9 (audit only) and 10.10 (the owner chose the tooltip/test scope), so the last
 marker is `[10/10] Tasks Done 0 halted`.
+
+§11 was added on 2026-12-02 and is run after §10.
