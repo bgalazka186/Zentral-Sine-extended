@@ -1630,8 +1630,12 @@
           });
         }
 
-        const isPushActive = getPref(BGALAZKA_EXT_PREFS.PUSH_PAGE, true);
-        btn.setAttribute("data-active", isPushActive ? "true" : "false");
+        // Every drag, resize and open calls this through `syncPanelPushState`, and the pref usually has not moved.
+        // A write of the value the attribute already carries still invalidates style for the pill and wakes every
+        // observer watching it: the 2026-12-05 probe counted 21 of these on this one button in 10 s with
+        // `panel-enhancements` suspended. Compare first; the value is still read on every call.
+        const next = getPref(BGALAZKA_EXT_PREFS.PUSH_PAGE, true) ? "true" : "false";
+        if (btn.getAttribute("data-active") !== next) btn.setAttribute("data-active", next);
       }
 
       // Pill-menu twin of the "All-Sides Panel Resize" settings toggle (note

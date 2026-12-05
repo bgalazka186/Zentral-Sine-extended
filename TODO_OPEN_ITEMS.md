@@ -1444,9 +1444,19 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **Rule change recorded:** `tests/zen-internet-panel-css.test.cjs` pinned `Status: phase 12.1 only` and "exactly one
   phase is done". Both are now the exact done/not-started list (12.1, 12.2 done; 12.3–12.5 not) — stricter, and written
   into the plan so the change is on the record rather than implied.
-- **What is NOT done here:** 12.3 (the parent registers the actor and asks it first, frame script still there) waits on
-  stop/go 1 — `getActor` must answer in the owner's paste. If it throws, 12.2 is still useful as the thing option 3
-  would delete and option 1 cannot use, and the plan says so.
+- **What is NOT done here:** 12.3 (the parent registers the actor and asks it first, frame script still there).
+- **Stop/go 1 answered 2026-12-05: GO.** The owner's quiet run of `tools/console/zen-css-bridge-steps.js`, with
+  Messenger, WhatsApp and one Arena panel open, reported for every one of the three panel browsers:
+  `messageManager` present, `loadFrameScript` **a function**, `install` **no throw**, and — in the module's own record —
+  `acknowledged: true`, `applied: true`, a matching window id, `lastReject: ""`, and a real expected CSS length per page
+  (**466 / 5948 / 1782** characters). So the crossing works end to end on Zen 1.25b: install, the page's `:ready`, the
+  `:ack` back to the parent, and CSS applied.
+  - `aliveMessages: 0` in that run is **not** a failure: the pages were already loaded, and a frame script announces
+    `:ready` on load, so a probe that installs it now has nothing to hear in 1.5 s. The module's `lastReadyAt` (recent,
+    and 110 s before the last ack) is the evidence the announcement happens at all.
+  - **The premise that started this plan is dead for 1.25b** (as the owner ruled): `messageManager` exists, so 12.3 is
+    adoption work, not a workaround. The frame script path still gets the CSS applied today; the actor is what removes
+    its cost, not what fixes a broken feature.
 
 #### A3 The idle baseline, as a gate — [done]
 - **Why it was needed:** §3 of the plan states hard limits ("1 actor registration, 0 page timers, ≤3 observers, 0
@@ -1609,6 +1619,27 @@ and only the panel's own paste can say whether those writes go through this func
 (verdict 3). If they do, this fix removes nearly all of them; if they do not, the fix is still correct and the 152/174/172 %
 has another owner. 14.8 (`@value`, `@bgalazka-fc-layers`, `@bgalazka-folder-colors`, `@zsg-group`) is a different writer
 and is untouched by this.
+
+**14.1 step 3 — the owner's probe answered, and the answer was not the tile path.** The paste
+(`tools/console/tile-sync-probe.js`, `panel-enhancements` suspended, 10 s) reported **0 door calls** — `requestTileSync`
+and `syncCornerTiles` were never entered, so `ZentralCornerPanels.uc.js` was not the writer in that window — and **21
+writes of `data-active`, every one of them the value the attribute already had, all on one target:
+`21× zen-app-dual-view-btn @data-active`**. `@data-loaded`, `@data-tab-loaded`, `@class` and
+`@bgalazka-tab-panel-launcher` were **0** in that state, so this run's cost was one button and nothing else.
+
+The writer was `ensurePillDualViewButton()` (`ZentralPanels.uc.js:1633-1634`): it reads the pref and calls
+`setAttribute("data-active", …)` on every call, and it is called from the top of `syncPanelPushState()`, which drags,
+resizes, opens, pref changes and the panel's own hooks all call. Its sibling eleven lines below, `syncPanelPushState`,
+already compares with `setAttrIfChanged` — so the unguarded copy was the anomaly, not the design.
+**Fixed** (`:1633-1640` now compares first; `tests/zen-pill-dual-view-write.test.cjs`, 4 passes: 21 calls write once, a
+real change still writes, the pref is still read on every call, and it fails red against the old line with
+"21 syncs wrote data-active 21 times").
+
+**What this means for the earlier step-2 fix:** the tile comparison (`ZentralCornerPanels.uc.js:969-986`) is still correct
+— it removes 3 writes per tile per pass that the probe *would* have counted had a tile sync been called — but it was not
+the source of this run's 21 writes, and saying so is the difference between a fix and a story. 14.1 stays open on one
+thing only: **who calls this 2.1 times a second in a resting window.** The writes are now free, so the next measurement
+that matters is 14.2/14.4 (if those numbers stay high, the caller's stack is the next probe, not another attribute).
 
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
