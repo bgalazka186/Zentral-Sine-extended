@@ -13,10 +13,13 @@
   "fullPackOnly": [
     "sidebarSafeBounds"
   ],
-  "sharedSources": ["loader/ZentralMediaPlayer.js"],
+  "sharedSources": [
+    "loader/ZentralMediaPlayer.js"
+  ],
   "include": [
     "flavors/ZentralNotesFlavors.js",
     "flavors/ZentralNotesShortcuts.js",
+    "ZentralNotesResume.js",
     "i18n/registry.js",
     "i18n/en.js",
     "i18n/pl.js",

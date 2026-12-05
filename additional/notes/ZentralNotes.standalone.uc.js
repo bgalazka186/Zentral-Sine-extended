@@ -1799,6 +1799,234 @@ const __zentralEmbeddedLoader = (function () {
 })();
 
 },
+"additional/notes/ZentralNotesResume.js": function (window) {
+/*
+ * ZENTRAL FILE GUIDE - additional/notes/ZentralNotesResume.js
+ *
+ * Purpose: where a Notes video stopped, remembered per note and per video (TODO_OPEN_ITEMS.md §10.4).
+ * Interaction / execution: loaded into the Notes source (see additional/notes/standalone.json
+ *   `include`), installed as `window.ZentralNotesResume`, and published on the test seam. The sheet
+ *   asks it for a position when a video is mounted and reports the clock back to it; the store asks
+ *   it to forget a note when that note leaves the Trash for good.
+ * Ownership / failure: pure data. It never touches the DOM, never reads a preference and never
+ *   writes a file by itself: the value it returns is stored by the Notes store in `meta.json`
+ *   (`videoPositions`), which is the same file the folders live in, so it is shared between windows
+ *   and it survives a restart.
+ * Loaded/created by: additional/notes/ZentralNotes.uc.js (the sheet) and its store.
+ *
+ * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
+ * contracts from this source, not a promise that every collaborator is enabled at runtime.
+ */
+
+/* THE OWNER'S ANSWER (§10.4): the position is remembered per note, it survives the note being moved
+ * between folders AND the note being put in the Trash, and it is dropped when the note leaves the
+ * Trash for good (empty, auto-empty, delete-forever). "Restore" brings the position back with the
+ * note, because a restored note never stopped existing.
+ *
+ * Three rules are the whole contract, and none of them is a preference:
+ *
+ *   1. The key is the NOTE and the VIDEO, never the note alone: one note may embed two videos, and a
+ *      position that follows the note would resume video B at video A's second.
+ *   2. Only a played second is a position. 0, negative, NaN, Infinity and a finished video are all
+ *      "no position", and the entry is removed. A video watched to the end must restart from the
+ *      beginning, which is what `resumeURL()` already does for an absent entry.
+ *   3. The table is bounded, and the oldest entry is the one that goes. An unbounded table in
+ *      `meta.json` would grow with every video a person ever clicked.
+ */
+
+const RESUME_MAX_ENTRIES = 200;
+// `meta.json` is read by every window of the app; a stored second is a small integer.
+const RESUME_MAX_SECONDS = 24 * 60 * 60;
+// The note id shape the rest of Notes uses (`n<base36>-<4 chars>`, see MADE_ID_RE).
+const RESUME_NOTE_ID = /^n[0-9a-z]+-[0-9a-z]{4}$/;
+
+/** A stored position as a whole second, or 0 when this is not a position at all. */
+function cleanResumeSeconds(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds < 1) return 0;
+  return Math.min(RESUME_MAX_SECONDS, Math.floor(seconds));
+}
+
+/**
+ * The video a position belongs to, as one short string.
+ *
+ * The Key is the provider id from the SAME allow-list the embeds use (a YouTube video id or a
+ * Twitch channel/VOD), so two notes embedding one video share one position and an address that
+ * cannot be played can never be stored. When a caller has no provider id it may pass the address;
+ * that is normalised (https only, no credentials, no port, no fragment) and cut to a fixed length,
+ * so a stored key is never a whole page address with a token in it.
+ */
+function cleanResumeKey(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text || text.length > 2048) return "";
+  // A key this file writes (`youtube:<id>`, `twitch:channel=…`) is already clean. Accepting it makes
+  // every function here idempotent, which is what lets the table be re-cleaned on each read.
+  if (/^youtube:[A-Za-z0-9_-]{11}$/.test(text)) return text;
+  if (/^twitch:(?:channel=\w{1,25}|video=\d{1,20})$/.test(text)) return text;
+  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return "youtube:" + text;      // a YouTube id
+  if (/^(?:channel=\w{1,25}|video=v?\d{1,20})$/.test(text)) return "twitch:" + text;
+  let url;
+  try {
+    url = new URL(text);
+  } catch (_) {
+    return "";
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+  const host = url.hostname.toLowerCase();
+  if (host === "youtu.be") {
+    const id = url.pathname.split("/").filter(Boolean);
+    return id.length === 1 && /^[A-Za-z0-9_-]{11}$/.test(id[0]) ? "youtube:" + id[0] : "";
+  }
+  if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].includes(host)) {
+    const id = url.pathname === "/watch" ? url.searchParams.get("v") || ""
+      : (/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname) || [])[1] || "";
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? "youtube:" + id : "";
+  }
+  if (["twitch.tv", "www.twitch.tv", "m.twitch.tv", "player.twitch.tv"].includes(host)) {
+    const channel = /^\/(\w{1,25})\/?$/.exec(url.pathname);
+    if (channel) return "twitch:channel=" + channel[1];
+    const vod = /^\/videos?\/(\d{1,20})\/?$/.exec(url.pathname);
+    if (vod) return "twitch:video=" + vod[1];
+    const live = url.pathname === "/" ? url.searchParams.get("channel") || "" : "";
+    const rec = url.pathname === "/" ? url.searchParams.get("video") || "" : "";
+    if (/^\w{1,25}$/.test(live)) return "twitch:channel=" + live;
+    if (/^\d{1,20}$/.test(rec.replace(/^v/, ""))) return "twitch:video=" + rec.replace(/^v/, "");
+  }
+  return "";
+}
+
+/** `meta.videoPositions` as a fresh table, dropping anything this file would not have written. */
+function cleanResumeTable(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const entries = [];
+  for (const [noteId, videos] of Object.entries(raw)) {
+    if (!RESUME_NOTE_ID.test(noteId)) continue;
+    if (!videos || typeof videos !== "object" || Array.isArray(videos)) continue;
+    for (const [key, seconds] of Object.entries(videos)) {
+      if (!cleanResumeKey(key)) continue;
+      const value = cleanResumeSeconds(seconds);
+      if (!value) continue;
+      entries.push([noteId, key, value]);
+    }
+  }
+  // Newest first is not stored, so the bound is a stable truncation, not a guess: the table is
+  // written in insertion order, and the oldest entry is the first one.
+  for (const [noteId, key, value] of entries.slice(-RESUME_MAX_ENTRIES)) {
+    (out[noteId] ||= {})[key] = value;
+  }
+  return out;
+}
+
+/** The newest `RESUME_MAX_ENTRIES` positions, oldest dropped first. */
+function boundResumeTable(table) {
+  const flat = [];
+  for (const [noteId, videos] of Object.entries(table)) {
+    for (const [key, seconds] of Object.entries(videos)) flat.push([noteId, key, seconds]);
+  }
+  const out = {};
+  for (const [noteId, key, seconds] of flat.slice(-RESUME_MAX_ENTRIES)) {
+    (out[noteId] ||= {})[key] = seconds;
+  }
+  return out;
+}
+
+/** Where `key` stops in `noteId`'s own table, 0 for "start from the beginning". */
+function resumeSeconds(table, noteId, key) {
+  if (!RESUME_NOTE_ID.test(String(noteId || ""))) return 0;
+  const videos = table && typeof table === "object" ? table[noteId] : null;
+  return videos ? cleanResumeSeconds(videos[cleanResumeKey(key)]) : 0;
+}
+
+/**
+ * The table with one position written, WITHOUT mutating the one handed in.
+ *
+ * Writing 0/`undefined`/a finished video REMOVES the entry (see rule 2), and an entry that is the
+ * same second as before is a no-op, so a poll that reports 42 twice does not mark `meta.json` dirty
+ * and does not wake the other windows.
+ */
+function withResumePosition(table, noteId, key, seconds) {
+  const out = {};
+  const note = String(noteId || "");
+  const video = cleanResumeKey(key);
+  const value = cleanResumeSeconds(seconds);
+  const cleaned = table && typeof table === "object" && !Array.isArray(table) ? table : {};
+  let touched = false;
+  for (const [id, videos] of Object.entries(cleaned)) {
+    if (!RESUME_NOTE_ID.test(id) || !videos || typeof videos !== "object") continue;
+    const kept = {};
+    for (const [k, v] of Object.entries(videos)) {
+      if (!cleanResumeKey(k)) continue;
+      if (id === note && k === video) {
+        touched = true;
+        if (!value) continue;           // removed: the video restarts
+        kept[k] = value;
+        continue;
+      }
+      const s = cleanResumeSeconds(v);
+      if (s) kept[k] = s;
+    }
+    if (Object.keys(kept).length) out[id] = kept;
+  }
+  if (value && !touched && RESUME_NOTE_ID.test(note) && video) {
+    (out[note] ||= {})[video] = value;
+  }
+  return boundResumeTable(out);
+}
+
+/** The table with one note's whole table gone (trash emptied, deleted for good); same keys. */
+function withoutNotePositions(table, noteId) {
+  const out = {};
+  const note = String(noteId || "");
+  if (!table || typeof table !== "object" || Array.isArray(table)) return out;
+  for (const [id, videos] of Object.entries(table)) {
+    if (id === note) continue;
+    const kept = {};
+    for (const [k, v] of Object.entries(videos || {})) {
+      if (!cleanResumeKey(k)) continue;
+      const s = cleanResumeSeconds(v);
+      if (s) kept[k] = s;
+    }
+    if (Object.keys(kept).length) out[id] = kept;
+  }
+  return out;
+}
+
+/** What the sheet can build a position from: the provider id of a player source, else its address. */
+function resumeKeyForSource(src) {
+  const id = /\/embed\/([A-Za-z0-9_-]{11})(?:[?&]|$)/.exec(String(src || ""));
+  if (id) return "youtube:" + id[1];
+  const params = /[?&](channel|video)=([^&]+)/.exec(String(src || ""));
+  if (params) {
+    const value = params[2].replace(/^v/, "");
+    return params[1] === "channel" ? "twitch:channel=" + value : "twitch:video=" + value;
+  }
+  return cleanResumeKey(src);
+}
+
+/* Published the same way every other Notes part is: the module loader sees this file in the full pack,
+ * `build-standalone.cjs` embeds it in the standalone bundle, and the plain window handle is the floor
+ * for a minimal host (a test window, a damaged pack). The file is loaded ONCE, so the two must be the
+ * same object: `ZentralNotes.uc.js` reads either. */
+const api = {
+  RESUME_MAX_ENTRIES,
+  RESUME_MAX_SECONDS,
+  RESUME_NOTE_ID,
+  cleanResumeSeconds,
+  cleanResumeKey,
+  cleanResumeTable,
+  resumeSeconds,
+  withResumePosition,
+  withoutNotePositions,
+  resumeKeyForSource,
+};
+
+if (typeof module === "object" && module.exports) module.exports = api;
+if (typeof window !== "undefined") window.ZentralNotesResume = api;
+if (typeof window !== "undefined" && window.__zentralNotesLoader?.define)
+  window.__zentralNotesLoader.define("notes-resume", () => api);
+
+},
 "additional/notes/i18n/registry.js": function (window) {
 // GENERATED by tools/build-languages.cjs — do not edit. Add a language by adding i18n/<code>.js and running the tool.
 // OW-79: the one list of interface languages. The sheet loads every code named here and nothing else, so a language
@@ -14306,6 +14534,14 @@ __zentralShim.register = function (def) {
   // T4.3a: calendar UI decisions (geometry, labels, colours, fit and drag maths) live in their own pure part. The
   // sheet still owns the DOM and the store; this part answers questions from arguments. The test seam is unchanged.
   const CALENDAR_UI_PART = loadPart("additional/notes/calendar/ZentralNotesCalendarUI.js", "notes-calendar-ui");
+  // §10.4: where a video embedded in a note stopped. One pure module (its own file, `ZentralNotesResume.js`), because
+  // both halves need it: the sheet reports a position and resumes from it, and the store forgets it when a note leaves
+  // the Trash for good. A missing file means no resume, never a crash: every call below is guarded.
+  const RESUME_PART = loadPart("additional/notes/ZentralNotesResume.js", "notes-resume") || window.ZentralNotesResume || null;
+  // The resume module, asked for a note's position or a video key. Module scope, so the store (which is
+  // created in a different closure) and the sheet read the SAME answers; `null` when the file is missing,
+  // and every caller then behaves as `0` ("from the beginning") instead of throwing.
+  const RESUME = RESUME_PART;
   // Compatibility shim for a host that has not loaded the part (a minimal test window, or a damaged full pack).
   // The real runtime always uses CALENDAR_UI_PART above; these are the same answers, kept here so a missing file
   // degrades to the old behaviour instead of a ReferenceError. No new state, listener or timer.
@@ -16069,7 +16305,9 @@ __zentralShim.register = function (def) {
       return any ? out : null;
     }
     const META_SHARED_KEYS = Object.freeze(["folders", "calendarAlertSettings", "calendarNoteAlertOverrides", "calendarAgendaDefaults", "calendarNoteAgendaOverrides"]);
-    const META_PER_NOTE_KEYS = Object.freeze(["calendarNoteAlertOverrides", "calendarNoteAgendaOverrides"]);
+    // §10.4: where a video embedded in a note stopped is stored PER NOTE, so two windows that each
+    // watched a different note keep both positions instead of the last writer winning.
+    const META_PER_NOTE_KEYS = Object.freeze(["calendarNoteAlertOverrides", "calendarNoteAgendaOverrides", "videoPositions"]);
     function mergeMetaMap(base, mine, theirs) {
       const b = base || {}, m = mine || {}, t = theirs || {}, out = {};
       for (const k of Object.keys(t)) {
@@ -22781,6 +23019,8 @@ __zentralShim.register = function (def) {
       const DEFAULT_META = { lastNoteId: "", size: "peek", mode: "edit", highlight: "yellow", syncScroll: true, pinned: true, dock: "", hideTrigger: "leave", hideOverlay: false, geo: {}, recent: [], folders: [], openIn: "", shareDock: 0, shareGap: 0, dockPx: 0, gapPx: 0, cardDock: "", cardW: 0, cardH: 0, cardHShare: 0,
         // T3.8: the note shown beside the edited one ("" = no second pane).
         splitCompanion: { id: "", share: 50, side: "auto" },
+        // §10.4: { noteId: { "youtube:<id>" | "twitch:channel=…": seconds } } — see ZentralNotesResume.js.
+        videoPositions: {},
         allNewChoice: "note", calendarClockMode: "both", spellLanguages: [],
         calendarLayout: "auto", calendarSplitLR: 0.36, calendarSplitTB: 0.42, calendarTreeCollapsed: false, calendarPaneCollapsed: false, calendarTreeWidth: 0, calendarFiltersCollapsed: false, calendarBigPictureFiltersCollapsed: false, calendarBigPictureTreeCollapsed: false, calendarTab: "tree",
         calendarBigPictureSize: CALENDAR_PART ? CALENDAR_PART.DEFAULT_CALENDAR_BIG_PICTURE_SIZE : 90,
@@ -23724,6 +23964,9 @@ __zentralShim.register = function (def) {
             meta.calendarAgendaDefaults = CALENDAR_PART.cleanAgendaWindow(raw.calendarAgendaDefaults);
             meta.calendarNoteAgendaOverrides = CALENDAR_PART.cleanNoteAgendaOverrides(raw.calendarNoteAgendaOverrides);
           }
+          // §10.4: cleaned by the same module that writes it, so a damaged or hand-edited file can
+          // never carry a position for a note id or a video that does not exist.
+          if (raw.videoPositions && RESUME) meta.videoPositions = RESUME.cleanResumeTable(raw.videoPositions);
         } catch (_) {}
         return meta;
       }
@@ -24455,8 +24698,19 @@ __zentralShim.register = function (def) {
         const prefix = ASSET_DIR + "/" + id + "/";
         return [...notes.values()].some((n) => n.id !== id && [...assetRefs(n.body, n.id)].some((r) => r.startsWith(prefix)));
       }
+      // §10.4: a note that stops existing keeps no position. This is the one door every permanent delete uses
+      // (empty Trash, auto-empty after `trash_auto_empty_days`, delete-forever, a deleted folder), so forgetting it
+      // here covers all of them and `trash(id)` deliberately does NOT: the owner asked that Trash keep the position.
+      function forgetVideoPositions(id) {
+        if (!RESUME || !id) return false;
+        const next = RESUME.withoutNotePositions(meta.videoPositions, id);
+        if (JSON.stringify(next) === JSON.stringify(meta.videoPositions || {})) return false;
+        setMeta({ videoPositions: next });
+        return true;
+      }
       function removeNoteFiles(id) {
         const file = fileOf(id);
+        forgetVideoPositions(id);
         const note = forgetNote(id);
         const targetDir = note?._spaceDir || dir;
         const noteHistDir = io.join(targetDir, HISTORY_DIR, id);
@@ -26625,6 +26879,19 @@ __zentralShim.register = function (def) {
           }
         },
         setMeta,
+        // §10.4: the sheet asks for a start second and reports the clock back. Both go through the settings file,
+        // so a position outlives the window and the restart; a report of the same second changes nothing.
+        videoResumeSeconds(noteId, source) {
+          return RESUME ? RESUME.resumeSeconds(meta.videoPositions, noteId, source) : 0;
+        },
+        setVideoResumeSeconds(noteId, source, seconds) {
+          if (!RESUME) return false;
+          const next = RESUME.withResumePosition(meta.videoPositions, noteId, source, seconds);
+          if (JSON.stringify(next) === JSON.stringify(meta.videoPositions || {})) return false;
+          setMeta({ videoPositions: next });
+          return true;
+        },
+        forgetVideoPositions,
         flush() {
           autosaver.cancel();
           return Promise.all([flushDirty(), writeMetaNow(), writeUiNow(), items ? items.flush() : null]);
@@ -31900,21 +32167,90 @@ __zentralShim.register = function (def) {
     }
     // A player is a top-level web document inside a remote content browser, not an
     // iframe in browser chrome. Never navigate this surface to a full watch page.
-    function mountProviderPlayer(card, title, src, provider, watchUrl, env) {
+    // §10.4: WHERE A NOTES VIDEO STOPPED. The embed is a remote <browser>, so its clock is read the
+    // only way chrome can read it: the video module's window actor (`State`, the same query the
+    // queue's own transport uses). Nothing here reaches into the video module's internals; it asks
+    // `window.ZentralVideoPreview` for the actor name it publishes and for registration, and every
+    // step is optional, so Notes keeps working with the video module disabled.
+    let notesActorMissed = false;
+    function notesPlayerActor(browser) {
+      if (!browser?.browsingContext) return null;
+      try {
+        window.ZentralVideoPreview?.ensureActor?.();
+        const global = browser.browsingContext.currentWindowGlobal;
+        if (!global || global.isClosed) return null;
+        const name = window.ZentralVideoPreview?.diagnostics?.()?.actorName;
+        return name ? global.getActor(name) || null : null;
+      } catch (_) { return null; }
+    }
+    function readNotesPlayerClock(browser) {
+      const actor = notesPlayerActor(browser);
+      if (!actor) return null;
+      try {
+        return Promise.resolve(actor.sendQuery("State", { experimentalEnabled: true })).catch(() => null);
+      } catch (_) { return null; }
+    }
+    // The position is stored for a note that still knows which video it is showing. Reporting stops
+    // after three misses in a row (an embed that refuses to start, an ad wall, a blocked region):
+    // a timer that keeps asking a player that never answers is a leak, not a feature.
+    function startResumeReporting(resume, noteId, source, browser) {
+      if (!resume || !noteId || !source || !browser) return () => {};
+      // The bound this loop carries: three attempts that get no answer and it stops for good. It only
+      // exists while a Notes video is playing (released or finished → the lease's onRelease stops it).
+      let attempts = 0, stopped = false, timer = null, last = -1;
+      const tick = () => {
+        timer = null;
+        if (stopped) return;
+        const answer = readNotesPlayerClock(browser);
+        if (!answer) {
+          if (++attempts >= 3) { stopped = true; return; }
+          timer = window.setTimeout(tick, 5000);
+          return;
+        }
+        answer.then((media) => {
+          if (stopped) return;
+          if (!media || !Number.isFinite(media.currentTime)) {
+            if (++attempts >= 3) { stopped = true; return; }
+          } else {
+            attempts = 0;
+            // A finished video clears its own position, so the next open starts from the beginning
+            // (the same rule the queue's transport uses for its own checkpoints).
+            const seconds = media.ended === true ? 0 : media.currentTime;
+            if (seconds !== last) {
+              last = seconds;
+              try { resume.report(noteId, source, seconds); } catch (_) {}
+            }
+          }
+          timer = window.setTimeout(tick, 5000);
+        }).catch(() => { if (++attempts >= 3) stopped = true; else timer = window.setTimeout(tick, 5000); });
+      };
+      timer = window.setTimeout(tick, 5000);
+      return () => { stopped = true; if (timer !== null) window.clearTimeout(timer); timer = null; };
+    }
+    function mountProviderPlayer(card, title, src, provider, watchUrl, env, resume) {
       const fallback = providerLink(provider, watchUrl, env);
       if (!document.createXULElement || !env.playerSession || !window.ZentralMediaPlayer) {
         card.replaceChildren(h("span", {}, "Inline playback is unavailable here."), fallback);
         return;
       }
       const poster = card.firstChild;
-      let lease;
+      // §10.4: the second this note stopped at last time. `resume` names THIS provider item (`src`),
+      // so a note with two videos resumes each at its own place; 0 is a first open (from the start).
+      let startSeconds = 0;
       try {
-        lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title,
-          onRelease: () => env.playerSession?.released(card, poster),
+        resume?.expect?.(src);
+        startSeconds = resume?.seconds?.() || 0;
+      } catch (_) { startSeconds = 0; }
+      let lease, stopReporting = () => {};
+      try {
+        lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title, startSeconds,
+          onRelease: () => { stopReporting(); env.playerSession?.released(card, poster); },
         }, Services);
         poster.remove();
         card.append(fallback);
         env.playerSession?.start({ browser: lease.browser, lease, card, poster, fallback, watchUrl });
+        stopReporting = startResumeReporting(resume, resume?.noteId?.(), src, lease.browser);
+        resume?.arm?.(stopReporting);
       } catch (error) {
         if (lease) window.ZentralMediaPlayer.release(lease);
         // A newer owner can have claimed this card during a synchronous callback.
@@ -31937,7 +32273,7 @@ __zentralShim.register = function (def) {
         event.preventDefault();
         event.stopPropagation();
         const query = embed.kind === "channel" ? "channel=" + embed.channel : "video=v" + embed.video;
-        mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&parent=player.twitch.tv&autoplay=true", "Twitch", url, env);
+        mountProviderPlayer(card, label || embed.label, "https://player.twitch.tv/?" + query + "&parent=player.twitch.tv&autoplay=true", "Twitch", url, env, env.resume);
       });
       card.dataset.playerUrl = url;
       card.append(poster);
@@ -31960,7 +32296,7 @@ __zentralShim.register = function (def) {
         event.preventDefault();
         event.stopPropagation();
         mountProviderPlayer(card, title, "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1",
-          "YouTube", "https://www.youtube.com/watch?v=" + videoId, env);
+          "YouTube", "https://www.youtube.com/watch?v=" + videoId, env, env.resume);
       });
       card.dataset.playerUrl = "https://www.youtube.com/watch?v=" + videoId;
       card.append(poster);
@@ -34033,12 +34369,18 @@ __zentralShim.register = function (def) {
       // One live player per sheet. Keep its browsing context connected during read-pane
       // rebuilds; ordinary appendChild/reparenting would reload the provider document.
       let playing = null, playerParking = null;
+      // §10.4: the resume poll armed for the video that is playing (see startResumeReporting). It is
+      // the sheet's, not the module's: one sheet, one poll, and closing the sheet stops it.
+      let resumeStop = null;
       const playerSession = {
         stop() {
+          resumeStop = null;
+          try { env.resume?.forgetArm?.(); } catch (_) {}
           if (!playing) return;
           window.ZentralMediaPlayer.release(playing.lease);
         },
         released(card, poster) {
+          resumeStop = null;
           if (playing) { card = playing.card; poster = playing.poster; }
           playing = null;
           card.replaceChildren(poster);
@@ -34590,8 +34932,31 @@ __zentralShim.register = function (def) {
       }
 
       // Delegates to the caller's env (live: later changes to it stay visible) and only adds the two lookups.
+      // §10.4: the sheet's side of the resume rule. `seconds()` is called while a card is being mounted and
+      // returns the second THIS note stopped at for the video about to load; `report()` is called by the poll
+      // built in `startResumeReporting`. Both consult the store, whose `videoPositions` lives in meta.json, so
+      // the position survives the window, the restart, a folder move and the Trash.
+      // The card is built with `renderEmbed(...)` before `currentId` is necessarily set, so the note id is read
+      // at call time from the same binding the rest of the sheet uses.
+      // The provider source of the card being mounted (set by mountProviderPlayer, read by `seconds()`).
+      let resumeSource = "";
       env = Object.assign(Object.create(env), {
         playerSession,
+        resume: {
+          noteId: () => currentId || "",
+          // The video about to be mounted, named by the card that is mounting it.
+          expect(source) { resumeSource = String(source || ""); },
+          seconds() {
+            try { return store.videoResumeSeconds?.(currentId || "", resumeSource) || 0; } catch (_) { return 0; }
+          },
+          report(noteId, source, seconds) {
+            try { store.setVideoResumeSeconds?.(noteId, source, seconds); } catch (_) {}
+          },
+          // The poll arms itself here so the sheet can stop it, and so nothing outlives the card.
+          arm(stop) { resumeStop = typeof stop === "function" ? stop : null; },
+          forgetArm() { resumeStop = null; },
+          stop() { try { resumeStop?.(); } finally { resumeStop = null; } },
+        },
         openAssetPictureMenu: (event, rel) => showAssetPictureMenu(event, rel),
         // 2.3: a link's own menu adds one row for a video address: "Embed video".
         openLinkMenu: (event, href, embed) => showLinkMenu(event, href, embed),
@@ -46924,6 +47289,7 @@ __zentralShim.register = function (def) {
         dropReveal();
         dropPill();
         playerSession.stop();
+        try { env.resume?.stop?.(); } catch (_) {}
         root.remove();
       }
       // A read option (blank lines, line breaks, Setext) changed: draw the read pane again.

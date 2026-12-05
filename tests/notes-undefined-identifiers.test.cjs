@@ -72,6 +72,9 @@ const SOURCES = {
   "additional/notes/flavors/ZentralNotesFlavors.js": PART,
   "additional/notes/flavors/ZentralNotesShortcuts.js": PART,
   "additional/notes/paste/ZentralNotesPasteHtml.js": PART,
+  // §10.4, the resume table: a pure part like the others. `URL` is the WHATWG parser it reads an
+  // address with, and `undefined` is named on purpose inside `typeof` probes.
+  "additional/notes/ZentralNotesResume.js": [...PART, "URL"],
 };
 
 // A new source file must be listed here; the bundle is generated from these files and checked by `build-standalone --check`.

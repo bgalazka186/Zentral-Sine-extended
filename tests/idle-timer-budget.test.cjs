@@ -124,6 +124,10 @@ const CHAINS = [
   "additional/folders/ZentralColorfulFolders.uc.js::waitUntilClosed",
   "additional/notes/ZentralNotes.uc.js::check",
   "additional/notes/ZentralNotes.uc.js::retryTick",
+  // §10.4: the resume poll of a Notes video. It exists only while a video is mounted in a note, stops
+  // after three unanswered attempts, and the player lease's onRelease (unload, close, sheet teardown)
+  // stops it earlier.
+  "additional/notes/ZentralNotes.uc.js::tick",
   "additional/tabs/startup/ZentralStartup.uc.js::pump",
   "additional/video/ZentralVideoPreview.uc.js::schedulePoll",
   "additional/video/content/ZentralVideoActor.sys.mjs::tick",
