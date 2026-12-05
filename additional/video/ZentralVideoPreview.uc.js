@@ -3920,14 +3920,40 @@
           editing: false,
         };
 
+        // VQ-1.14: where the queue came from, so its saved note can be named after it. Reset on every new queue; an
+        // "add to the running queue" does not change it.
+        let queueSource = { group: '', noteTitle: '' };
+        // VQ-1.14: a saved queue is a note, and the note's first line is its name in every list, so ten queues all
+        // called "Watch queue" are indistinguishable. The title comes from where the queue came from; only when there
+        // is nothing better does it fall back to the moment it was saved, in a sortable form.
+        function queueNoteTitle(opts = {}) {
+          const tidy = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+          const group = tidy(opts.group), note = tidy(opts.noteTitle);
+          let title = '';
+          if (group && note && group !== note) title = group + ' — ' + note;
+          else title = group || note;
+          if (!title) {
+            const at = new Date(Number.isFinite(opts.at) ? opts.at : Date.now());
+            const pad = (n) => String(n).padStart(2, '0');
+            title = 'Watch queue ' + at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate())
+              + ' ' + pad(at.getHours()) + ':' + pad(at.getMinutes());
+          }
+          return title.slice(0, 120) || 'Watch queue';
+        }
         // 2.3b: the queue writes itself into a note. The notes sheet owns the store, so this is one
         // custom event with a reply written back into `detail` -- no direct call into another mod,
         // and a missing or refusing sheet is a sentence the owner reads, not a silent no-op.
         function saveQueueToNote() {
           if (!watchItems.length) return false;
+          const at = Date.now();
           const detail = {
             items: watchItems.map(entry => ({ url: entry.url || entry.src, title: entry.title })),
-            title: t("Watch queue"),
+            // VQ-1.14: the group it was built from, else the note it was read from, else the moment.
+            title: queueNoteTitle({ group: queueSource.group, noteTitle: queueSource.noteTitle, at }),
+            // The note can be renamed in place right after it is written; a note titled by a long group name is the
+            // one the owner usually wants to shorten, and a separate rename dialog would be a second place to type.
+            allowRename: true,
+            at,
           };
           try { window.dispatchEvent(new CustomEvent("zentral-notes-save-playlist", { detail })); }
           catch (error) { watchFailed('could not hand the queue to Notes', error); return false; }
@@ -5596,6 +5622,7 @@
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
+            queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
             // Poster state: the list is live, nothing is loaded and nothing eats a click.
@@ -5948,7 +5975,8 @@
             }
           }
           if(!items.length) return t("No videos in this group");
-          return watchQueue.start(items) ? "" : t("Player unavailable");
+          // VQ-1.14: the group's own label is the queue's name when it is saved.
+          return watchQueue.start(items, { source: { group: label || '' } }) ? "" : t("Player unavailable");
         }
         // "Play YouTube group" / "Play Twitch group": the header's own provider, named.
         function siteGroupPlayTitle(provider) {
@@ -6494,6 +6522,7 @@
             insertQueueEntries,
             planQueueAdd,
             queueAddNotice,
+            queueNoteTitle,
             acceptQueueItems,
             captureRateTenths,
             captureIntervalMs,

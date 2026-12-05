@@ -2894,6 +2894,15 @@
     // one `1. [title](address)` line per entry, so it round-trips through every export the notes
     // have and a queue can be rebuilt by reading the list back. Addresses are normalised through
     // the SAME allow-list as an embed, so a line in this list can always be played.
+    // VQ-1.14: replace the FIRST line of a note (its name) and nothing else. A saved queue's title is line one; the
+    // list below it is the queue, and a rename must never touch a line of it.
+    function renameNoteTitle(body, title) {
+      const name = String(title ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "Watch queue";
+      const lines = String(body ?? "").split("\n");
+      if (lines.length) lines[0] = name;
+      else lines.push(name);
+      return lines.join("\n");
+    }
     function playlistNoteBody(items, opts = {}) {
       const title = String(opts.title || "Watch queue").trim().slice(0, 120) || "Watch queue";
       const at = Number.isFinite(opts.at) ? new Date(opts.at) : null;
@@ -17616,7 +17625,7 @@
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        noteWatchEntries, collectNoteEmbeds, noteQueueEntries, canonicalMediaKey, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, collectNoteEmbeds, noteQueueEntries, canonicalMediaKey, renameNoteTitle, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -20506,9 +20515,31 @@
           // one, so the folder's own naming takes it from there.
           detail.ok = true;
           detail.noteId = created?.id || "";
+          detail.title = detail.title || "";
           detail.count = items.length;
           if (view === "list") scheduleList();
           flash("Saved " + items.length + " videos to a note");
+          // VQ-1.14: offer to rename the new note straight away — the title came from a group label or a note name,
+          // and the first thing an owner does with a saved queue is shorten that. Two seconds later it is already
+          // the only "Watch queue …" in the list.
+          if (detail.allowRename === true && created?.id) {
+            try {
+              window.setTimeout(() => {
+                if (destroyed) return;
+                const live = store.get(created.id);
+                const liveTitle = live ? titleOf(live.body) : "";
+                const wanted = window.prompt?.("Rename this saved queue", liveTitle);
+                if (typeof wanted !== "string") return;
+                const next = wanted.replace(/\s+/g, " ").trim().slice(0, 120);
+                if (!next || next === liveTitle) return;
+                // `store.update(id, body, source)` takes the whole new body, not a callback: the first draft passed a
+                // function, which the store would have written as a note. The live body is re-read above, so a
+                // change made between saving and the prompt is not lost.
+                if (live) store.update(created.id, renameNoteTitle(live.body, next), "playlist-rename");
+                if (view === "list") scheduleList();
+              }, 600);
+            } catch (_) {}
+          }
         } catch (error) {
           warn(error);
           detail.ok = false;

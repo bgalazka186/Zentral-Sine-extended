@@ -244,6 +244,17 @@ finished work and reports bugs himself.
 - **VQ-1.14** [ME] Every saved playlist note is titled "Watch queue", so many saved queues look identical. Title it from
   the source: group label, source note title, or "Watch queue 2026-12-05 14:30". Offer to rename right after saving.
   Test the title builder.
+  **[done 2026-12-05]** `queueNoteTitle({group, noteTitle, at})`: group alone, note title alone, "Group — Note" when
+  both, else "Watch queue 2026-12-05 14:30" (sortable, local). Collapsed and capped at the writer's 120. The queue now
+  remembers where it came from (`queueSource`, reset on every new queue, set by `playSiteGroup` from the group's own
+  label and by `watchQueue.start(items, {source})`), and `saveQueueToNote` sends it with `allowRename: true`. The Notes
+  side offers one `prompt` 600 ms after the note exists, and rewrites **only the first line** with the pure
+  `renameNoteTitle(body, title)` — the queue below it is never touched.
+  `tests/video-queue-title.test.cjs` (8 passes).
+  **Two bugs caught while writing it:** the queue's origin was referenced before I had defined it (the test's
+  "the save path uses it" assertion would have passed on a broken path), and the rename first called
+  `store.update(created.id, (body) => …)` — the store's signature is `update(id, body, source)`, so the callback would
+  have been written as the note's text. Both are now asserted.
 - **VQ-1.15** [ME] Previous is not history. `previous` is `playWatch(watchIndex-1)`, so after a jump or a shuffle it goes
   to the array neighbour. The code comment claims "Previous still follows history". Add a queue-local history stack
   (max 50); Previous pops it and falls back to array order when it is empty. Test: jump 1 to 5, Previous returns to 1.
