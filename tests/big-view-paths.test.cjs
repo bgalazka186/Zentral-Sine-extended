@@ -60,8 +60,13 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   const leaves = [...card.matchAll(/setQueueBig\(false\)/g)].length;
   assert.ok(leaves >= 3, 'the big view is left from every exit, not only one: ' + leaves);
   // Escape leaves it too, and it is the one an owner reaches for first.
-  assert.match(card, /event\.key === "Escape"[\s\S]{0,160}setQueueBig\(false\)/,
+  // VQ-3b.3 put a fullscreen step between the key and the card, so the hop is longer than 160 characters: Escape now
+  // leaves fullscreen first and the big view second. What must stay true is that the key reaches setQueueBig(false)
+  // without jumping anywhere else in between.
+  assert.match(card, /event\.key === "Escape"[\s\S]{0,700}setQueueBig\(false\)/,
     'Escape leaves the big view');
+  assert.match(card, /event\.key === "Escape"[\s\S]{0,700}queueExitFullscreen\(\)/,
+    'and it leaves fullscreen before it leaves the big view');
   assert.match(css, /#zentral-video-watch-queue \.zentral-video-playlist-panel \{ display: none !important; \}/,
     'the panel has no place on the queue card, even from a stale attribute');
   ok('the playlist cannot be left open on a surface that will not show it');

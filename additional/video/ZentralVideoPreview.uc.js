@@ -4203,10 +4203,29 @@
           const onKey = (event) => {
             if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
             if (event.key === "Escape") {
+              // VQ-3b.3: Escape leaves fullscreen first and the big view second -- backing out one step at a time is
+              // what the key means, and jumping straight to the sidebar from fullscreen would lose the owner's place.
+              if (watchCard?.hasAttribute("data-enlarged-fullscreen")) {
+                event.preventDefault();
+                queueExitFullscreen();
+                const control = watchCard.querySelector?.('.zvp-queue-fullscreen');
+                if (control) syncQueueFullscreenButton(control);
+                return;
+              }
               if (watchCard?.hasAttribute("data-enlarged")) {
                 event.preventDefault();
                 setQueueBig(false); watchControls();
               }
+              return;
+            }
+            // VQ-3b.3: `f` is the same toggle as the ⛶, one code path (the owner asked for fullscreen; a keyboard route
+            // to it costs nothing and cannot drift from the button because both call queueFullscreen()).
+            if ((event.key === "f" || event.key === "F")
+              && watchCard?.hasAttribute("data-enlarged") && !isTyping(event.target) && queueOwnsKeys(event)) {
+              event.preventDefault(); event.stopPropagation?.();
+              queueFullscreen(!queueFullscreenFrom());
+              const control = watchCard.querySelector?.('.zvp-queue-fullscreen');
+              if (control) syncQueueFullscreenButton(control);
               return;
             }
             if (!watchBrowser || !watchCard?.isConnected) return;
@@ -4807,7 +4826,20 @@
           minus.addEventListener('click', () => queueBigZoomBy(-QUEUE_BIG_Z.step));
           plus.addEventListener('click', () => queueBigZoomBy(QUEUE_BIG_Z.step));
           label.addEventListener('click', queueBigReset);
-          zoom.append(minus, label, plus);
+          // VQ-3b.3: fullscreen lives beside the scale controls, because they are the same "how big is this window"
+          // question. One icon, one title that names the action (small icon buttons with a hover title, the module's
+          // own rule), and `aria-pressed` so the state is readable without the title.
+          const fullscreen = document.createElement('button');
+          fullscreen.type = 'button';
+          fullscreen.className = 'zvp-queue-fullscreen';
+          fullscreen.textContent = '⛶';
+          fullscreen.setAttribute('data-zvp-action', 'fullscreen');
+          syncQueueFullscreenButton(fullscreen);
+          fullscreen.addEventListener('click', () => {
+            queueFullscreen(!queueFullscreenFrom());
+            syncQueueFullscreenButton(fullscreen);
+          });
+          zoom.append(minus, label, plus, fullscreen);
           card.append(zoom);
           const pick = (event) => {
             const grip = event.target.closest?.('.zvp-queue-grip');
@@ -4849,6 +4881,99 @@
             if (!leaving) return;
             setQueueBig(false);
           }, true);
+          return true;
+        }
+        // VQ-3b.3 (owner request): FULLSCREEN FOR THE BIG PICTURE.
+        //
+        // There is one fullscreen path in this module already -- `video/enlarge`'s `toggleFullscreen()`, which owns
+        // `window.fullScreen` and remembers whether it was the one who set it (`ownedFullscreen`). The card cannot call
+        // that function (it is private to the preview's controller and acts on `#zentral-video-preview`), so it goes
+        // through the SAME controller by the one door that controller exports: `enlarged.toggleFullscreen()`. That is
+        // the whole anti-drift measure: one state machine for the window's fullscreen, two surfaces asking it.
+        //
+        // The fallback below is not a second design; it is the same rule -- set the attribute, set `window.fullScreen`
+        // only if it was ours to set, and undo only what was ours -- for the case where the controller is absent. It
+        // exists because a surface that offers a button must do something on a build without that module, and it is
+        // tested in both directions (we owned it / someone else did).
+        //
+        // PERFORMANCE (the owner's "watch out for performance of it"): nothing here runs on a clock. Entering writes four
+        // properties and asks for one native window state; leaving restores them. No interval, no frame loop, no zoom
+        // change, no ResizeObserver -- the only re-layout is the one the browser performs natively when the window leaves
+        // fullscreen, which has to happen anyway. The measured comparison is VQ-3b.4's probe run, not a claim here.
+        function queueFullscreenFrom() {
+          return !!(watchCard && watchCard.hasAttribute("data-enlarged-fullscreen"));
+        }
+        function queueFullscreenLabel() {
+          return queueFullscreenFrom() ? t("Exit fullscreen") : t("Fullscreen");
+        }
+        function queueFullscreen(on) {
+          const card = watchCard;
+          if (!card || disposed) return false;
+          const want = !!on;
+          if (want === queueFullscreenFrom()) return true;
+          if (want && watchAudioOnly && watchBrowser) {
+            // The stage is height 0 in that state: a fullscreen window would be a black screen with a toolbar.
+            try { notifyQueue(t("Show the picture first: this item is audio only")); } catch (_) {}
+            return false;
+          }
+          if (want) {
+            // Remember the geometry we are leaving, so the way back is exact even if the native switch reflows.
+            try {
+              const r = card.getBoundingClientRect();
+              card._zvpFsRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+            } catch (_) { card._zvpFsRect = null; }
+            let delegated = false;
+            try {
+              const controller = window.ZentralVideoPreview?.enlarged;
+              if (controller && typeof controller.toggleFullscreen === "function") {
+                controller.toggleFullscreen();
+                delegated = true;
+              }
+            } catch (_) {}
+            card.setAttribute("data-enlarged-fullscreen", "true");
+            if (!delegated) {
+              card._zvpFsOwned = !window.fullScreen;
+              if (card._zvpFsOwned) { try { window.fullScreen = true; } catch (_) {} }
+            }
+            return true;
+          }
+          let delegated = false;
+          try {
+            const controller = window.ZentralVideoPreview?.enlarged;
+            if (card._zvpFsOwned === undefined && controller && typeof controller.toggleFullscreen === "function") {
+              controller.toggleFullscreen();
+              delegated = true;
+            }
+          } catch (_) {}
+          card.removeAttribute("data-enlarged-fullscreen");
+          // Undo ONLY what this card set. A fullscreen the owner had for another reason survives.
+          if (!delegated && card._zvpFsOwned) { try { window.fullScreen = false; } catch (_) {} }
+          card._zvpFsOwned = undefined;
+          const saved = card._zvpFsRect;
+          card._zvpFsRect = null;
+          if (saved) {
+            // The rect is CSS-owned; the restored values are the ones it had before, so the next `applyQueueBigRect()`
+            // (drag, resize, a stored position) lands where the owner left it, not where fullscreen pushed it.
+            try {
+              card.style.setProperty("--zvp-big-w", Math.round(saved.width) + "px");
+              card.style.setProperty("--zvp-big-h", Math.round(saved.height) + "px");
+            } catch (_) {}
+          }
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
+        function queueExitFullscreen() {
+          if (!queueFullscreenFrom()) return false;
+          return queueFullscreen(false);
+        }
+        function syncQueueFullscreenButton(button) {
+          if (!button) return false;
+          const label = queueFullscreenLabel();
+          if (button.title !== label) {
+            button.title = label;
+            button.setAttribute("aria-label", label);
+          }
+          button.setAttribute("aria-pressed", queueFullscreenFrom() ? "true" : "false");
           return true;
         }
         // VQ-3b.1 (owner report): THE BIG CARD MUST NOT WEAR THE CHROME'S STATE.
@@ -4900,11 +5025,16 @@
               return true;
             }
           } else if (leaveBigPreview() || card.hasAttribute('data-enlarged-via-preview')) {
+            // VQ-3b.3: fullscreen belongs to the big view; it cannot outlive it.
+            try { queueExitFullscreen(); } catch (_) {}
             card.removeAttribute('data-enlarged-via-preview');
             card.removeAttribute('data-enlarged');
             watchControls();
             return true;
           }
+          // VQ-3b.3: leaving the big view leaves fullscreen FIRST, so the card is never "back in the sidebar" and
+          // fullscreen at the same time. Entering leaves it alone.
+          if (!big) { try { queueExitFullscreen(); } catch (_) {} }
           card.toggleAttribute("data-enlarged", big);
           // VQ-3b.1: the surface enters the top layer WITH the big view, and leaves with it. Before the geometry code,
           // so the window is measured and placed in the context it will be drawn in.

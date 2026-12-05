@@ -86,7 +86,13 @@ reorder (↕, ↑, ↓), mark watched (✓), Shuffle upcoming (⇄), the big que
 second player: the panel calls the same queue handlers the sidebar card uses, so moving the active entry keeps its player
 and position, and picking an item in reorder mode never starts playback. The big view enlarges the queue card itself; the
 same ⛶ icon then returns to the sidebar (⇤), so the action never appears twice. The queue's player and lease are untouched
-by the resize. Escape closes the panel first and only then the enlarged card. When the preview has no source to enlarge,
+by the resize. **Fullscreen for the big view:** the ⛶ beside − / Fit / + (or `f` while the card has focus or the pointer is
+over its picture) fills the window with the same card; Escape leaves fullscreen first and the big view second, and leaving
+the big view always leaves fullscreen. It goes through the preview's own fullscreen path rather than a second one, and it
+sets `window.fullScreen` only when it was not already fullscreen for something else, so it never takes that away. Nothing
+in the switch runs on a clock — no interval, no frame loop, no zoom change — because a per-frame transform on the card
+would re-composite the embedded `<browser>`. With an audio-only item the button says so instead of opening a black window.
+Escape closes the panel first and only then the enlarged card. When the preview has no source to enlarge,
 the ≡ button opens the big queue view instead, so the controls are always reachable. Every queue failure (`unreadable
 item URL`, `item is not a plain https video page`, `no supported player for this page`, `player could not open the entry`,
 `playlist view unavailable`) is logged once as `[Zentral video] watch queue · …`, so the `zent` console filter shows it.

@@ -1272,6 +1272,26 @@
      card's own left/top/width/height (the `[data-enlarged]` rules below, !important) then place it alone. */
   inset: auto; margin: 0;
 }
+/* VQ-3b.3 (owner request: fullscreen for the big picture). Geometry only: the window state itself is the controller's
+   (or the attribute's), so nothing here animates, transitions or transforms anything. A transform on this element would
+   re-composite the embedded <browser> on every frame of the window change, which is the one thing this feature must not
+   add -- so the rule below is four properties and no motion. */
+#zentral-video-watch-queue[data-enlarged-fullscreen] {
+  inset: 0 !important; left: 0 !important; top: 0 !important;
+  width: 100vw !important; height: 100vh !important; max-height: none !important;
+  margin: 0 !important; border-radius: 0 !important; border: 0 !important;
+  transform: none !important; transition: none !important; animation: none !important;
+}
+/* Fullscreen is a picture surface: the move/grip furniture would be invisible edges on a window with no frame. */
+#zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover) { display: none !important; }
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-stage { max-height: none; flex: 1 1 auto; aspect-ratio: auto; }
+/* The ⛶ beside − / Fit / + : a small icon button, the same shape as its neighbours. */
+#zentral-video-watch-queue .zvp-queue-bigscale button.zvp-queue-fullscreen {
+  width: 18px; height: 18px; min-width: 0; padding: 0; font: 600 11px/1 system-ui;
+}
+#zentral-video-watch-queue .zvp-queue-bigscale button.zvp-queue-fullscreen[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 26%, transparent);
+}
 /* A placed window overrides the centre-of-screen default completely: no transform, no 50 %. */
 #zentral-video-watch-queue[data-enlarged][data-big-moved] {
   left: var(--zvp-big-x, 8px) !important; top: var(--zvp-big-y, 8px) !important;

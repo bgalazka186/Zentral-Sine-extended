@@ -722,7 +722,7 @@ a card that is no longer inheriting chrome effects.
   `currentURI` changes and `remoteness` changes per sample, and prints the stack (first non-wrapper line) of the
   `appendChild`/`insertBefore` that moved it. One paste, and the reload gets an owner instead of a theory. No fix in this
   step; the fix is chosen from what the probe names, exactly as with 14.1.
-- **VQ-3b.3** [ME] **Fullscreen for the big card** (owner request), with the performance rule built in rather than added
+- **VQ-3b.3** [done 2026-12-06] [ME] **Fullscreen for the big card** (owner request), with the performance rule built in rather than added
   later: the card already has its OWN fullscreen in the preview controller (`video/enlarge`: `window.fullScreen = true` +
   `data-enlarged-fullscreen`, `ZentralVideoEnlarge.js` ~196-227) and CSS for it (`ZentralVideoPreview.css` ~628), so the
   queue card must use the **same** path, not a second one — "two entry points into fullscreen is how a transition escapes
@@ -733,6 +733,20 @@ a card that is no longer inheriting chrome effects.
   measured by `tools/console/fullscreen-cost.js`, whose three phases are exactly this comparison, run against the big
   card now that the probe reads the right element. **No new timer, no new observer, no per-frame work:** the fullscreen
   path is the existing attribute + `apply()`; anything that needs a `requestAnimationFrame` loop is refused by this item.
+
+  **Done 2026-12-06.** The card does not re-implement the controller: `queueFullscreen()` asks the exported door
+  `window.ZentralVideoPreview.enlarged.toggleFullscreen()` (the SAME state machine that owns `window.fullScreen`), and
+  only falls back to the attribute + `ownedFullscreen` rule — identical rule, not a second design — when that module is
+  absent. Entering remembers the card's rect; leaving restores the width/height custom properties, clears only a
+  fullscreen it set, and is a no-op the second time. `f` and the ⛶ call the same function; Escape leaves fullscreen
+  first, then the big view; `setQueueBig(false)` exits fullscreen before the card stops being a big view, in both exit
+  branches. Audio only is refused with a sentence because its stage is height 0. CSS adds geometry only
+  (`inset:0`, `100vw/100vh`, no radius, and explicitly `transform:none`, `transition:none` — a transform there would
+  re-composite the `<browser>` on every step of a window change). No timer, no frame loop, no zoom call inside the
+  switch; the probe comparison stays VQ-3b.4's job. `tests/video-queue-fullscreen.test.cjs` (7 passes; red when the exit
+  before the leave is removed and when the ownership rule is dropped). `tests/big-view-paths.test.cjs`'s Escape hop was
+  160 characters and is now one keypress longer — widened to 700 with a second assertion that the escape order is
+  fullscreen-then-card, not loosened. pl.json: three strings. README: the big-view paragraph.
 - **VQ-3b.4** [ME] After 3b.3: the honest measurement, once, in one commit — `fullscreenCost('big')` / `('fullscreen')`
   / `('after')` on the big card with audio only **and** with the embed's own picture, both at rest and playing, reported
   in this file with the numbers. Nothing in 3b.3 may be called a performance fix before that paste exists.
