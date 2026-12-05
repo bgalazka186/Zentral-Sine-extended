@@ -11741,6 +11741,8 @@ __zentralShim.register = function (def) {
         let watchActivationFor = null;
         // VQ-5.1/VQ-5.3: when this entry's player opened, for the live limit (a stream has no clock to be late against).
         let watchOpenedAt = 0;
+        // VQ-5.2: the first read that saw THIS entry fail, and when. Reset by playWatch (a new entry is a new decision).
+        let watchFailedSkipFor = null, watchFailedSkipAt = 0;
         const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
@@ -12096,7 +12098,7 @@ __zentralShim.register = function (def) {
           return { session: watchSession, length: watchItems.length, index: watchIndex,
             playing: !!watchBrowser, reorderOffered: watchItems.length > 1,
             editing: !!queueView.editing, pick: queueView.editing ? queueView.pick : watchIndex,
-            items: watchItems.map(entry => ({ title: entry.title, watched: !!entry.watched })) };
+            items: watchItems.map(entry => ({ title: entry.title, watched: !!entry.watched, skipped: !!entry.skipped })) };
         }
         const queueView = {
           // The enlarged card is a view of this queue; these two say which view is on screen.
@@ -12438,7 +12440,9 @@ __zentralShim.register = function (def) {
             snapshot.items.forEach((item, index) => {
               const option = document.createElement("option");
               option.value = String(index);
-              option.textContent = `${item.watched ? "✓ " : ""}${index+1}. ${item.title}`;
+              // VQ-5.2: a skipped entry says so in its own row (⚠), so the mark that moved the queue on is visible
+              // where the owner looks for it — and it never also shows ✓, because it did not play.
+              option.textContent = `${item.skipped ? "⚠ " : item.watched ? "✓ " : ""}${index+1}. ${item.title}`;
               options.append(option);
             });
             ui.list.replaceChildren(options);
@@ -13530,6 +13534,9 @@ __zentralShim.register = function (def) {
             }
             watchPollCount++;
             announceEntryState();
+            // VQ-5.2: the entry is still failing? then the one-shot skip may have come due. After the state is known and
+            // before the card is repainted, so a skip repaints the NEW entry's row rather than the dead one's.
+            try { if (maybeSkipFailed()) return; } catch (_) {}
             watchControls();
           }).catch(() => { watchPollBusy = false; });
         }
@@ -13727,7 +13734,9 @@ __zentralShim.register = function (def) {
           retry.type = 'button'; retry.hidden = true;
           retry.title = t("Try again"); retry.setAttribute('aria-label', retry.title);
           retry.dataset.zvpAction = 'retry';
-          retry.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
+          // VQ-5.4: ↻ goes through retryEntry, which clears THIS entry's failure mark and its clock before re-opening —
+          // so a transient refusal (an ad wall, a region hiccup) can be retried and the ⚠ does not outlive the retry.
+          retry.addEventListener('click', () => { notifyQueue(null); retryEntry(watchIndex); });
           const openSite = el('button','zvp-queue-open-site','↗');
           openSite.type = 'button'; openSite.hidden = true;
           openSite.title = t("Open the full site"); openSite.setAttribute('aria-label', openSite.title);
@@ -14047,6 +14056,77 @@ __zentralShim.register = function (def) {
           watchControls();
           return watchAudioOnly;
         }
+        // VQ-5.2 / VQ-5.3's advance: A DEAD ENTRY MUST NOT HOLD THE QUEUE.
+        //
+        // Two failures the owner cannot wait out: a video that cannot play here at all (`failed:no-media`) and a stream
+        // that never starts (`failed:live-expired`). The queue used to sit on them until ⏭ was pressed by hand.
+        //
+        // One function decides, so the delay, the ⚠ mark and the "not watched" rule cannot drift apart:
+        //   - `video_preview.skip_failed_after` seconds, read live; 0 (the shipped default) means NOTHING happens --
+        //     a queue that moves on its own without being asked is worse than a queue that waits;
+        //   - once per entry, re-armed by the next entry (playWatch resets `watchFailedSkipFor`);
+        //   - the entry gets `skipped = true` (the row shows ⚠) and is deliberately NOT marked watched: it never played,
+        //     and a watched flag would be a lie the notes and the history would carry;
+        //   - the move is the same `playWatch(index + 1)` the end-of-video path uses, and at the end of the list the
+        //     owner gets the state's own sentence instead of a queue that closes itself quietly.
+        function queueSkipFailedSeconds() {
+          try {
+            const seconds = Number(Services.prefs.getIntPref('zen.workspace.zentral.video_preview.skip_failed_after', 0));
+            return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+          } catch (_) { return 0; }
+        }
+        // The ⚠ mark is one property, and it is the only thing a skipped entry is allowed to claim.
+        function markEntrySkipped(entry) {
+          if (!entry) return false;
+          if (entry.skipped === true) return false;
+          entry.skipped = true;
+          // A skipped entry was never watched -- clear a stale flag rather than leave both on one row.
+          entry.watched = false;
+          listRevision++;
+          return true;
+        }
+        function maybeSkipFailed() {
+          const seconds = queueSkipFailedSeconds();
+          if (!seconds || disposed) return false;
+          const state = entryState();
+          if (!entryStateFailed(state)) { watchFailedSkipFor = null; return false; }
+          const entry = watchItems[watchIndex];
+          if (!entry || entry.skipped === true) return false;
+          const now = Date.now();
+          // The clock starts at the FIRST read that saw this entry fail, not when it opened: a slow embed must not be
+          // counted against the delay. Keyed by the entry object, so a re-open of the same item is a new decision.
+          if (watchFailedSkipFor !== entry) { watchFailedSkipFor = entry; watchFailedSkipAt = now; return false; }
+          if (now - watchFailedSkipAt < seconds * 1000) return false;
+          markEntrySkipped(entry);
+          const message = entryStateNotice(state) || t("This video cannot play here");
+          if (watchItems[watchIndex + 1]) {
+            notifyQueue(message);
+            return playWatch(watchIndex + 1);
+          }
+          // Nothing follows: the row keeps its ⚠ and the owner is told why, once. The queue is not closed behind them.
+          notifyQueue(message);
+          try { watchControls(); } catch (_) {}
+          return false;
+        }
+        // VQ-5.2's bulk action: retrying a skipped entry is one property, so it lives with the same rule.
+        function clearSkippedEntries() {
+          let removed = 0;
+          for (const entry of watchItems) if (entry?.skipped === true) { entry.skipped = false; removed++; }
+          if (removed) { listRevision++; try { watchControls(); } catch (_) {} }
+          return removed;
+        }
+        // VQ-5.4: ↻ retries THIS row in place (a new open of the same entry re-arms its own failure clock), and the
+        // bulk action forgets the ⚠ marks. Both are the same two properties as above, never a second code path.
+        function retryEntry(index = watchIndex) {
+          const entry = watchItems[index];
+          if (!entry) return false;
+          entry.skipped = false;
+          entry.watched = false;
+          watchFailedSkipFor = null; watchFailedSkipAt = 0;
+          if (watchPosterWarned) watchPosterWarned = false;
+          listRevision++;
+          return playWatch(index);
+        }
         // VQ-3.1: WHO asked for the video decides whether the first entry starts by itself.
         // A person pressed a button (a site group, "Play embeds in Video", "Play this tab in Video", a menu item,
         // a pasted address) — that is a gesture, and a gesture must start playing. A restored queue, Game Mode and
@@ -14080,6 +14160,7 @@ __zentralShim.register = function (def) {
           unloadWatch();
           watchIndex = index;
           watchEnded = false;          // a new entry is a new video: its end must count
+          watchFailedSkipFor = null; watchFailedSkipAt = 0;   // VQ-5.2: and so does its failure
           const entry = watchItems[index];
           watchCard.hidden = false;
           if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);

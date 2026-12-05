@@ -151,6 +151,7 @@
     "zen.workspace.zentral.video_preview.enlarged_remember_position",
     "zen.workspace.zentral.video_preview.enlarged_position",
     "zen.workspace.zentral.video_preview.live_max_minutes",
+    "zen.workspace.zentral.video_preview.skip_failed_after",
     {
       "type": "separator",
       "label": "Appearance & layout · Size & shape"

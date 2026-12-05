@@ -808,8 +808,15 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   `announceEntryState()` does the single `watchFailed` line per entry. `paused-at-start` is NOT a failure: it shows
   "Press play to start this video" and a highlighted ▶. `tests/video-entry-state.test.cjs` (7 passes; red when
   paused-at-start is treated as a failure and red when the notice-text regex comes back).
-- **VQ-5.2** [ME] Pref `video.queue.skip_failed_after` seconds (0 = off, default off; options 5, 10, 20). Skipped entries
-  show ⚠ and are not marked watched.
+- **VQ-5.2** [done 2026-12-06] [ME] Pref `video.queue.skip_failed_after` seconds (0 = off, default off; options 5, 10, 20). Skipped entries
+  show ⚠ and are not marked watched. **Done as `zen.workspace.zentral.video_preview.skip_failed_after`** (the module's own
+  prefix; a `video.queue.*` namespace exists nowhere in the tree). One function, `maybeSkipFailed()`: read live, so a pref
+  change needs no restart; once per entry, re-armed by `playWatch` for the next one; the entry gets `skipped` (the row
+  shows ⚠ and the stale ✓ is cleared, because it never played) and moves on through the same `playWatch(index+1)` the
+  end-of-video path uses; at the end of the list the queue is not closed behind the owner and the card states the reason.
+  Shipped as a real pref (schema + dropdown, `preferences.json`, `standalone.json` preferenceOrder, `layout.json`,
+  pl.json). `tests/video-skip-failed.test.cjs` (7 passes; red when 0 stops meaning off, and red when the stale watched
+  mark is not cleared — both of which first passed vacuously and were rewritten until they bit).
 - **VQ-5.3** [ME] Live items (duration not finite): pref `video.queue.live_max_minutes` (0 = wait forever, default 0).
   When the limit passes, advance. This also covers an offline Twitch channel. See also VQ-1.27.
   **Half done with VQ-5.1 (2026-12-06):** the *state* half exists — `queueLiveLimitSeconds()` reads
@@ -820,6 +827,10 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   when the state is `failed:live-expired` the queue should move to the next item once, with the skipped entry marked ⚠ and
   NOT watched. That needs the same one-shot rule as VQ-5.2 and will land with it.
 - **VQ-5.4** [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
+  **Partly done with VQ-5.2:** the card's existing ↻ now goes through `retryEntry()`, which clears that entry's ⚠, its
+  `watched` flag and its failure clock before re-opening it — one open path, so the retry cannot disagree with the row.
+  Still owed here: the BULK "remove failed" icon (`clearSkippedEntries()` exists and is tested through the same rule but
+  has no button yet).
 
 ### Phase 6. Easier playlist management
 

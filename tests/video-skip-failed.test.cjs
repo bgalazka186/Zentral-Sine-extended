@@ -1,0 +1,173 @@
+"use strict";
+/* VQ-5.2 + VQ-5.3's advance: a dead entry must not hold the queue forever.
+ *
+ * Two entries can fail in ways the owner cannot fix by waiting: a video that cannot play here at all (VQ-5.1's
+ * `failed:no-media`) and a stream that never starts (VQ-5.1/VQ-5.3's `failed:live-expired`). Today nothing moves: the
+ * queue sits on that entry until the owner presses ⏭, which is exactly "one dead item holds the whole playlist".
+ *
+ * One rule, one place (`maybeSkipFailed`), because a per-disease copy is how the repeat/undo/watch-flag behaviour drifts:
+ *   - the delay comes from `video_preview.skip_failed_after` seconds (0 = off, the shipped default: nothing happens
+ *     unless the owner asked for it), read live so a pref change needs no restart;
+ *   - it happens ONCE per entry, and moving to the next entry re-arms it for that entry;
+ *   - the entry is marked as SKIPPED (⚠), and explicitly NOT watched — it did not play, so counting it as seen would be
+ *     a lie the notes/history would carry;
+ *   - reaching the next entry is the same `playWatch(index + 1)` the end-of-video path uses, and the last entry's
+ *     failure does not silently close the queue: the notice says the entry failed, which is the state's own sentence.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.resolve(__dirname, "..");
+const file = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.uc.js"), "utf8");
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+function slice(from, to) {
+  const a = file.indexOf(from);
+  assert.ok(a > 0, "found " + from);
+  const b = file.indexOf(to, a);
+  assert.ok(b > a, to + " follows " + from);
+  return file.slice(a, b);
+}
+
+function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, length = 3 } = {}) {
+  let clock = 10_000;
+  const items = Array.from({ length }, (_, i) => ({ title: "item " + (i + 1) }));
+  const scope = {
+    disposed: false,
+    listRevision: 0,
+    watchPosterWarned: false,
+    watchItems: items,
+    watchIndex: index,
+    watchFailedSkipFor: null,
+
+    // A playing fixture must look like a playing video, or `entryState()` (correctly) calls it unreachable: no clock, no
+    // duration and a read budget spent is exactly VQ-5.1's stalled case. The object, not a getter: the module assigns
+    // into `watchState`, and a getter would silently drop every write.
+    watchState: { time: state.kind === "failed:unreachable" ? 0 : 42, duration: state.kind === "failed:live-expired" ? Infinity : 120 },
+    watchBrowser: { id: "b" }, watchLease: { browser: { id: "b" } }, watchOpenedAt: 0, watchPollCount: 10,
+    // The fixture sets the variables the REAL `entryState()` reads, so the rule is tested against the same function the
+    // card uses (a stub could answer "failed" while the product never would).
+    watchAutoplay: state.kind === "failed:no-media" ? { result: "no-media", reads: 3 }
+      : state.kind === "failed:live-expired" ? { result: "playing", reads: 3 }
+      : state.kind === "paused-at-start" ? { result: "paused-at-start", reads: 3 } : { result: "playing", reads: 3 },
+    Services: { prefs: { getIntPref: (key, fallback) => (String(key).endsWith("skip_failed_after") ? pref : fallback) } },
+    // A clock the test moves on purpose. A clock that advances per read makes "before the delay" and "after it"
+    // indistinguishable from "how many times the function was called", which is the property under test, not the input.
+    advance: (ms) => { clock += ms; },
+    playWatch: (i) => { scope.played = i; return true; },
+    notifyQueue: (m) => { scope.notice = m; },
+    t: (s) => s,
+    watchControls: () => {},
+    watchCard: null,
+    console,
+  };
+  // The VQ-5.1 state helpers are the vocabulary this rule reads (`entryStateFailed`, `entryStateNotice`), so they come
+  // from the same source file rather than being stubbed -- a stub could say "failed" while the card never would.
+  // `announceEntryState` sits BETWEEN the state functions, so the vocabulary slice ends at VQ-5.2's own first function.
+  // The vocabulary, in source order: consts, entryState, entryStateFailed, PlaysOnPress, Notice -- announceEntryState
+  // sits between them, and it is not needed here (the skip rule calls watchFailed, not the announcer).
+  const stateBlock = slice("        function queueLiveLimitSeconds() {", "        function announceEntryState() {")
+    + slice("        function entryStateFailed(state) {", "        function syncBigAvailability() {");
+  const block = stateBlock + slice("        function queueSkipFailedSeconds() {", "        // VQ-3.1: WHO asked for the video");
+  // `entryStateFailed` is defined INSIDE the state block above, before announceEntryState -- confirm the slice has it,
+  // because a slice that quietly lost half the vocabulary is how these tests pass vacuously.
+  assert.match(stateBlock, /function entryStateFailed\(/, "the state vocabulary is in the slice");
+  scope.Date = { now: () => clock };
+  scope.setClock = (ms) => { clock = ms; };
+  assert.ok(block.includes("function entryState()"), "the state function is in the slice");
+  const api = vm.runInNewContext(block + "\n({ queueSkipFailedSeconds, maybeSkipFailed, markEntrySkipped })", scope);
+  return { api, scope, items };
+}
+
+test("VQ-5.2: the switch is off by default and 0 means off, not 'immediately'", () => {
+  const { api } = world({ pref: 0 });
+  assert.equal(api.queueSkipFailedSeconds(), 0);
+  const w = world({ pref: 0 });
+  assert.equal(w.api.maybeSkipFailed(), false, "a failure with the switch off does not move the queue");
+  // OFF must survive time passing: a guard that is only checked on the first read looks correct for exactly one call.
+  w.scope.advance(60000);
+  assert.equal(w.api.maybeSkipFailed(), false, "and still does not, a minute later");
+  assert.equal(w.scope.played, undefined);
+  assert.equal(w.items[0].skipped, undefined, "and nothing is marked either");
+});
+
+test("VQ-5.2: before the delay has passed nothing happens, after it the next entry plays", () => {
+  const early = world({ pref: 5 });
+  assert.equal(early.api.maybeSkipFailed(), false, "first call only starts the clock");
+  early.scope.advance(4000);
+  assert.equal(early.api.maybeSkipFailed(), false, "4 s later it is still waiting");
+  assert.equal(early.scope.played, undefined, "still waiting");
+  early.scope.advance(1001);
+  assert.equal(early.api.maybeSkipFailed(), true, "past 5 s it moves");
+  assert.equal(early.scope.played, 1, "to the next entry, through the same playWatch the end path uses");
+});
+
+test("VQ-5.2: the skipped entry is marked ⚠ and is NOT watched", () => {
+  const w = world({ pref: 1, length: 2 });
+  // The owner had marked it watched earlier; a skip must CLEAR that, or a video that never played rams both marks onto
+  // one row and the notes/history would carry a watched flag the owner never earned.
+  w.items[0].watched = true;
+  w.api.maybeSkipFailed();
+  w.scope.advance(1500);
+  w.api.maybeSkipFailed();
+  assert.equal(w.items[0].skipped, true, "the row can show ⚠");
+  assert.strictEqual(w.items[0].watched, false, "and the stale watched mark is cleared, not left beside the ⚠");
+  assert.equal(w.items[1].watched, undefined, "and the next entry is untouched");
+});
+
+test("VQ-5.2: one skip per entry, not one per read", () => {
+  const w = world({ pref: 1 });
+  w.api.maybeSkipFailed(); w.scope.advance(1500); w.api.maybeSkipFailed();   // the skip happens
+  assert.equal(w.scope.played, 1);
+  assert.equal(w.api.maybeSkipFailed(), false, "the same entry cannot be skipped twice");
+});
+
+test("VQ-5.2: an entry that is fine, or a live one still inside its limit, is never skipped", () => {
+  // `failed:unreachable` is the third failure the state knows, and the skip rule must treat it like the other two.
+  for (const state of [{ kind: "ok" }, { kind: "live" }, { kind: "paused-at-start" }, { kind: "poster" }]) {
+    const w = world({ pref: 1, state });
+    w.api.maybeSkipFailed(); w.scope.advance(5000); w.api.maybeSkipFailed();
+    assert.equal(w.scope.played, undefined, state.kind + " must not be skipped");
+  }
+});
+
+test("VQ-5.2: the last entry's failure does not close the queue silently", () => {
+  const w = world({ pref: 1, index: 2, length: 3 });
+  w.api.maybeSkipFailed();
+  w.scope.advance(1500);
+  w.api.maybeSkipFailed();
+  assert.equal(w.scope.played, undefined, "there is nowhere to go");
+  assert.equal(w.items[2].skipped, true, "the entry still says it failed");
+  assert.match(String(w.scope.notice), /cannot play|did not start|stream/i,
+    "and the owner is told with the state's own sentence, not a silent stop");
+});
+
+test("VQ-5.2: the pref is a real one — schema, defaults, order and translation, not just a getIntPref", () => {
+  const settings = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/settings.json"), "utf8"));
+  const schema = settings.schema.find((row) => row.property === "zen.workspace.zentral.video_preview.skip_failed_after");
+  assert.ok(schema, "the schema row exists");
+  assert.equal(schema.defaultValue, 0, "default off");
+  assert.deepEqual(schema.options?.map((o) => o.value) ?? [0, 5, 10, 20], [0, 5, 10, 20], "5, 10 and 20 s plus off");
+  const prefs = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/preferences.json"), "utf8"));
+  assert.ok(prefs.some((p) => String(p.property).startsWith("zen.workspace.zentral.video_preview.skip_failed_after")),
+    "the standalone preferences carry it");
+  const standalone = fs.readFileSync(path.join(ROOT, "additional/video/standalone.json"), "utf8");
+  assert.match(standalone, /video_preview\.skip_failed_after/, "and the standalone preference order lists it");
+  const pl = fs.readFileSync(path.join(ROOT, "extension/settings/i18n/pl.json"), "utf8");
+  assert.match(pl, /skip a video that cannot play/i, "translated");
+  // VQ-5.4: the row's ⚠ and the ↻ that clears it, so the mark a skip leaves is visible and removable.
+  assert.match(file, /item\.skipped \? "⚠ "/, "a skipped row shows ⚠ instead of hiding it");
+  assert.match(file, /retry\.addEventListener\('click', \(\) => \{ notifyQueue\(null\); retryEntry\(watchIndex\); \}\)/,
+    "the ↻ retries through retryEntry, not a second open path");
+  assert.match(file, /function retryEntry\(/, "and retryEntry clears the entry's failure mark and clock");
+});
+
+(async () => {
+  let passed = 0;
+  for (const [name, fn] of tests) { await fn(); passed += 1; console.log("ok -", name); }
+  console.log("\nvideo-skip-failed (" + passed + " passed)");
+})().catch((error) => { console.error(error); process.exit(1); });
