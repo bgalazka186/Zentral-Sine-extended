@@ -5,6 +5,32 @@ Done items are deleted from here, not ticked. Tags: **[ME]** the assistant can d
 real Zen, **[DECIDE]** a choice the owner must make first. Each block lists its steps in the order to do them.
 Section 8 collects every question; section 9 has the assistant's own proposals.
 
+## At the top: the fullscreen CPU report (owner, 2026-12-05, newest)
+
+**Owner's report, verbatim in substance:** opened a video in the embedded player, turned **audio only** on, got the
+cloned video preview; in big picture the performance was **fine**. Then pressed `f` (or the fullscreen button) and Task
+Manager reported **2x CPU**. It went back down when fullscreen was left. The big picture before fullscreen was already
+at its maximum size.
+
+**Why this is at the top:** it is a fresh measurement from a build the owner is testing, it is a doubling of a measured
+number rather than an impression, and it may be the same "two pictures at once" fault OW-154 was about — fullscreen is a
+fourth surface (sidebar, big card, fullscreen, and the cloned preview) and the audio-only mode deliberately keeps TWO
+surfaces alive (the embed for the clock and sound, the clone for the picture). A fullscreen transition can resize the
+one picture that is supposed to stay hidden.
+
+**What to do, in order (no guessing: the first step is a measurement, not a patch):**
+1. Reproduce and identify WHICH surface the CPU is in. `tools/console/` has a probe harness; the report must name the
+   live `<browser>` count, which one is attached, whether the clone is rendering while the embed is fullscreen, and the
+   CPU figure before / during / after fullscreen. One paste, generated report copied to the clipboard automatically.
+2. Only then choose the fix from what the probe shows: (a) the clone keeps capturing at full size behind fullscreen →
+   stop the capture while fullscreen is active; (b) the embed is resized to fullscreen while the clone also renders the
+   same frames → hide the clone in fullscreen, as audio-only already hides the embed; (c) a second lease was created →
+   that is OW-154's rule again, one slot.
+3. `f` and the card's own fullscreen button must take the SAME path. If they do not, that is the bug even before the CPU
+   question: two entry points into fullscreen is how a transition escapes the "one picture" rule.
+
+Do not claim a fix here without the probe's number. This entry is not "done" until the owner re-measures.
+
 ## Next up: OW-154, one video slot (first in execution order)
 
 Owner report after 3.5.1, four blocking regressions plus four new requests. All of it is one problem: **two players are on
@@ -458,6 +484,16 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-2.9b** [ME] Split out of VQ-2.9 (written 2026-12-05): `start()` over a running queue with watched marks or a
   custom order replaces it silently. Keep one level of "queue before the start" and show an undo notice that restores
   it; a manual add to the new queue clears the undo. Depends on the watched marks from Phase 6, so it lands with them.
+  **[done 2026-12-05]** The marks already exist (`entry.watched`, the ✓ in the list), so the dependency was smaller than
+  this note assumed. `queueWorthKeeping(items, customOrder)` decides whether there is anything to lose (a mark, or an
+  order the owner made); `keepQueueForUndo(items, index)` copies the entries and the position; `undoQueueStart()`
+  restores both, clamped, one level only. `queueOrderTouched` is a real flag set by a shuffle and by a hand move, not a
+  guess from `listRevision` (my first draft did exactly that, which would have offered an undo after every add). `start()`
+  snapshots BEFORE it replaces the list, and the notice row's new `undo` button (same shape as the existing `resync`)
+  appears with "Queue replaced · Undo". Any later change — jump, move, shuffle, add — drops it.
+  `tests/video-start-undo.test.cjs` (7 passes). `tests/tab-close-continue` had a 900-character window around `start()`
+  that stopped covering the method once it grew; it now finds the whole method by braces. Both sentences and the two
+  outcome notices are in `pl.json`.
 
 ### Phase 3. The embed must autoplay, no manual click
 

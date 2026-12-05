@@ -89,8 +89,16 @@ function slice(from, to) {
 {
   assert.match(card.slice(card.indexOf('function closeWatch()'), card.indexOf('function closeWatch()') + 500),
     /clearClosingOffer\(\)/, 'closing the card clears the offer');
-  assert.match(card.slice(card.indexOf('start(items) {'), card.indexOf('start(items) {') + 900),
-    /clearClosingOffer\(\)/, 'starting a queue clears the offer');
+  // The whole `start` method, found by balanced braces: a fixed 900-character window stopped covering it once the
+  // method grew (VQ-2.9/2.9b), and a window that silently misses the code it checks is worse than no test.
+  const startAt = card.indexOf('start(items) {');
+  assert.ok(startAt > 0, 'start() is in the card');
+  let depth = 0, startBody = '';
+  for (let i = card.indexOf('{', card.indexOf(')', startAt)); i < card.length; i += 1) {
+    if (card[i] === '{') depth += 1;
+    else if (card[i] === '}') { depth -= 1; if (depth === 0) { startBody = card.slice(startAt, i + 1); break; } }
+  }
+  assert.match(startBody, /clearClosingOffer\(\)/, 'starting a queue clears the offer');
   const clear = slice('function clearClosingOffer(', 'async function continueClosing(');
   assert.match(clear, /data-closing-offer/, 'the card attribute goes with it');
   assert.match(clear, /clearTimeout/, 'and the timer, so nothing fires later');

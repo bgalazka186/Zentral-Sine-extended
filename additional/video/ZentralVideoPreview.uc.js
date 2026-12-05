@@ -3939,6 +3939,7 @@
         }
         function queueJump(index) {
           if (!watchItems[index]) return false;
+          queueUndo = null;
           // Same rule as the sidebar list: in reorder mode a pick only selects.
           if (queueView.editing) {
             queueView.pick = index;
@@ -3953,6 +3954,9 @@
         }
         function queueMove(delta) {
           if (!watchItems.length) return false;
+          // VQ-2.9b: a hand move makes the order the owner's, which is what an undo would preserve — and it also
+          // means the pending undo no longer matches what is on screen.
+          queueOrderTouched = true; queueUndo = null;
           const from = queueView.editing ? queueView.pick : watchIndex;
           const to = from + delta;
           if (!watchItems[from] || to < 0 || to >= watchItems.length) return false;
@@ -4024,6 +4028,34 @@
             text = text.replace(/^\(\d{1,3}\)\s*/, "").trim();
           }
           return text || "Video";
+        }
+        // VQ-2.9b: one level of "the queue before this start".
+        //
+        // Starting a new queue replaces the list, and if the owner had marked videos watched or arranged them by hand,
+        // that work vanishes without a word. A snapshot is kept ONLY when there was something to lose, offered as an
+        // undo, and dropped by any later change to the new queue — an undo that lands on top of new work is worse than
+        // none.
+        let queueUndo = null;
+        // "A custom order" has to be a fact, not a guess: a shuffle or a move sets it, and a new queue clears it.
+        let queueOrderTouched = false;
+        function queueWorthKeeping(items, customOrder) {
+          if (!Array.isArray(items) || !items.length) return false;
+          return customOrder === true || items.some(entry => entry?.watched === true);
+        }
+        function keepQueueForUndo(items, index) {
+          return { items: (Array.isArray(items) ? items : []).map(entry => ({ ...entry })), index: Number(index) || 0 };
+        }
+        function undoQueueStart() {
+          const saved = queueUndo;
+          queueUndo = null;
+          if (!saved || !saved.items.length) { notifyQueue(t("Nothing to undo")); return false; }
+          if (!watchItems.length && !watchCard) return false;
+          watchItems = saved.items;
+          watchIndex = Math.min(saved.index, watchItems.length - 1);
+          watchHistory = [];
+          listRevision++; refreshCard?.(); watchControls();
+          notifyQueue(t("Queue restored"));
+          return true;
         }
         // VQ-1.14: where the queue came from, so its saved note can be named after it. Reset on every new queue; an
         // "add to the running queue" does not change it.
@@ -4884,6 +4916,7 @@
         function shuffleUpcoming() {
           // Fisher–Yates on the unplayed tail only. Neither the current lease nor the source group/note is touched.
           // VQ-1.15: Previous follows HISTORY now (`queuePrevious`), so a shuffle no longer changes where "back" is.
+          queueOrderTouched = true; queueUndo = null;
           for (let i = watchItems.length - 1; i > watchIndex + 1; i--) {
             const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
             [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
@@ -5302,7 +5335,14 @@
               window.gBrowser.addTab(url, principal ? { triggeringPrincipal: principal } : {});
             } catch (error) { watchFailed('could not open the full site', error); }
           });
-          notice.append(noticeText, retry, openSite, resync);
+          // VQ-2.9b: the same one-action shape as `resync`, shown only while an undo is pending.
+          const undo = el('button','zvp-queue-undo',t("Undo"));
+          undo.title = t("Undo");
+          undo.setAttribute('aria-label', undo.title);
+          undo.type = 'button';
+          undo.hidden = true;
+          undo.addEventListener('click', () => { undoQueueStart(); });
+          notice.append(noticeText, retry, openSite, resync, undo);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -5327,7 +5367,7 @@
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, list, details,
+            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
             summary, edit, up, down, mark, shuffle, noticeText, retry, openSite,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
@@ -5497,6 +5537,13 @@
           setFlag(ui.retry, 'hidden', !failing);
           setFlag(ui.openSite, 'hidden', !failing);
           setFlag(resync, 'hidden', !diverged);
+          // The undo is offered with its own sentence, and only while it is pending.
+          setFlag(ui.undo, 'hidden', !queueUndo);
+          if (queueUndo && !diverged && !message) {
+            if (text.textContent !== t("Queue replaced · Undo")) text.textContent = t("Queue replaced · Undo");
+            setFlag(ui.notice, 'hidden', false);
+          }
+          if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
           setFlag(ui.details, 'hidden', !watchItems.length);
           const editGlyph = ui.editing ? '✓' : '↕';
@@ -5739,6 +5786,11 @@
           // allow-list, the same key and the same ceiling, so "why did that line not appear" has one answer.
           start(items) {
             if (disposed || !Array.isArray(items) || !window.ZentralMediaPlayer) return false;
+            // VQ-2.9b: BEFORE the list is replaced, so there is still something to keep.
+            const replacing = !!watchCard && watchItems.length > 0;
+            if (replacing && queueWorthKeeping(watchItems, queueOrderTouched))
+              queueUndo = keepQueueForUndo(watchItems, watchIndex);
+            else queueUndo = null;
             const { entries: accepted, reasons, offered } = acceptQueueItems(items);
             // The cap is applied AFTER the allow-list, so the notice counts entries that were playable and cut by the
             // ceiling, not items that were never playable in the first place.
@@ -5747,8 +5799,11 @@
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
-            // A new queue has no past. `playWatch` below applies the poster/autoplay rule for entry 0.
-            watchHistory = [];
+            // A new queue has no past, and its order is its own. `playWatch` below applies the poster rule for entry 0.
+            watchHistory = []; queueOrderTouched = false;
+            // A start over a used queue may have left an undo; the notice is shown once the card exists.
+            if (queueUndo && watchCard) notifyQueue(t("Queue replaced · Undo"));
+            else if (queueUndo) queueUndo = null;
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
@@ -5767,6 +5822,7 @@
           // starts a new queue when none is running. A running queue is never restarted, and its marks and order stay.
           add(items, opts = {}) {
             if (disposed || !Array.isArray(items)) return { added: 0, skipped: 0 };
+            queueUndo = null;
             const { entries: accepted, reasons, offered } = acceptQueueItems(items);
             const plan = planQueueAdd(watchItems, accepted, opts);
             const said = queueAddNotice(plan, offered, reasons);
@@ -6654,6 +6710,8 @@
             planQueueAdd,
             queueAddNotice,
             queueNoteTitle,
+            keepQueueForUndo,
+            undoQueueStart,
             startSecondsFrom,
             playlistLinkNote,
             pushHistory,
