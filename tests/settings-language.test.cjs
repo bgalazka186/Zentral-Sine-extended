@@ -118,6 +118,10 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   const tLiteral = /\bt\(\s*(?:\n\s*)?(?:"([^"]+)"|(?:[^\n]*\n\s*)?:\s*"([^"]+)")/g;
   for (const text of [video, read("additional/video/controllers/ZentralVideoSidebar.js")])
     for (const m of text.matchAll(tLiteral)) known.add(m[1] ?? m[2]);
+  // §10.5: the tab-menu item's sentences, from the one list the part declares for exactly this reason.
+  const tabPlay = read("additional/video/ZentralVideoTabPlay.js");
+  const tabTexts = tabPlay.slice(tabPlay.indexOf("const TAB_PLAY_TEXTS"), tabPlay.indexOf("]);", tabPlay.indexOf("const TAB_PLAY_TEXTS")));
+  for (const m of tabTexts.matchAll(/^\s*(?:[A-Z_]+|)"((?:[^"\\]|\\.)*)",?$/gm)) known.add(JSON.parse('"' + m[1] + '"'));
   for (const block of ["function methodName(mode)", "function methodDescription(mode)"]) {
     const from = video.indexOf(block);
     const to = video.indexOf("}\n", from);

@@ -7431,6 +7431,139 @@ const __zentralEmbeddedLoader = (function () {
 })();
 
 },
+"additional/video/ZentralVideoTabPlay.js": function (window) {
+/*
+ * ZENTRAL FILE GUIDE - additional/video/ZentralVideoTabPlay.js
+ *
+ * Purpose: "Play this tab in Video" — the right-click item on a tab, and the rule that decides what it queues
+ *   (TODO_OPEN_ITEMS.md §10.5). A single video tab, or a single address, becomes a ONE-ENTRY queue and starts
+ *   through the queue that already exists (`watchQueue.start`); no new player, no second code path.
+ * Interaction / execution: loaded by the video module (not standalone: the menu needs the full pack's chrome) and
+ *   installed as `window.ZentralVideoTabPlay`. The module calls `tabUrl()` while the menu is opening and `queue()`
+ *   when the item is pressed.
+ * Ownership / failure: pure decisions plus ONE read of the browser. It never loads a page: a sleeping tab's address
+ *   is read from the session data Gecko already keeps for it, which is the same reading `siteGroupTabUrl()` in
+ *   ZentralVideoPreview.uc.js has always used for the site-group buttons (a dormant tab must not be woken just to
+ *   be named). Every failure returns a sentence for the menu instead of throwing.
+ * Loaded/created by: additional/video/ZentralVideoPreview.uc.js
+ *
+ * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
+ * contracts from this source, not a promise that every collaborator is enabled at runtime.
+ */
+
+/* THE OWNER'S ANSWER (§10.5): the item lives in the TAB context menu and works on any tab, loaded or asleep,
+ * and a sleeping tab must NOT be woken. So the address is read, never navigated to: `SessionStore.getLazyTabValue`
+ * (or the tab's own `__SS_lazyData`) answers for a dormant/discarded/pending tab, and `currentURI` answers for a
+ * live one. A tab we cannot name is refused with a reason, because queueing an empty address is a bug report.
+ */
+
+const TAB_PLAY_LABEL = "Play this tab in Video";
+const TAB_PLAY_ITEM_ID = "zentral-video-play-tab";
+// EVERY owner-facing sentence this file can show, in one place. They are translated by the settings table
+// (`runtime.settingsText`), and listed here so `tests/settings-language.test.cjs` can see what asks for a
+// translation: a string this file can display must never be an orphan in `pl.json`, and `pl.json` must
+// never hold a row nothing asks for.
+const TAB_PLAY_TEXTS = Object.freeze([
+  TAB_PLAY_LABEL,
+  "Plays the address this sleeping tab already remembers",
+  "This tab has no address to play",
+  "This tab is not a video the queue can play",
+  "That address is not a video the queue can play",
+  "No address to play",
+  "The tab-play helper is not available",
+]);
+// A tab is asleep in one of the three ways this tree already treats as "not live" (ZentralVideoDiscovery.js and
+// Boost both name these): discarded, pending, or dormant. Naming them once keeps the two readers in agreement.
+const TAB_PLAY_SLEEPING = ["discarded", "pending", "zen-dormant"];
+
+/** True when this tab's document is not loaded, so its address can only come from session data. */
+function tabIsSleeping(tab) {
+  if (!tab || typeof tab !== "object") return false;
+  if (tab.discarded === true) return true;
+  if (typeof tab.hasAttribute !== "function") return false;
+  if (tab.hasAttribute("pending") || tab.hasAttribute("discarded")) return true;
+  return tab.hasAttribute("zen-dormant") && tab.getAttribute("zen-dormant") !== "false";
+}
+
+/**
+ * The address of one tab WITHOUT waking it, or "" when there is none.
+ *
+ * `store` is the browser's SessionStore; it is passed in so a test can answer for a sleeping tab without a
+ * browser. Both shapes are tried because Gecko has both: the tab's cached `__SS_lazyData.url`, and the
+ * SessionStore's own reader (a function in current Gecko, a plain value in older builds).
+ */
+function tabPlayUrl(tab, store) {
+  if (!tab || typeof tab !== "object") return "";
+  const spec = (value) => (typeof value === "string" ? value.trim() : "");
+  if (tabIsSleeping(tab)) {
+    const cached = spec(tab.__SS_lazyData?.url);
+    if (cached) return cached;
+    try {
+      if (typeof store?.getLazyTabValue === "function") return spec(store.getLazyTabValue(tab, "url"));
+      if (typeof store?.getTabState === "function") {
+        const state = JSON.parse(store.getTabState(tab) || "{}");
+        const entries = Array.isArray(state.entries) ? state.entries : [];
+        const index = entries.length ? Math.max(0, Math.min(entries.length - 1, (Number(state.index) || 1) - 1)) : -1;
+        return index >= 0 ? spec(entries[index]?.url) : "";
+      }
+    } catch (_) { /* a tab whose session data is gone is refused below, not guessed at */ }
+    return "";
+  }
+  return spec(tab.linkedBrowser?.currentURI?.spec);
+}
+
+/** The one-entry queue for a tab, or a reason it cannot be queued. `eligible` is the queue's own validator. */
+function planTabPlay(tab, { store = null, eligible = () => true } = {}) {
+  const url = tabPlayUrl(tab, store);
+  if (!url) return { ok: false, reason: "This tab has no address to play", url: "" };
+  const title = String(tab?.label || tab?.getAttribute?.("label") || "").trim().slice(0, 160);
+  if (typeof eligible !== "function" || !eligible({ url, title })) {
+    return { ok: false, reason: "This tab is not a video the queue can play", url };
+  }
+  return { ok: true, items: [{ url, title }], url };
+}
+
+/** The same plan for a pasted address, so one function answers both entry points. */
+function planAddressPlay(raw, { eligible = () => true } = {}) {
+  const url = String(raw ?? "").trim();
+  if (!url) return { ok: false, reason: "No address to play", url: "" };
+  if (typeof eligible !== "function" || !eligible({ url, title: "" })) {
+    return { ok: false, reason: "That address is not a video the queue can play", url };
+  }
+  return { ok: true, items: [{ url, title: "" }], url };
+}
+
+/** How the item reads for one tab: the label it always has, and why it is disabled when it is. */
+function tabPlayMenuItem(tab, opts = {}) {
+  const plan = planTabPlay(tab, opts);
+  const sleeping = tabIsSleeping(tab);
+  return {
+    id: TAB_PLAY_ITEM_ID,
+    label: TAB_PLAY_LABEL,
+    disabled: !plan.ok,
+    // The reason is what the owner reads when the item is grey: it must say which part is missing.
+    tooltip: plan.ok ? (sleeping ? "Plays the address this sleeping tab already remembers" : "") : plan.reason,
+  };
+}
+
+const api = {
+  TAB_PLAY_LABEL,
+  TAB_PLAY_ITEM_ID,
+  TAB_PLAY_TEXTS,
+  TAB_PLAY_SLEEPING,
+  tabIsSleeping,
+  tabPlayUrl,
+  planTabPlay,
+  planAddressPlay,
+  tabPlayMenuItem,
+};
+
+if (typeof module === "object" && module.exports) module.exports = api;
+if (typeof window !== "undefined") window.ZentralVideoTabPlay = api;
+if (typeof window !== "undefined" && window.__zentralVideoLoader?.define)
+  window.__zentralVideoLoader.define("video/ZentralVideoTabPlay", () => api);
+
+},
 };
   const texts = {
 "additional/video/content/ZentralVideoBasicFrame.js": "/*\n * ZENTRAL FILE GUIDE - additional/video/content/ZentralVideoBasicFrame.js\n *\n * Purpose: Simpler frame-message fallback for source discovery, playback controls and caption watching\n *   without the full renderer helper.\n * Interaction / execution: VideoPreview reads/substitutes its channel and Transport loads it in browser\n *   content when using the basic bridge. Discovery/Captions/Sidebar use the returned source/control/caption\n *   protocol.\n * Ownership / failure: Separate fallback capability and execution environment. Keep channel/request\n *   identity and content cleanup intact; this is not a chrome controller and must not be loaded as a normal\n *   subscript.\n * Loaded/created by: additional/video/ZentralVideoPreview.uc.js\n * Literal DOM event subscriptions: cuechange; loadeddata\n *\n * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static\n * contracts from this source, not a promise that every collaborator is enabled at runtime.\n */\n// Loaded into each browser's content process through its frame message manager.\n// The channel is replaced at startup so separate browser windows stay isolated.\n(function () {\n  // Shared by actor and frame-script transports; no parent-side privileges.\n  class ZentralVideoRenderer {\n    constructor(doc) {\n      this.doc = doc;\n      this.serial = 0;\n    }\n    async start({ videoRef, mode, fit = \"contain\" }) {\n      if (this.doc?.documentURI !== \"about:blank\")\n        throw new Error(\"Invalid preview document\");\n      this.stop();\n      const serial = this.serial;\n      const { ContentDOMReference } = ChromeUtils.importESModule(\n        \"resource://gre/modules/ContentDOMReference.sys.mjs\",\n      );\n      const media = await ContentDOMReference.resolve(videoRef);\n      if (serial !== this.serial) throw new Error(\"Preview cancelled\");\n      if (!media?.isConnected || media.localName !== \"video\")\n        throw new Error(\"Video reference unavailable in preview process\");\n      this.source = media;\n      const doc = this.doc,\n        win = doc.defaultView;\n      if (!doc.body) doc.documentElement.appendChild(doc.createElement(\"body\"));\n      doc.body.style.cssText = \"margin:0;overflow:hidden;background:#000\";\n      const target = doc.createElement(\"video\");\n      target.muted = true;\n      target.autoplay = true;\n      target.style.cssText =\n        \"display:block;width:100vw;height:100vh;object-fit:\" +\n        (fit === \"cover\" ? \"cover\" : \"contain\") +\n        \";background:#000\";\n      doc.body.appendChild(target);\n      this.video = target;\n      this.mode = mode;\n      this.presentedCallbacks = 0;\n      if (typeof target.requestVideoFrameCallback === \"function\") {\n        const tick = () => {\n          if (this.video !== target) return;\n          this.presentedCallbacks++;\n          this.frameCallback = target.requestVideoFrameCallback(tick);\n        };\n        this.frameCallback = target.requestVideoFrameCallback(tick);\n      }\n      try {\n        if (mode === \"native\") {\n          if (media.isCloningElementVisually)\n            throw new Error(\"Source already has a visual clone\");\n          if (typeof media.cloneElementVisually !== \"function\")\n            throw new Error(\"Native cloning unavailable\");\n          await media.cloneElementVisually(target);\n        } else if (mode === \"stream\") {\n          const capture = media.captureStream || media.mozCaptureStream;\n          if (typeof capture !== \"function\")\n            throw new Error(\"Stream capture unavailable\");\n          this.stream = capture.call(media);\n          const tracks = this.stream.getVideoTracks();\n          if (!tracks.length) throw new Error(\"Stream contains no video track\");\n          target.srcObject = new win.MediaStream(tracks);\n          await target.play();\n          if (serial !== this.serial) throw new Error(\"Preview cancelled\");\n          await this.firstFrame(target);\n        } else if (mode === \"canvas-stream\") {\n          // Create the canvas under the source document's principal. Drawing\n          // media from another origin into about:blank taints its capture stream.\n          const surface = media.ownerDocument.createElement(\"canvas\");\n          surface.width = Math.min(640, media.videoWidth);\n          surface.height = Math.max(\n            1,\n            Math.round((surface.width * media.videoHeight) / media.videoWidth),\n          );\n          const ctx = surface.getContext(\"2d\", { alpha: false });\n          ctx.drawImage(media, 0, 0, surface.width, surface.height);\n          this.stream = surface.captureStream(30);\n          target.srcObject = this.stream;\n          // Keep all copies inside the source process. No per-frame JPEG or IPC.\n          // Use the visible preview window clock: source rVFC may stop in a hidden tab.\n          let lastTime = NaN;\n          this.timer = win.setInterval(() => {\n            if (!media.isConnected || media.ended) {\n              this.failure = \"Source ended or detached\";\n              return;\n            }\n            if (media.currentTime === lastTime || media.readyState < 2) return;\n            try {\n              ctx.drawImage(media, 0, 0, surface.width, surface.height);\n              lastTime = media.currentTime;\n            } catch (error) {\n              this.failure = String(error);\n            }\n          }, 1000 / 30);\n          await target.play();\n          if (serial !== this.serial) throw new Error(\"Preview cancelled\");\n          await this.firstFrame(target);\n        } else throw new Error(\"Unknown preview mode\");\n        if (serial !== this.serial) throw new Error(\"Preview cancelled\");\n        return { ok: true, mode };\n      } catch (error) {\n        if (serial === this.serial) this.stop();\n        throw error;\n      }\n    }\n    firstFrame(target) {\n      if (target.readyState >= 2 && target.videoWidth > 0)\n        return Promise.resolve();\n      return new Promise((resolve, reject) => {\n        const win = this.doc.defaultView;\n        const done = (error) => {\n          win.clearTimeout(timer);\n          target.removeEventListener(\"loadeddata\", loaded);\n          this.cancelWait = null;\n          error ? reject(error) : resolve();\n        };\n        const loaded = () => done();\n        const timer = win.setTimeout(\n          () => done(new Error(\"Stream produced no decoded frame\")),\n          1800,\n        );\n        this.cancelWait = () => done(new Error(\"Preview cancelled\"));\n        target.addEventListener(\"loadeddata\", loaded, { once: true });\n      });\n    }\n    health() {\n      const tracks = this.stream?.getVideoTracks() || [];\n      const rect = this.video?.getBoundingClientRect();\n      const ok =\n        !!this.video?.isConnected &&\n        !!this.source?.isConnected &&\n        !this.failure &&\n        !this.source.ended &&\n        ((this.mode === \"native\" && this.source.isCloningElementVisually) ||\n          (this.video.readyState >= 2 &&\n            tracks.some(\n              (track) => track.readyState !== \"ended\" && !track.muted,\n            )));\n      return {\n        ok,\n        error: ok\n          ? null\n          : this.failure || \"Preview disconnected or stream unavailable\",\n        paused: this.source?.paused,\n        time: this.source?.currentTime,\n        sourceFrames:\n          this.source?.getVideoPlaybackQuality?.().totalVideoFrames || 0,\n        frames: this.video?.getVideoPlaybackQuality?.().totalVideoFrames || 0,\n        presentedCallbacks: this.presentedCallbacks || 0,\n        readyState: this.video?.readyState,\n        targetPaused: this.video?.paused,\n        targetTime: this.video?.currentTime,\n        visibility: this.doc.visibilityState,\n        dimensions: [this.video?.videoWidth, this.video?.videoHeight],\n        targetRect: rect\n          ? [Math.round(rect.width), Math.round(rect.height)]\n          : null,\n        viewport: [\n          this.doc.defaultView.innerWidth,\n          this.doc.defaultView.innerHeight,\n        ],\n        tracks: tracks.map((track) => ({\n          readyState: track.readyState,\n          muted: track.muted,\n        })),\n      };\n    }\n    stop() {\n      ++this.serial;\n      this.cancelWait?.();\n      if (this.timer != null) this.doc.defaultView.clearInterval(this.timer);\n      this.timer = null;\n      if (this.mode === \"native\" && this.source) {\n        try {\n          this.source.stopCloningElementVisually?.();\n        } catch (_) {}\n      }\n      try {\n        this.video?.cancelVideoFrameCallback?.(this.frameCallback);\n      } catch (_) {}\n      this.frameCallback = null;\n      this.video?.remove();\n      this.video = null;\n      for (const track of this.stream?.getTracks() || []) track.stop();\n      this.stream = null;\n      this.source = null;\n      this.failure = null;\n    }\n  }\n\n  function visibleCaptionText(node, doc) {\n    if (node.nodeType === 3) return node.nodeValue || node.textContent || \"\";\n    if (node.nodeType !== 1) return \"\";\n    const style = doc.defaultView.getComputedStyle(node);\n    if (\n      node.hidden ||\n      node.getAttribute(\"aria-hidden\") === \"true\" ||\n      style.display === \"none\" ||\n      style.visibility === \"hidden\" ||\n      style.visibility === \"collapse\" ||\n      Number.parseFloat(style.opacity) === 0\n    )\n      return \"\";\n    return Array.from(node.childNodes || [])\n      .map((child) => visibleCaptionText(child, doc))\n      .join(\"\");\n  }\n\n  function captionText(doc = content.document, media = null) {\n    try {\n      media ??= doc?.querySelector(\"video\");\n      for (const track of media?.textTracks || []) {\n        if (\n          track.mode !== \"showing\" ||\n          ![\"captions\", \"subtitles\"].includes(track.kind)\n        )\n          continue;\n        const cues = Array.from(track.activeCues || []);\n        if (cues.length)\n          return cues\n            .map((cue) => cue.text || \"\")\n            .join(\" \")\n            .replace(/\\s+/g, \" \")\n            .slice(0, 1000);\n      }\n      const host = doc?.location?.hostname || \"\";\n      if (\n        host !== \"youtube.com\" &&\n        !host.endsWith(\".youtube.com\") &&\n        host !== \"youtube-nocookie.com\" &&\n        !host.endsWith(\".youtube-nocookie.com\")\n      )\n        return \"\";\n      const button = doc.querySelector(\".ytp-subtitles-button\");\n      if (\n        button &&\n        button.getAttribute(\"aria-pressed\") !== \"true\" &&\n        !button.classList.contains(\"ytp-button-active\")\n      )\n        return \"\";\n      return Array.from(doc.querySelectorAll(\".ytp-caption-segment\"))\n        .filter((el) => {\n          for (let node = el; node; node = node.parentElement) {\n            const style = doc.defaultView.getComputedStyle(node);\n            if (\n              node.hidden ||\n              style.display === \"none\" ||\n              style.visibility === \"hidden\" ||\n              style.opacity === \"0\"\n            )\n              return false;\n          }\n          return true;\n        })\n        .map((el) => visibleCaptionText(el, doc).trim())\n        .filter(Boolean)\n        .join(\" \")\n        .replace(/\\s+/g, \" \")\n        .slice(0, 1000);\n    } catch (_) {\n      return \"\";\n    }\n  }\n\n  let captionObserver = null;\n  let watchedMedia = null;\n  let captionTracks = [];\n  let captionQueued = false,\n    captionEventTimer = null;\n  const onCaptionChange = () => {\n    if (captionQueued || !watchedMedia) return;\n    captionQueued = true;\n    captionEventTimer = content.setTimeout(() => {\n      captionEventTimer = null;\n      captionQueued = false;\n      if (stopped || !watchedMedia) return;\n      sendAsyncMessage(CHANNEL + \":caption\", {\n        frameId: frameId(),\n        id: ids.get(watchedMedia),\n        text: captionText(content.document, watchedMedia),\n      });\n    }, 0);\n  };\n  function watchCaption(id, active = true) {\n    if (captionEventTimer !== null) content.clearTimeout(captionEventTimer);\n    captionEventTimer = null;\n    captionQueued = false;\n    captionObserver?.disconnect();\n    captionObserver = null;\n    for (const track of captionTracks)\n      track.removeEventListener(\"cuechange\", onCaptionChange);\n    captionTracks = [];\n    watchedMedia = active ? elements.get(id) || null : null;\n    if (!watchedMedia) return false;\n    for (const track of watchedMedia.textTracks || []) {\n      track.addEventListener(\"cuechange\", onCaptionChange);\n      captionTracks.push(track);\n    }\n    if (\n      /(^|\\.)youtube(?:-nocookie)?\\.com$/.test(\n        content.document.location?.hostname || \"\",\n      )\n    ) {\n      const root =\n        content.document.querySelector(\".html5-video-player\") ||\n        content.document.querySelector(\".ytp-caption-window-container\");\n      if (root) {\n        // Watch structural replacements on the player; expensive text/attribute\n        // observation is confined to caption surfaces and the subtitles toggle.\n        const observed = new WeakSet();\n        const bindCaptionTargets = () => {\n          for (const node of root.querySelectorAll(\n            \".ytp-caption-window-container,.ytp-subtitles-button\",\n          )) {\n            if (observed.has(node)) continue;\n            observed.add(node);\n            captionObserver.observe(node, {\n              childList: true,\n              characterData: true,\n              subtree: true,\n              attributes: true,\n              attributeFilter: [\n                \"class\",\n                \"style\",\n                \"hidden\",\n                \"aria-hidden\",\n                \"aria-pressed\",\n              ],\n            });\n          }\n        };\n        captionObserver = new content.MutationObserver((records) => {\n          const selector =\n            \".ytp-caption-window-container,.caption-window,.ytp-caption-segment,.ytp-subtitles-button\";\n          const relevant = (node) => {\n            if (node?.nodeType === 3) node = node.parentElement;\n            return !!(\n              node?.matches?.(selector) ||\n              node?.closest?.(selector) ||\n              node?.querySelector?.(selector)\n            );\n          };\n          if (\n            records.some(\n              (record) =>\n                relevant(record.target) ||\n                (record.type === \"attributes\" && record.target === root) ||\n                [\n                  ...(record.addedNodes || []),\n                  ...(record.removedNodes || []),\n                ].some(relevant),\n            )\n          ) {\n            bindCaptionTargets();\n            onCaptionChange();\n          }\n        });\n        captionObserver.observe(root, { childList: true, subtree: true });\n        bindCaptionTargets();\n      }\n    }\n    onCaptionChange();\n    return true;\n  }\n\n  let renderer = null;\n  let stopped = false;\n  const CHANNEL = \"__CHANNEL__\";\n  const ids = new WeakMap();\n  const elements = new Map();\n  let nextId = 0;\n  const frameId = () => content.browsingContext?.id || 0;\n\n  function discoveryVideos(doc) {\n    const videos = Array.from(doc.querySelectorAll(\"video\"));\n    const host = doc.location?.hostname || \"\";\n    if (!/(^|\\.)youtube\\.com$/.test(host)) return videos;\n    const url = new URL(doc.location.href);\n    if (url.pathname !== \"/watch\" || !url.searchParams.get(\"v\")) return videos;\n    const id = url.searchParams.get(\"v\");\n    const watches = Array.from(\n      doc.querySelectorAll(\"ytd-watch-flexy[video-id]\"),\n    );\n    // A watch root left behind by SPA navigation must not control the new page.\n    // If roots exist but none matches the URL, wait for the new player metadata.\n    const matching = watches.filter(\n      (root) => root.getAttribute(\"video-id\") === id,\n    );\n    if (watches.length && !matching.length) return [];\n    const players = matching.flatMap((root) =>\n      Array.from(root.querySelectorAll(\"#movie_player\")),\n    );\n    if (players.length) {\n      const candidates = videos.filter((media) =>\n        players.some((player) => player.contains(media)),\n      );\n      const visible = candidates.filter((media) => {\n        for (\n          let node = media;\n          node && node !== doc.documentElement;\n          node = node.parentElement\n        ) {\n          if (node.hidden) return false;\n          const style = doc.defaultView.getComputedStyle(node);\n          if (style.display === \"none\" || style.visibility === \"hidden\")\n            return false;\n        }\n        return true;\n      });\n      const main = visible.filter((media) =>\n        media.classList?.contains(\"html5-main-video\"),\n      );\n      return main.length ? main : visible;\n    }\n    // Embedded/alternate YouTube layouts without watch roots keep generic discovery.\n    return watches.length ? [] : videos;\n  }\n  function pageMediaKey(media) {\n    const doc = media.ownerDocument;\n    if (!/(^|\\.)youtube\\.com$/.test(doc.location?.hostname || \"\")) return \"\";\n    const url = new URL(doc.location.href);\n    return url.pathname === \"/watch\"\n      ? \"youtube:\" + (url.searchParams.get(\"v\") || \"\")\n      : \"\";\n  }\n  function validMediaRequest(media, args = {}) {\n    if (!media?.isConnected) return false;\n    if (args.pageMediaKey != null && pageMediaKey(media) !== args.pageMediaKey)\n      return false;\n    if (args.currentSrc != null && (media.currentSrc || \"\") !== args.currentSrc)\n      return false;\n    if (args.pageMediaKey) {\n      // Capture/control validation must stay local to the selected element. Do not\n      // run discovery or computed-style walks once per captured frame.\n      const root = media.closest?.(\"ytd-watch-flexy[video-id]\");\n      if (root)\n        return (\n          !root.hidden &&\n          \"youtube:\" + root.getAttribute(\"video-id\") === args.pageMediaKey\n        );\n      // Legacy/embedded layouts without watch roots retain generic discovery.\n      // A video outside an existing watch root is not its selected watch player.\n      if (media.ownerDocument.querySelector?.(\"ytd-watch-flexy[video-id]\"))\n        return false;\n    }\n    return true;\n  }\n\n  const audioCache = new WeakMap();\n  function hasVideoAudioTrack(media, cacheAudio = true) {\n    // Track presence is independent of the viewer's mute and volume choices.\n    try {\n      if (media.srcObject?.getAudioTracks)\n        return media.srcObject.getAudioTracks().length > 0;\n      if (media.audioTracks) return media.audioTracks.length > 0;\n      const key = media.currentSrc || media.src || \"\";\n      const cached = audioCache.get(media);\n      if (cacheAudio && cached?.key === key && Date.now() - cached.at < 30000)\n        return cached.hasAudio;\n      const capture = media.captureStream || media.mozCaptureStream;\n      if (typeof capture !== \"function\") return false;\n      const stream = capture.call(media);\n      const hasAudio = stream.getAudioTracks().length > 0;\n      for (const track of stream.getTracks()) track.stop();\n      if (cacheAudio) audioCache.set(media, { key, at: Date.now(), hasAudio });\n      return hasAudio;\n    } catch (_) {\n      return false;\n    }\n  }\n\n  function list({ requireAudio = false, cacheAudio = true } = {}) {\n    const doc = content.document;\n    if (!doc) return [];\n    const found = [];\n    const live = new Set();\n    for (const media of discoveryVideos(doc)) {\n      if (media.localName !== \"video\" || media.ended || media.readyState < 1)\n        continue;\n      const box = media.getBoundingClientRect();\n      const x = Math.max(0, box.left);\n      const y = Math.max(0, box.top);\n      const width = Math.min(content.innerWidth, box.right) - x;\n      const height = Math.min(content.innerHeight, box.bottom) - y;\n      if (\n        media.videoWidth < 240 ||\n        media.videoHeight < 135 ||\n        (Number.isFinite(media.duration) &&\n          media.duration > 0 &&\n          media.duration < 8) ||\n        (requireAudio && !hasVideoAudioTrack(media, cacheAudio))\n      )\n        continue;\n      let id = ids.get(media);\n      if (!id) {\n        id = ++nextId;\n        ids.set(media, id);\n      }\n      elements.set(id, media);\n      live.add(id);\n      const label =\n        media.getAttribute(\"aria-label\") ||\n        media.getAttribute(\"title\") ||\n        media.closest(\"[aria-label]\")?.getAttribute(\"aria-label\") ||\n        doc.title ||\n        \"Video\";\n      let videoRef = null;\n      try {\n        const { ContentDOMReference } = ChromeUtils.importESModule(\n          \"resource://gre/modules/ContentDOMReference.sys.mjs\",\n        );\n        videoRef = ContentDOMReference.get(media);\n      } catch (_) {}\n      found.push({\n        id,\n        videoRef,\n        documentId: content.windowGlobalChild?.innerWindowId || 0,\n        frameId: frameId(),\n        label: String(label).slice(0, 100),\n        kind: \"video\",\n        canClone: typeof media.cloneElementVisually === \"function\",\n        canStream:\n          typeof (media.captureStream || media.mozCaptureStream) === \"function\",\n        canCanvasStream:\n          typeof doc.createElement(\"canvas\").captureStream === \"function\",\n        rect: width > 0 && height > 0 ? { x, y, width, height } : null,\n        score:\n          (media.paused ? 0 : 10000000) +\n          Math.max(0, width) * Math.max(0, height),\n        paused: media.paused,\n        muted: media.muted,\n        currentTime: media.currentTime,\n        live: media.duration === Infinity,\n        duration: Number.isFinite(media.duration) ? media.duration : 0,\n        currentSrc: media.currentSrc || \"\",\n        pageMediaKey: pageMediaKey(media),\n        width: media.videoWidth || 0,\n        height: media.videoHeight || 0,\n      });\n    }\n    for (const id of elements.keys()) if (!live.has(id)) elements.delete(id);\n    return found;\n  }\n\n  const frameStates = new WeakMap();\n  function stopFrameTracking(media) {\n    const state = frameStates.get(media);\n    if (!state) return;\n    state.active = false;\n    try {\n      media.cancelVideoFrameCallback?.(state.callbackId);\n    } catch (_) {}\n    frameStates.delete(media);\n  }\n  function unchangedFrame(media, frameAware) {\n    if (!frameAware || typeof media.requestVideoFrameCallback !== \"function\")\n      return false;\n    let state = frameStates.get(media);\n    if (!state) {\n      state = {\n        presented: 0,\n        seen: -1,\n        callbackAt: 0,\n        capturedAt: 0,\n        active: true,\n        callbackId: null,\n      };\n      frameStates.set(media, state);\n      const tick = (_, metadata) => {\n        if (!state.active || !media.isConnected) return;\n        state.presented = metadata.presentedFrames;\n        state.callbackAt = media.ownerDocument.defaultView.performance.now();\n        state.callbackId = media.requestVideoFrameCallback(tick);\n      };\n      state.callbackId = media.requestVideoFrameCallback(tick);\n    }\n    const now = media.ownerDocument.defaultView.performance.now();\n    if (\n      state.seen === state.presented &&\n      now - state.callbackAt < 250 &&\n      now - state.capturedAt < 1000\n    )\n      return true;\n    state.seen = state.presented;\n    state.capturedAt = now;\n    return false;\n  }\n\n  let captureCanvas, captureContext;\n  function captureFrame({\n    id,\n    captureWidth = 480,\n    binary = false,\n    frameAware = true,\n    pageMediaKey: pageKey,\n    currentSrc,\n  }) {\n    const media = elements.get(id);\n    if (\n      !validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }) ||\n      media.localName !== \"video\" ||\n      media.readyState < 2\n    )\n      throw new Error(\"No decoded video frame available\");\n    if (unchangedFrame(media, frameAware)) return { unchanged: true };\n    const maxDimension = Math.max(\n      160,\n      Math.min(640, Math.round(captureWidth) || 480),\n    );\n    const width = Math.max(\n      1,\n      Math.min(\n        media.videoWidth,\n        Math.round(\n          (maxDimension * media.videoWidth) /\n            Math.max(media.videoWidth, media.videoHeight),\n        ),\n      ),\n    );\n    const height = Math.max(\n      1,\n      Math.round((width * media.videoHeight) / media.videoWidth),\n    );\n    captureCanvas ??= content.document.createElement(\"canvas\");\n    if (captureCanvas.width !== width || captureCanvas.height !== height) {\n      captureCanvas.width = width;\n      captureCanvas.height = height;\n    }\n    captureContext ??= captureCanvas.getContext(\"2d\", {\n      alpha: false,\n      willReadFrequently: true,\n    });\n    captureContext.drawImage(media, 0, 0, width, height);\n    if (binary)\n      return {\n        pixels: captureContext.getImageData(0, 0, width, height).data.buffer,\n        width,\n        height,\n      };\n    return { url: captureCanvas.toDataURL(\"image/jpeg\", 0.75), width, height };\n  }\n\n  function controlMedia({\n    id,\n    action,\n    value,\n    pageMediaKey: pageKey,\n    currentSrc,\n  }) {\n    const media = elements.get(id);\n    if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))\n      return null;\n    switch (action) {\n      case \"toggle\":\n        if (media.paused) media.play().catch(() => {});\n        else media.pause();\n        break;\n      case \"mute\":\n        media.muted = !media.muted;\n        break;\n      case \"volumeRelative\":\n        if (Number.isFinite(value)) {\n          media.volume = Math.max(\n            0,\n            Math.min(1, media.volume + Math.max(-1, Math.min(1, value))),\n          );\n          if (value > 0) media.muted = false;\n        }\n        break;\n      case \"rateRelative\":\n        if (Number.isFinite(value))\n          media.playbackRate = Math.max(\n            0.25,\n            Math.min(4, media.playbackRate + Math.max(-1, Math.min(1, value))),\n          );\n        break;\n      case \"seekFraction\":\n        if (\n          Number.isFinite(value) &&\n          Number.isFinite(media.duration) &&\n          media.duration > 0\n        )\n          media.currentTime = Math.max(\n            0,\n            Math.min(\n              media.duration - 0.01,\n              media.duration * Math.max(0, Math.min(1, value)),\n            ),\n          );\n        break;\n      case \"seekRelative\":\n        if (Number.isFinite(value) && Number.isFinite(media.duration))\n          media.currentTime = Math.max(\n            0,\n            Math.min(media.duration, media.currentTime + value),\n          );\n        break;\n      case \"seek\":\n        if (Number.isFinite(value) && Number.isFinite(media.duration))\n          media.currentTime = Math.max(0, Math.min(media.duration, value));\n        break;\n    }\n    return {\n      paused: media.paused,\n      muted: media.muted,\n      currentTime: media.currentTime,\n      live: media.duration === Infinity,\n      duration: Number.isFinite(media.duration) ? media.duration : 0,\n      volume: media.volume,\n      playbackRate: media.playbackRate,\n    };\n  }\n\n  async function onRequest(message) {\n    const { requestId, kind, frameId: requestedFrame, ...args } = message.data;\n    if (stopped || (kind !== \"List\" && requestedFrame !== frameId())) return;\n    try {\n      let result;\n      if (kind === \"List\") result = list(args);\n      else if (kind === \"Preview\") {\n        renderer ??= new ZentralVideoRenderer(content.document);\n        result = await renderer.start(args);\n      } else if (kind === \"Health\")\n        result = renderer?.health() || { ok: false };\n      else if (kind === \"StopPreview\") {\n        renderer?.stop();\n        result = true;\n      } else if (kind === \"Caption\")\n        result = captionText(content.document, elements.get(args.id));\n      else if (kind === \"WatchCaption\")\n        result = watchCaption(args.id, args.active);\n      else if (kind === \"ActorCheck\") {\n        ChromeUtils.importESModule(args.moduleURI);\n        result = true;\n      } else\n        result = kind === \"Capture\" ? captureFrame(args) : controlMedia(args);\n      if (!stopped) sendAsyncMessage(CHANNEL + \":reply\", { requestId, result });\n    } catch (error) {\n      if (!stopped)\n        sendAsyncMessage(CHANNEL + \":reply\", {\n          requestId,\n          error: String(error),\n          result: [],\n        });\n    }\n  }\n  function onShutdown() {\n    stopped = true;\n    removeEventListener(\"yt-navigate-finish\", onPageMediaChange, true);\n    removeEventListener(\"popstate\", onPageMediaChange, true);\n    renderer?.stop();\n    removeMessageListener(CHANNEL + \":request\", onRequest);\n    removeMessageListener(CHANNEL + \":shutdown\", onShutdown);\n    watchCaption(0, false);\n    for (const media of elements.values()) stopFrameTracking(media);\n    elements.clear();\n    captureCanvas = captureContext = null;\n    for (const event of mediaEvents)\n      removeEventListener(event, onMediaEvent, true);\n  }\n  const mediaEvents = [\n    \"play\",\n    \"playing\",\n    \"pause\",\n    \"ended\",\n    \"emptied\",\n    \"volumechange\",\n    \"loadedmetadata\",\n    \"loadeddata\",\n    \"durationchange\",\n  ];\n  let eventQueued = false;\n  function onMediaEvent(event) {\n    if (event.target?.localName !== \"video\" || eventQueued) return;\n    eventQueued = true;\n    content.setTimeout(() => {\n      eventQueued = false;\n      if (!stopped)\n        sendAsyncMessage(CHANNEL + \":media\", { frameId: frameId() });\n    }, 100);\n  }\n  const onPageMediaChange = () => {\n    if (!stopped) sendAsyncMessage(CHANNEL + \":media\", { frameId: frameId() });\n  };\n  addEventListener(\"yt-navigate-finish\", onPageMediaChange, true);\n  addEventListener(\"popstate\", onPageMediaChange, true);\n  for (const event of mediaEvents) addEventListener(event, onMediaEvent, true);\n  addEventListener(\"unload\", () => renderer?.stop());\n  addMessageListener(CHANNEL + \":request\", onRequest);\n  addMessageListener(CHANNEL + \":shutdown\", onShutdown);\n})();\n",
@@ -14081,6 +14214,7 @@ __zentralShim.register = function (def) {
           if (disposed) return;
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           closeWatch();
+          tabPlay?.destroy();
           playQueue?.destroy();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the
           // property if it is still OUR getter — a newer instance may have replaced it.
@@ -14197,8 +14331,79 @@ __zentralShim.register = function (def) {
             visibilityIntervalMs,
           });
         }
+        // §10.5: the decision half of "Play this tab in Video". Loaded on demand and OPTIONAL: with the file missing the
+        // menu row is shown greyed with a reason instead of the module failing to start.
+        let tabPlayApi = window.ZentralVideoTabPlay || null;
+        if (!tabPlayApi) {
+          try {
+            window.__zentralVideoLoader.load("additional/video/ZentralVideoTabPlay.js", { owner: "video", optional: true });
+            tabPlayApi = window.__zentralVideoLoader.create("video/ZentralVideoTabPlay") || window.ZentralVideoTabPlay || null;
+          } catch (error) { tabPlayApi = window.ZentralVideoTabPlay || null; }
+        }
+        // §10.5: "Play this tab in Video" in the TAB context menu. One item, one entry point, both for a live tab and
+        // for a sleeping one — a sleeping tab's address is READ from session data, never navigated to, so the tab the
+        // owner right-clicked stays exactly as it was. The decisions live in `context/ZentralVideoTabPlay.js`; this is
+        // the chrome half: build the row once, refresh it as the menu opens, and queue on command.
+        const tabPlay = (() => {
+          const menu = document.getElementById("tabContextMenu");
+          if (!menu || document.getElementById("zentral-video-play-tab")) return null;
+          const sep = document.createElement("menuseparator");
+          sep.id = "zentral-video-play-tab-sep";
+          const item = document.createElement("menuitem");
+          item.id = "zentral-video-play-tab";
+          item.setAttribute("label", t("Play this tab in Video"));
+          menu.append(sep, item);
+          let planned = null;
+          // The row is decided while the menu opens, for the tab the menu was opened on. A tab whose address cannot
+          // be read (session data gone, or not a provider page) is grey with the reason as its tooltip.
+          const onShowing = (event) => {
+            if (event.target !== menu) return;
+            const tab = window.TabContextMenu?.contextTab || gBrowser?.selectedTab || null;
+            const plan = tabPlayApi
+              ? tabPlayApi.tabPlayMenuItem(tab, { store: sessionStore(), eligible: item => !!watchEntry(item) })
+              : { disabled: true, tooltip: "The tab-play helper is not available" };
+            planned = plan.disabled ? null : tab;
+            item.disabled = !!plan.disabled;
+            item.setAttribute("label", t(tabPlayApi?.TAB_PLAY_LABEL || "Play this tab in Video"));
+            if (plan.tooltip) item.setAttribute("tooltiptext", t(plan.tooltip));
+            else item.removeAttribute("tooltiptext");
+          };
+          const onCommand = () => {
+            const tab = planned;
+            planned = null;
+            if (!tab) return;
+            const result = tabPlayApi.planTabPlay(tab, { store: sessionStore(), eligible: item => !!watchEntry(item) });
+            // A refusal is said out loud in the card's own notice line, never silently dropped.
+            if (!result.ok) { notifyQueue(t(result.reason)); return; }
+            if (!watchQueue.start(result.items, { autoplay: true })) notifyQueue(t("Player unavailable"));
+          };
+          menu.addEventListener("popupshowing", onShowing);
+          item.addEventListener("command", onCommand);
+          return {
+            destroy() {
+              menu.removeEventListener("popupshowing", onShowing);
+              item.removeEventListener("command", onCommand);
+              try { item.remove(); sep.remove(); } catch (_) {}
+            },
+          };
+        })();
+        // SessionStore, resolved once and only when a sleeping tab has to be named. Absent means "no lazy address",
+        // and the item says so instead of waking the tab.
+        function sessionStore() {
+          try {
+            return window.SessionStore
+              || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore
+              || null;
+          } catch (_) { return null; }
+        }
         window.ZentralVideoPreview = {
           watchQueue,
+          // §10.5: the same one-entry path, reachable for a pasted address as well (the text the item queues).
+          playAddress: (raw) => {
+            const result = tabPlayApi?.planAddressPlay(raw, { eligible: item => !!watchEntry(item) });
+            if (!result?.ok) return result?.reason || "No address to play";
+            return watchQueue.start(result.items, { autoplay: true }) ? "" : t("Player unavailable");
+          },
           // The queue registers the same window actor the capture bridge uses, because its
           // clock and every transport control read that actor. Published so the card that
           // owns the transport (and the triage paste) can ask for it explicitly.

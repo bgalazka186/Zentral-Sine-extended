@@ -6172,6 +6172,7 @@
           if (disposed) return;
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           closeWatch();
+          tabPlay?.destroy();
           playQueue?.destroy();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the
           // property if it is still OUR getter — a newer instance may have replaced it.
@@ -6288,8 +6289,79 @@
             visibilityIntervalMs,
           });
         }
+        // §10.5: the decision half of "Play this tab in Video". Loaded on demand and OPTIONAL: with the file missing the
+        // menu row is shown greyed with a reason instead of the module failing to start.
+        let tabPlayApi = window.ZentralVideoTabPlay || null;
+        if (!tabPlayApi) {
+          try {
+            window.ZentralModuleLoader.load("additional/video/ZentralVideoTabPlay.js", { owner: "video", optional: true });
+            tabPlayApi = window.ZentralModuleLoader.create("video/ZentralVideoTabPlay") || window.ZentralVideoTabPlay || null;
+          } catch (error) { tabPlayApi = window.ZentralVideoTabPlay || null; }
+        }
+        // §10.5: "Play this tab in Video" in the TAB context menu. One item, one entry point, both for a live tab and
+        // for a sleeping one — a sleeping tab's address is READ from session data, never navigated to, so the tab the
+        // owner right-clicked stays exactly as it was. The decisions live in `context/ZentralVideoTabPlay.js`; this is
+        // the chrome half: build the row once, refresh it as the menu opens, and queue on command.
+        const tabPlay = (() => {
+          const menu = document.getElementById("tabContextMenu");
+          if (!menu || document.getElementById("zentral-video-play-tab")) return null;
+          const sep = document.createElement("menuseparator");
+          sep.id = "zentral-video-play-tab-sep";
+          const item = document.createElement("menuitem");
+          item.id = "zentral-video-play-tab";
+          item.setAttribute("label", t("Play this tab in Video"));
+          menu.append(sep, item);
+          let planned = null;
+          // The row is decided while the menu opens, for the tab the menu was opened on. A tab whose address cannot
+          // be read (session data gone, or not a provider page) is grey with the reason as its tooltip.
+          const onShowing = (event) => {
+            if (event.target !== menu) return;
+            const tab = window.TabContextMenu?.contextTab || gBrowser?.selectedTab || null;
+            const plan = tabPlayApi
+              ? tabPlayApi.tabPlayMenuItem(tab, { store: sessionStore(), eligible: item => !!watchEntry(item) })
+              : { disabled: true, tooltip: "The tab-play helper is not available" };
+            planned = plan.disabled ? null : tab;
+            item.disabled = !!plan.disabled;
+            item.setAttribute("label", t(tabPlayApi?.TAB_PLAY_LABEL || "Play this tab in Video"));
+            if (plan.tooltip) item.setAttribute("tooltiptext", t(plan.tooltip));
+            else item.removeAttribute("tooltiptext");
+          };
+          const onCommand = () => {
+            const tab = planned;
+            planned = null;
+            if (!tab) return;
+            const result = tabPlayApi.planTabPlay(tab, { store: sessionStore(), eligible: item => !!watchEntry(item) });
+            // A refusal is said out loud in the card's own notice line, never silently dropped.
+            if (!result.ok) { notifyQueue(t(result.reason)); return; }
+            if (!watchQueue.start(result.items, { autoplay: true })) notifyQueue(t("Player unavailable"));
+          };
+          menu.addEventListener("popupshowing", onShowing);
+          item.addEventListener("command", onCommand);
+          return {
+            destroy() {
+              menu.removeEventListener("popupshowing", onShowing);
+              item.removeEventListener("command", onCommand);
+              try { item.remove(); sep.remove(); } catch (_) {}
+            },
+          };
+        })();
+        // SessionStore, resolved once and only when a sleeping tab has to be named. Absent means "no lazy address",
+        // and the item says so instead of waking the tab.
+        function sessionStore() {
+          try {
+            return window.SessionStore
+              || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore
+              || null;
+          } catch (_) { return null; }
+        }
         window.ZentralVideoPreview = {
           watchQueue,
+          // §10.5: the same one-entry path, reachable for a pasted address as well (the text the item queues).
+          playAddress: (raw) => {
+            const result = tabPlayApi?.planAddressPlay(raw, { eligible: item => !!watchEntry(item) });
+            if (!result?.ok) return result?.reason || "No address to play";
+            return watchQueue.start(result.items, { autoplay: true }) ? "" : t("Player unavailable");
+          },
           // The queue registers the same window actor the capture bridge uses, because its
           // clock and every transport control read that actor. Published so the card that
           // owns the transport (and the triage paste) can ask for it explicitly.

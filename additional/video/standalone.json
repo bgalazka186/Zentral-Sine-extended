@@ -21,7 +21,8 @@
     "controllers/ZentralVideoRendering.js",
     "controllers/ZentralVideoScheduling.js",
     "controllers/ZentralVideoSidebar.js",
-    "controllers/ZentralVideoTransport.js"
+    "controllers/ZentralVideoTransport.js",
+    "ZentralVideoTabPlay.js"
   ],
   "texts": [
     "content/ZentralVideoBasicFrame.js",

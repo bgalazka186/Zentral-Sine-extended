@@ -1440,5 +1440,12 @@
  "Reset size and position": "Przywróć rozmiar i położenie",
  "Audio only: show the picture first": "Tylko dźwięk: najpierw pokaż obraz",
  "Keep the video after the tab closes": "Zachowaj wideo po zamknięciu karty",
- "Keep the video": "Zachowaj wideo"
+ "Keep the video": "Zachowaj wideo",
+ "Play this tab in Video": "Odtwórz tę kartę w Wideo",
+ "Plays the address this sleeping tab already remembers": "Odtwarza adres, który ta uśpiona karta już pamięta",
+ "This tab has no address to play": "Ta karta nie ma adresu do odtworzenia",
+ "This tab is not a video the queue can play": "Ta karta nie jest filmem, który kolejka może odtworzyć",
+ "That address is not a video the queue can play": "Ten adres nie jest filmem, który kolejka może odtworzyć",
+ "No address to play": "Brak adresu do odtworzenia",
+ "The tab-play helper is not available": "Pomocnik odtwarzania karty jest niedostępny"
 }
