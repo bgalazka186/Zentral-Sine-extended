@@ -84,7 +84,7 @@ build this tree is measured on (`docs/zen-125b-compat-audit.md`: **1.25b, Firefo
 
 That is row B of §10.9, and it is still true. Two consequences are worth adding for this report:
 
-- **The maintenance poll pays for it.** `ZentralPanels.uc.js:2409` calls `repairZenInternetPanelCss(browsers, false)` on
+- **The maintenance poll pays for it.** `ZentralPanels.uc.js:2413` calls `repairZenInternetPanelCss(browsers, false)` on
   every fallback-poll tick while a panel is open. `zenCssBrowserHealthy()` (`:859-871`) is always `false` on this build,
   so every tick calls `requestZenCssDocument()` → a throwaway `ensureZenCssBridge()` → `_bgalazkaZenCssRemotenessHandler`
   already attached → `null`. No listener is leaked (the handler is installed once and removed in
@@ -226,7 +226,7 @@ Every part the feature needs is present *in this tree*:
 
 - the CSS reader, matcher, builder, sanitiser: present (`:437-631`);
 - the transport: present, and **dead for an environmental reason** (`:663-672`, §2.2);
-- the callers: present (`ZentralPanels.uc.js:2409, 2547, 2633, 2715, 2735`;
+- the callers: present (`ZentralPanels.uc.js:2413, 2551, 2637, 2719, 2739`;
   `ZentralSecondaryViews.uc.js:196`; `ZentralPanelToolbar.uc.js:826`);
 - the preference, its schema row, its Settings toggle and its label: present
   (`extension/panels/styling/settings.json:168-172, 195-199`; `ZentralFeatureSettings.js:1086-1097, 2256-2260`;

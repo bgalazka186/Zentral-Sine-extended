@@ -81,7 +81,7 @@ test("§2.2 the line the report calls the whole failure still returns null there
 
 test("§2.2 the maintenance poll really calls the repair it says it calls", () => {
   assert.match(panels, /if \(ctx\.zenCssEnabled\(\)\) ctx\.repairZenInternetPanelCss\(browsers, false\);/);
-  assert.ok(cites("ZentralPanels.uc.js:2409"));
+  assert.ok(cites("ZentralPanels.uc.js:2413"));
   // And the health check it depends on can never be true without an acknowledged, applied ack.
   const healthy = styles.slice(styles.indexOf("function zenCssBrowserHealthy(browser)"), styles.indexOf("function requestZenCssDocument("));
   for (const guard of ["record.acknowledged", "record.applied", "record.ackWindowId === windowId"]) {
@@ -156,10 +156,10 @@ test("every line reference the report gives still lands on the code it describes
     ["extension/panels/styling/ZentralPanelStyles.uc.js", 819, /if \(!windowId\) \{/],
     ["extension/panels/styling/ZentralPanelStyles.uc.js", 859, /function zenCssBrowserHealthy\(browser\)/],
     ["extension/panels/styling/ZentralPanelStyles.uc.js", 1039, /Firefox can keep the same <browser> element/],
-    ["extension/panels/ZentralPanels.uc.js", 2409, /ctx\.repairZenInternetPanelCss\(browsers, false\)/],
+    ["extension/panels/ZentralPanels.uc.js", 2413, /ctx\.repairZenInternetPanelCss\(browsers, false\)/],
     ["extension/panels/ZentralPanels.uc.js", 262, /safeCall\(job\.task, "panel retry"\) !== false/],
     ["extension/panels/ZentralPanels.uc.js", 284, /safeCall\(task, "panel task"\) !== false/],
-    ["extension/panels/ZentralPanels.uc.js", 2547, /ctx\.attachZenInternetPanelBrowser\(openedBrowser\)/],
+    ["extension/panels/ZentralPanels.uc.js", 2551, /ctx\.attachZenInternetPanelBrowser\(openedBrowser\)/],
     ["extension/panels/secondary-views/ZentralSecondaryViews.uc.js", 196, /ctx\.attachZenInternetPanelBrowser\(browser\)/],
     ["extension/panels/navigation/ZentralPanelToolbar.uc.js", 826, /ctx\.repairVisiblePanelPresentation\(true\)/],
     ["extension/panels/navigation/ZentralPanelToolbar.uc.js", 798, /Triple View style repair/],
