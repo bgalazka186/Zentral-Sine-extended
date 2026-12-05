@@ -117,6 +117,514 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 **Other related work:** Keep §4.2–4.4 together as one Little Zen validation pass (capture → JS gate → CSS check). Combine §1.5 experiments with the §1.6 performance probe so a change is judged against the same baseline. Keep unrelated Notes export and translation work separate. After the queue, resume the remaining performance, compatibility, Notes and translation items.
 
 ---------------------------------------------------------------------------------------------------------------------------
+## Next up: VQ, video queue: embedded video and playlist hardening (owner request 2026-12-05)
+
+**Status: nothing in this section is implemented.** It is a plan, written by the owner, kept verbatim in order and with
+his ids. Each task is one commit; each logic-bearing function gets a red unit test first. Nothing here replaces an
+existing item: where this tree already covers a task, the task says "see also".
+
+**Binding rules for whoever implements these later (copied from the owner's plan; they override habits, not the tree):**
+- Read `AGENTS.md` first. When BUILD changes, edit `additional/video/build.json` and run
+  `node tools/sync-video-build.cjs`. Version bumps and standalone rebuilds follow `AGENTS.md`. End every chunk with
+  `node tools/check-settings-consistency.cjs` ("catalog checks passed").
+- One slot, one player. Never two pictures. Never remove the browser node while a lease is live.
+- Controls are small icon buttons with a hover `title`. No text labels where an icon fits.
+- No new interval timers. The one self-rescheduling clock read stays the only recurring timer. One-shot `setTimeout`s
+  (sleep timer, advance countdown) must be cancelled when the queue closes.
+- No network request from browser chrome. Only the allow-listed embed hosts load, and only on a click or an explicit
+  queue start. Allow-list only: `youtube.com`, `youtu.be`, `youtube-nocookie.com`, `twitch.tv`.
+- Watch positions are never written to disk. A queue is written to disk only by an opt-in pref (VQ-6.13).
+- Every new pref: add to `settings.json`, preference defaults (off unless stated), `pl.json` (Polish), README.
+- Every new function with logic gets a unit test first (red, then green). Standalone Notes and Video cannot import each
+  other. Shared logic is duplicated and a contract test asserts both copies give the same answers.
+- Work one task at a time, strictly in order. Read the code around a change before editing it.
+
+Tags: **[ME]** = doable from the tree alone; **[OWNER-PASTE]** = needs one Browser Console paste, and the report is
+copied to the clipboard automatically (every paste in `tools/console/` now does that: `tools/console/_auto-clipboard.js`,
+inlined, `tests/console-clipboard-prelude.test.cjs`). There are **no** "check in real Zen" items here: the owner tests
+finished work and reports bugs himself.
+
+### Phase 1. Confirmed bugs (found by reading the code; do first, red test first)
+
+- **VQ-1.1** [ME] `embed/videoseries` and `embed/live_stream` pass the 11-character id check in `watchEntry` and
+  `cleanPlayerSrc` and produce a dead player. Reject both literals. Test: both URLs return null with a reason.
+- **VQ-1.2** [ME] Saved playlist loses entries whose title has `[` or `]`. `playlistNoteBody` escapes them but
+  `playlistNoteEntries` reads titles with `\[[^\]]*\]`, so the line is skipped silently. Read the title with an
+  escape-aware pattern and unescape it. Test: write then read titles `Foo [live] set`, `a\b`, `x](y`, `]`.
+- **VQ-1.3** [ME] `playlistNoteEntries` accepts only `N. [title](url)`. Also accept `N)`, `- * +` bullets,
+  `[t](url "title")`, `[t](<url>)`, a bare `<url>` and `![](url)` lines. Output order = written order. The writer stays
+  unchanged. Test per shape.
+- **VQ-1.4** [ME] "Play embeds in Video" (`noteWatchEntries`) and "Play this note in Video" (`playlistNoteEntries`) must
+  give the same queue for the same note. One function `noteQueueEntries(body)` returns list lines plus embeds in document
+  order, deduplicated. Both menu entries call it. Test: one note, both paths, equal result.
+- **VQ-1.5** [ME] `noteWatchEntries` walks the parsed note with `Object.values()` and no guard. Add a visited Set and a
+  depth cap of 64. Test with a synthetic cyclic node.
+- **VQ-1.6** [ME] Cap a queue at 200 entries (named constant). Notice "Only the first 200 were queued".
+- **VQ-1.7** [ME] When `start()` drops items, show ONE notice "N of M cannot be played" instead of only a console line.
+  Keep the console line. Needs the reason codes from VQ-2.7, so implement after it.
+- **VQ-1.8** [ME] Resume position is lost when the surface changes. `positions` in `loader/ZentralMediaPlayer.js` is keyed
+  by the whole `src`, which contains `controls=0|1&disablekb=1`. Watching in the clean picture and then switching to the
+  provider UI (⚙) starts from 0. Key by canonical key (VQ-2.1: `yt:<id>`, `tw:v:<id>`) instead of `src`; keep the
+  `?channel=` exclusion. Test: checkpoint under the clean URL, resume under the provider-UI URL.
+- **VQ-1.9** [ME] `checkpoint(lease, 0)` deletes the saved position. Right after a reopen with `start=300`, the first
+  clock reads can report 0 before the seek lands; if the owner closes in that window, the resume point is gone. Ignore a 0
+  reading for 5 s after an open that requested a start. Test with a fake clock. See also §6k.
+- **VQ-1.10** [ME] Resume near the end. A video stopped in its last 10 s (or past 95 %) is stored as a resume point, so
+  the next open starts a few seconds before the end, ends at once and auto-advances. Treat that as finished: store
+  nothing, start from 0. Test boundaries: 94 %, 95 %, last 10 s, unknown duration.
+- **VQ-1.11** [ME] `playerURLAllowed` in `loader/ZentralMediaPlayer.js` accepts `embed/videoseries` and
+  `embed/live_stream` (11 characters each). This is the second line of defence behind VQ-1.1: reject both literals there
+  too. Test.
+- **VQ-1.12** [ME] `watchEntry` URL robustness: `youtu.be/<id>/` (trailing slash) is rejected because `pathname.slice(1)`
+  keeps the slash. Accept an optional trailing slash for `youtu.be`, `watch/`, and `www.youtu.be`; ignore tracking
+  params (`si=`, `feature=`, `pp=`). Twitch `/<channel>/videos/<id>` and `/<channel>/clip/<slug>` get a reason code
+  (VQ-2.7), not a silent null. Test table. See also VQ-2.6.
+- **VQ-1.13** [ME] The Notes embed's resume reporter (`startResumeReporting`, `ZentralNotes.uc.js`, about line 17745)
+  stops for good after 3 failed reads (about 15 s). A slow start, a pre-roll ad or a minimised window means that embed
+  never saves its position. Retry with backoff (5 s, 10 s, 20 s, then every 30 s) until the lease is released; at most
+  one pending read. Also correct the README sentence "A Notes embed does not report its clock yet", which is no longer
+  true. Test. See also VQ-1.32.
+- **VQ-1.14** [ME] Every saved playlist note is titled "Watch queue", so many saved queues look identical. Title it from
+  the source: group label, source note title, or "Watch queue 2026-12-05 14:30". Offer to rename right after saving.
+  Test the title builder.
+- **VQ-1.15** [ME] Previous is not history. `previous` is `playWatch(watchIndex-1)`, so after a jump or a shuffle it goes
+  to the array neighbour. The code comment claims "Previous still follows history". Add a queue-local history stack
+  (max 50); Previous pops it and falls back to array order when it is empty. Test: jump 1 to 5, Previous returns to 1.
+- **VQ-1.16** [ME] Next on the last item and Previous on the first return false silently. Show a one-line notice
+  ("last item" / "first item"), or wrap when repeat-all (VQ-6.9) is on.
+- **VQ-1.17** [ME] Two windows can play two queues at once, because every window has its own `ZentralMediaPlayer` slot.
+  Add cross-window arbitration through `Services.obs` (topic `zentral-media-player-start`, payload = window id). Other
+  windows' queues unload their player, KEEP their list, and show "Paused: another window started playing". Pref
+  `video.queue.single_window_playback`, default on. Test with a fake observer service. See also §7 (multi-window).
+- **VQ-1.18** [ME] The embed is opened with a made-up referrer, `https://io.github.bgalazka186.zentral/`. Risks: every
+  load tells YouTube that this is a Zentral user, and an embed refusal (error 153 class) would follow if the provider
+  ever validates the referrer domain. Move the value to a pref `video.queue.referrer` (default = today's value). Add to
+  the README a short "if embeds stop working" paragraph. Test: the pref value is the one passed to `nsIReferrerInfo`.
+- **VQ-1.19** [ME] Twitch is opened with `parent=player.twitch.tv` and no referrer. Twitch may enforce the parent against
+  the embedding site. Add a provider health flag per session: the first Twitch open that never reports media sets
+  `state().providerHealth.twitch = "suspect"`, shows "Twitch refused the embed" with the existing "Open the full site",
+  and is listed in the Phase 10 report. Same flag for YouTube. Test with a fake poll that never returns media.
+- **VQ-1.20** [ME] Provider error class. The actor `State` query returns a best-effort `providerError` taken from the
+  embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
+  sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
+  with fake documents for each class and for no error element.
+- **VQ-1.21** [ME] A failing clock read is silent forever. `refreshQueueClock` swallows a rejected `State` query, so the
+  card shows a stale time with no sign. Count consecutive failures; after 5 show "The player is not answering" with ↻
+  (reopen at the last time). Reset the counter on success. Test.
+- **VQ-1.22** [ME] Shuffle cannot be undone. `shuffleUpcoming` overwrites the order of the upcoming items. Keep one level
+  of "order before shuffle" and add an undo icon that shows for 30 s or until the next order change. Test that undo
+  restores the exact order and that a manual move clears it.
+- **VQ-1.23** [ME] A failed auto-advance leaves the queue stuck. When `ended` fires and `playWatch(next)` fails to open,
+  the queue stops and `watchEnded` stays true. After the "Player unavailable" notice, mark that entry failed (VQ-5.1)
+  and try the one after it, at most 3 entries in a row. Test with a fake open that throws.
+- **VQ-1.24** [ME] A saved or restored queue silently loses entries that fail the allow-list. When `playlistNoteEntries`
+  or the restore (VQ-6.13) drops a line, the owner must see "N lines skipped" with reason codes, not an unexplained
+  shorter queue. Test with a note containing one bad line.
+- **VQ-1.25** [ME] Keyboard ownership never works from the pointer. `queueOwnsKeys` (`ZentralVideoPreview.uc.js`,
+  `mountPlayQueue`) decides by `event.clientX/clientY`, but a KeyboardEvent has no coordinates, so that branch always
+  falls into the "synthetic press" case and returns true only in the enlarged view. In the sidebar, Space and arrows work
+  only while focus is inside the card, not when the pointer is over the picture as the comment promises. Fix: decide by
+  `stage.matches(':hover')` (or the last pointer position tracked by one capture-phase `pointermove`, removed on close).
+  Also: ← → must not seek when the focused control is a slider, list or text field inside the card; let those controls
+  keep their own arrows. Test with fake events (no coordinates) for: hover, focus inside, focus on the seek slider,
+  typing in a note.
+- **VQ-1.26** [ME] Ads share the player's media element, so the clock reports the ad. While a pre-roll or mid-roll plays,
+  `currentTime` and `duration` are the ad's. Effects: a wrong resume checkpoint is stored for the real video, the
+  progress bar jumps, and "Player did not start" or the auto-skip timers (VQ-5.2) can fire during an ad. Add a
+  best-effort `adShowing` flag to the actor `State` reply (class presence on the provider's player root; false when the
+  selector is not found). While `adShowing`: store no checkpoint, show an indeterminate bar, suppress failure warnings
+  and timers, never treat `ended` as the item's end. Zentral still does not install an ad blocker (README statement
+  unchanged). Test with fake documents: ad on, ad off, selector missing. See also VQ-1.9, VQ-1.10.
+- **VQ-1.27** [ME] Live streams are not handled in the queue card. The actor already returns `live: true`
+  (`duration === Infinity`), but `refreshQueueClock` drops it. Result: a live stream shows a dead seek bar, ±10 s does
+  nothing sensible, and a YouTube live (`/live/<id>`) is stored as a resume point (only Twitch `?channel=` is excluded in
+  `checkpoint`), so reopening seeks to a meaningless `start=`. Add `watchState.live`; show a LIVE icon; disable the seek
+  bar and edge arrows (or limit them to the DVR window if the actor reports one); never checkpoint a live item. Test.
+  See also VQ-5.3.
+- **VQ-1.28** [ME] A pause near the end counts as "finished". The actor's `finished()` returns true when the element is
+  paused within 0.75 s of the duration. A user pause or a seek to the end followed by a pause advances the queue and
+  marks the item watched. Ignore the "paused near the end" rule when the queue itself toggled pause or seeked within the
+  last 3 s (track `lastUserActionAt`); keep the real `ended` flag untouched. Test.
+- **VQ-1.29** [ME] Every item is a fresh browser, so owner settings reset per item. Volume, mute and rate set on item 1
+  are gone on item 2. Keep a queue-level `session = {volume, muted, rate}` captured from the first reads and re-applied
+  through the actor after each entry's first media report (a new actor action `setVolume`; `rateRelative` exists). Test
+  with a fake actor: set volume on item 1, advance, the next item receives it. See also VQ-12.6.
+- **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
+  have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
+  `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".
+- **VQ-1.31** [ME] `playSiteGroup` silently skips pinned and essential tabs (`tab.pinned`, `zen-essential`). If a group's
+  tabs are pinned, the button answers "No videos in this group" with no hint why. Count what was skipped and say it:
+  "N pinned tabs skipped". Pref `video.queue.include_pinned`, default off. [OWNER-PASTE] first: a Browser Console
+  snippet that copies how many tabs of each YouTube group are pinned, essential, sleeping and unsupported (counts only,
+  no URLs).
+- **VQ-1.32** [ME] Unflushed position on release. The Notes embed reporter writes a position every 5 s, and a release
+  (queue start, close, navigation) drops the last interval. Flush one final read in `onRelease` through the same
+  reporter, best effort, no new timer. Test with a fake lease. See also VQ-1.13.
+
+### Phase 2. One parser, one add model
+
+- **VQ-2.1** [ME] Pure function `canonicalMediaKey(url)` in Video and in Notes (two copies) plus a contract test that runs
+  the same URL table through both. Keys: `yt:<id>`, `tw:c:<channel lowercase>`, `tw:v:<id>`.
+- **VQ-2.2** [ME] Dedupe by canonical key everywhere (start, add, `playlistNoteBody`, `noteQueueEntries`). The old
+  raw-URL check treated `youtu.be/X` and `youtube.com/watch?v=X` as different videos. Pref
+  `video.queue.allow_duplicates`, default off. A skipped duplicate shows the notice "Already queued".
+- **VQ-2.3** [ME] YouTube parsing: accept `music.youtube.com/watch?v=`. Read `t=` and `start=` (seconds or `1h2m3s`)
+  into `entry.startSeconds` and pass it to `openWatch`. A saved resume checkpoint wins over it. `/clip/` gets a reason
+  code, not a silent null.
+- **VQ-2.4** [ME] `watch?v=X&list=PL...`: play X only and show the one-line notice "Playlist link: playing this video
+  only" until VQ-9 exists. `/playlist?list=` gets a reason code. See also §8 Q16.
+- **VQ-2.5** [ME] Twitch: read `?t=1h2m3s` on VODs. Extend the reserved top-level paths with `dashboard moderator u team
+  login signup embed clips bits gift redeem broadcast`, and remove the duplicate `jobs`. Test: no duplicates, every
+  reserved name is rejected as a channel.
+- **VQ-2.6** [ME] Twitch clips (`clips.twitch.tv/<slug>`, `twitch.tv/<chan>/clip/<slug>`): add only if the managed player
+  allow-list can take a clip embed host with a test. Otherwise give a "clip not supported" reason code. Do not weaken the
+  allow-list. See also VQ-1.12.
+- **VQ-2.7** [ME] `explainEntry(item)` returns a reason code: unreadable, not-https, playlist-url, channel-page,
+  reserved-path, unsupported-host, clip, bad-id. `watchEntry` uses it. Test table.
+- **VQ-2.8** [ME] Unlabelled entries get numbered placeholder titles ("YouTube video 3"), never the URL path. Applies to
+  Notes (`noteWatchEntries`) and the Video card. See also VQ-7.3.
+- **VQ-2.9** [ME] FOUNDATION: `queueAdd(entries, {where: 'end'|'next', playNow:false})`. It appends or inserts after the
+  current entry into a running queue, creates the queue when none exists, never restarts the player, applies dedupe, the
+  200 cap and the skipped notice, and returns `{added, skipped}`. `watchQueue.start` becomes close-old-queue plus
+  `queueAdd`. All later add entry points use it. `start()` on a running queue must not destroy it silently: if watched
+  marks or a custom order exist, show an undo notice that restores the previous queue.
+
+### Phase 3. The embed must autoplay, no manual click
+
+- **VQ-3.1** [ME] A queue started by a user gesture (the group button, "Play embeds in Video", the ↪ button, a menu
+  entry) opens the player immediately. The poster state only for: a restored queue, Game Mode, or an explicit
+  `{poster:true}`. Test: gesture start opens a lease; `{poster:true}` does not.
+- **VQ-3.2** [ME] Autoplay diagnostics: after each `openWatch`, within 3 clock reads, record
+  `playing | paused-at-start | no-media` in `watchQueue.state().autoplay`. Log
+  `[Zentral video] watch queue · autoplay blocked` once per session. Add it to `tests/console/live-video-test.js`.
+- **VQ-3.3** [ME] Carry user activation to the embed's browsing context: when the embed first reports media, call
+  `browser.browsingContext?.notifyUserGestureActivation?.()` inside try/catch. Test with a fake context that records the
+  call. The result shows in VQ-3.2's field.
+- **VQ-3.4** [ME] If autoplay is still blocked: start muted through the actor and show the existing speaker button as
+  "unmute". Pref `video.queue.autoplay_fallback_muted`, default on. Never raise volume automatically.
+- **VQ-3.5** [ME] Only if the owner still reports blocked autoplay after 3.3 and 3.4: an `autoplay-media` allow
+  permission for `youtube-nocookie.com` and `player.twitch.tv` through `Services.perms`, behind a pref, default off,
+  removed again when the pref turns off or the mod is uninstalled. **Write it as a TODO item only; do not build it before
+  the owner asks.**
+- **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
+  (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
+- **VQ-3.7** [ME] Pref `video.queue.autoplay_next`, default on. Off means the next item shows as a poster.
+- **VQ-3.8** [ME] Background window delay: `pollDelay()` returns 5000 ms when `document.hidden`. Return 1000 ms when
+  `duration - time < 8` even if hidden, so the next item is not late. Still one read at a time. Test `pollDelay`.
+
+### Phase 4. Send the playing video to the queue (also fixes the missing ↪ "Continue here" button)
+
+Cause found in the code: `canContinue()` returns false, and the sidebar hides ↪, when ANY of these is true: a queue
+exists, a managed player exists, the source is paused, the tab is muted, the tab is a container tab, the source is a
+panel, the tab is discarded, the URL is not a plain watch/live/channel URL, or a handoff is busy. The button then
+vanishes with no explanation.
+
+- **VQ-4.1** [ME] Pure `whyNoHandoff(source)` returns a reason code for every branch of `handoffEntry` and `canContinue`.
+  Test table, one row per branch.
+- **VQ-4.2** [ME] `ZentralVideoSidebar.js` (about lines 893 to 901): when a source exists but is refused, show ↪
+  DISABLED with `title` = the reason, instead of `hidden`. Hide only when there is no source at all.
+- **VQ-4.3** [ME] A running queue no longer blocks ↪. It calls `queueAdd(..., {where:'next'})`. Add a second small icon
+  "add to end". Existing player and queue keep playing.
+- **VQ-4.4** [ME] Paused and muted originals are allowed. Paused: continue at the saved position. Muted: the embed starts
+  muted (carry the state). Tests with fake sources.
+- **VQ-4.5** [ME] "Send active tab" works without discovery: it reads `gBrowser.selectedTab`, builds the entry with
+  `watchEntry`, reads the current time from that tab's browser through the actor, then `queueAdd` plus play. It must work
+  when the Video card is hidden or the discovery cache is stale. Entry points: the ↪ button, the tab context menu item
+  "Play in Zentral queue" (existing `TabContextMenu` hook), and a pref'd shortcut `video.queue.send_shortcut` (default
+  empty). See also VQ-12.9.
+- **VQ-4.6** [ME] After the embed is observed advancing at the expected position, PAUSE the original (never close it).
+  Reuse the verification in `continueHere`. If verification fails, keep the original playing and show the reason (ad,
+  autoplay blocked, unsupported page) in the notice.
+- **VQ-4.7** [ME] Sleeping or unloaded tabs can be sent without waking them (URL from SessionStore, reuse
+  `siteGroupTabUrl`).
+- **VQ-4.8** [ME] Multi-select: with several tabs selected, the tab menu offers "Add N tabs to queue" in tab order.
+- **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
+  `queueAdd`. Update the README sentence "Close an existing player or queue first".
+
+### Phase 5. Failed, live and dead items
+
+- **VQ-5.1** [ME] Entry state `ok | failed:<reason> | live`. Distinguish `no-media` (unavailable, region, age or
+  embedding blocked) from `paused-at-start` (autoplay blocked: show ▶ prominently, not a failure). Fixes the false
+  "Player did not start" for a video that is merely paused at 0. See also VQ-1.19, VQ-1.20.
+- **VQ-5.2** [ME] Pref `video.queue.skip_failed_after` seconds (0 = off, default off; options 5, 10, 20). Skipped entries
+  show ⚠ and are not marked watched.
+- **VQ-5.3** [ME] Live items (duration not finite): pref `video.queue.live_max_minutes` (0 = wait forever, default 0).
+  When the limit passes, advance. This also covers an offline Twitch channel. See also VQ-1.27.
+- **VQ-5.4** [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
+
+### Phase 6. Easier playlist management
+
+- **VQ-6.1** [ME] Per-row ✕ remove with a 5 s undo notice. Removing the active entry stops its player and selects the
+  next entry as a poster. Test queue invariants. See also §8 Q18, Q19.
+- **VQ-6.2** [ME] Bulk icons: clear watched, and a hide-watched toggle.
+- **VQ-6.3** [ME] Drag and drop reorder with pointer events. ↑ ↓ stay. A drag never starts playback. The active entry
+  keeps its player and position (the same invariant as `queueMove`).
+- **VQ-6.4** [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.
+- **VQ-6.5** [ME] "Add from clipboard" ＋ icon: reads the clipboard on click, accepts many URLs, one per line, reports
+  skipped ones. Resolves the playlist-add question in §8 (Q16, Q17).
+- **VQ-6.6** [ME] A filter box appears when the list has more than 12 items. It filters by title and does not change play
+  order.
+- **VQ-6.7** [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
+- **VQ-6.8** [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
+  Document in the README. Space stays owned by the card. See also VQ-1.25.
+- **VQ-6.9** [ME] Repeat modes off / all / one with a single ⟲ icon that cycles. See also VQ-1.16.
+- **VQ-6.10** [ME] Sleep timer ⏲: "stop after this item", or in 15, 30 or 60 min. One one-shot timer, notice when it
+  fires. See also VQ-8.2.
+- **VQ-6.11** [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
+- **VQ-6.12** [ME] The card shows "⏭ <title of next item>" on one line (truncated), plus the `2 / 7` position.
+- **VQ-6.13** [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
+  no positions) and restore them as a poster-state queue at startup. Cleared when the queue closes.
+- **VQ-6.14** [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,
+  through a Notes event, and must be undoable through the notes' normal history. If Notes has no safe hook for that,
+  write "WON'T DO, no safe hook" in the TODO and keep "Save as new note". See also VQ-12.4.
+
+### Phase 7. Notes side
+
+- **VQ-7.1** [ME] Link menu in Notes: next to "Embed video" (`ZentralNotes.uc.js:20464`) add "Add to queue" and "Play
+  next". A block with several links gets "Queue all links in this block".
+- **VQ-7.2** [ME] The note menu "Play embeds in Video" shows the count, and shows a disabled state with the reason when no
+  entry can be played.
+- **VQ-7.3** [ME] `noteWatchEntries` prefers the link label as title over the generic "YouTube video".
+- **VQ-7.4** [ME] Extend `tests/video-playlist-note.test.cjs` with a generated round-trip: random titles with brackets,
+  backslashes, pipes, emoji, newlines, 160+ characters. Write, read, compare. See also VQ-1.2, VQ-1.3.
+
+### Phase 8. Robustness
+
+- **VQ-8.1** [OWNER-PASTE] Does `ZoomManager.setZoomForBrowser(..., 0.62)` on the embed persist as site zoom for
+  youtube-nocookie.com or player.twitch.tv (affecting normal tabs)? Write a Browser Console snippet that copies the
+  result to the clipboard. If yes, reset the zoom on release or use a non-persisted zoom. See also VQ-10.15.
+- **VQ-8.2** [ME] Test `video-queue-timers`: while playing there is one recurring timer; after close there are none; the
+  sleep timer and countdown are cancelled on close.
+- **VQ-8.3** [ME] Extend `tests/console/live-video-test.js` with: autoplay result (VQ-3.2), send-active-tab, add and
+  remove with undo, repeat, failed-item skip. Keep it opening no tab, writing no pref, stopping after 90 s.
+- **VQ-8.4** [ME] `README.md` of `additional/video`: update the "Watch queue" section for all of the above. Keep the
+  one-slot and one-clock statements.
+
+### Phase 9. Native YouTube playlists (risky, last, behind a pref)
+
+- **VQ-9.1** [ME] Pref `video.queue.native_playlists`, default off. Item type `ytlist` with src
+  `https://www.youtube-nocookie.com/embed/videoseries?list=<id>&autoplay=1&...`. Accept `list` ids that match `PL`, `UU`,
+  `OL`, `FL` plus a length check. Reject `RD` mixes. Extend the managed player's exact-key allow-list with `list` and
+  test it. Contradicts VQ-1.1 for `videoseries` only in this gated mode; note that in the test.
+- **VQ-9.2** [ME] Behaviour: one queue row "YouTube playlist (in YouTube's order)". The embed's `ended` fires per video
+  inside the list, so do NOT auto-advance the queue on it. Manual next only, until VQ-9.3 proves the final position can
+  be read.
+- **VQ-9.3** [OWNER-PASTE] Investigate whether the actor or the embed can report the list index and length. Write the
+  Browser Console snippet. If not possible, mark VQ-9.1 and 9.2 "dropped: insecure or not worth it" so that no future AI
+  builds them.
+
+### Phase 10. Live stress test snippet (one paste, report copied to the clipboard)
+
+Goal: one file, `tools/console/video-stress.js`, that the owner pastes into the Browser Console (Ctrl+Shift+J) in real
+Zen. It runs by itself, needs as little interaction as possible, takes careful measurements, finds problems in the whole
+video queue feature (everything in Phases 1 to 9), and copies one report to the clipboard. The existing
+`tests/console/live-video-test.js` stays as the quick, safe check; this one is the long, heavy one.
+
+Rules for the whole phase:
+- Feature-detect everything from Phases 1 to 9. A scenario whose feature does not exist yet is a SKIP that names the
+  missing feature (for example "skip: queueAdd not present"). It is never a failure. That way the snippet is useful
+  today and gets stronger as the phases land.
+- One self-contained file, no imports, no network requests, 60 KB at most, a single async IIFE. It starts with the
+  clipboard prelude (`tools/console/_auto-clipboard.js`, inlined by `tools/apply-console-clipboard.cjs`), so every line
+  is copied even if a scenario throws.
+- The report contains counts, timings and reason codes only. NEVER a page URL, tab title, queue item title, file path or
+  profile name. Test items are identified as "item 1..n".
+- It opens at most 3 temporary tabs, tracks each one it opens, and closes exactly those. It never touches, closes or
+  navigates the owner's own tabs, except that the owner's focused playing tab is READ in VQ-10.13.
+- It writes no pref where an API option exists. Where a pref is unavoidable it snapshots the value and restores it in a
+  `finally` block (and also on abort and on the hard stop). The header comment lists every pref it may touch.
+- Time budget: full mode at most 10 minutes, hard stop at 15, and a `MODE = "quick"` constant at the top for a run of
+  about 2 minutes. Print one progress line per scenario ("[stress] 4/14 autoplay chain...") so the owner knows it is
+  alive. Abort at any time with `window.__zentralStressAbort = true`; the header prints this line.
+
+- **VQ-10.1** [ME] Skeleton: header comment (what it does, safety rules, prefs it may touch, how to abort), re-entrancy
+  guard (refuse to start twice), LIFO cleanup registry run in `finally` / on abort / on hard stop, watchdog timer, abort
+  flag checked by every wait, scenario runner with per-scenario try/catch and timing. A scenario that throws is a FAIL
+  with the error's class and message, and the run continues.
+- **VQ-10.2** [ME] Report builder: header (Zentral version, video BUILD, Zen version, OS, number of windows, date, mode,
+  run length), "TOP PROBLEMS" first (ranked by severity), then the scenario table (pass / fail / skip, time, reason),
+  then the measurements table, then the interaction log. Copy to the clipboard with `Cc["@mozilla.org/widget/clipboardhelper;1"]`
+  directly at the end (not only through a button). Also print the report to the console in chunks of at most 20 KB, in
+  case the clipboard fails. Cap the report at 120 KB with a visible "truncated" line. Last lines:
+  `STRESS RESULT: n pass, m fail, k skip, p problems` and one machine-readable `ZSTRESS_JSON {...}` line, so two runs can
+  be compared later.
+- **VQ-10.3** [ME] Interaction preamble, ALL human steps up front, then "HANDS OFF". Print the numbered steps with a
+  countdown, for example:
+  `[stress] STEP 1 of 2 in 3... 2... 1... NOW: click a normal tab that is playing a YouTube video and leave it focused.
+  You have 25 s.` Detect what the owner actually did (selected tab has sound or a video source) instead of trusting the
+  countdown. If it is not detected in time, record "no active playing tab" and SKIP the scenarios that need it
+  (VQ-10.13). STEP 2: "do not touch the mouse or keyboard until the line `DONE, you can use Zen again`". Print that line
+  at the end. Everything after the interaction section is automatic.
+- **VQ-10.4** [ME] Process sensor with `ChromeUtils.requestProcInfo()`: per process type RSS and CPU time, process count,
+  Zen's whole tree total. Take samples at baseline, during each scenario and after. Use the median of 3 samples. Force a
+  GC before every "after" memory sample (`Cu.forceGC()` or `windowUtils.garbageCollect()` if available). CPU % is
+  computed from `cpuTime` deltas over the actual elapsed time.
+- **VQ-10.5** [ME] Console sensor: `Services.console.registerListener`. Count and classify (by message class, with no
+  content text beyond the error type and file name inside the Zentral tree): every script error from a Zentral file,
+  every `[Zentral video]` warning, and every unhandled promise rejection. Unregister in cleanup. Any script error from
+  the Zentral tree during the run is a PROBLEM of high severity.
+- **VQ-10.6** [ME] Accounting sensors, installed for the run and restored in cleanup: (a) wrapper around
+  `window.setTimeout/clearTimeout/setInterval/clearInterval` that counts created, cleared and still-pending handles (any
+  pending interval at idle is a PROBLEM; more than 1 pending recurring timer while playing is a PROBLEM; timers left
+  after queue close is a PROBLEM); (b) MutationObserver on the queue card and the Video card counting attribute and text
+  mutations per minute, by kind (the §6k probe metric); (c) DOM node count of the window and under the cards, and the
+  number of `.zvp-queue-browser` elements.
+- **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
+  player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
+  Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,
+  §14.1.
+- **VQ-10.8** [ME] Parser table scenario (no network): feed `watchEntry` / `explainEntry` / `canonicalMediaKey` a table of
+  valid and invalid URLs (videoseries, live_stream, list-only, music.youtube, shorts, live, clips, reserved Twitch names,
+  ports, credentials, http, long titles, unicode) and compare to expected reason codes. If the Notes pure functions are
+  reachable (the test export object), also run the title round-trip with brackets and backslashes. Otherwise SKIP with
+  the reason. See also VQ-1.1 to VQ-2.7.
+- **VQ-10.9** [ME] Autoplay chain: start a 3-item queue through the public API with autoplay on. For each item record
+  time to first media, whether a manual click was needed (the `autoplay` state from VQ-3.2), time from `ended` to the
+  next item's first media, and the number of automatic advances. To avoid waiting for whole videos, seek to
+  `duration - 3 s` once playing. Run it once with the window in front and once after `window.minimize()` followed by
+  `window.restore()` (VQ-3.8). A needed click, or an advance slower than the threshold, is a PROBLEM.
+- **VQ-10.10** [ME] Failure paths: an item with an invalid video id, a Twitch channel that is probably offline, and a
+  live channel. Verify within the configured time: the failed state is set (VQ-5.1), no hang, "skip failed" advances when
+  enabled through the API option, and the live limit advances (VQ-5.3). The queue must never stay stuck on a failed item
+  for more than the threshold.
+- **VQ-10.11** [ME] Management storm: a seeded pseudo-random sequence (seed printed in the report) of 500 operations: add
+  to end, add next, remove with undo, move up/down, drag-style move, jump, next, previous, shuffle, mark watched, repeat
+  toggle, clear watched. After EVERY operation check the invariants: at most 1 lease, the active entry exists in the
+  list, all indices valid, length at most the cap, no duplicate canonical keys unless allowed, no thrown error, the card
+  height does not change while an entry is active. On the first violation stop the scenario and put the last 20
+  operations (names only) into the report.
+- **VQ-10.12** [ME] Lifecycle leak loop: 30 cycles of open queue, play, big view on, big view off, close. After cycles
+  10, 20 and 30 force GC and sample RSS, window node count, pending timers, listener count if available,
+  `ZentralMediaPlayer.current`, and the number of `.zvp-queue-browser` nodes. Fit a growth slope. Any leftover browser
+  node or lease, or an RSS slope above the threshold, is a PROBLEM. Cleanup must leave the state it found.
+- **VQ-10.13** [ME] Send-active-tab (uses the tab from VQ-10.3, read only): call `whyNoHandoff` on it and report the
+  code; if allowed, run the real "send active tab" path, verify the embed advances, verify the original gets paused and
+  NOT closed, and then close the queue and restore the original's play state. Also open one temporary tab with a
+  supported URL, discard it (`gBrowser.discardBrowser`), send it, and verify it was not woken. Also, with 3 temporary
+  tabs selected, run "Add N tabs to queue" and verify the order. Close all temporary tabs in cleanup.
+- **VQ-10.14** [ME] Window and focus changes while playing: switch the selected tab back and forth 10 times, minimize and
+  restore, resize the window, toggle fullscreen once if the API allows it. Verify the queue neither loses its player nor
+  throws, and that the clock keeps updating after each change.
+- **VQ-10.15** [ME] Zoom check (resolves VQ-8.1 live): read the embed's zoom through `ZoomManager.getZoomForBrowser`
+  (expect the 0.62 / 0.75 values), then after closing the queue verify that a temporary normal tab on the same host
+  family keeps zoom 1. A persisted zoom is a PROBLEM.
+- **VQ-10.16** [ME] Verdict. A config object at the top holds every threshold, with defaults: idle CPU above 0.5 % per
+  state, any attribute mutation at idle in poster or paused state, more than 1 recurring timer while playing, any
+  recurring timer at idle, RSS growth per lifecycle cycle above 2 MB after GC, advance latency above 8 s (hidden window
+  above 12 s), time to first media above 15 s, a needed manual click, any Zentral script error, any leftover browser
+  node or lease. Each breach becomes `PROBLEM [high|medium|low] <name>: <value> vs <limit>`; "TOP PROBLEMS" lists the
+  worst 5 with the scenario that produced each.
+- **VQ-10.17** [ME] Repeatability: print the seed and the thresholds in the report. A run that was aborted or hit the
+  hard stop is labelled "INCOMPLETE" in the first line of the report, with the list of scenarios that did not run.
+- **VQ-10.18** [ME] Tests for the snippet itself in `tests/video-stress-snippet.test.cjs`, run in a fake chrome environment
+  (mock Services, ChromeUtils, Cc/Ci, gBrowser, window): the file parses; the cleanup registry runs when a scenario
+  throws, on abort and on the hard stop; a second paste is refused; the abort flag stops a wait; the report stays under
+  120 KB; a canary item title and a canary URL given to the fake queue never appear in the report; no unguarded pref
+  write exists (static check); a missing feature gives SKIP with a name and never FAIL; the progress line is printed once
+  per scenario.
+- **VQ-10.19** [ME] Docs: add the snippet to the "Console pastes" part of `additional/video/README.md` (what it does, the
+  two interaction steps, how long it takes, what the numbers mean, how to abort, what to send back), and to `docs/` for
+  the owner. State that the older `live-video-test.js` and `video-ab.js` remain.
+- **VQ-10.20** [ME] Stress scenarios for VQ-1.8 to VQ-1.24 where measurable: resume across surface change, near-end
+  resume, a deliberately failing clock read, a second temporary window for the arbitration check (open one, close it in
+  cleanup), provider health flags in the report. Each feature-detected; absent = SKIP with the name.
+- **VQ-10.21** [ME] Stress scenarios for VQ-1.25 to VQ-1.32 where measurable: key events with no coordinates, a live item
+  (no checkpoint written), ad flag on and off with a fake document, volume carried across 3 advances, pinned-skip count
+  in the report. Feature-detected; absent = SKIP with the name.
+
+### Phase 11. Nice-to-have features (independent; the owner deletes what he does not want)
+
+Rules for this phase: no network request from browser chrome; no remote title or thumbnail lookups; every feature gets a
+pref (default off unless it only adds an icon); icons with hover titles, no text labels.
+
+- **VQ-11.1** [ME] Add from anywhere: the link context menu ("Add to Zentral queue", "Play next") and the page context
+  menu for the current page, using the already-available context-menu link URL (no content script on other sites). Drag a
+  link, URL text or tab onto the Video card = add to end. Uses `queueAdd` (VQ-2.9).
+- **VQ-11.2** [ME] Timestamp notes (unique to Zentral): a ★ icon inserts a line `[mm:ss](https://youtu.be/<id>?t=<s>)`
+  into a chosen or last-used note, with an optional label prompt. Pick the note with the same menu as "Save playlist to a
+  note". A note's timestamp link opens through the queue at that time (VQ-2.3). Test the line builder and the parser.
+- **VQ-11.3** [ME] Snapshot to note (investigate first): can `browser.drawSnapshot` or the actor capture the embed's
+  picture? If yes, an icon saves a PNG as a note attachment next to the timestamp line. If hardware video renders blank,
+  mark the task "dropped: not feasible" so nobody retries it. [OWNER-PASTE] diagnostic snippet that copies the result.
+- **VQ-11.4** [ME] Copy link at the current time: icon copies `https://youtu.be/<id>?t=<s>` or the Twitch VOD `?t=`
+  form. Short or long form is a pref.
+- **VQ-11.5** [ME] Named lists and Watch later: "Watch later" is a special note whose list is the queue source; ＋ on the
+  card or in the menu adds the current entry to it. "Play Watch later" starts it. Recently played (last 50, URL and title
+  only, no positions) is opt-in, default off, with a clear button. Reuses the existing playlist-note format; no new
+  syntax. See also VQ-12.8.
+- **VQ-11.6** [ME] Speed control: ‹ › icons change playback rate in 0.25 steps (0.5 to 2), the rate is remembered per
+  queue (not per video), and a small label shows only when the rate is not 1. The actor already has `rateRelative`; check
+  the UI and tests before adding anything. Add an A-B loop (two icon presses mark A and B; the existing 1 s clock seeks
+  back; precision is about 1 s and the README says so). See also VQ-1.29.
+- **VQ-11.7** [ME] Per-item trim: optional start and end seconds per entry (skip an intro, stop before an outro). Stored
+  in the queue and, when saved, as `?t=` plus an `end=` hint in the playlist note line. The end uses the same single
+  clock, so it is accurate to about 1 s. Test the parser and the end-of-trim advance.
+- **VQ-11.8** [ME] Media keys and OS media controls (investigate first): can the queue's
+  `browser.browsingContext.mediaController` be wired so hardware Next/Previous keys move the queue, and does the OS media
+  overlay show a sane title? Check how it coexists with Zen's own sidebar media controller
+  (`zen.mediacontrols.enabled`) so there are not two controllers for one video. [OWNER-PASTE] diagnostic snippet. If it
+  is not workable without injecting scripts into the provider page, mark it "dropped" (the existing rule: nothing is
+  installed into the provider document).
+- **VQ-11.9** [ME] Floating mini player (investigate first): a pop-out of the queue's picture using Firefox's own
+  picture-in-picture, with "closing the window keeps the sound" like the other Zen PiP mods. Must not create a second
+  player or lease. If the embed cannot be put into PiP, mark "dropped". see also §2.1 (the owner's hold on the mini
+  player) and §6l.2 row 9.
+- **VQ-11.10** [ME] Pause other media while the queue plays: pref `video.queue.pause_others`, default off. When the queue
+  starts or advances, pause other tabs that are currently playing sound (not private or container tabs, not the owner's
+  active call tab), through the browser's own pause call, and offer a one-click "resume what was paused". Never closes or
+  navigates anything. Test with fake tabs; list in the TODO that it must skip tabs with `sharingState` or camera use.
+- **VQ-11.11** [ME] Export and external player: copy or save the queue as an `.m3u8` of canonical URLs, and an optional
+  "Open in external player" (mpv or VLC) with the program path set by the owner in a pref. Launch without a shell, pass
+  only canonical allow-listed URLs, never anything else. Default off and hidden until a path is set. (Matches the
+  owner's earlier answer that the mini player may use an external program — §8 Q9.)
+- **VQ-11.12** [ME] Total and remaining time: show the sum of known durations in the list header ("≈ 1 h 12 m left").
+  Durations are learned only while items play (no network), so unknown items count as "?" and the label says it is
+  partial. Test.
+- **VQ-11.13** [ME] Duplicate cleanup across lists: one icon removes items that also exist in Watch later, are already
+  watched, or are failed. Shows a count and a 5 s undo (VQ-6.1).
+
+### Phase 12. Integrations and light nice-to-have (independent; the owner deletes what he does not want)
+
+Rules: no network request from browser chrome; communication between mods is by window custom events with a reply
+written into `detail` (the pattern `zentral-notes-save-playlist` already uses), never by importing another mod; standalone
+installs must keep working when the other mod is absent; every feature has a pref.
+
+- **VQ-12.1** [ME] RSS to queue: in the RSS display, an item whose link passes the queue's allow-list gets ＋ (add to end)
+  and ▶ (play now) icons; a feed header gets "Queue unread videos". The RSS mod announces `zentral-queue-add-request` with
+  `{items}` for eligible links only (links the queue can actually embed); Video answers in `detail` (`{added, skipped}`).
+  YouTube channel feeds are the main use. Nothing is fetched beyond what RSS already fetches. Tests for both sides with a
+  fake event.
+- **VQ-12.2** [ME] — **cancelled** by the owner (2026-12-05). No number reuse; see VQ-12.3.
+- **VQ-12.3** [ME] Calendar item that starts a playlist: a calendar item (reminder or event) may point to a playlist note.
+  When it fires, its alert has a ▶ button; the click (a real gesture) starts the queue. Never autoplays audio with no
+  click. Needs the playlist-note format only, no new syntax. Test the item field and the handler.
+- **VQ-12.4** [ME] Watched marks that survive: opt-in `video.queue.write_watched_to_note`. When a queue was started from a
+  note, a watched item is marked in that note's list line (a leading ✓ in the link label), edited in place with the same
+  undoable-edit path as "Update note" (VQ-6.14). The reader (VQ-1.3) must ignore the mark when comparing titles. Off by
+  default.
+- **VQ-12.5** [ME] Captions: pref `video.queue.captions` (off / on / follow Zentral language). Extends the managed player's
+  exact-key allow-list with `cc_load_policy` (value 1) and `hl` (two-letter code, optional region) and nothing else; the
+  clean surface otherwise hides the caption button. English and Polish first. Allow-list test must reject every other
+  key.
+- **VQ-12.6** [ME] Volume: wheel over the card and a volume icon, remembered per queue and re-applied per item (builds on
+  VQ-1.29). A mute icon already exists; the volume level shows only while changing.
+- **VQ-12.7** [ME] Follow group: a toggle on a running group queue. New tabs that join that group are appended with
+  `queueAdd`; tabs that leave are never removed from the running queue. One MutationObserver on the group section while
+  the toggle is on, disconnected on close. Test with a fake section.
+- **VQ-12.8** [ME] Park video: tab menu "Add to Watch later and close tab" (needs VQ-11.5). Adds the canonical URL and
+  title to the Watch later note, then closes the tab, with a 5 s "Undo" that reopens it through session restore. Helps cut
+  the number of open tabs.
+- **VQ-12.9** [ME] Queue shortcuts: play/pause, next, previous and "send active tab" as user-defined key combinations of at
+  least 2 keys, using the same keybind mechanism as the panel shortcuts. Default empty. They work while focus is in any
+  page of this window, never while typing in a text field (same `isTyping` rule as the card). See also VQ-4.5.
+- **VQ-12.10** [ME] Track-change toast: pref `video.queue.notify_hidden`, default off. When the window is hidden or
+  minimized and the queue advances, show one system notification with the item title only, no picture, through the
+  platform alert service. Useful while another program is in front. One notification per advance, replaced not stacked.
+- **VQ-12.11** [ME] Doctor/diagnostics integration: add a "Video queue" section to `tools/console/doctor.js` and to the
+  diagnostics module report: queue state, `providerHealth`, the autoplay result (VQ-3.2), pending timers, last 5 failure
+  reason codes. Counts and codes only, no URLs or titles.
+
+---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)
 
 **Newest feature-cost run (2026-12-05) is stored and read: `docs/perf-feature-cost-2026-12-05.md`.** Three of its rows
