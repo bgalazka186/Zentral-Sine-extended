@@ -1054,7 +1054,7 @@ Proposed split (cheap → expensive):
 
 | # | Item | State | Note |
 | :-- | :--- | :--- | :--- |
-| 6 | Video into a note ("Embed video", allow-listed, click to load) — `TODO 2.3` | **[missing]** | `"Embed video"` appears nowhere in `additional/notes`; the plan exists, the code does not |
+| 6 | Video into a note ("Embed video", allow-listed, click to load) — `TODO 2.3` | **[have]** | the row, the allow-list and the click-to-load edit are all in `additional/notes/ZentralNotes.uc.js:20429-20451` (menu row at `:20464`), offered only from a parsed embeddable link at `:18042-18048`; `tests/notes-embed-video.test.cjs` (8) and `tests/notes-media-embeds.test.cjs` (9) pass. What is **not** verified is the click in a real note (no console paste exists for it yet) — code present, live click unproven |
 | 7 | Mini/lightweight player — `TODO 2.1` | **[blocked]** | **owner's hold, round 9: \"block the mini player for now\"** — the Q9 choice is not asked for until he lifts it |
 | 8 | A group becomes a playlist — `TODO 2.2` | **[have]** | the external Tab Groups 1.6 header entry point is wired (`syncSiteGroups`/`decorateSiteHeader`), and round 9 made it provider-agnostic: a **Twitch** group gets the same ▶ |
 | 9 | Picture-in-Picture of the *clone* | **[missing]** | the clone has its own enlarged window; Firefox's PiP is not used. Probably **not** wanted now that the big view exists — listed so it is a decision, not an omission |
