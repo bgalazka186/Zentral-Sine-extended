@@ -63,6 +63,21 @@ Nothing else here justifies a change: `video off`'s content-process count is the
 remaining observation (the video feature holds two content processes while idle), and it belongs
 in a video audit with its own measurement, not in a guess.
 
+**Where that observation stands now (A6, 2026-12-02).** Still an observation, and now a falsifiable
+one. The code facts that decide what a measurement would show are pinned by
+`tests/video-receiver-processes.test.cjs`: the module creates **one** receiver `<browser>`
+(`ZentralVideoRendering.js:298`, class `zentral-video-preview-player`), disposes it with
+`browser.remove()` (`:197-216`), and `suspendHiddenReceiver()` disposes it when the preference
+`video_preview.suspend_hidden_preview` is on (default on). So a hidden card that still owns a
+process is a **disposal-path bug**, not a second element nobody knew about — and a user who turns
+that preference off is choosing the process.
+
+`tools/console/video-receiver-processes.js` is the paste that settles it: it walks every `<browser>`
+in the window, asks each frame loader for its process (`remoteTabId`), and names which of them is a
+receiver, plus what the module thinks it holds. Read-only, no timer, no write. Run it once with the
+card open and once with it hidden; if `receiversInTree` is 0 while hidden and the process count did
+not fall, the two extra processes belong to something else and this observation closes.
+
 ## How to re-run
 
 The probe is pasted into the Browser Console, not stored in the tree (it is the owner's tool).

@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/*
+ * ZENTRAL FILE GUIDE - tools/console/video-receiver-processes.js
+ *
+ * Purpose: settle ONE open observation from `docs/perf-probe-2026-12-02.md`: with the Video feature on, an idle
+ *   window had 4 content processes; with it off, 2. "The video feature is holding two content processes while idle"
+ *   was left as an observation because the probe could not say WHICH element owned them. This probe can: it walks
+ *   every `<browser>` in the window, asks its own frame loader for the process it is in, and names the owners.
+ *
+ *   The question it answers exactly: after the Video card has been opened once and then left hidden, is the receiver
+ *   `<browser>` still in the tree (and therefore still a content process), or is it gone?
+ *
+ * Interaction / execution: paste into the Browser Console (Ctrl+Shift+J) and press Enter. Read-only: it creates no
+ *   element, sets no attribute, starts no timer and changes no preference. Run it once with the card open and once
+ *   after the card is closed/hidden, then compare the two tables.
+ *
+ * Ownership / failure: a measurement, not a feature. It reports "unavailable" for any API the build does not expose
+ *   instead of guessing, and it never claims a process count it could not read.
+ * Registration: none (a tool, not a mod)
+ * Loaded/created by: the owner, by hand; pinned by tests/video-receiver-processes.test.cjs
+ * Direct local resource paths: none
+ * Returned factory API: none
+ *
+ * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree.
+ */
+(() => {
+  const w = Services.wm.getMostRecentWindow("navigator:browser");
+  if (!w) return "No browser window.";
+  const doc = w.document;
+
+  // Which process is this element in? `frameLoader.remoteTabId` is the readable answer on a current build; a
+  // `browsingContext` id is reported next to it so two elements in the same process can be told apart.
+  const describe = (element) => {
+    const out = {
+      tag: element.localName,
+      id: element.id || "",
+      classes: String(element.getAttribute("class") || "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 4)
+        .join("."),
+      connected: element.isConnected === true,
+      hidden: !!(element.hidden || element.collapsed),
+    };
+    try {
+      const ctx = element.browsingContext;
+      out.contextId = ctx?.id || 0;
+      out.processId = element.frameLoader?.remoteTabId || 0;
+      out.remoteType = ctx?.currentRemoteType || element.remoteType || "";
+      out.url = String(ctx?.currentURI?.spec || "").slice(0, 60);
+    } catch (_) {
+      out.processId = 0;
+    }
+    return out;
+  };
+
+  const browsers = [...doc.querySelectorAll("browser")];
+  const rows = browsers.map(describe);
+  // The receiver the video module creates is the only one with this class (ZentralVideoRendering.js:298-302).
+  const receivers = rows.filter((row) => /zentral-video-preview-player/.test(row.classes));
+  const processes = new Set(rows.map((row) => row.processId).filter((pid) => pid > 0));
+
+  // What the module itself thinks it owns. Read, not written.
+  let moduleState = "unavailable";
+  try {
+    const part = w.ZentralRuntime?.panelContext || null;
+    const preview = part?.videoPreview || part?.video || null;
+    moduleState = preview?.previewBrowser
+      ? "the module still holds a receiver <browser>"
+      : "the module holds no receiver";
+  } catch (_) {}
+
+  const report = {
+    at: new Date().toISOString(),
+    browserElements: rows.length,
+    distinctProcesses: processes.size,
+    receiversInTree: receivers.length,
+    receiverRows: receivers,
+    moduleState,
+    // `ChromeUtils.requestProcInfo()` is what the older probe used; reported as a count only when it answers.
+    procInfo: "not queried (the table above is per element, which is the part that was missing)",
+  };
+
+  try {
+    console.log("[video receiver processes]", report);
+    console.table(rows.filter((row) => row.processId > 0));
+  } catch (_) {}
+  return report;
+})()

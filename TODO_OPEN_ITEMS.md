@@ -1440,6 +1440,26 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **Tests:** `tests/settings-audit-helper-reads.test.cjs` (4 passes) pins both real shapes on a fixture tree, pins the
   shape that must NOT match, and asserts the real tree has no B row and still declares both prefs.
 
+#### A6 "Video holds two content processes while idle" — made falsifiable, not declared a bug — [done as a measurement]
+- **The sentence, as it was written:** `docs/perf-probe-2026-12-02.md:49` — 4 content processes with Video on, 2 with it
+  off, "not a complaint — an observation for the next audit". It never had an owner for the two extra processes, which
+  is why it could not become a task: a task would have had to guess which element was theirs.
+- **What the code says, now pinned by a test** (`tests/video-receiver-processes.test.cjs`, 5 passes): one creation site
+  (`ZentralVideoRendering.js:298`), one marker class (`zentral-video-preview-player`), one removal
+  (`disposePlayer` → `browser.remove()`), and `suspendHiddenReceiver()` (in `ZentralVideoSidebar.js`, re-exported
+  through the preview) disposes the receiver whenever `video_preview.suspend_hidden_preview` is on — default **on**.
+  The standalone bundle is a copy of the same code and does not have a second creation site.
+- **So the question is sharp and the answer is binary:** with the card hidden and that preference on, is a receiver
+  `<browser>` still in the tree? If yes → a disposal-path bug with a real failing test in `disposePlayer`. If no → the two
+  extra processes belong to something else and this row closes. **The owner's paste decides, not a guess.**
+- **The paste:** `tools/console/video-receiver-processes.js` — walks every `<browser>` in the window, asks each frame
+  loader for the process it is in (`remoteTabId`), reports `distinctProcesses`, `receiversInTree`, the receiver rows and
+  what the module thinks it holds. Read-only: no element created, no attribute written, no timer, no preference; a
+  missing API is reported as unavailable rather than guessed. Run once with the card open, once hidden — the same
+  two-row shape as the original probe, so the tables are comparable.
+- **`docs/perf-probe-2026-12-02.md`** now says exactly this in place of "belongs in a video audit", so the next reader
+  does not have to re-derive it.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.
@@ -1459,6 +1479,6 @@ questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11
 | A3 | `tools/bench/zen-css-idle.cjs` — the idle-cost baseline | §12's budget can only be enforced against a number; "no per-page timer, ≤3 observers" is a claim until it is measured | **done** — `tests/zen-css-idle-bench.test.cjs` (7 passes); the live half is `--emit` |
 | A4 | the two dead `library_resize` rows | §P3/settings-audit `unknownDead`: `…minimum_content_width_px` and `…animate_content` are read through a runtime-built key, so the audit's leaf scan cannot see the read. The fix is the **audit tool's recognition rule**, not a pref removal | **done** — B is 0, `tests/settings-audit-helper-reads.test.cjs` (4 passes); no preference removed |
 | A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | **done** — regenerated (B 2→0, B* 97→100) |
-| A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | closed honestly if it cannot be reproduced |
+| A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | **done** — one-receiver/marker/disposal facts pinned (`tests/video-receiver-processes.test.cjs`, 5 passes) + the read-only paste `tools/console/video-receiver-processes.js`; the observation itself closes on the owner's two runs |
 | A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | citations re-checked by `tests/frame-script-audit.test.cjs` |
 | A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | leave Q9/Q11/Q12–Q15 alone — those are his |
