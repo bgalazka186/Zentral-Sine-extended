@@ -152,6 +152,28 @@ with a second mechanism.
 | **12.4** | owner live check on the four sites (Messenger, WhatsApp, Gemini, YouTube) | not started |
 | **12.5** | fold the frame script away — only after a clean 12.4 | not started |
 
+### 12.1b — the paste to run, and how to read it (2026-12-05)
+
+Open the **Browser Console** (`Ctrl+Shift+J`) with a Messenger or WhatsApp panel loaded, paste the whole contents of
+`tools/console/zen-css-bridge-steps.js`, and paste back everything it prints. It writes no preference and no file. Read
+the first line that is not a pass:
+
+| what the line says | what it means | what 12.1c does |
+| :-- | :-- | :-- |
+| `module present = false` | `window.ZentralRuntime.panelContext` is not there, so nothing else in the report is about the bridge | find out why the module is not in this window before touching the CSS path |
+| `zenCssEnabled() = false` | the preference is off *in the module's reading* — note the pref the probe prints is `zen.workspace.bgalazka.zen_internet_panel_css`, and `preferences.json` must agree | a naming mismatch is the whole bug; fix the name, not the bridge |
+| `panel[..].hasManager = false` | contradicts the 12.1 measurement; re-read the browser object (it may be a different element than the one measured) | instrument which element the module is given |
+| `install = THREW: …` | **step 3 is the failure.** The message names it (a `data:` URI being rejected, a permission, a dead manager) | fix the install call; the frame path is then alive and 12.3–12.5 are replaced |
+| `install = no throw`, `aliveMessages = 0`, `channelMessages = 0` | the install was accepted and nothing ran — **step 4** | the payload or the content-process lifetime, not the API |
+| `aliveMessages > 0`, `channelMessages = 0` | cross-process messaging works and the module's own script did not announce | the module's payload (its first `announce("install")`) |
+| `lastInstallError` is set in `zenCssDebugState()` | the module itself caught a throw where the probe did not (different call site, different manager instance) | compare the two `manager` objects |
+| every line passes, `acknowledged: false` | "installed but silent" — the ready/ack path rather than the install | re-run with `DRIVE = true` at the top of the file: it calls the module's own repair once per panel and prints the state 1.5 s later |
+
+**What is already known without the paste** (and why 12.1c may be small): the install is `loadFrameScript` on a manager
+the 12.1 measurement says exists; the frame script is a `data:` URI, which is the one input to that call that Gecko has
+tightened over time; and the module catches a throw there and only `console.warn`s it — so "no styles" and "install
+threw" have been the same visible symptom for as long as the bridge has existed. The probe separates them.
+
 ### 12.2 design notes (written now so 12.3 does not re-open them)
 
 - **Self-contained.** The child holds its own `install`/`apply`/`clear`/`probe`; it imports nothing from `loader/`. The

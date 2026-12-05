@@ -56,7 +56,11 @@ test("it listens for the real bridge's own messages, so step 4 is measured and n
 test("it writes nothing it is not allowed to write", () => {
   assert.doesNotMatch(probe, /setBoolPref|setIntPref|setStringPref|setCharPref/, "no preference is written");
   assert.doesNotMatch(probe, /writeFile|OS\.File|PathUtils\.write|IOUtils\.write/, "no file is written");
-  assert.doesNotMatch(probe, /replace = true|updateZenCssBrowser\(browser, \{ reset/, "it does not drive the module's repair path");
+  // The one exception is opt-in and inert by default: the quiet run must not call the module's own work path, and the
+  // switch that would is a literal `false` in the source, not a pref.
+  assert.match(probe, /const DRIVE = false;/, "the drive switch is off in the committed paste");
+  assert.match(probe, /if \(DRIVE && typeof part\?\.updateZenCssBrowser === "function"\)/,
+    "the module's own work path is only reached behind that switch");
   // Installing the frame script is the measurement itself, so it is allowed — and it says so in the header.
   assert.match(probe, /\*\*does not remove it\*\*, by design/);
   assert.match(probe, /a frame script cannot be\s*\* unloaded from a running content process/);

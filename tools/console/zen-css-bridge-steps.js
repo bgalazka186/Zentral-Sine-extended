@@ -16,8 +16,14 @@
  *
  * This file runs ONE step in the owner's window: the real `loadFrameScript` on the real panel browser, with the real
  * URI, wrapped so a failure is reported instead of swallowed. It is deliberately **not** a re-implementation: it asks
- * the module for its own record first, and only if the module has no record does it try the install itself against a
- * harmless payload that removes whatever it installed.
+ * the module for its own record first, and reports the module's own answer rather than a stand-in's.
+ *
+ * Two rounds, because the three outcomes need different evidence:
+ *   A. the quiet run (default) — ask, install, listen, report. Changes nothing about the feature.
+ *   B. `DRIVE = true` — after A, call the module's own `updateZenCssBrowser(browser, {reset: true})` once per panel (the
+ *      call the toolbar's "repair styles" makes) and report `zenCssDebugState()` 1.5 s later. Use it when A shows a record
+ *      but `acknowledged: false`: that is "installed but silent", and one nudge tells whether the module or the page is
+ *      the reason.
  *
  * Interaction / execution: paste into the **Browser Console** (`Ctrl+Shift+J`) with a Messenger or WhatsApp panel open
  * and paste the report back. Read-only in the sense that it changes no preference and no file. It does install the mod's
@@ -36,6 +42,11 @@
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree.
  */
 (() => {
+  // Opt-in second half: after the quiet report, ask the module to do its normal work once per panel (the same call the
+  // toolbar's style repair makes), then report what the module believes 1.5 s later. Set to `true` only if the quiet
+  // report shows a record with `acknowledged: false` — that is the case where "installed but silent" needs one nudge to
+  // become visible. It writes no preference and no file; it does apply CSS to the panel, which is the feature working.
+  const DRIVE = false;
   const w = Services.wm.getMostRecentWindow("navigator:browser");
   if (!w) return "No browser window.";
   const doc = w.document;
@@ -195,6 +206,28 @@
       }
     })(),
   );
+
+  if (DRIVE && typeof part?.updateZenCssBrowser === "function") {
+    for (const browser of panels) {
+      try {
+        part.updateZenCssBrowser(browser, { reset: true });
+      } catch (error) {
+        say("drive threw", String(error?.message || error).slice(0, 120));
+      }
+    }
+    w.setTimeout(() => {
+      say("after driving the module once", (() => {
+        try {
+          return part.zenCssDebugState?.() || "no zenCssDebugState()";
+        } catch (error) {
+          return "threw: " + String(error?.message || error).slice(0, 120);
+        }
+      })());
+      console.log("[zentral bridge steps] after 1.5 s:", JSON.stringify(out[out.length - 1]));
+    }, 1500);
+  } else if (DRIVE) {
+    say("drive requested but updateZenCssBrowser is not published", "skipped");
+  }
 
   console.log(
     "[zentral bridge steps] verdict: the first step whose value is not a pass tells you which half of the bridge is missing\n" +
