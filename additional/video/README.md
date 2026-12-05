@@ -111,7 +111,9 @@ seconds (default **Never**), an entry in either failure state is skipped **once*
 to the next item through the same path the end of a video uses. The skipped row shows **⚠** and is explicitly *not* marked
 watched — it never played, so recording it as seen would be a lie. At the end of the list the queue is not closed behind
 you: the row keeps its ⚠ and the card states the reason. **↻** retries the current entry and clears both its ⚠ and its
-failure clock, so a transient refusal can be retried without rebuilding the queue.
+failure clock, so a transient refusal can be retried without rebuilding the queue. While a queue runs, one truncated line
+under the controls names what comes next (**⏭ title**), next to the `2 / 7` position; on the last item the line is
+absent rather than empty.
 
 **One Browser Console paste for the live test (Ctrl+Shift+J).** `tests/console/live-video-test.js` is the single paste that covers this feature end to end: state, the `zent`-visible failure log, the big-video playlist controls, the one-player rule, the active-entry invariant and a bounded CPU/memory row (at rest vs. with the test player live). It opens and closes no tab, writes no preference, prints no URL or tab title, and stops itself after 90 s; anything it starts is closed again. Read the last line: `RESULT: n pass, m fail, k skip`, where a skip names what was missing. Two older, narrower pastes are still available: `tools/console/live-check.js` for the whole pack's state report, and `tools/console/video-ab.js` for the full-site vs. embedded comparison (about three minutes, opens temporary tabs, keep an inconclusive result as inconclusive).
 

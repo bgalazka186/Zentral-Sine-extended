@@ -12024,6 +12024,13 @@ __zentralShim.register = function (def) {
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.12: WHAT FOLLOWS, on the line the card already uses for where you are. The collapsed list is not a place
+        // the owner sees while a video plays, and "1 / 7" alone does not say what "next" will open. One line, truncated
+        // by CSS (a title is 160 characters at most), and nothing at all on the last item or in an empty queue.
+        function queueNextLine() {
+          const next = watchItems[watchIndex + 1];
+          return next ? `⏭ ${next.title}` : '';
+        }
         // VQ-1.15: the places this queue has been, newest last. Reset with the queue, never with the entry.
         let watchHistory = [];
         // Opening an entry FROM HISTORY must not push that entry back on the stack, or Previous would bounce between
@@ -13763,6 +13770,10 @@ __zentralShim.register = function (def) {
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
+          // VQ-6.12: the next title's own line, directly under the transport row, hidden while there is no next.
+          const nextLine = el('div','zvp-queue-next');
+          nextLine.hidden = true;
+          nextLine.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
           const summary = el('summary','',t("Playlist"));
           const list = el('select','');
@@ -13785,13 +13796,13 @@ __zentralShim.register = function (def) {
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
           details.append(summary, list, rowEdit);
-          card.append(head, stage, seekRow, row, notice, label, details);
+          card.append(head, stage, seekRow, row, notice, label, nextLine, details);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, noticeText, retry, openSite,
+            summary, edit, up, down, mark, shuffle, unskip, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -13885,6 +13896,15 @@ __zentralShim.register = function (def) {
             ui.posterMeta.textContent = status || queuePosition();
           }
           ui.position.textContent = queuePosition();
+          // VQ-6.12: the next title sits beside the position, in the same line, and says nothing when there is no next.
+          try {
+            const nextLine = queueNextLine();
+            const nextNode = ui.nextLine;
+            if (nextNode) {
+              if (nextNode.textContent !== nextLine) nextNode.textContent = nextLine;
+              setFlag(nextNode, 'hidden', !nextLine);
+            }
+          } catch (_) {}
           // The title is shown once per state, never twice at the same time.
           ui.titleEl.hidden = !ready || watchAudioOnly;
           ui.titleEl.textContent = entry ? entry.title : '';

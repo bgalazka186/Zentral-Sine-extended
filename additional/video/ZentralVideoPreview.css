@@ -1282,6 +1282,12 @@
   margin: 0 !important; border-radius: 0 !important; border: 0 !important;
   transform: none !important; transition: none !important; animation: none !important;
 }
+/* VQ-6.12: WHAT FOLLOWS. One line, truncated, in the card's own quiet type; it is a status, not a control. */
+#zentral-video-watch-queue .zvp-queue-next {
+  order: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 11px/1.3 system-ui; opacity: .8;
+}
+#zentral-video-watch-queue .zvp-queue-next[hidden] { display: none; }
 /* Fullscreen is a picture surface: the move/grip furniture would be invisible edges on a window with no frame. */
 #zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover) { display: none !important; }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-stage { max-height: none; flex: 1 1 auto; aspect-ratio: auto; }

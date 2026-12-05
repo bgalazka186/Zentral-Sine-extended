@@ -146,6 +146,31 @@ test("VQ-5.2: the last entry's failure does not close the queue silently", () =>
     "and the owner is told with the state's own sentence, not a silent stop");
 });
 
+test("VQ-6.12: the card names the next item on one line, and stops when there is none", () => {
+  // The owner's list is the only place the next title appears today, and the list is collapsed by default: while a
+  // video plays the card says where you are but not what follows.
+  const items = [{ title: "First" }, { title: "Second, a rather long one" }, { title: "Third" }];
+  const scope = {
+    watchItems: items, watchIndex: 0,
+    t: (s) => s,
+  };
+  const api = vm.runInNewContext(
+    slice("        function queueNextLine() {", "        function queueNext() {") + "\n({ queueNextLine })", scope);
+  assert.equal(api.queueNextLine(), "⏭ Second, a rather long one", "the next title, on one line");
+  scope.watchIndex = 1;
+  assert.equal(api.queueNextLine(), "⏭ Third");
+  scope.watchIndex = 2;
+  assert.equal(api.queueNextLine(), "", "the last item has no next line");
+  scope.watchItems = [];
+  assert.equal(api.queueNextLine(), "");
+  // And the card must have somewhere to put it, or the string is never seen.
+  const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-next \{[^}]*text-overflow: ellipsis/,
+    "the line truncates instead of growing the card");
+  assert.match(file, /const nextLine = el\('div','zvp-queue-next'\);\n          nextLine\.hidden = true;/,
+    "created hidden, so an empty queue shows no empty line");
+});
+
 test("VQ-5.4: the bulk button exists, is hidden until an entry is skipped, and clears only the skipped marks", () => {
   // The list row's own icon set: the new one must be a small icon button with a hover title (the module's rule) and it
   // must not be a second implementation of the skip rule -- it calls clearSkippedEntries().

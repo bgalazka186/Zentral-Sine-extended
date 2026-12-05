@@ -854,7 +854,11 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-6.10** [ME] Sleep timer ⏲: "stop after this item", or in 15, 30 or 60 min. One one-shot timer, notice when it
   fires. See also VQ-8.2.
 - **VQ-6.11** [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
-- **VQ-6.12** [ME] The card shows "⏭ <title of next item>" on one line (truncated), plus the `2 / 7` position.
+- **VQ-6.12** [done 2026-12-06] [ME] The card shows "⏭ <title of next item>" on one line (truncated), plus the `2 / 7` position.
+  **Done:** `queueNextLine()` beside `queuePosition()`; a `.zvp-queue-next` line under the transport row, created hidden and
+  shown only while a next entry exists (the last item shows no line at all, not an empty one); CSS truncates it with
+  ellipsis so a 160-character title cannot grow the card. `tests/video-skip-failed.test.cjs` covers the three cases
+  (next / last / empty) and the CSS, red when the glyph is dropped.
 - **VQ-6.13** [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
   no positions) and restore them as a poster-state queue at startup. Cleared when the queue closes.
 - **VQ-6.14** [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,
