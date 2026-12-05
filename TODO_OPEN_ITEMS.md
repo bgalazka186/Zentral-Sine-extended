@@ -1313,7 +1313,7 @@ Order is the owner's order. Each block states the approach and what stops it.
   playlist buttons must take their `title`/`aria-label` from that table (`iconTitles`). 0 missing: the Polish was
   already there, nothing was silently English. Red-first proved by deleting the "Shuffle upcoming" row.
 
-### 10.11 Zen Internet panel CSS — the forensic report the owner asked for (owner's words) — [done, report only; the decision is the owner's]
+### 10.11 Zen Internet panel CSS — the forensic report the owner asked for (owner's words) — [done; the decision was made and continues in §12]
 - **Owner's words:** the integration "should do few things 1. take styles from zen internet addon and apply them to
   sites in zentral web panels, for example messenger whatsapp, gemini youtube"; "it works for some sites some part of
   the time"; "we should gather data about this unused code so we can guess what it was supouse to do and what happened
@@ -1339,9 +1339,12 @@ Order is the owner's order. Each block states the approach and what stops it.
   have been the add-on rather than this bridge. Falsifiable in one step: turn the Zentral preference off and see whether
   the panel stays styled. `tools/console/zen-css-probe.js` prints `hasMM`, the add-on's `active`/`hasStorage`, the
   preference, and the snippet that tells `zentral-zen-internet-styles` apart from `zeninternet-styles`.
-- **Waiting on the owner:** the report's §6 lists four options (retire / re-implement delivery on a window actor using
-  the video module's pattern / one honest flag / leave as is). Nothing is deleted or gated before that answer, per the
-  standing rule. The probe output is what would narrow §6 to one option.
+- **Answered (2026-12-02): option 1 — make it deliver.** The owner chose the deep dive with retire/delete kept
+  reachable; the four options in the report's §6 are now a plan with stop/go lines and a measured budget in
+  **`docs/zen-internet-panel-css.md` (TODO §12)**, and the flag in §10.9 D is wired. **This row therefore stops here and
+  continues in §12** — read that, not this report, for what happened next. Still open, and only the owner can answer it:
+  the §12.1 probe paste. The sentence "the probe output is what would narrow §6 to one option" is history; §6 was
+  narrowed by the owner's decision, not by the probe.
 
 ### 12. Zen Internet styles in web panels — make the adapter deliver (option 1 of the owner's three)
 - **Owner's account (new evidence, 2026-12-02):** "zen internet addon could apply styles to our panels because panels
@@ -1460,6 +1463,21 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **`docs/perf-probe-2026-12-02.md`** now says exactly this in place of "belongs in a video audit", so the next reader
   does not have to re-derive it.
 
+#### A7 Docs hygiene: the audit stopped being true in two places — [done]
+- **`docs/frame-script-audit.md` §B** described the bridge as "inert, with no second mechanism, and no line saying
+  so". Two of those three clauses are now false and the third is false for the tree: the flag in §D gates the path
+  before `:661`, and `ZentralZenCssActor.sys.mjs` is a second mechanism (written, tested in node, **not wired**). §B now
+  says exactly that, names the file, and says nothing about a panel being styled — because none is.
+- **§D's prediction corrected on the record, not quietly:** it named three places the flag "would be read"
+  (`ZentralVideoTransport.js`, `ZentralPanelStyles.uc.js`, and the video module's data: URI construction). It is read in
+  **two**; the third builds two startup strings and touches no browser, so gating it would remove nothing. The two-reader
+  shape is what `tests/frame-script-gate.test.cjs` asserts, so the section now says which prediction was wrong instead
+  of editing it away.
+- **§E** was three questions with "nothing changes before you answer". Both decisions are now in it (option 1; flag now,
+  deletion later), and the one genuinely open item is the §12.1 probe paste.
+- **§10.11's pointer** stopped at "waiting on the owner". It now says the owner answered (option 1), points at §12 and
+  the plan document, and keeps the probe paste as the only open item.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.
@@ -1480,5 +1498,5 @@ questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11
 | A4 | the two dead `library_resize` rows | §P3/settings-audit `unknownDead`: `…minimum_content_width_px` and `…animate_content` are read through a runtime-built key, so the audit's leaf scan cannot see the read. The fix is the **audit tool's recognition rule**, not a pref removal | **done** — B is 0, `tests/settings-audit-helper-reads.test.cjs` (4 passes); no preference removed |
 | A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | **done** — regenerated (B 2→0, B* 97→100) |
 | A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | **done** — one-receiver/marker/disposal facts pinned (`tests/video-receiver-processes.test.cjs`, 5 passes) + the read-only paste `tools/console/video-receiver-processes.js`; the observation itself closes on the owner's two runs |
-| A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | citations re-checked by `tests/frame-script-audit.test.cjs` |
+| A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | **done** — §B and §E corrected, §D's "three places" prediction recorded as corrected (it is two); §10.11 now points at §12 |
 | A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | leave Q9/Q11/Q12–Q15 alone — those are his |

@@ -60,14 +60,22 @@ were missing from `ACTOR_KINDS`" note at `…Transport.js:321-324` is a bug that
 **This is the one place where "dead" has a visible cost the owner may have felt:** on a current build
 `browser.messageManager` is `undefined`, so `ensureZenCssBridge()` returns `null` at `:661`
 (`if (!manager?.loadFrameScript || !manager?.sendAsyncMessage) return null;`) and every caller returns silently. The
-feature it implements — inline CSS applied inside a Zen Internet app panel — therefore **does nothing today**, and no
-line says so. There is no second mechanism in the file (no injected `style`, no `ContentStyles`): the frame script was
-the only path.
+feature it implements — inline CSS applied inside a Zen Internet app panel — therefore **does nothing today** through
+this path.
 
-This is a decision for the owner, not a cleanup: either (a) the feature is retired and the bridge goes with it, or
-(b) it is re-implemented on an API that exists (a window actor, like the video module's — the tree already has that
-pattern working), or (c) it is gated off with one flag and a line in the panel's own status. All three delete or add
-nothing before the owner chooses.
+**What changed since this section was written (two later chunks, both recorded elsewhere):**
+
+- the path is **gated** by the flag in §D (`zen.workspace.zentral.post_frame_script_paths`, default `true`), and the
+  gate sits *before* the `:661` bail, so `false` refuses before any payload is built (see
+  `tests/frame-script-gate.test.cjs`);
+- a **second mechanism now exists in the tree**: `extension/panels/styling/ZentralZenCssActor.sys.mjs`, a window actor
+  that applies CSS it is given, with its browser-side half run in node by `tests/zen-css-actor.test.cjs`. It is
+  **not wired into the parent yet** (plan phase 12.3, `docs/zen-internet-panel-css.md`), so the sentence "no second
+  mechanism in the file" is still true of `ZentralPanelStyles.uc.js` itself and false of the tree. Nothing is claimed
+  about a panel being styled by it today.
+
+The decision this section asked for was made: the owner chose **option 1** — make the adapter deliver — with retire and
+delete kept reachable, tracked in `docs/zen-internet-panel-css.md` (stop/go lines and a measured budget).
 
 ## C. What is NOT in this group (checked, so nobody re-reports them)
 
@@ -99,13 +107,20 @@ Why a flag and not a deletion: the owner's standing rule is that **nothing is de
 reversible per profile while a deletion is not. Once the flag has run `false` on the owner's build for a release with
 no report, deleting the group is a mechanical follow-up with this document as its evidence.
 
-Where it would be read (three places, all already behind a `featureOn`/`enabled()` style guard, no new mechanism):
-`ZentralVideoTransport.js` (deps getter, next to `liveBridgeEnabled`), `ZentralPanelStyles.uc.js` (next to
-`zenCssEnabled`), and the video module's `EXPERIMENTAL_FRAME_URI`/`FRAME_URI` construction.
+**Where it is read — two places, not the three this section predicted:** `ZentralVideoTransport.js`
+(`frameScriptPathsEnabled()`, consulted at the top of `hasFrameChannel()`) and `ZentralPanelStyles.uc.js`
+(`frameScriptPathsEnabled()`, consulted before `ensureZenCssBridge()` builds anything). The third candidate — the video
+module's `EXPERIMENTAL_FRAME_URI`/`FRAME_URI` construction — was **left alone deliberately**: it builds two data: URIs at
+startup and touches no browser, so gating it would remove nothing a `false` flag is meant to remove. `tests/frame-script-gate.test.cjs`
+asserts the flag is read in exactly those two files, which is why the prediction is recorded as corrected rather than
+quietly fixed.
 
-## E. Questions for the owner
+## E. Questions for the owner — both answered, one left open
 
-1. **B** — is the Zen Internet panel CSS meant to work? If yes it needs the actor rewrite (one commit, the video
-   module is the pattern); if no, the bridge is retired together with the feature.
-2. **A** — do you want the flag now (reversible), or the flag plus the deletion once it has run `false` cleanly?
-3. Nothing in this document changes behaviour; say which rows to act on and in what order.
+1. **B** — *is the Zen Internet panel CSS meant to work?* **Answered: yes, make it work (option 1)**, with retire and
+   delete kept reachable. The plan, the budget and the stop/go lines are `docs/zen-internet-panel-css.md`; phase 12.1
+   (the probe) is what turns the next step on, and 12.2 (the actor module) is written but not called.
+2. **A** — *the flag now, or the flag plus the deletion?* **Answered: the flag now.** It is wired (`9eb823f`), default
+   `true`, nothing deleted. The deletion half is still the owner's to ask for after the flag has run `false` cleanly.
+3. Still open, and it is not a code question: the **probe paste** from §12.1 (`tools/console/zen-css-probe.js`). Until
+   `getActor` has answered once on the owner's build, phase 12.3 does not start.
