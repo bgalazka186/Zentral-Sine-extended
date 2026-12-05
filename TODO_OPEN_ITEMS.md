@@ -515,6 +515,12 @@ For the remaining machine-specific work, use the same first paste with two norma
 - Q13. Light profile: may Boost change the other mods' preferences (with a visible list and one-click undo)?
 - Q14. Game profile: may it disable window transparency (needs a restart for Transparent Zen) or should we only disable the blurs and animations?
 - Q15. Which of the zen-notes ideas in 3.2 do you want (tabs, live reload, Obsidian/Show in folder, rename = rename file, selection toolbar, Library view)?
+- **Q16 (playlist add).** The one add button: does it open a small menu of the three sources (**Active / Clipboard /
+  Paste list**), or is there one button per source? (§11.1)
+- **Q17 (what "active" means).** For "add the active video": the entry the Video card is playing right now, or a video
+  found playing in a tab? (§11.1)
+- **Q18 (delete scope).** Delete one item at a time only, or also **clear watched** / **clear all**? (§11.2)
+- **Q19 (deleting the playing item).** Stop the queue, advance to the next entry, or refuse the delete? (§11.2)
 
 ## 9. THE ASSISTANT'S PROPOSALS
 - For the separate reveal investigation, `tools/console/measure-compact-reveal.js` now compares the last eight completed labelled runs. Reset `zen.workspace.zentral.diagnostics.reveal_history` to forget them. This probe is not required for Video acceptance.
@@ -1268,9 +1274,34 @@ Order is the owner's order. Each block states the approach and what stops it.
   CSS bridge returns `null` at `ZentralPanelStyles.uc.js:661` on a current build, so the feature is inert with no line
   saying so and no second mechanism — that is the row that needs a decision. **C** excluded after checking: the
   JSWindowActor (the live channel; `sendQuery` is not the message manager), `ZentralMediaPlayer`, upstream, console
-  snippets. **D** one flag proposed and NOT wired: `zen.workspace.zentral.post_frame_script_paths`.
-- **Waiting on the owner:** (1) is the Zen Internet panel CSS meant to work — retire it, re-implement on a window actor,
-  or gate it off; (2) the flag now, or the flag plus the deletion once it has run `false` cleanly.
+  snippets. **D** one flag proposed and **now wired (D1, `9eb823f`)**: `zen.workspace.zentral.post_frame_script_paths`.
+- **Owner's answer (2026-12-02):** gate now — "D seems like decisions that unlock awesome features". **Done (D1,
+  `9eb823f`):** the flag is wired in exactly two readers and nothing is deleted. The deletion half is still the owner's
+  to ask for after the flag has run `false` cleanly in a real Zen.
+- **Still waiting on the owner:** whether the Zen Internet panel CSS is meant to work at all (retire / re-implement on a
+  window actor / gate). That is §12's own stop/go, not this row's.
+
+### 10.9.D1 The frame-script flag, wired — [done, `9eb823f`]
+- **What it is:** `zen.workspace.zentral.post_frame_script_paths` — checkbox, **default `true`**, category
+  `video-experiments` / section "Experimental methods & tests" (`additional/video/settings.json`, generated
+  `preferences.json` row, `layout.json` order after `video_preview.stop_idle_timer`, standalone `preferences.json` +
+  `preferenceOrder`, Polish text). Default `true` is what makes this a gate and not a behaviour change.
+- **Where it is read — exactly two places:** `additional/video/controllers/ZentralVideoTransport.js`
+  `frameScriptPathsEnabled()` (lazy `deps.Services?.prefs?.getBoolPref(…, true) !== false`, so the existing fakes that
+  pass `deps.Services` keep working), consulted at the top of `hasFrameChannel()`; and
+  `extension/panels/styling/ZentralPanelStyles.uc.js` `frameScriptPathsEnabled()` (`ctx.getPref`), consulted before
+  `ensureZenCssBridge()` builds the payload, so `false` costs no CSS build and no console line.
+- **What `false` means:** the shells are **unavailable** — `hasFrameChannel()` is `false` and `ensureZenCssBridge()`
+  returns `null` before touching a browser. Nothing is deleted, renamed or rewritten; turning it back on restores
+  today's behaviour exactly.
+- **Rule change recorded (required by the standing rule):** `tests/frame-script-audit.test.cjs` §D used to assert "no
+  shipped source reads the flag yet". It now asserts the flag is wired in those two files and only there, and that no
+  frame-script shell was deleted. The audit test greps `settings.json`, so the new row had to satisfy it, not the other
+  way round.
+- **Tests:** `tests/frame-script-gate.test.cjs` (5 passes — schema row + generated default `true`, the transport asks
+  before touching a browser, the CSS bridge refuses before building a payload with no new console line, the flag is read
+  in exactly the two audited files, the shells still exist); `tests/frame-script-audit.test.cjs` 6 passes;
+  `tests/settings-language.test.cjs` 24 passes (Polish row added, appended — not re-serialised).
 
 ### 10.10 Polish coverage for the new queue buttons — [done, `7afcbf9`]
 - **Existing mechanism:** `extension/settings/i18n/pl.json` is a flat English→Polish table used by the Settings window;
@@ -1347,3 +1378,20 @@ Order is the owner's order. Each block states the approach and what stops it.
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.
 
 §11 was added on 2026-12-02 and is run after §10.
+
+## 13. The A-list, in the owner's order (after §10, §11 and §12)
+
+Owner's instruction (2026-12-02): *"D seems like decisions that unlock awesome features / Give me those questions then
+complete D items then do A items in order until you finish them in 9+h."* D1 is done (`9eb823f`); D2 is the four
+questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11/Q12–Q15). The rest is this list, in order.
+
+| # | what | why it is here | stop/go |
+| :-- | :-- | :-- | :-- |
+| A1 | the **actor contract test**, written first, against the shape §12.2 must produce | §12.2's actor is a browser-side module; the contract is what the parent and the tests both read. Writing it first is what makes A2 a fix and not a rewrite | red first, then green in A2 |
+| A2 | the actor module itself, with its browser-side half testable in node | this is §12.2; it is the only mechanism that can reach a panel page on a build with no message manager | needs A1 green + the probe's `answers:` paste; `throws:`/`hasMM:false` ⇒ option 2 |
+| A3 | `tools/bench/zen-css-idle.cjs` — the idle-cost baseline | §12's budget can only be enforced against a number; "no per-page timer, ≤3 observers" is a claim until it is measured | a run on the owner's build is the evidence |
+| A4 | the two dead `library_resize` rows | §P3/settings-audit `unknownDead`: `…minimum_content_width_px` and `…animate_content` are read through a runtime-built key, so the audit's leaf scan cannot see the read. The fix is the **audit tool's recognition rule**, not a pref removal | no preference is removed here |
+| A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | regenerated, not hand-edited |
+| A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | closed honestly if it cannot be reproduced |
+| A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | citations re-checked by `tests/frame-script-audit.test.cjs` |
+| A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | leave Q9/Q11/Q12–Q15 alone — those are his |
