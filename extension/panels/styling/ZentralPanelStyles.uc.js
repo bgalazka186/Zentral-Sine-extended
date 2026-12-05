@@ -71,6 +71,9 @@
       // the module's own record. Read-only: it copies fields and never mutates a record.
       zenCssDebugState: { configurable: true, get: () => zenCssDebugState },
       zenCssFrameURI: { configurable: true, get: () => zenCssFrameURI },
+      // The channel is randomised per load so a stale frame script from another instance cannot answer this one. A
+      // probe cannot guess it, so it is published next to the frame URI: same reason, one line.
+      zenCssChannel: { configurable: true, get: () => zenCssChannel },
       zenCssEnabled: { configurable: true, get: () => zenCssEnabled },
     });
     yield;
@@ -865,6 +868,11 @@
         record.applied &&
         record.ackWindowId === windowId
       );
+    }
+
+    // The message channel this instance uses. Read-only, like the frame URI, and only for measurement.
+    function zenCssChannel() {
+      return ZEN_CSS_CHANNEL;
     }
 
     // The frame script URI the bridge would install. Published so a probe can ask the browser to install exactly what

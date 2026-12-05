@@ -89,7 +89,7 @@ test("E: every line reference the audit gives still lands on the code it describ
   const citations = [
     ["additional/video/controllers/ZentralVideoTransport.js", 293, /frame-script channel is gone/],
     ["loader/ZentralMediaPlayer.js", 10, /frame-script listener that used to fill this map/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 669, /loadFrameScript/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 672, /loadFrameScript/],
   ];
   for (const [rel, line, pattern] of citations) {
     const lines = read(rel).split("\n");

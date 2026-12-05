@@ -55,7 +55,7 @@ correction — where the sentence came from, which other conclusions rested on i
 
 Three consequences, in order of importance:
 
-1. **The old reason "the bridge cannot start" is gone.** `ensureZenCssBridge()` does not return `null` at `:669` because
+1. **The old reason "the bridge cannot start" is gone.** `ensureZenCssBridge()` does not return `null` at `:672` because
    `manager` is missing. It must fail later — at `loadFrameScript` (a throw, which the code catches and logs as
    "Could not install Zen Internet CSS bridge") or in the ready/ack path. **That is now the bug to find**, and it is
    findable from the console the owner already has open.
@@ -145,7 +145,7 @@ with a second mechanism.
 | :-- | :-- | :-- |
 | **12.1** | probe + capability check + phase-0 baseline | **done in this chunk**; needs one paste from the owner |
 | **12.2** | the actor: one module, self-contained, whose browser-side side is testable in node | **done, and now a fallback rather than the plan**: `ZentralZenCssActor.sys.mjs` + 11 node tests; the parent still does not call it |
-| **12.1b** | **the real failure**: instrument `ensureZenCssBridge()` step by step (`manager`?, `loadFrameScript` throw?, `:ready`?, `:ack`?) so the console says which one fails | **next** — one paste, no change to the shipping path |
+| **12.1b** | **the real failure**: instrument `ensureZenCssBridge()` step by step (`manager`?, `loadFrameScript` throw?, `:ready`?, `:ack`?) so the console says which one fails — tool: `tools/console/zen-css-bridge-steps.js` | **next** — one paste, no change to the shipping path |
 | **12.1c** | fix that one step; if it is `loadFrameScript`, the frame path works and 12.3-12.5 are replaced by it | after 12.1b |
 | **12.2x** | only if 12.1b shows the frame script cannot work for a reason a flag cannot fix | parked |
 | **12.3** | parent calls the actor first, frame script still there; ack/health unchanged | not started |

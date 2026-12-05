@@ -1275,7 +1275,7 @@ Order is the owner's order. Each block states the approach and what stops it.
   code). **A** video: `bridge()`/`legacyQuery()`/`hasFrameChannel()`, the two frame helpers (~2 300 lines) and the two
   data: URIs — reachable in code, unreachable on a current build because `query()` picks the actor first and both
   fallbacks need `messageManager.loadFrameScript`, which is `undefined` there. **B** extension panels: the Zen Internet
-  CSS bridge returns `null` at `ZentralPanelStyles.uc.js:661` on a current build, so the feature is inert with no line
+  CSS bridge returns `null` at `ZentralPanelStyles.uc.js:672` on a current build, so the feature is inert with no line
   saying so and no second mechanism — that is the row that needs a decision.
   > **Correction (2026-12-05):** the `undefined` claim above is **measured false**. `tools/console/zen-css-probe.js` on
   > Zen 1.25b reports `hasMM: true` and `loadFrameScript: "function"` on all three panel browsers, so the capability this
@@ -1335,11 +1335,11 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **What the evidence says.** The **working half is not broken**: `matchZenCssFeatures` + `buildZenCss` were run against
   the add-on's live `styles.json`/`css-mapping.json` (667 site entries, 2070 features) and produce CSS for all four
   sites the owner named — youtube 14388 chars, whatsapp 5949, messenger 467, gemini 1800. The **delivery half cannot
-  start** on 1.25b: `ensureZenCssBridge` returns `null` at `:661` and all four callers return early, silently
+  start** on 1.25b: `ensureZenCssBridge` returns `null` at `:672` and all four callers return early, silently
   (§2.2 of the report). Two consequences added by this chunk: the panel maintenance poll pays that cost on every tick
   while a panel is open, and `sendZenCss`'s retry task returns `false` after a *successful* send, so on a build that has
   a channel each apply is armed once more than it needs to be (latent, unreachable here, **not fixed**).
-  > **Correction (2026-12-05):** "the delivery half cannot start on 1.25b" was read off `:661`, which bails when there is
+  > **Correction (2026-12-05):** "the delivery half cannot start on 1.25b" was read off `:672`, which bails when there is
   > no message manager. The measurement says there **is** one (`hasMM: true`, `loadFrameScript` a function, three panels),
   > so that line is not reached and the report's §2.2 is wrong about the mechanism — right that nothing is delivered,
   > wrong about why. The report keeps its sections and carries an annotation; the corrected account is
@@ -1487,7 +1487,7 @@ Order is the owner's order. Each block states the approach and what stops it.
 #### A7 Docs hygiene: the audit stopped being true in two places — [done]
 - **`docs/frame-script-audit.md` §B** described the bridge as "inert, with no second mechanism, and no line saying
   so". Two of those three clauses are now false and the third is false for the tree: the flag in §D gates the path
-  before `:661`, and `ZentralZenCssActor.sys.mjs` is a second mechanism (written, tested in node, **not wired**). §B now
+  before `:672`, and `ZentralZenCssActor.sys.mjs` is a second mechanism (written, tested in node, **not wired**). §B now
   says exactly that, names the file, and says nothing about a panel being styled — because none is.
 - **§D's prediction corrected on the record, not quietly:** it named three places the flag "would be read"
   (`ZentralVideoTransport.js`, `ZentralPanelStyles.uc.js`, and the video module's data: URI construction). It is read in

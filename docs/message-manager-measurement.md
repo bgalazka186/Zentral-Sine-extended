@@ -31,7 +31,7 @@ browser.** That is the exact combination the tree says cannot exist.
 | :-- | :-- | :-- |
 | `additional/video/controllers/ZentralVideoTransport.js:293-295` — "The frame-script channel is gone from current Gecko: a browser's message manager is undefined there, so `bridge()` throws" | the manager exists and `loadFrameScript` is a function | the comment describes a **failure that was observed once** and generalised to the platform. The failure is real; the generalisation is not |
 | `loader/ZentralMediaPlayer.js:10-12` — "the frame-script listener that used to fill this map does not exist on current Gecko" | same | §10.4's fix (positions from the host that owns the clock) was the right fix for a real symptom; the **cause** it named is unproven |
-| §10.11 / `docs/frame-script-audit.md` §B — "`ensureZenCssBridge()` returns `null` at `:669` because there is no manager" | the manager is there, so this line is **not** reached | the bridge fails **somewhere else**, or not at all. `:669` guards a capability that this build has |
+| §10.11 / `docs/frame-script-audit.md` §B — "`ensureZenCssBridge()` returns `null` at `:672` because there is no manager" | the manager is there, so this line is **not** reached | the bridge fails **somewhere else**, or not at all. `:672` guards a capability that this build has |
 | the plan's fork — "only a window actor survives; the frame script cannot be entered" | the frame path is available | the fork was drawn on a false premise. The actor may still be the better long-term answer, but it is not the **only** way in |
 
 ## The capability line was misread, including by the plan

@@ -20,8 +20,11 @@
  * harmless payload that removes whatever it installed.
  *
  * Interaction / execution: paste into the **Browser Console** (`Ctrl+Shift+J`) with a Messenger or WhatsApp panel open
- * and paste the report back. Read-only in the sense that it changes no preference and no file; it does install the
- * mod's own frame script (that is the thing being measured) and asks the page to clear it again at the end.
+ * and paste the report back. Read-only in the sense that it changes no preference and no file. It does install the mod's
+ * own frame script (that is the thing being measured) and it **does not remove it**, by design: a frame script cannot be
+ * unloaded from a running content process, and the module reinstalls it on the next panel update anyway. When the module
+ * publishes no frame URI the probe installs a one-line `data:` script instead, which announces once and then does
+ * nothing — so a probe run leaves no behaviour behind either way.
  *
  * Ownership / failure: a measurement. Every failure is printed with the step that produced it. A step this build does
  * not expose is reported as such, never guessed.
@@ -98,6 +101,15 @@
     }
   })();
   say("module's frame URI published", frameURI ? String(frameURI).slice(0, 80) : "no (a probe script is used instead)");
+  // The real channel, when the module publishes it: a `:ready` arriving on it is step 4 passing for the real bridge.
+  const channel = (() => {
+    try {
+      return part?.zenCssChannel?.() || null;
+    } catch (_) {
+      return null;
+    }
+  })();
+  say("module's channel published", channel ? channel + ":ready" : "no (a listener on the real channel is skipped)");
   const probeScript =
     "data:text/javascript;charset=utf-8," +
     encodeURIComponent(
@@ -126,15 +138,30 @@
       sendAsyncMessage: typeof manager?.sendAsyncMessage,
       addMessageListener: typeof manager?.addMessageListener,
     };
-    // A listener proves the script ran AND that messages cross the boundary: it is the step-4 measurement.
+    // A listener proves the script ran AND that messages cross the boundary: it is the step-4 measurement. The probe
+    // script announces on its own name; the mod's frame script announces `:ready` on the real channel, so both are
+    // listened for and the report says which one arrived.
     let alive = 0;
+    let ready = 0;
     const onAlive = () => {
       alive += 1;
+    };
+    const onReady = () => {
+      ready += 1;
     };
     try {
       manager?.addMessageListener?.(`ZentralZenCssStepProbe:${index}:alive`, onAlive);
     } catch (error) {
       row.listenerError = String(error?.message || error).slice(0, 100);
+    }
+    // The real channel, when published. A `:ready` here is step 4 passing for the real bridge, not for the probe.
+    try {
+      if (channel) {
+        manager?.addMessageListener?.(channel + ":ready", onReady);
+        manager?.addMessageListener?.(channel + ":ack", onReady);
+      }
+    } catch (error) {
+      row.channelListenerError = String(error?.message || error).slice(0, 100);
     }
     try {
       manager.loadFrameScript(frameURI || probeScript, true, true);
@@ -143,8 +170,13 @@
       row.install = "THREW: " + String(error?.message || error).slice(0, 160);
     }
     row.aliveMessages = alive;
+    row.channelMessages = ready;
     try {
       manager?.removeMessageListener?.(`ZentralZenCssStepProbe:${index}:alive`, onAlive);
+      if (channel) {
+        manager?.removeMessageListener?.(channel + ":ready", onReady);
+        manager?.removeMessageListener?.(channel + ":ack", onReady);
+      }
     } catch (_) {}
     say(`panel[${index}] ${label}`, row);
   }
@@ -165,7 +197,10 @@
   );
 
   console.log(
-    "[zentral bridge steps] verdict: the first step whose value is not a pass tells you which half of the bridge is missing",
+    "[zentral bridge steps] verdict: the first step whose value is not a pass tells you which half of the bridge is missing\n" +
+      "  no throw + aliveMessages>0   → the API and the crossing work; the failure is in the module's own payload\n" +
+      "  no throw + aliveMessages 0   → the install accepted but the script never ran (step 4: the ready path)\n" +
+      "  THREW                        → the install is the failure (step 3), and its message names it",
   );
   return out;
 })()

@@ -54,7 +54,7 @@ test("the plan no longer rests on the premise, and says so where a reader starts
 
 test("the audit's §B is annotated where it asserts the capability is missing", () => {
   assert.match(audit, /What changed since this section was written/);
-  assert.match(audit, /gate sits \*before\* the `:669` bail/);
+  assert.match(audit, /gate sits \*before\* the `:672` bail/);
   assert.match(audit, /not wired into the parent yet/, "the actor is not claimed as live");
 });
 
