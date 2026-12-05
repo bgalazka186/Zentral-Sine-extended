@@ -185,11 +185,18 @@ test("§5 the probe the report tells the owner to run exists, is read-only, and 
     assert.ok(probe.includes(asked), "the probe asks for " + asked);
     assert.ok(report.includes(asked), "the report explains " + asked);
   }
+  // The phase-0 capabilities the 12.1 record needs, including the one that decides whether an actor can reach a panel.
+  for (const asked of ["registerWindowActor", "unregisterWindowActor", "currentWindowGlobal", "getActor", "phase0"]) {
+    assert.ok(probe.includes(asked), "the probe measures " + asked);
+  }
   // Read-only: no setter, no storage write, no loadFrameScript, no pref change.
   for (const forbidden of [
     /\.setBoolPref\(/, /\.setCharPref\(/, /storage\.local\.set/, /loadFrameScript\(/,
     /\.setAttribute\(/, /\.remove\(\)/, /sendAsyncMessage\(/,
   ]) assert.equal(forbidden.test(probe), false, "the probe changes nothing: " + forbidden);
+  // It does teach the owner how to record the baseline, but only as a second, deliberate step they paste themselves.
+  assert.match(probe, /localStorage\.setItem\("zentral\.zenCss\.phase0"/, "the phase-0 baseline is recorded on request");
+  assert.equal(/\n\s+localStorage\.setItem/.test(probe), false, "the probe never records it by itself");
   assert.match(probe, /Read-only/, "and says so");
 });
 

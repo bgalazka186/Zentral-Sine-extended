@@ -31,6 +31,27 @@
   say("pref zen_internet_panel_css = " + pref);
   say("appinfo = " + read("appinfo", () => Services.appinfo.version));
 
+  /* Capabilities. The phase-0 question is not "is the bridge broken" (it is, silently) but "can the page be reached
+   * from chrome at all on THIS build". `registerWindowActor` and the parent side's `getActor` are what the video module
+   * already relies on; asking for a name that does not exist is the one test that needs no actor of ours to be
+   * registered first: `null` means the content-side actor machinery answers in the page's process, an exception means it
+   * does not, and in that case no actor rewrite can reach panel content — option 2 or 3, not option 1. */
+  const capabilities = read("capabilities", () => ({
+    registerWindowActor: typeof ChromeUtils.registerWindowActor,
+    unregisterWindowActor: typeof ChromeUtils.unregisterWindowActor,
+    getActorAProbe: (() => {
+      const browser = [...document.querySelectorAll(PANEL_SELECTOR)][0] || gBrowser?.selectedBrowser;
+      const global = browser?.browsingContext?.currentWindowGlobal;
+      if (!global || typeof global.getActor !== "function") return "no currentWindowGlobal.getActor";
+      try {
+        return "answers: " + typeof global.getActor("ZentralZenCssProbeMissingActor");
+      } catch (error) {
+        return "throws: " + String(error?.message || error).slice(0, 120);
+      }
+    })(),
+  }));
+  say("capabilities = " + JSON.stringify(capabilities));
+
   const extension = read("extension", () => {
     const { ExtensionParent } = ChromeUtils.importESModule(
       "resource://gre/modules/ExtensionParent.sys.mjs",
@@ -64,6 +85,23 @@
         }),
     );
   }
+
+  // Phase 0. This half cannot see inside the page, so the in-page half records the baseline; the probe prints the same
+  // snippet for each panel. `localStorage` here is the browser chrome's own (the panel pages are separate documents),
+  // so the value is kept under a key the report names and is overwritten by each run on purpose.
+  const baselineKey = "zentral.zenCss.phase0";
+  const previous = read("baseline", () => {
+    try {
+      return JSON.parse(localStorage.getItem(baselineKey) || "null");
+    } catch (_) {
+      return null;
+    }
+  });
+  say("phase-0 baseline from an earlier run = " + (previous ? JSON.stringify(previous) : "(none yet)"));
+  say("after pasting the in-page snippet below, paste it back here to store this run:");
+  say(
+    '  localStorage.setItem("zentral.zenCss.phase0", JSON.stringify({ at: new Date().toISOString(), panels: [ /* snippets */ ] }))',
+  );
 
   // The content side needs the page's own console; this half reports what chrome can see.
   say(

@@ -1312,6 +1312,36 @@ Order is the owner's order. Each block states the approach and what stops it.
   the video module's pattern / one honest flag / leave as is). Nothing is deleted or gated before that answer, per the
   standing rule. The probe output is what would narrow §6 to one option.
 
+### 12. Zen Internet styles in web panels — make the adapter deliver (option 1 of the owner's three)
+- **Owner's account (new evidence, 2026-12-02):** "zen internet addon could apply styles to our panels because panels
+  have tab ID hosted in hidden folder — but the addon to apply the style wanted the tab to be active, and if we wanted to
+  make tab active it hid main tab that was really active — then we decided to build zen internet adapter just for zentral
+  webpanels so it will apply styles on his own. since then some styles were applied pretty reliably." That is why §10.11's
+  "it can never have run" could not be right: the adapter's own reason for existing is that the add-on path needed an
+  active tab. The failure to explain is therefore **delivery on the current build**, not the feature's purpose.
+- **Owner's decision:** option **1** — deep dive and make it work reliably, with 2 (leave as is) and 3 (delete) kept
+  open. "at any moment we can notice poor performance or it having no chances in working better so then we will do 2 or
+  3 and we have to be ready for it (track changes)". Every phase below therefore ends with a stop/go line.
+- **The one candidate this tree cannot rule out, and it is testable:** if `ChromeUtils.registerWindowActor` is undefined
+  on the owner's build, the video module is also dead and this WebIDL is not Zen's — in that case the page cannot be
+  reached from chrome at all and option 2 or 3 is the honest answer. The probe answers it in one paste.
+- **Performance budget (hard limits, so option 2 is a measurement and not a feeling):** one actor registration; no
+  per-page timer; per page at most one `<style>` and 3 `MutationObserver`s while CSS is present; CSS built once per
+  hostname+source revision and reused; no storage read on the bridge path (the CSS is always sent), and no observer
+  writes to its own watched tree (§P3 finding `observer-writes-its-own-tree` is the shape to avoid).
+- **Phases:** 12.1 probe + phase-0 evidence (this item) → 12.2 the actor (a self-contained module whose browser-side
+  side is testable in node) → 12.3 the parent switches to it, the frame script stays until the owner's live check →
+  12.4 owner live check on the four sites → 12.5 fold the frame script away (only after a clean live run).
+
+#### 12.1 Probe and phase-0 record — [done, `ad7af1c`]
+- `tools/console/zen-css-probe.js` grew a `capabilities` block: `registerWindowActor` present?, `WindowGlobal.getActor`
+  present?, and — the one that decides 12.2 — `typeof browsingContext.currentWindowGlobal.getActor("<a name that does
+  not exist>")`: if asking for a missing actor returns `null` in the page's own process, a child actor can be attached
+  to page documents on this build; if it throws, it cannot.
+- The same probe writes the **phase-0 baseline** (`localStorage["zentral.zenCss"]`): per panel, whether the page has this
+  mod's `<style>`, the add-on's `<style>`, their lengths, `<head>` children and the timestamp. Run once now; the table in
+  `docs/zen-internet-panel-css.md` starts from it, and every later phase is compared against it instead of against memory.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.

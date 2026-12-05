@@ -4,6 +4,15 @@
 where it was read (file and line) or where it was measured (a command whose output is quoted). Where no evidence
 exists, the paragraph says **unknown** instead of filling the gap.
 
+> **Correction (owner, 2026-12-02, after this report was written).** The owner reports that the adapter *did* apply
+> styles "pretty reliably" for a while, and gives the reason the adapter was built: the Zen Internet add-on could style
+> a panel page (panels have a tab id in the host folder) but only by making that tab **active**, which hid the real
+> active tab — so a dedicated adapter was written to apply the styles without touching tab selection. That is stronger
+> evidence than this report had for §3, and it means "was it ever observed working" is **yes, by the owner**. What this
+> report's §2.2/§3 still establish is narrower and unchanged: *this* tree, on 1.25b, cannot start the delivery half.
+> The consequence — whether the loss is a Zen change or something else — is being pursued in
+> `docs/zen-internet-panel-css.md` (option 1: make it deliver again, with option 2/3 kept reachable).
+
 This is the follow-up the `TODO_OPEN_ITEMS.md` §10.9 audit asked for (row **B** of `docs/frame-script-audit.md`): that
 audit established *that* the Zen Internet panel CSS does nothing on a current build. This document answers *what it was
 supposed to do* and *what happened to it*, and tests the three hypotheses the owner named — bad approach, abandoned
@@ -142,8 +151,9 @@ git log --reverse --oneline | head -1                                     →  7
 `79a22e8` is the **initial import** of this checkout. There is no earlier commit, no branch, no author trail, and no
 `git blame` line that predates it. So:
 
-- **Was the bridge ever observed working by whoever wrote it?** **Unknown.** The commit message of the import is about
-  timer levels; nothing in it mentions Zen Internet.
+- **Was the bridge ever observed working by whoever wrote it?** **Yes — by the owner** (see the correction at the top):
+  it applied styles "pretty reliably" for a period, which is also why the adapter exists at all. The git history still
+  cannot date when that stopped; the commit message of the import is about timer levels and never mentions Zen Internet.
 - **Was it written against an older Zen whose `<browser>` still exposed a message manager?** **Unknown from this
   repo.** Measured facts on the question: upstream Gecko's `FrameScriptLoader` (`loadFrameScript`,
   `removeDelayedFrameScript`) still exists in the `firefox-main` and `release` WebIDL, and
