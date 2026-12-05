@@ -26,8 +26,8 @@ const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 
 test("the plan is a plan: status, the owner's three options, and no claim of a fix", () => {
   // Rule change recorded in the plan (§12.2): the status names the phases that are DONE, not a fixed number.
-  assert.match(plan, /\*\*Status: phases 12\.1 and 12\.2\.\*\*/);
-  assert.match(plan, /The parent does not call the actor yet/, "12.3 is not claimed");
+  assert.match(plan, /\*\*Status: phases 12\.1 and 12\.2 done; the 12\.1 measurement arrived/);
+  assert.match(plan, /The parent does not call the actor yet|the parent does not call it yet/, "12.3 is not claimed");
   for (const option of [/option 1/i, /option 2/i, /option 3/i]) assert.match(plan, option);
   assert.match(plan, /no tab activation, ever/, "it keeps the constraint the owner's account revealed");
 });
@@ -81,7 +81,11 @@ test("phase state is one story in the plan and in the TODO row", () => {
   }
   // The done phases are named one by one, and every later one is still not started.
   assert.match(plan, /\*\*12\.1\*\* \| probe \+ capability check \+ phase-0 baseline \| \*\*done in this chunk\*\*/);
-  assert.match(plan, /\*\*12\.2\*\* \| the actor[^\n]*\| \*\*done\*\*/);
+  // Rule change recorded in the plan §0.1: the 12.1 measurement (2026-12-05) showed `messageManager` is PRESENT on
+  // 1.25b, so 12.2 is "done, and now a fallback" rather than the plan. The row must still say it is done; the marker
+  // changed because the truth about its role changed.
+  assert.match(plan, /\*\*12\.2\*\* \| the actor[^\n]*\| \*\*done, and now a fallback/);
+  assert.match(plan, /\*\*12\.1b\*\* \| \*\*the real failure\*\*/, "the re-sequenced next step exists");
   for (const later of ["12.3", "12.4", "12.5"]) {
     assert.match(plan, new RegExp("\\*\\*" + later.replace(".", "\\.") + "\\*\\*[^\\n]*\\| not started"), later + " is not claimed");
   }

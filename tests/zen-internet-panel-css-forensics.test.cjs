@@ -61,13 +61,13 @@ test("§1 the pipeline it describes is the pipeline in the file", () => {
 });
 
 test("§2.2 the line the report calls the whole failure still returns null there", () => {
-  assert.match(linesAt(styles, 661), /if \(!manager\?\.loadFrameScript \|\| !manager\?\.sendAsyncMessage\) return null;/);
-  assert.ok(cites("`:661` returns `null`"));
+  assert.match(linesAt(styles, 669), /if \(!manager\?\.loadFrameScript \|\| !manager\?\.sendAsyncMessage\) return null;/);
+  assert.ok(cites("`:669` returns `null`"));
   // The four call sites whose early return the report counts — four, not three, not five. Two read the record
   // (`sendZenCss`, `requestZenCssDocument`); two only install the bridge (`updateZenCssBrowser`,
   // `attachZenInternetPanelBrowser`). Each is checked where the report says it is.
-  const sites = { 757: /const record = ensureZenCssBridge\(browser\);/, 794: /^\s+ensureZenCssBridge\(browser\);$/m,
-    847: /const record = ensureZenCssBridge\(browser, \{ replace: reset \}\);/, 975: /^\s+ensureZenCssBridge\(browser\);$/m };
+  const sites = { 780: /const record = ensureZenCssBridge\(browser\);/, 817: /^\s+ensureZenCssBridge\(browser\);$/m,
+    923: /const record = ensureZenCssBridge\(browser, \{ replace: reset \}\);/, 1051: /^\s+ensureZenCssBridge\(browser\);$/m };
   for (const [line, pattern] of Object.entries(sites)) {
     assert.match(linesAt(styles, Number(line)), pattern, "call site at :" + line + " is still a caller");
   }
@@ -101,8 +101,8 @@ test("§2.2 the latent retry defect is real, and the report does not pretend to 
 });
 
 test("§2.3 the silent 'not ready' returns the report describes", () => {
-  assert.match(linesAt(styles, 809), /if \(!source \|\| revision !== zenCssRevision\) return;/);
-  assert.match(linesAt(styles, 433), /if \(!extension\?\.policy\?\.active \|\| !extension\.hasPermission\("storage"\)\)/);
+  assert.match(linesAt(styles, 832), /if \(!source \|\| revision !== zenCssRevision\) return;/);
+  assert.match(linesAt(styles, 441), /if \(!extension\?\.policy\?\.active \|\| !extension\.hasPermission\("storage"\)\)/);
   assert.ok(cites("Not ready is not an empty theme"));
 });
 
@@ -143,19 +143,19 @@ test("every line reference the report gives still lands on the code it describes
   // The citations that carry the argument, in the order the report makes them. A moved line cannot silently make the
   // document wrong: the pattern has to be within a few lines of the number the report prints.
   const citations = [
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 426, /async function getZenCssStorage\(/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 325, /const ZEN_CSS_KEYS = \[/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 514, /function matchZenCssFeatures\(host, source\)/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 554, /async function buildZenCss\(host, source\)/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 87, /const ZEN_CSS_FRAME_SOURCE = `\(\(\) => \{/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 578, /@import\\b\|url/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 652, /function ensureZenCssBridge\(browser/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 661, /return null;/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 757, /const record = ensureZenCssBridge\(browser\);/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 783, /return false;/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 792, /if \(!windowId\) \{/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 831, /function zenCssBrowserHealthy\(browser\)/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 953, /Firefox can keep the same <browser> element/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 434, /async function getZenCssStorage\(/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 334, /const ZEN_CSS_KEYS = \[/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 522, /function matchZenCssFeatures\(host, source\)/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 562, /async function buildZenCss\(host, source\)/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 96, /const ZEN_CSS_FRAME_SOURCE = `\(\(\) => \{/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 586, /@import\\b\|url/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 660, /function ensureZenCssBridge\(browser/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 669, /return null;/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 780, /const record = ensureZenCssBridge\(browser\);/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 806, /return false;/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 816, /if \(!windowId\) \{/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 856, /function zenCssBrowserHealthy\(browser\)/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 1031, /Firefox can keep the same <browser> element/],
     ["extension/panels/ZentralPanels.uc.js", 2409, /ctx\.repairZenInternetPanelCss\(browsers, false\)/],
     ["extension/panels/ZentralPanels.uc.js", 262, /safeCall\(job\.task, "panel retry"\) !== false/],
     ["extension/panels/ZentralPanels.uc.js", 284, /safeCall\(task, "panel task"\) !== false/],

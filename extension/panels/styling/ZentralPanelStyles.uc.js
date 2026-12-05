@@ -63,6 +63,14 @@
         configurable: true,
         get: () => updateZenCssBrowser,
       },
+      zenCssBrowserHealthy: {
+        configurable: true,
+        get: () => zenCssBrowserHealthy,
+      },
+      // 12.1b: a console probe has to be able to see WHERE the bridge stops, and the only honest source for that is
+      // the module's own record. Read-only: it copies fields and never mutates a record.
+      zenCssDebugState: { configurable: true, get: () => zenCssDebugState },
+      zenCssFrameURI: { configurable: true, get: () => zenCssFrameURI },
       zenCssEnabled: { configurable: true, get: () => zenCssEnabled },
     });
     yield;
@@ -686,6 +694,7 @@
         const contextId = Number(message.data?.contextId) || 0;
         if (contextId && contextId !== Number(browser.browsingContext?.id))
           return;
+        record.lastReadyAt = Date.now();
         if (record.readyTimer) ctx.clearTimeout(record.readyTimer);
         let attempt = 0;
         const deliver = () => {
@@ -707,22 +716,29 @@
       };
 
       record.onAck = (message) => {
-        if (
-          zenCssBrowsers.get(browser) !== record ||
-          message.data?.sequence !== record.sequence ||
-          cleanZenCssUrl(message.data?.url) !== cleanZenCssUrl(record.url)
-        )
-          return;
+        // 12.1b: every one of these returns used to be silent, so "the panel is not styled" could mean six different
+        // things. The reason is now kept on the record (one short string, overwritten) and published by
+        // `zenCssDebugState()`. Nothing about the accept path changed.
+        const reject = (reason) => {
+          record.lastReject = reason;
+          return undefined;
+        };
+        if (zenCssBrowsers.get(browser) !== record) return reject("stale-record");
+        if (message.data?.sequence !== record.sequence) return reject("sequence");
+        if (cleanZenCssUrl(message.data?.url) !== cleanZenCssUrl(record.url))
+          return reject("url");
         const liveWindowId = currentZenCssInnerWindowId(browser);
         const ackWindowId = Number(message.data?.windowId) || 0;
-        if (!liveWindowId || !ackWindowId || liveWindowId !== ackWindowId)
-          return;
-        if (message.data?.applied !== true) return;
+        if (!liveWindowId || !ackWindowId) return reject("window-id-missing");
+        if (liveWindowId !== ackWindowId) return reject("window-id-stale");
+        if (message.data?.applied !== true) return reject("not-applied");
         const expectedLength = Number(message.data?.expectedLength) || 0;
-        if (expectedLength !== record.expectedCssLength) return;
+        if (expectedLength !== record.expectedCssLength) return reject("length");
         record.ackWindowId = ackWindowId;
         record.applied = true;
         record.acknowledged = true;
+        record.lastAckAt = Date.now();
+        record.lastReject = "";
         ctx.cancelPanelRetry(record);
         if (record.readyTimer) ctx.clearTimeout(record.readyTimer);
       };
@@ -735,6 +751,13 @@
         // content process, even one from a previous hot-reloaded mod instance.
         manager.loadFrameScript(ZEN_CSS_FRAME_URI, true, true);
       } catch (error) {
+        // 12.1b: this is the step a console probe could not see. Keep the failure on the record before disposing it,
+        // so `zenCssDebugState()` can say "loadFrameScript threw" instead of the module looking simply absent.
+        lastZenCssBridgeError = {
+          at: Date.now(),
+          url: record.url || "",
+          message: String(error?.message || error).slice(0, 240),
+        };
         disposeZenCssRecord(browser);
         console.warn(
           "[BgalazkaExtension] Could not install Zen Internet CSS bridge:",
@@ -828,6 +851,8 @@
       }
     }
 
+    let lastZenCssBridgeError = null;
+
     function zenCssBrowserHealthy(browser) {
       if (!browser?.isConnected) return true;
       const windowId = currentZenCssInnerWindowId(browser);
@@ -840,6 +865,57 @@
         record.applied &&
         record.ackWindowId === windowId
       );
+    }
+
+    // The frame script URI the bridge would install. Published so a probe can ask the browser to install exactly what
+    // the module installs, instead of a stand-in that might succeed where the real one fails.
+    function zenCssFrameURI() {
+      try {
+        return ctx.ZEN_CSS_FRAME_URI || ZEN_CSS_FRAME_URI || null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // One plain object per panel browser: what the parent believes about its bridge. Every field is a copy, so a probe
+    // cannot corrupt a live record by reading it, and a field that is absent is absent rather than guessed.
+    function zenCssDebugState() {
+      const rows = [];
+      for (const browser of getAllAppBrowsers()) {
+        let url = "";
+        try {
+          url = String(browser.currentURI?.spec || "").slice(0, 80);
+        } catch (_) {}
+        const record = zenCssBrowsers.get(browser) || null;
+        rows.push({
+          url,
+          connected: !!browser.isConnected,
+          hasManager: (() => {
+            try {
+              return !!browser.messageManager;
+            } catch (_) {
+              return false;
+            }
+          })(),
+          hasRecord: !!record,
+          managerMatches: !!record && record.manager === browser.messageManager,
+          acknowledged: record ? !!record.acknowledged : false,
+          applied: record ? !!record.applied : false,
+          ackWindowId: record ? record.ackWindowId || 0 : 0,
+          liveWindowId: currentZenCssInnerWindowId(browser),
+          sequence: record ? record.sequence : 0,
+          expectedCssLength: record ? record.expectedCssLength : 0,
+          lastAckAt: record ? record.lastAckAt || 0 : 0,
+          lastReadyAt: record ? record.lastReadyAt || 0 : 0,
+          lastReject: record ? String(record.lastReject || "") : "",
+        });
+      }
+      return {
+        enabled: zenCssEnabled(),
+        frameScriptPaths: frameScriptPathsEnabled(),
+        lastInstallError: lastZenCssBridgeError,
+        panels: rows,
+      };
     }
 
     function requestZenCssDocument(browser, { reset = false } = {}) {

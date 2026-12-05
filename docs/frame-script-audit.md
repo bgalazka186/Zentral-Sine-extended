@@ -54,11 +54,11 @@ were missing from `ACTOR_KINDS`" note at `…Transport.js:321-324` is a bug that
 | what | where | reachable? | what depends on it |
 | :-- | :-- | :-- | :-- |
 | `ensureZenCssBridge()` — installs a frame script in an app browser | `extension/panels/styling/ZentralPanelStyles.uc.js:636-733` | yes | four call sites |
-| `requestZenCssDocument()` / `refreshZenInternetPanelCss()` / `applyZenInternetPanelCss()` / `attachZenInternetPanelBrowser()` | `:736-760`, `:762-800`, `:830-880`, `:940-960` | yes | each returns early when the bridge is `null` |
-| frame script payload `ZEN_CSS_FRAME_URI` | built at `:232-296` | yes | the bridge only |
+| `requestZenCssDocument()` / `refreshZenInternetPanelCss()` / `applyZenInternetPanelCss()` / `attachZenInternetPanelBrowser()` | `:760-784`, `:786-824`, `:848-898`, `:987-1007` | yes | each returns early when the bridge is `null` |
+| frame script payload `ZEN_CSS_FRAME_URI` | built at `:240-304` | yes | the bridge only |
 
 **This is the one place where "dead" has a visible cost the owner may have felt:** on a current build
-`browser.messageManager` is `undefined`, so `ensureZenCssBridge()` returns `null` at `:661`
+`browser.messageManager` is `undefined`, so `ensureZenCssBridge()` returns `null` at `:669`
 (`if (!manager?.loadFrameScript || !manager?.sendAsyncMessage) return null;`) and every caller returns silently. The
 feature it implements — inline CSS applied inside a Zen Internet app panel — therefore **does nothing today** through
 this path.
@@ -66,7 +66,7 @@ this path.
 **What changed since this section was written (two later chunks, both recorded elsewhere):**
 
 - the path is **gated** by the flag in §D (`zen.workspace.zentral.post_frame_script_paths`, default `true`), and the
-  gate sits *before* the `:661` bail, so `false` refuses before any payload is built (see
+  gate sits *before* the `:669` bail, so `false` refuses before any payload is built (see
   `tests/frame-script-gate.test.cjs`);
 - a **second mechanism now exists in the tree**: `extension/panels/styling/ZentralZenCssActor.sys.mjs`, a window actor
   that applies CSS it is given, with its browser-side half run in node by `tests/zen-css-actor.test.cjs`. It is

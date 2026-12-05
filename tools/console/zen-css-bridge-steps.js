@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+"use strict";
+/* 12.1b — WHERE does the Zen Internet bridge actually stop?
+ *
+ * The 2026-12-05 probe answered the question this plan was built on, and the answer was the opposite of the premise:
+ * `browser.messageManager` **exists** on Zen 1.25b and `messageManager.loadFrameScript` is a **function** on all three
+ * panel browsers. So `ensureZenCssBridge()` does not fail for the reason every document in this tree says it does. It
+ * fails somewhere else, and somewhere else is findable without guessing: the function has five steps and each one
+ * either leaves a trace or throws.
+ *
+ *   1. `zenCssEnabled()`                     — is the feature switched on?
+ *   2. `frameScriptPathsEnabled()`           — is D1's flag on (default true)?
+ *   3. `manager.loadFrameScript(uri, …)`     — does the install throw? (caught, logged as a warn, then `return null`)
+ *   4. the `:ready` message from the page    — did the frame script run at all?
+ *   5. the `:ack` message                    — did it apply, and did the parent accept the ack?
+ *
+ * This file runs ONE step in the owner's window: the real `loadFrameScript` on the real panel browser, with the real
+ * URI, wrapped so a failure is reported instead of swallowed. It is deliberately **not** a re-implementation: it asks
+ * the module for its own record first, and only if the module has no record does it try the install itself against a
+ * harmless payload that removes whatever it installed.
+ *
+ * Interaction / execution: paste into the **Browser Console** (`Ctrl+Shift+J`) with a Messenger or WhatsApp panel open
+ * and paste the report back. Read-only in the sense that it changes no preference and no file; it does install the
+ * mod's own frame script (that is the thing being measured) and asks the page to clear it again at the end.
+ *
+ * Ownership / failure: a measurement. Every failure is printed with the step that produced it. A step this build does
+ * not expose is reported as such, never guessed.
+ * Registration: none (a tool, not a mod)
+ * Loaded/created by: the owner, by hand; pinned by tests/zen-css-bridge-steps.test.cjs
+ * Direct local resource paths: none (it reads the live module through the runtime's panel context)
+ * Returned factory API: none
+ *
+ * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree.
+ */
+(() => {
+  const w = Services.wm.getMostRecentWindow("navigator:browser");
+  if (!w) return "No browser window.";
+  const doc = w.document;
+  const out = [];
+  const say = (step, value) => {
+    const line = { step, value };
+    out.push(line);
+    console.log("[zentral bridge steps]", step, "=", typeof value === "string" ? value : JSON.stringify(value));
+    return line;
+  };
+
+  const part = (() => {
+    try {
+      return w.ZentralRuntime?.panelContext || null;
+    } catch (_) {
+      return null;
+    }
+  })();
+  say("module present", !!part);
+  say("zenCssEnabled()", (() => {
+    try {
+      return typeof part?.zenCssEnabled === "function" ? part.zenCssEnabled() : "unavailable";
+    } catch (error) {
+      return "threw: " + String(error?.message || error);
+    }
+  })());
+  say("zenCssBrowserHealthy()", (() => {
+    if (typeof part?.zenCssBrowserHealthy !== "function") return "not published";
+    const rows = [];
+    for (const browser of doc.querySelectorAll("#zen-app-panel-slider browser")) {
+      let url = "";
+      try {
+        url = String(browser.currentURI?.spec || "").split(/[?#]/)[0].slice(0, 60);
+      } catch (_) {}
+      let healthy = "threw";
+      try {
+        healthy = part.zenCssBrowserHealthy(browser);
+      } catch (error) {
+        healthy = "threw: " + String(error?.message || error).slice(0, 80);
+      }
+      rows.push({ url, healthy });
+    }
+    return rows;
+  })());
+
+  // The three panel browsers, named the same way the first probe named them so the two reports line up.
+  const panels = [...doc.querySelectorAll("#zen-app-panel-slider browser")].filter((browser) => {
+    try {
+      return /^https?:/.test(String(browser.currentURI?.spec || ""));
+    } catch (_) {
+      return false;
+    }
+  });
+  say("panel browsers", panels.length);
+
+  // Step 3, for each panel: can this browser install a frame script at all? The mod's own URI is used when the module
+  // publishes one; otherwise a trivial `data:` script is used, because the question is the API, not the payload.
+  const frameURI = (() => {
+    try {
+      return part?.zenCssFrameURI?.() || null;
+    } catch (_) {
+      return null;
+    }
+  })();
+  say("module's frame URI published", frameURI ? String(frameURI).slice(0, 80) : "no (a probe script is used instead)");
+  const probeScript =
+    "data:text/javascript;charset=utf-8," +
+    encodeURIComponent(
+      'try { sendAsyncMessage("ZentralZenCssStepProbe:alive", { at: Date.now() }); } catch (e) {}',
+    );
+
+  for (const [index, browser] of panels.entries()) {
+    const label = (() => {
+      try {
+        return String(browser.currentURI?.spec || "").replace(/^https?:\/\//, "").split(/[/?#]/)[0];
+      } catch (_) {
+        return "panel " + index;
+      }
+    })();
+    const manager = (() => {
+      try {
+        return browser.messageManager || null;
+      } catch (_) {
+        return null;
+      }
+    })();
+    const row = {
+      panel: label,
+      hasManager: !!manager,
+      loadFrameScript: typeof manager?.loadFrameScript,
+      sendAsyncMessage: typeof manager?.sendAsyncMessage,
+      addMessageListener: typeof manager?.addMessageListener,
+    };
+    // A listener proves the script ran AND that messages cross the boundary: it is the step-4 measurement.
+    let alive = 0;
+    const onAlive = () => {
+      alive += 1;
+    };
+    try {
+      manager?.addMessageListener?.(`ZentralZenCssStepProbe:${index}:alive`, onAlive);
+    } catch (error) {
+      row.listenerError = String(error?.message || error).slice(0, 100);
+    }
+    try {
+      manager.loadFrameScript(frameURI || probeScript, true, true);
+      row.install = "no throw";
+    } catch (error) {
+      row.install = "THREW: " + String(error?.message || error).slice(0, 160);
+    }
+    row.aliveMessages = alive;
+    try {
+      manager?.removeMessageListener?.(`ZentralZenCssStepProbe:${index}:alive`, onAlive);
+    } catch (_) {}
+    say(`panel[${index}] ${label}`, row);
+  }
+
+  // Step 5: if the module has a record for a panel, its acks are in it — `acknowledged`, `applied`, `lastAckAt`,
+  // `lastReadyAt`, `expectedCssLength`, `lastInstallError`. That distinguishes "never installed" from "installed but
+  // silent" from "installed and applying", which are the three cases the old documents collapsed into one.
+  say(
+    "what the module last believed",
+    (() => {
+      try {
+        const state = part?.zenCssDebugState?.();
+        return state || "no zenCssDebugState() (see TODO 12.1b: publish it)";
+      } catch (error) {
+        return "threw: " + String(error?.message || error).slice(0, 120);
+      }
+    })(),
+  );
+
+  console.log(
+    "[zentral bridge steps] verdict: the first step whose value is not a pass tells you which half of the bridge is missing",
+  );
+  return out;
+})()

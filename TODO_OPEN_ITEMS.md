@@ -1276,7 +1276,13 @@ Order is the owner's order. Each block states the approach and what stops it.
   data: URIs — reachable in code, unreachable on a current build because `query()` picks the actor first and both
   fallbacks need `messageManager.loadFrameScript`, which is `undefined` there. **B** extension panels: the Zen Internet
   CSS bridge returns `null` at `ZentralPanelStyles.uc.js:661` on a current build, so the feature is inert with no line
-  saying so and no second mechanism — that is the row that needs a decision. **C** excluded after checking: the
+  saying so and no second mechanism — that is the row that needs a decision.
+  > **Correction (2026-12-05):** the `undefined` claim above is **measured false**. `tools/console/zen-css-probe.js` on
+  > Zen 1.25b reports `hasMM: true` and `loadFrameScript: "function"` on all three panel browsers, so the capability this
+  > row says is missing is present. What is still true: the frame-script group is redundant where the actor answers first,
+  > the CSS bridge still does not deliver, and the flag is still the right gate. What is no longer true: "unreachable on a
+  > current build" as a *platform* fact. The measurement, and the other conclusions that inherited the wrong sentence, are
+  > in `docs/message-manager-measurement.md`; the step that finds the real failure is §12's 12.1b. **C** excluded after checking: the
   JSWindowActor (the live channel; `sendQuery` is not the message manager), `ZentralMediaPlayer`, upstream, console
   snippets. **D** one flag proposed and **now wired (D1, `9eb823f`)**: `zen.workspace.zentral.post_frame_script_paths`.
 - **Owner's answer (2026-12-02):** gate now — "D seems like decisions that unlock awesome features". **Done (D1,
@@ -1333,6 +1339,11 @@ Order is the owner's order. Each block states the approach and what stops it.
   (§2.2 of the report). Two consequences added by this chunk: the panel maintenance poll pays that cost on every tick
   while a panel is open, and `sendZenCss`'s retry task returns `false` after a *successful* send, so on a build that has
   a channel each apply is armed once more than it needs to be (latent, unreachable here, **not fixed**).
+  > **Correction (2026-12-05):** "the delivery half cannot start on 1.25b" was read off `:661`, which bails when there is
+  > no message manager. The measurement says there **is** one (`hasMM: true`, `loadFrameScript` a function, three panels),
+  > so that line is not reached and the report's §2.2 is wrong about the mechanism — right that nothing is delivered,
+  > wrong about why. The report keeps its sections and carries an annotation; the corrected account is
+  > `docs/message-manager-measurement.md`, and finding the real failure is 12.1b (`tools/console/zen-css-bridge-steps.js`).
 - **The three hypotheses:** (a) bad approach — partly (a private, unversioned `storage.local` read, a silent-failure
   design, no second mechanism), but not the reason it stopped; (b) abandoned — possible, unprovable here; (c) marked
   unused because the rest of the mod is elsewhere — **no**: every part is in this tree, and the only missing thing is a
@@ -1379,6 +1390,12 @@ Order is the owner's order. Each block states the approach and what stops it.
 - The same probe writes the **phase-0 baseline** (`localStorage["zentral.zenCss"]`): per panel, whether the page has this
   mod's `<style>`, the add-on's `<style>`, their lengths, `<head>` children and the timestamp. Run once now; the table in
   `docs/zen-internet-panel-css.md` starts from it, and every later phase is compared against it instead of against memory.
+- **The paste came back (2026-12-05, Zen 1.25b) and it contradicts the plan's premise.** `hasMM: true` and
+  `loadFrameScript: "function"` on all three panel browsers; the add-on is `3.2.0`, active, has storage; the preference is
+  `true`. The `getActor` line threw **`WindowGlobalParent.getActor`** — the parent global, which cannot host a child actor,
+  so it answered a different question than the one asked. Stop/go 1 is re-answered as **not a stop**, `docs/zen-internet-panel-css.md`
+  §0.1 records the paste verbatim, and **12.1b** (`tools/console/zen-css-bridge-steps.js`) is the next step: find the
+  step where `ensureZenCssBridge()` actually stops. `docs/message-manager-measurement.md` is the correction record.
 
 #### 12.2 The actor module, with its browser-side half testable in node — [done; the parent does not call it yet (12.3)]
 - **Owner's stop/go 1 is still open** (the probe paste). So 12.2 is written to the branch-safe shape: the module exists,

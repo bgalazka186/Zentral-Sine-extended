@@ -1,12 +1,13 @@
 # Zen Internet styles in Zentral web panels — making the adapter deliver (option 1)
 
-**Status: phases 12.1 and 12.2.** 12.1 is the probe and the phase-0 baseline; 12.2 is the actor module itself, written
-and tested in node (`extension/panels/styling/ZentralZenCssActor.sys.mjs`, `tests/zen-css-actor.test.cjs`, contract in
-`tests/zen-css-actor-contract.test.cjs`). **The parent does not call the actor yet** — that is 12.3 — so no panel is
-styled by the new path today and nothing in the shipped behaviour has changed. This document is the working record for
-the owner's decision (`TODO_OPEN_ITEMS.md` §12): *try to make the adapter reliable* (option 1), while keeping option 2
-(leave as is) and option 3 (delete) reachable "at any moment". Every phase below has a **stop/go** line and a number, so "we should do
-2 or 3" can be a measurement instead of an argument.
+**Status: phases 12.1 and 12.2 done; the 12.1 measurement arrived 2026-12-05 and changed the fork — read §0.1 first.**
+12.1 is the probe and the phase-0 baseline; 12.2 is the actor module itself, written and tested in node
+(`extension/panels/styling/ZentralZenCssActor.sys.mjs`, `tests/zen-css-actor.test.cjs`, contract in
+`tests/zen-css-actor-contract.test.cjs`). **The parent does not call the actor yet** — that is 12.3 — and after §0.1 the
+actor is a **fallback, not the plan**. This document is the working record for the owner's decision
+(`TODO_OPEN_ITEMS.md` §12): *try to make the adapter reliable* (option 1), while keeping option 2 (leave as is) and
+option 3 (delete) reachable "at any moment". Every phase below has a **stop/go** line and a number, so "we should do 2 or
+3" can be a measurement instead of an argument.
 
 The forensics that led here are in `docs/zen-internet-panel-css-forensics.md` (what the feature was for, why it is
 inert on 1.25b, and the three hypotheses). This document does not repeat them.
@@ -31,6 +32,54 @@ That is the missing half of the history, and it makes the code legible:
 - It also names the two things the rewrite must keep: **no tab activation, ever**, and **no dependency on the add-on's
   own applying path** (only on its stored styles, which the mod reads directly).
 
+## 0.1 The measurement, and the premise it kills (2026-12-05)
+
+The owner ran `tools/console/zen-css-probe.js` on Zen **1.25b** with three panel browsers open. Verbatim:
+
+```
+pref zen_internet_panel_css = true
+capabilities = {"registerWindowActor":"function","unregisterWindowActor":"function",
+                "getActorAProbe":"throws: WindowGlobalParent.getActor: No such JSWindowActor 'ZentralZenCssProbeMissingActor'"}
+zen internet add-on = {"version":"3.2.0","active":true,"hasStorage":true}
+panel browsers = 3
+  [0] messenger  hasMM:true  loadFrameScript:"function"  remote:true  innerWindowId 51539607553
+  [1] whatsapp   hasMM:true  loadFrameScript:"function"  remote:true  innerWindowId 53687091201
+  [2] arena.ai   hasMM:true  loadFrameScript:"function"  remote:true  innerWindowId 60129542145
+```
+
+**The premise this whole plan was built on is false.** `browser.messageManager` **is not undefined** on 1.25b, and
+`messageManager.loadFrameScript` is a **function** on every panel browser. That sentence came from a comment in this tree
+and from §10.11's reading of it, and §12 inherited it. It is now a measurement, and it contradicts them. The full
+correction — where the sentence came from, which other conclusions rested on it, and what is true instead — is
+`docs/message-manager-measurement.md`.
+
+Three consequences, in order of importance:
+
+1. **The old reason "the bridge cannot start" is gone.** `ensureZenCssBridge()` does not return `null` at `:669` because
+   `manager` is missing. It must fail later — at `loadFrameScript` (a throw, which the code catches and logs as
+   "Could not install Zen Internet CSS bridge") or in the ready/ack path. **That is now the bug to find**, and it is
+   findable from the console the owner already has open.
+2. **Option 1 is no longer "rewrite on an actor".** It is "make the available mechanism work", i.e. find the real failure
+   inside a path the browser says is available. That is cheaper than 12.2 and does not need the actor at all.
+3. **The actor work (12.2/A1/A2) is not wasted but it is not the next step.** A window actor remains the long-term answer
+   if the frame script turns out to be unusable for a second reason; it is not the answer to "the message manager is
+   missing", because the message manager is not missing.
+
+### The capability line was misread, including by this plan
+
+`getActorAProbe` threw **`WindowGlobalParent.getActor: No such JSWindowActor`**. The class name in that message is the
+tell: the Browser Console reads `browser.browsingContext.currentWindowGlobal` in the **parent** process, where the
+global is a `WindowGlobalParent`. A parent has no child actor by construction, so that call throws for **every** name,
+including a name on a correctly registered actor. The probe asked the wrong side of the process boundary and the result
+says nothing about panel content. It now reports both globals separately and names which one it asked.
+
+**Stop/go 1 — re-answered by the measurement:**
+
+| the old line said | what the measurement says | what happens now |
+| :-- | :-- | :-- |
+| `getActor` throws ⇒ stop, option 2 | it threw for a *parent* global, which cannot answer the question | **not a stop.** The actor question is unresolved, not negative |
+| `hasMM` true ⇒ the frame path is alive, stop | **true on all three panels** | the frame path is available; the plan continues on it, not around it |
+
 ## 1. The only fork in the road, and how it is answered
 
 There are two ways chrome can put CSS into a panel page, and only one of them survives a build without a message
@@ -52,8 +101,11 @@ child actor can attach. A throw = it cannot, and the answer to this whole effort
 **Stop/go 1 — after the probe:**
 
 - `getActor` answers → go to 12.2 (the actor), with the budget in §3.
-- `getActor` throws, or `hasMM` is `true` on the owner's build (the frame path is alive) → **stop**: option 2 is correct
-  and the report in §10.11 needs one correction rather than the mod needing a rewrite.
+- ~~`getActor` throws, or `hasMM` is `true` on the owner's build → **stop**: option 2 is correct.~~ **Retracted by the
+  measurement in §0.1 (2026-12-05):** both of those answers arrived, and both were misread — the throw came from a
+  `WindowGlobalParent` (which cannot host a child actor at all) and `hasMM` being `true` is the *normal* state of this
+  build, not a stop signal. The line is kept struck through so the next reader can see which way the plan was pointing
+  before the measurement, and why it turned.
 
 ## 2. Phase 0 baseline (the "track changes" the owner asked for)
 
@@ -92,7 +144,10 @@ with a second mechanism.
 | phase | what | state |
 | :-- | :-- | :-- |
 | **12.1** | probe + capability check + phase-0 baseline | **done in this chunk**; needs one paste from the owner |
-| **12.2** | the actor: one module, self-contained, whose browser-side side is testable in node | **done** — `ZentralZenCssActor.sys.mjs` + 11 node tests; the parent still does not call it |
+| **12.2** | the actor: one module, self-contained, whose browser-side side is testable in node | **done, and now a fallback rather than the plan**: `ZentralZenCssActor.sys.mjs` + 11 node tests; the parent still does not call it |
+| **12.1b** | **the real failure**: instrument `ensureZenCssBridge()` step by step (`manager`?, `loadFrameScript` throw?, `:ready`?, `:ack`?) so the console says which one fails | **next** — one paste, no change to the shipping path |
+| **12.1c** | fix that one step; if it is `loadFrameScript`, the frame path works and 12.3-12.5 are replaced by it | after 12.1b |
+| **12.2x** | only if 12.1b shows the frame script cannot work for a reason a flag cannot fix | parked |
 | **12.3** | parent calls the actor first, frame script still there; ack/health unchanged | not started |
 | **12.4** | owner live check on the four sites (Messenger, WhatsApp, Gemini, YouTube) | not started |
 | **12.5** | fold the frame script away — only after a clean 12.4 | not started |

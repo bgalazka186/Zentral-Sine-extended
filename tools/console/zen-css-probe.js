@@ -7,7 +7,9 @@
  * measure from source:
  *
  *   1. does THIS Zen expose a message manager to a panel `<browser>`? (`hasMM`) — the bridge needs one and returns
- *      `null` without it, silently;
+ *      `null` without it, silently. **Answered 2026-12-05: yes** — `hasMM: true`, `messageManager.loadFrameScript` is a
+ *      function on all three panel browsers. The "no message manager on 1.25b" premise is false, so the bridge's
+ *      `return null` has a different cause and the whole option-1 plan changed with it;
  *   2. which `<style>` is actually in the page — this mod's (`zentral-zen-internet-styles`) or the add-on's own
  *      (`zeninternet-styles`)? "It works for some sites some of the time" is answered by which id is present.
  *
@@ -39,16 +41,27 @@
   const capabilities = read("capabilities", () => ({
     registerWindowActor: typeof ChromeUtils.registerWindowActor,
     unregisterWindowActor: typeof ChromeUtils.unregisterWindowActor,
-    getActorAProbe: (() => {
+    // The 2026-12-05 run answered this for the WRONG SIDE OF THE PROCESS BOUNDARY and the mistake is worth keeping
+    // legible: `browser.browsingContext.currentWindowGlobal` read from the Browser Console is a WindowGlobalPARENT,
+    // living in the parent process, and a parent legitimately has no child actor. It threw "WindowGlobalParent.getActor:
+    // No such JSWindowActor" for a name that exists nowhere, which says nothing about whether a panel's content process
+    // can host an actor. Both globals are reported now so the next run cannot repeat the misreading, and the one that
+    // decides the plan is asked in the same answer where the message manager already answered for this build.
+    getActorParentProbe: (() => {
       const browser = [...document.querySelectorAll(PANEL_SELECTOR)][0] || gBrowser?.selectedBrowser;
       const global = browser?.browsingContext?.currentWindowGlobal;
       if (!global || typeof global.getActor !== "function") return "no currentWindowGlobal.getActor";
-      try {
-        return "answers: " + typeof global.getActor("ZentralZenCssProbeMissingActor");
-      } catch (error) {
-        return "throws: " + String(error?.message || error).slice(0, 120);
-      }
+      return "parent global (" + (global.constructor?.name || "?") + "): " + (() => {
+        try {
+          return "answers " + typeof global.getActor("ZentralZenCssProbeMissingActor");
+        } catch (error) {
+          return "throws " + String(error?.message || error).slice(0, 80);
+        }
+      })();
     })(),
+    childActorSupported: typeof globalThis.JSWindowActorChild === "function"
+      ? "JSWindowActorChild global exists"
+      : "JSWindowActorChild not visible from this console (expected: it is content-side)",
   }));
   say("capabilities = " + JSON.stringify(capabilities));
 
