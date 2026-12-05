@@ -156,6 +156,12 @@ finished work and reports bugs himself.
 - **VQ-1.2** [ME] Saved playlist loses entries whose title has `[` or `]`. `playlistNoteBody` escapes them but
   `playlistNoteEntries` reads titles with `\[[^\]]*\]`, so the line is skipped silently. Read the title with an
   escape-aware pattern and unescape it. Test: write then read titles `Foo [live] set`, `a\b`, `x](y`, `]`.
+  **[done 2026-12-05]** Two real defects, both in the same contract: the *writer* never escaped `\` (so a title
+  `a\b` came back as `ab`), and the reader's `[^\]]*` closed on the first `]` (so `Foo \[live\] set` vanished).
+  Writer now escapes `\\ [ ]`; reader reverses exactly those three and leaves an unknown escape as written.
+  `tests/video-playlist-roundtrip.test.cjs` (6 passes, red first). The one shape that stays refused is an *unescaped*
+  `]` inside a label (`[x](y](url)`) — Markdown needs the escape and guessing which `](` is the boundary could put a
+  wrong address in a queue, so that line is skipped rather than invented.
 - **VQ-1.3** [ME] `playlistNoteEntries` accepts only `N. [title](url)`. Also accept `N)`, `- * +` bullets,
   `[t](url "title")`, `[t](<url>)`, a bare `<url>` and `![](url)` lines. Output order = written order. The writer stays
   unchanged. Test per shape.

@@ -17271,23 +17271,47 @@ __zentralShim.register = function (def) {
         seen.add(url);
         n += 1;
         const label = String(item?.title || spec.label || "Video").replace(/\s+/g, " ").trim().slice(0, 160) || "Video";
-        lines.push(n + ". [" + label.replace(/([\[\]])/g, "\\$1") + "](" + url + ")");
+        // VQ-1.2: the backslash is escaped FIRST, or a title that already contains `\[` becomes an
+        // unknown escape when it is read back. Markdown's own rule, and the reader reverses exactly these three.
+        lines.push(n + ". [" + label.replace(/([\\\[\]])/g, "\\$1") + "](" + url + ")");
       }
       if (!n) return null;
       return lines.join("\n") + "\n";
     }
     // The reverse: the entries of a playlist note, read back through the same allow-list. Used by
     // "Play this note in Video" so a saved queue is a queue again, in its written order.
+    // VQ-1.3: one line, one entry, in every shape a person or this writer produces:
+    //   `1. [t](url)`   `2) [t](url)`   `- [t](url)`   `* t`   `+ t`
+    //   `[t](url "title")`   `[t](<url>)`   `<url>`   bare `url`   `![](url)`
+    // VQ-1.2: the label is read with an escape-aware pattern. `playlistNoteBody` writes `\[` and `\]`, and a
+    // person may type `Foo [live] set`; `\[[^\]]*\]` closed the match on the first `]` and dropped the line.
+    // The label is read with an escape-aware pattern (`\.` is one unit), so a writer-escaped `\]` cannot close
+    // it and `Foo \[live\] set` reads whole. A hand-typed, unescaped `]` is the one case this cannot have both
+    // ways: Markdown itself needs it escaped, and the line `[x](y](url)` is ambiguous — it is refused rather
+    // than guessed, because a wrong address in a queue is worse than a missing line.
+    const PLAYLIST_LINE_RE = /^\s*(?:(?:\d+[.)]|[-*+])\s+)?(?:!?\[((?:\\.|[^\]\\])*)\]\s*\(\s*<?\s*([^\s)<>]+)\s*>?(?:\s+"[^"]*")?\s*\)|<([^\s>]+)>|([^\s<>()\[\]]+))\s*$/;
     function playlistNoteEntries(body, opts = {}) {
       const out = [];
       const seen = new Set();
+      let inFence = false;
       for (const line of String(body || "").split(/\r?\n/)) {
-        const m = /^\s*\d+[.)]\s+\[[^\]]*\]\((\S+?)\)\s*$/.exec(line);
-        if (!m || seen.has(m[1])) continue;
-        if (!parseMediaEmbed(m[1])) continue;
-        seen.add(m[1]);
-        const label = /^\s*\d+[.)]\s+\[([^\]]*)\]/.exec(line)[1];
-        out.push({ url: m[1], title: label || "Video" });
+        // A fenced code block holds examples, not a queue. `hideFrontMatter` leaves fences alone, so this
+        // reader is the one that has to know.
+        if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; continue; }
+        if (inFence) continue;
+        const m = PLAYLIST_LINE_RE.exec(line);
+        if (!m) continue;
+        // Group 4 is a bare address: only accept one that is a real URL, so ordinary prose stays prose.
+        const url = (m[2] || m[3] || m[4] || "").trim();
+        // An address never has whitespace or an unescaped `]` in it. The lazy label stops at the FIRST `](`, so
+        // on a line where a `]` precedes the real address boundary this is what tells them apart.
+        if (!url || !/^https?:\/\//i.test(url) || /[\s\]]/.test(url) || seen.has(url)) continue;
+        if (!parseMediaEmbed(url)) continue;
+        seen.add(url);
+        // Unescape exactly the three the writer escapes. An unknown escape (`a\b`) is left as written:
+        // turning it into `ab` would corrupt a title that never used escaping at all.
+        const label = String(m[1] == null ? "" : m[1]).replace(/\\([\\\[\]])/g, "$1");
+        out.push({ url, title: label || "Video" });
       }
       return out;
     }
