@@ -195,6 +195,36 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.15: the rare controls live behind one ⋯, collapsed until asked", () => {
+  // The card is built with `el()`/`button()`, so the shape is asserted from the source: what matters is that the four
+  // rare buttons live in their OWN group, that the group starts hidden, and that ⋯ is the only way to it.
+  assert.match(file, /const rowExtra = el\('div','zvp-queue-row-extra'\);/,
+    "the rare group is its own element");
+  assert.match(file, /rowExtra\.hidden = true;/, "collapsed before the first press");
+  assert.match(file, /row\.append\(rowMain, rowMore, rowExtra\)/, "and it belongs to the same controls block");
+  // The group is filled by `button()` as each control is created, so the RULE is that routing expression.
+  const extra = /(name === 'youtube-ui' \|\| name === 'repeat' \|\| name === 'copy-markdown' \|\| name === 'copy-urls'[\s\S]{0,120}?rowExtra : rowMore)\)\.append\(node\)/
+    .exec(file)?.[1] || "";
+  assert.ok(extra, "the four rare actions are routed to the extra group, and only those");
+  for (const name of ["youtube-ui", "repeat", "copy-markdown", "copy-urls"]) {
+    assert.ok(extra.includes("'" + name + "'"), name + " moves behind ⋯ (it was drowning the transport row)");
+  }
+  // The transport must stay where it is: these are pressed while watching, and hiding them would trade an ugly row for
+  // a hunt. `rowMain` is exactly that list.
+  assert.match(file, /name === 'previous' \|\| name === 'play' \|\| name === 'next' \|\|\s*\n\s*name === 'big' \|\| name === 'close' \? rowMain/,
+    "transport, big view and close stay on the bar");
+  assert.match(file, /const moreBtn = button\('','⋯'/, "one ⋯ opens it");
+  assert.match(file, /setIfChanged\(ui\.moreBtn, 'aria-expanded'/, "and says whether it is open");
+  // A removed function would be a lost feature, not a tidier row: each of the four is still wired to its own action.
+  for (const action of ["'youtube-ui'", "'repeat'", "'copy-markdown'", "'copy-urls'"]) {
+    assert.ok(file.includes(action), action + " still exists somewhere");
+  }
+  const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-row-extra \{[^}]*flex-basis: 100%/, "the group is a full line of its own");
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-row-extra\[hidden\] \{ display: none !important; \}/,
+    "and honours its own hidden state");
+});
+
 test("VQ-6.5: ＋ reads the clipboard, keeps the links, and reports what it skipped", () => {
   const scope = {
     watchItems: [],

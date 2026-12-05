@@ -119,6 +119,11 @@ absent rather than empty.
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.
 
+**The bar, and the ⋯ group.** The row under the picture keeps what is pressed *while watching* — ⏮ ▶ ⏭, the marks, big
+view, audio — because hiding a control someone reaches for mid-video trades clutter for hunting. The rarely-pressed
+ones live in a second group that is **collapsed until ⋯** is pressed: the YouTube chrome toggle (⚙), repeat (⟲), and
+the two copy formats (⧉ / ⛓). It opens on its own line without moving the picture, and every new queue starts closed.
+
 **Add from the clipboard.** **＋** reads the clipboard *on the press* (it never watches it), pulls every `http(s)` link out
 of the text — trailing punctuation and surrounding prose left behind, duplicates collapsed — and asks the queue's own
 `explainEntry` whether each one is playable, so there is no second allow-list to drift. What survives goes in through

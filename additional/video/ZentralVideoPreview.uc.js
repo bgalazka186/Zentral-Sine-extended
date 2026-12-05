@@ -5914,14 +5914,22 @@
           const row = el('div','zvp-queue-controls');
           const rowMain = el('div','zvp-queue-row-main');
           const rowMore = el('div','zvp-queue-row-more');
-          row.append(rowMain, rowMore);
+          // VQ-6.15: the owner's clutter report. Fourteen 26 px targets in a 175 px sidebar is not a toolbar, it is a
+          // mosaic. The rarely-pressed ones -- YouTube chrome, repeat, the two copy formats -- live in their own group,
+          // collapsed until ⋯ is pressed. Everything pressed WHILE WATCHING (transport, big view, audio, the marks) stays
+          // on the bar: hiding a control the owner reaches for mid-video would trade clutter for hunting.
+          const rowExtra = el('div','zvp-queue-row-extra');
+          rowExtra.hidden = true;
+          row.append(rowMain, rowMore, rowExtra);
           const button = (cls, text, action, name) => {
             const node = el('button', cls, text);
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
-              name === 'big' || name === 'close' ? rowMain : rowMore).append(node);
+              name === 'big' || name === 'close' ? rowMain :
+              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls'
+                ? rowExtra : rowMore).append(node);
             return node;
           };
           const prev = button('','⏮',() => playWatch(watchIndex-1),'previous');
@@ -5965,11 +5973,18 @@
             setAudioOnly(!watchAudioOnly);
           },'audio-only');
           const big = button('','⛶',() => setQueueBig(!watchCard?.hasAttribute('data-enlarged')),'big');
+          // VQ-6.15: ⋯ opens the rare group. It lives on the bar (last), because the button that reveals a control has to
+          // be reachable while collapsed. State is the group's own `hidden`; `aria-expanded` only mirrors it.
+          const moreBtn = button('','⋯',() => {
+            rowExtra.hidden = !rowExtra.hidden;
+            watchControls();
+          },'more');
           const iconTitles = { prev:t("Previous"), toggle:t("Play"), next:t("Next"), close:t("Close queue"),
+            more:t("More controls"),
             sleep:t("Sleep original tab"), source:t("YouTube controls"),
             audio:t("Audio only"), big:t("Big queue view") };
           for (const [node, title] of Object.entries(iconTitles)) {
-            const target = { prev, toggle, next, close, sleep, source, audio, big }[node];
+            const target = { prev, toggle, next, close, sleep, source, audio, big, more: moreBtn }[node];
             target.title = title; target.setAttribute('aria-label', title);
           }
           // Scrubber reads the embed's own clock. No second player, no guess.
@@ -6081,7 +6096,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, addClipboard, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -6313,6 +6328,13 @@
             setIfChanged(ui.edit, 'aria-label', editTitle);
           }
           setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          // VQ-6.15: ⋯ mirrors the group it opens. `aria-expanded` is the promise; the group's `hidden` is the truth.
+          try {
+            if (ui.moreBtn && ui.rowExtra) {
+              setIfChanged(ui.moreBtn, 'aria-expanded', ui.rowExtra.hidden ? 'false' : 'true');
+              setIfChanged(ui.moreBtn, 'aria-pressed', ui.rowExtra.hidden ? 'false' : 'true');
+            }
+          } catch (_) {}
           // VQ-6.2: the filter icon IS the filter state; the clear button disappears when there is nothing to clear.
           try {
             if (ui.hideWatched) {

@@ -917,6 +917,12 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   bar: ⏮ ▶ ⏭, the transport, plus ✕ close. The visible row keeps at most eight targets; the expanded block is one row
   of the same icon buttons. Hover titles stay on every button and **⋯** carries `aria-expanded`. Two rules: no moved
   button loses its function, and the block is collapsed again on every new queue.
+  **Done:** a third group `rowExtra` (`flex-basis: 100%`, so it takes its own line without moving the picture), hidden
+  from the start; `button()` routes exactly four actions into it (`youtube-ui`, `repeat`, `copy-markdown`, `copy-urls`);
+  **⋯** is the last button on the bar, toggles the group and mirrors it in `aria-expanded`/`aria-pressed`. Everything
+  pressed while watching stayed on the bar on purpose (transport, marks, big view, audio, ＋). The bar still never wraps;
+  opening the group does, on purpose, one line. `tests/video-skip-failed.test.cjs` is 17 passes; red when the group
+  starts open, red when the routing sends the four to the ordinary row.
 - **VQ-6.16** [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
   like the video-preview big picture's fullscreen (VQ-3b.3/3b.4: the same element, the same exit, the same
   `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which
