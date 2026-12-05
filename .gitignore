@@ -51,6 +51,7 @@ docs/*
 !docs/zen-internet-panel-css.md
 !docs/message-manager-measurement.md
 !docs/owner-questions-answered.md
+!docs/perf-feature-cost-2026-12-05.md
 patches/
 zentral/upstream/
 

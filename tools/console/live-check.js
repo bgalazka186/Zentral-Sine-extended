@@ -399,6 +399,39 @@
     }
     return missed.length ? "Covered/clipped: " + missed.join(", ") : reached.length ? true : { skip: "no exposed controls" };
   });
+  /* ---- round 11: the owner's own video acceptance line, measured instead of eyeballed ---- */
+  // He named this test himself: YouTube playing, actually watched, the status line must read
+  // `Active: … · fallback · Source video is visible; native cloning deferred`. That sentence is built at
+  // ZentralVideoSidebar.js:1443 from `deps.sourceVisibilityBlocked`, so it is checkable from outside: the string,
+  // the three parts of it, and whether the owner's own attention is what produced it.
+  check("video", "the status line says what the owner asked it to say while a sourced video is being watched", () => {
+    const node = document.getElementById("zs-video-preview-active-mode");
+    if (!node) return { skip: "no status line in this window" };
+    const text = String(node.textContent || "").trim();
+    if (!text) return { skip: "the card has no active preview (open a YouTube tab and let the preview attach)" };
+    // The three parts are asserted separately so a near-match is reported as a near-match, not as a pass.
+    const active = /^Active: /.test(text);
+    const fallback = / \u00b7 fallback(?: \u00b7 |$)/.test(text);
+    const deferred = /Source video is visible; native cloning deferred/.test(text);
+    if (active && fallback && deferred) return true;
+    return "status is \"" + text.slice(0, 160) + "\" — active=" + active + " fallback=" + fallback + " deferred=" + deferred;
+  });
+  check("video", "the source's own visibility is what produced that line, not a guess", () => {
+    const preview = window.ZentralVideoPreview;
+    const current = safe(() => preview?.current, null);
+    if (!current) return { skip: "no current source" };
+    const state = safe(() => preview?.renderState?.() || preview?.state?.(), null);
+    // Both shapes are accepted because the pack has exposed both; what matters is that the answer is a boolean
+    // derived from the page, and that the card's own line agrees with it.
+    const blocked = safe(() => (typeof state?.sourceVisibilityBlocked === "boolean" ? state.sourceVisibilityBlocked
+      : typeof state?.visibility?.blocked === "boolean" ? state.visibility.blocked : null), null);
+    const kind = safe(() => current?.data?.kind, "?");
+    if (blocked === null) return { skip: "renderState()/state() does not publish sourceVisibilityBlocked (" + kind + ")" };
+    const node = document.getElementById("zs-video-preview-active-mode");
+    const says = /Source video is visible; native cloning deferred/.test(String(node?.textContent || ""));
+    return (blocked === says) ||
+      "the module says blocked=" + blocked + " and the card says " + says + " (kind " + kind + ")";
+  });
   /* ---- round 10: the three owner-reported mistakes, each with a live question ---- */
   check("video", "the big window's grip bar is on screen, so the window can always be dragged back", () => {
     const card = document.getElementById("zentral-video-watch-queue");

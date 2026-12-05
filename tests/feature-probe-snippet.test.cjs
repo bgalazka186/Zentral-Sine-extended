@@ -35,7 +35,7 @@ const test = async (name, fn) => {
 };
 
 /* ------------------------------------------------------------------ the fake window */
-function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn = [], savedLevel = "off" } = {}) {
+function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn = [], savedLevel = "off", stallMs = 0 } = {}) {
   const logs = [], warns = [], clipboard = [], calls = [], writes = [];
   const suspended = [], resumed = [], retried = [];
   const reasons = new Map(), errors = new Map();
@@ -73,7 +73,9 @@ function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn
     navigator: { hardwareConcurrency: 6 },
     performance: { now: () => performance.now() },
     document: { nodeName: "#document", id: "" },
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    // `stallMs` makes every wait take that much longer, which is what a row too busy to serve its own timer looks like
+    // (the 2026-12-05 run: a 12 s window that took 16.1 s).
+    setTimeout: (fn, ms) => setTimeout(fn, ms + stallMs),
     clearTimeout: (id) => clearTimeout(id),
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (id) => clearInterval(id),
@@ -219,6 +221,48 @@ function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn
     },
   };
   return { sandbox, win, logs, warns, clipboard, calls, writes, suspended, resumed, retried, features, reasons, errors, holds, pauseCalls, gameCalls, listeners };
+}
+
+/** The real file, replayed as a single 1 s row while every wait runs long: the overrun must be printed. */
+async function runDeadline(options = {}, { stallMs = 0 } = {}) {
+  const source = src
+    .replace("seconds: 12,", "seconds: 1,")
+    .replace("settleMs: 2500,", "settleMs: 0,")
+    .replace("passes: 3,", "passes: 1,")
+    .replace(/features: \[[\s\S]*?\],\n  \};/, 'features: ["widgets"],\n  };');
+  const w = world({ ...options, stallMs });
+  await vm.runInNewContext(source, w.sandbox);
+  const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE")) || "";
+  return { ...w, report };
+}
+
+/** The probe's own summary code, lifted out of the file so a hand-written row list can be summarised by it. */
+function summarizeForTest(rows) {
+  // Everything from the summary helpers to the end of the cost list, with the two inputs it closes over.
+  const source = src.slice(src.indexOf("  const med = (key, get) => median(byLabel.get(key)?.map(get));"));
+  // Up to the paragraph the cost list ends with — not to the "state handed back" line, which belongs to a later block
+  // and would leave the cost loop's closing braces behind (the first version of this helper did, and the summary threw).
+  const end = source.indexOf("// Rows that produced no number at all");
+  const body = source.slice(0, end < 0 ? source.length : end);
+  const byLabel = new Map();
+  for (const row of rows) {
+    if (!byLabel.has(row.label)) byLabel.set(row.label, []);
+    byLabel.get(row.label).push(row);
+  }
+  const lines = [];
+  const median = (values) => {
+    const list = values.filter((v) => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
+    if (!list.length) return null;
+    const middle = Math.floor(list.length / 2);
+    return list.length % 2 ? list[middle] : (list[middle - 1] + list[middle]) / 2;
+  };
+  const contexts = {
+    median, byLabel, lines, passes: 3, cores: 6,
+    nsToCoreShare: (ns, seconds) => (seconds > 0 ? (ns / 1e9 / seconds) * 100 : 0),
+    r1: (n) => Math.round(n * 10) / 10,
+  };
+  new Function(...Object.keys(contexts), body)(...Object.values(contexts));
+  return lines.join("\n");
 }
 
 async function run(options = {}, source = fast) {
@@ -429,5 +473,52 @@ async function run(options = {}, source = fast) {
     assert.match(report, /\nbaseline \| [\d.]+ \| [\d.]+ \|/);
     assert.match(report, /WHAT EACH FEATURE COSTS \(baseline median − its median; positive = this feature uses it\)/);
     assert.match(report, /\n {2}widgets {2,}[+-][\d.]+% of a core/);
+  });
+
+  /* ------------------------------------------------------------------ what the 2026-12-05 run taught it */
+  // That run (docs/perf-feature-cost-2026-12-05.md) produced three readings a healthy feature cannot produce: a row
+  // that overran its window, rows whose own passes disagreed by more than the baseline, and an "off" state that cost
+  // more than the whole baseline. Each one now has to be visible in the report instead of being averaged away.
+  await test("a row that cannot serve its own wait is flagged, not averaged silently", async () => {
+    const { report } = await runDeadline(world(), { stallMs: 1000 });
+    assert.match(report, /\[OVERRAN its [\d.]+ s window by /, "the overrun is printed next to the row");
+    assert.match(report, /the wait is a timer, and the row was too busy to serve it/);
+  });
+
+  await test("an impossible cost is called impossible, not reported as a saving", async () => {
+    // A baseline row and a feature row whose process share is larger while the feature is OFF.
+    const impossible = (baselineShare, featureShare) => {
+      // A row has to carry every field the summary reads; only the CPU numbers differ between these cases.
+      const row = (kind, feature, process) => ({
+        kind, feature, label: feature ?? "baseline", seconds: 12,
+        cpu: { process, thread: 4 }, procs: { byType: [] },
+        paints: 0, frames: { over50: 0 }, late: { max: 1 }, mutations: { total: 0 },
+      });
+      const rows = [row("baseline", null, baselineShare), row("feature", "boost", featureShare)];
+      return summarizeForTest(rows);
+    };
+    const report = impossible(8.5, 109.9);
+    assert.match(report, /\[IMPOSSIBLE: turning this feature OFF costs /, "a negative saving larger than the baseline says so");
+    assert.match(report, /investigate before believing any other row/);
+    // The honest case stays clean: a feature that costs less than the baseline is a plain saving with no marks.
+    const clean = impossible(8.5, 5.1);
+    assert.doesNotMatch(clean, /IMPOSSIBLE/);
+    assert.doesNotMatch(clean, /noise, not a saving/);
+  });
+
+  await test("a row whose passes disagree by more than the baseline is marked as noise", async () => {
+    const row = (kind, feature, process) => ({
+      kind, feature, label: feature ?? "baseline", seconds: 12,
+      cpu: { process, thread: 4 }, procs: { byType: [] },
+      paints: 0, frames: { over50: 0 }, late: { max: 1 }, mutations: { total: 0 },
+    });
+    const rows = [
+      row("baseline", null, 8.5),
+      row("feature", "video", 18),
+      row("feature", "video", 16),
+      row("feature", "video", 8),
+    ];
+    const report = summarizeForTest(rows);
+    assert.match(report, /\[its own passes disagree by \d+(\.\d+)? points — noise, not a saving\]/, report);
   });
 })();

@@ -341,8 +341,12 @@
       try { observer?.disconnect(); } catch (_) {}
     }
     const wall = t1 - t0;
+    // The 2026-12-05 run showed a row that was told to wait 12 s taking 16.1 s, because `sleep` is a `setTimeout` and a
+    // blocked main thread is exactly what a saturated row looks like. The window is therefore the wall clock, not the
+    // requested length: flagged so the report cannot average an overrun into a normal row without saying so.
+    const overrun = wall / 1000 - CONFIG.seconds;
     return {
-      label, seconds: wall / 1000, status, pause: pauseState, paints,
+      label, seconds: wall / 1000, overrun, status, pause: pauseState, paints,
       // 100 ns units -> ms (/ 10000), then a share of the wall time.
       cpu: cpu ? { process: pct((after.process - before.process) / 10000, wall), thread: pct((after.thread - before.thread) / 10000, wall) } : null,
       procs: procDelta(procsBefore, procsAfter),
@@ -554,6 +558,9 @@
   lines.push(`mode=one feature suspended at a time${probeHold ? " (pause hold taken instead)" : ""}  features=${available.join(",")}${missing.length ? "  missing=" + missing.join(",") : ""}`);
   lines.push("the probe's own cost (one rAF loop, one 100 ms timer, one document observer) is inside every number");
   lines.push("cpu = the parent process (browser UI) and its main thread; processes = every process requestProcInfo reports, from its own cpuTime");
+  // The 2026-12-05 run had a reader ask why `applied.suspended` was `[]` on a row that was suspended. Both blocks are
+  // true and they answer different questions; the report has to say which is which, or the cheaper-looking answer wins.
+  lines.push("applied = the H-level record (level and pause suspends only) · state while measured = the runtime's per-module state, which is what this probe changes");
   if (w.ZentralRuntime?.hardcore?.startupLevel === 3)
     lines.push("this window started at level 3: Zentral is not loaded in it, so there is nothing to switch");
   for (const row of rows) {
@@ -562,7 +569,8 @@
       continue;
     }
     const title = row.kind === "baseline" ? `== ${row.label} ==` : `== ${row.feature} off ==  (pass ${row.pass})`;
-    lines.push("", `${title}  (${r1(row.seconds)} s)`);
+    lines.push("", `${title}  (${r1(row.seconds)} s)` +
+      (row.overrun > Math.max(0.5, CONFIG.seconds * 0.1) ? `  [OVERRAN its ${CONFIG.seconds} s window by ${r1(row.overrun)} s: the wait is a timer, and the row was too busy to serve it]` : ""));
     if (row.kind === "off") {
       lines.push(`  switched: ${row.applied} → ${row.back}  · state now: ${row.stateAfter}  · state while measured: ${row.stateWhile}`);
       if (row.stateWhile === "active" && row.applied !== "paused")
@@ -608,6 +616,12 @@
       over50: med(key, (row) => row.frames?.over50 ?? null),
       lateMax: med(key, (row) => row.late?.max ?? null),
       mutations: med(key, (row) => row.mutations.total / row.seconds),
+      // max − min of the one number every conclusion rests on. A median of three scores that disagree by 30 points is
+      // arithmetic, not evidence, and the report has to say which one it is.
+      spread: (() => {
+        const list = rowsOf.map((row) => row.cpu?.process).filter((v) => typeof v === "number" && Number.isFinite(v));
+        return list.length > 1 ? Math.max(...list) - Math.min(...list) : 0;
+      })(),
       n: rowsOf.length,
     };
   };
@@ -632,8 +646,16 @@
       if (entry.key === "baseline" || entry.process == null) continue;
       const saving = base.process - entry.process;
       const share = base.process > 0 ? Math.round((saving / base.process) * 100) : null;
+      // Three honesty marks, each from the 2026-12-05 run: a thin row is not a median; a row whose own passes disagree by
+      // more than the baseline's spread is noise, not a saving; and a negative "saving" larger than the whole baseline
+      // means the feature's *off* state was the expensive one — a bug, never a saving, and it must not read as one.
+      const spread = entry.spread;
       const thin = entry.n < passes ? `  [${entry.n}/${passes} passes — not a median, read with care]` : "";
-      lines.push(`  ${String(entry.key).padEnd(20)} ${(saving >= 0 ? "+" : "")}${r1(saving)}% of a core` + (share == null ? "" : `  (${share}% of the baseline)`) + thin);
+      const noisy = base.spread != null && spread != null && spread > Math.max(2, base.spread) && entry.n < 5
+        ? `  [its own passes disagree by ${r1(spread)} points — noise, not a saving]` : "";
+      const inverted = saving < -Math.abs(base.process)
+        ? `  [IMPOSSIBLE: turning this feature OFF costs ${r1(-saving)}% of a core, more than the whole baseline — investigate before believing any other row]` : "";
+      lines.push(`  ${String(entry.key).padEnd(20)} ${(saving >= 0 ? "+" : "")}${r1(saving)}% of a core` + (share == null ? "" : `  (${share}% of the baseline)`) + thin + noisy + inverted);
     }
   }
   // Rows that produced no number at all, with the runtime's own reason for each: otherwise they simply vanish from

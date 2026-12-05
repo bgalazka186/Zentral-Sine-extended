@@ -119,6 +119,11 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 ---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)
 
+**Newest feature-cost run (2026-12-05) is stored and read: `docs/perf-feature-cost-2026-12-05.md`.** Three of its rows
+cannot be a healthy reading — a feature that costs 20× the baseline while it is *suspended*, a 5× outlier averaged away
+by a median of three, and a row that overran its own 12 s window by 4.6 s. They are §14, run in order after the current
+task, and the probe now marks overruns, impossible savings and noisy medians instead of printing them as facts.
+
 ### 1.1 What we measured (owner, 2026-11-29/30; Zen 1.25b, 2560x1440; each run 45 s of the same hover routine unless noted)
 
 Frames are `requestAnimationFrame` deltas. The monitor looks like a 180 Hz one (a clean profile gives 5.6 ms frames).
@@ -1086,6 +1091,26 @@ Note for anyone in a hurry: run `sync-version.cjs --check`, never `--bump`; the 
 pinned at 3.5.1 by the backlog spec and `tests/ow-123-ow-132-backlog.test.cjs` enforces the pin.
 
 
+### 6l.6 Round 11 of the one live paste — the video acceptance line, measured (owner run)
+
+The owner named this test in his own words: a YouTube video playing and **actively watched** must show
+`Active: … · fallback · Source video is visible; native cloning deferred`. That sentence is built at
+`additional/video/controllers/ZentralVideoSidebar.js:1443` from `deps.sourceVisibilityBlocked`, so the paste can check it
+from outside without a new mechanism. Two rows are added to `tools/console/live-check.js`:
+
+| Row | Fails when |
+| :-- | :--- |
+| the status line says what the owner asked it to say | the line exists but any of its three parts is missing — and it prints `active=… fallback=… deferred=…` so a near-match is visible as a near-match |
+| the source's own visibility is what produced that line | the card's sentence and the module's own boolean disagree (`blocked=false` while the card says "Source video is visible") |
+
+`tests/live-check-round11.test.cjs` (5 passed) replays the real file against a fake DOM: the full sentence passes, a
+missing `· fallback` parts fails and names the missing part, a card/module disagreement fails, and the four honest skips
+(no status line, empty status, no current source, no published flag) each report what was missing instead of a pass.
+
+**How to run it:** a YouTube video playing and watched in a Zen tab with Video enabled, then paste
+`tools/console/live-check.js` once. The two round-11 rows are in the same clipboard report as everything else; send it
+whole.
+
 ### 6l.5 The one live paste, for round 9 (owner run)
 
 `tools/console/live-check.js` — **one paste, one clipboard report**, unchanged in how it runs. Round 9 added
@@ -1542,3 +1567,29 @@ or to the safe side (`suspend_hidden_preview` was already default-on).
 | A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | **done** — one-receiver/marker/disposal facts pinned (`tests/video-receiver-processes.test.cjs`, 5 passes) + the read-only paste `tools/console/video-receiver-processes.js`; the observation itself closes on the owner's two runs |
 | A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | **done** — §B and §E corrected, §D's "three places" prediction recorded as corrected (it is two); §10.11 now points at §12 |
 | A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | **done** — `docs/owner-questions-answered.md`: seven answered (Q1, Q3, Q5, Q6, Q7, Q8, Q10), Q2/Q4 open as hardware that blocks nothing, Q9/Q11/Q12–Q15 left alone |
+
+## 14. INVESTIGATIONS the 2026-12-05 feature-cost run demands (next, in this order)
+
+Owner's rule (2026-12-05): *"if anything ever in any performance report like that looks weird add investigation into the
+TODO list as next item after completing current task."* The run is stored verbatim in
+`docs/perf-feature-cost-2026-12-05.md`; each row below names its number and the test that will settle it. Nothing here
+changes a preference: every item is diagnosis first.
+
+| # | what the report says | the question | how it is answered |
+| :-- | :-- | :-- | :-- |
+| **14.1** | `panel-enhancements` **off**: 152 / 174 / 172 % of a core, main thread 43–86 %, a 4388 ms late timer, 863–1226 mutations per 12 s, `browser` at 190–203 % | suspend is supposed to *remove* work. The per-kind list is identical in all three passes (`@data-active` 128–172, `@data-loaded` 126–168, `@data-tab-loaded` 126–168, `@class` 114–158, `@bgalazka-tab-panel-launcher` 114–152), which is a **repeating write loop** with names. | red-first test: with the row suspended, count writes of those five attributes on a 100 ms grid and name the writer. Prime suspect: `ZentralCornerPanels.uc.js:976-978` writes `data-loaded`/`data-tabLoaded`/`data-active` **without comparing first**, and `syncCornerTiles` is re-requested from many places (`ZentralPanels.uc.js:1073, 2458, 3303-3305, 3351, 3492, 3828`). Second: `panel-enhancements` has no suspend hook, so its rAF `syncControls` keeps running while "off" |
+| **14.2** | `boost` **off**, pass 2: **109.9 %** of a core and a **3128 ms** late timer, with **0 mutations**; the other two `boost` rows are 21.4 and 13.8 % with ≤594 ms | a core spent with no DOM work, in only one of three passes — either a real periodic job that a median hides, or a transient that must not be averaged | the probe now marks rows whose passes disagree (§14.6). Then: same row, three more passes, with the per-process list kept — if `browser` is the spender with no mutations, it is main-thread JS, and the same 100 ms-grid writer test as 14.1 applies |
+| **14.3** | `video` **off**: 305–328 ms max frame and 3 frames over 50 ms in passes 2 and 3, **5.6 ms and 0** in pass 1 | three rows of one configuration split 3/0 by a ~300 ms stall. Is it the suspend/resume transition itself, or a job `video` leaves behind? | separate the transition from the window: a row that starts its clock *after* one settle interval on each side, compared with today's. If the stall survives, `ZentralVideoPreview`'s idle timers are the candidates |
+| **14.4** | `panels` row: 6.5 / 4.9 / 5.1 % against an 8.5 % baseline, i.e. the cheapest row in the report | `panels` is always-on and runs the panel maintenance poll; it cannot be *cheaper than the baseline* unless the switch did something the report does not show — or the row is a second baseline | decide once, from one source, whether the row was measured with `panels` suspended (the `applied.suspended: []` block alone does not answer it — see 14.5) |
+| **14.5** | `applied.suspended` is `[]` on the `panels`, `panel-enhancements` and `boost` rows, while `state while measured: suspended` says otherwise | two blocks, two answers. A reader believes the cheaper one | the probe now prints which block means what. If they ever disagree about the same row, the row is **refused**, not reported |
+| **14.6** | `panel-enhancements` rows overran their 12 s window (12.1 s and 16.1 s) | the wait is a `setTimeout`, so a saturated row stretches its own measurement window and changes what is averaged | **done** — `probe-feature-cost.js` flags `[OVERRAN …]`, and `[IMPOSSIBLE …]` / `[its own passes disagree …]` on the cost list; `tests/feature-probe-snippet.test.cjs` (20 passes) replays it |
+| **14.7** | baseline row 1: 21 % of a core, 155 mutations/s; the same row later: 6.2 %, 7.7/s | the first row after a paste measures page load and probe start-up. `settleMs` covers the switch, not the paste | drop or mark the first row as warm-up, and say so in the header |
+| **14.8** | `rss` row: 45 mutations/s against 4.7 baseline (`@value` 72, `@bgalazka-fc-layers` 60, `@bgalazka-folder-colors` 54, `@zsg-group` 48, agenda days 18 each), for ~0 CPU | why is a *suspended* feature writing 45 attributes a second, and is it writing the same values? | same writer test as 14.1; if the values are unchanged, the fix is the comparison, not the feature |
+
+**What is already fixed from this run (14.6, `dcde743`+):** a row that cannot serve its own wait is flagged with its
+overrun; a "saving" larger than the whole baseline is printed as `IMPOSSIBLE` instead of as good news; a row whose own
+passes disagree by more than the baseline spread is marked as noise; and the report says which of its two "suspended"
+blocks is authoritative.
+
+**Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
+passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
