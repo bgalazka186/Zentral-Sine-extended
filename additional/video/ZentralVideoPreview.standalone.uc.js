@@ -7003,6 +7003,7 @@ const __zentralEmbeddedLoader = (function () {
  * Registration: video/ZentralVideoTransport
  * Loaded/created by: additional/video/ZentralVideoPreview.uc.js
  * Returned factory API: bridge; ensureActor; limited; playerQuery; query; releaseBridge
+ * Owned preference: zen.workspace.zentral.post_frame_script_paths (read-only here; docs/frame-script-audit.md §D)
  * Injected deps state/callbacks used: ACTOR; CAPTIONS_PREF; CAPTION_EVENTS_PREF; CHANNEL;
  *   EXPERIMENTAL_FRAME_URI; EXPERIMENT_HELPER_ID; FRAME_URI; MEDIA_EVENTS_PREF;
  *   Services; actorAttempted; actorModuleURI; actorReady; bridges; captionWatch; current; diagnostics;
@@ -7038,6 +7039,9 @@ const __zentralEmbeddedLoader = (function () {
       function actorFailureIsPermanent(error) {
         return /installed file|must resolve|cycle|not installed|ENOENT/i.test(String(error));
       }
+      const FRAME_SCRIPT_PATHS_PREF =
+        "zen.workspace.zentral.post_frame_script_paths";
+
       function ensureActor(options = {}) {
         // Discovery List queries do not require live-renderer authorization.
         // Registration is still lazy when the selected renderer is still-only.
@@ -7280,7 +7284,19 @@ const __zentralEmbeddedLoader = (function () {
       // The frame-script channel is gone from current Gecko: a browser's message manager is
       // undefined there, so `bridge()` throws "Browser frame message manager unavailable".
       // Falling back to it anyway replaced a real actor error with that sentence.
+      // `zen.workspace.zentral.post_frame_script_paths` (docs/frame-script-audit.md §D). Default true: the compatibility
+      // shells stay exactly as they were. `false` makes them *unavailable* instead of merely unreachable -- one door,
+      // asked before any browser is touched, so a build without a message manager costs nothing either way. Read lazily
+      // because a test that fakes `deps.Services` must not need the new getter.
+      function frameScriptPathsEnabled() {
+        try {
+          return deps.Services?.prefs?.getBoolPref(FRAME_SCRIPT_PATHS_PREF, true) !== false;
+        } catch (_) {
+          return true;
+        }
+      }
       function hasFrameChannel(browser) {
+        if (!frameScriptPathsEnabled()) return false;
         try {
           return typeof browser?.messageManager?.loadFrameScript === "function";
         } catch (_) {

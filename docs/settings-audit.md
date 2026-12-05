@@ -5,8 +5,8 @@ deleted, renamed or edited**. Every row is a place to open and check.
 
 | | count |
 | :-- | --: |
-| owner schema rows | 613 |
-| preferences read by code | 276 |
+| owner schema rows | 614 |
+| preferences read by code | 277 |
 | A: read, owned by no schema, not declared external | 27 |
 | B: schema row with no evidence of a read (open each one) | 2 |
 | B (dynamic): leaf name appears, so the key is built at runtime | 97 |

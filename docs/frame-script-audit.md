@@ -11,7 +11,7 @@ A frame script is installed on a `<browser>` through `browser.messageManager.loa
 is `undefined`, so `loadFrameScript` does not exist and `sendAsyncMessage` has nothing to send on. This tree already
 says so in two places of its own:
 
-- `additional/video/controllers/ZentralVideoTransport.js:289-291` — "The frame-script channel is gone from current
+- `additional/video/controllers/ZentralVideoTransport.js:293-295` — "The frame-script channel is gone from current
   Gecko: a browser's message manager is undefined there, so `bridge()` throws 'Browser frame message manager
   unavailable'";
 - `loader/ZentralMediaPlayer.js:10-12` — "the frame-script listener that used to fill this map does not exist on
@@ -40,7 +40,7 @@ and "no transport call needs a message manager". Everything below is the rest of
    remaining branch is dead for the same reason: it can only run when a frame channel exists.
 2. `query()`'s `catch` for `"No content document"` retries through `legacyQuery()` **only if** `hasFrameChannel()` —
    same condition, so on a current build the error is thrown instead of silently replaced. **This is deliberate and
-   must stay**: `ZentralVideoTransport.js:289-291` records that returning the frame-script sentence ("Browser frame
+   must stay**: `ZentralVideoTransport.js:293-295` records that returning the frame-script sentence ("Browser frame
    message manager unavailable") instead of the real actor error was the round-11 confusion.
 
 So: **the actor path is the only live one; the frame path is a compatibility shell that cannot be entered on a build
@@ -58,7 +58,7 @@ were missing from `ACTOR_KINDS`" note at `…Transport.js:321-324` is a bug that
 | frame script payload `ZEN_CSS_FRAME_URI` | built at `:232-296` | yes | the bridge only |
 
 **This is the one place where "dead" has a visible cost the owner may have felt:** on a current build
-`browser.messageManager` is `undefined`, so `ensureZenCssBridge()` returns `null` at `:644`
+`browser.messageManager` is `undefined`, so `ensureZenCssBridge()` returns `null` at `:661`
 (`if (!manager?.loadFrameScript || !manager?.sendAsyncMessage) return null;`) and every caller returns silently. The
 feature it implements — inline CSS applied inside a Zen Internet app panel — therefore **does nothing today**, and no
 line says so. There is no second mechanism in the file (no injected `style`, no `ContentStyles`): the frame script was
@@ -78,7 +78,12 @@ nothing before the owner chooses.
 - `zentral/upstream/*` — upstream code, not ours to audit here.
 - `tests/console/*`, `tools/console/*` — console snippets, not shipped paths.
 
-## D. The one flag this audit proposes
+## D. The one flag this audit proposed — **wired** (`TODO_OPEN_ITEMS.md` §12, after the owner chose option D)
+
+The flag below now exists and is read in the two places this section named (`ZentralVideoTransport.js`,
+`ZentralPanelStyles.uc.js`), with default `true`, so nothing changes on a build that still has a frame channel. §10.9
+proposed it and deliberately did not wire it; the owner then asked for it. `tests/frame-script-gate.test.cjs` (5 passes)
+pins both halves: default behaviour unchanged, and the flag read exactly where it is claimed to gate.
 
 One preference, one meaning, one place it is read:
 

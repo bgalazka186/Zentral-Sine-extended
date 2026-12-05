@@ -3,6 +3,7 @@
  *
  * Purpose: Enumerates owned panel browsers, repairs visible presentation and synchronizes opt-in Zen
  *   Internet styles into panel content.
+ * Owned preference: zen.workspace.zentral.post_frame_script_paths (read-only here; docs/frame-script-audit.md §D).
  * Interaction / execution: Required panel part resumed by ZentralPanels; BrowserIntegrations and
  *   CornerPanels use its browser/style hooks, Audio uses enumeration and SecondaryViews adds browsers.
  * Ownership / failure: Cleanup removes owned style bridges/listeners and cancels first-load jobs via ctx.
@@ -332,6 +333,21 @@
       "userStylesMapping",
     ];
 
+    // `zen.workspace.zentral.post_frame_script_paths` (docs/frame-script-audit.md §D). Default true keeps this bridge
+    // exactly as it is on a build that still exposes a message manager; false refuses before a payload is built. It is a
+    // second door, not a replacement for the capability check: both must say yes.
+    const FRAME_SCRIPT_PATHS_PREF =
+      "zen.workspace.zentral.post_frame_script_paths";
+    function frameScriptPathsEnabled() {
+      try {
+        return (
+          ctx.getPref(FRAME_SCRIPT_PATHS_PREF, true) !== false
+        );
+      } catch (_) {
+        return true;
+      }
+    }
+
     function zenCssEnabled() {
       return (
         !zenCssDisposed &&
@@ -635,6 +651,7 @@
 
     function ensureZenCssBridge(browser, { replace = false } = {}) {
       if (!browser?.isConnected) return null;
+      if (!frameScriptPathsEnabled()) return null;
       let manager;
       try {
         manager = browser.messageManager;

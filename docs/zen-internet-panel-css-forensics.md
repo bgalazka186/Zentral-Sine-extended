@@ -28,11 +28,11 @@ example Messenger/WhatsApp, Gemini, YouTube" — is exactly what the file implem
 | step | where | what it does |
 | :-- | :-- | :-- |
 | read the add-on's storage | `ZentralPanelStyles.uc.js:408-494` (`getZenCssStorage`) | resolves the installed extension by id `{91aa3897-2634-4a8a-9092-279db23a7689}` through `ExtensionParent.GlobalManager`, opens its `storage.local` (`ExtensionStorageIDB.selectBackend`, `ExtensionStorage.get` fallback), and subscribes to its change events |
-| exactly which keys | `:325-333` (`ZEN_CSS_KEYS`) | `styles`, `transparentZenSettings`, `skipThemingList`, `skipForceThemingList`, `fallbackBackgroundList`, `stylesMapping`, `userStylesMapping` — plus per-site `transparentZenSettings.<host>` |
-| pick the site's features | `:498-537` (`matchZenCssFeatures`) | same hostname rules the add-on uses: exact host, `+domain` (subdomain-inclusive), `-domain` (sibling hosts), plain `www.`-stripped suffix, then `stylesMapping` / `userStylesMapping` |
-| build the CSS | `:538-602` (`buildZenCss`) | honours `enableStyling`, `whitelistStyleMode`, `forceStyling`, `skipThemingList`, `skipForceThemingList`, `fallbackBackgroundList`, `disableTransparency` / `disableHover` / `disableFooter` / `disableDarkReader`, per-site feature flags, and the YouTube live-chat exception |
-| hand it to the page | `:87-307` (the frame script in `ZEN_CSS_FRAME_SOURCE`) | injects `<style id="zentral-zen-internet-styles">` into `head`, watches `head`/`documentElement`/`document`, and re-applies when a client-rendered site replaces its `head` |
-| know it worked | content `:234-294` → parent `:692-713` | the content side sends an `ack` with `applied`, `expectedLength`, `injectedLength`, `nativeLength`, `documentURL`; the parent only accepts it for the same sequence, URL and `innerWindowId` |
+| exactly which keys | `:326-334` (`ZEN_CSS_KEYS`) | `styles`, `transparentZenSettings`, `skipThemingList`, `skipForceThemingList`, `fallbackBackgroundList`, `stylesMapping`, `userStylesMapping` — plus per-site `transparentZenSettings.<host>` |
+| pick the site's features | `:514-553` (`matchZenCssFeatures`) | same hostname rules the add-on uses: exact host, `+domain` (subdomain-inclusive), `-domain` (sibling hosts), plain `www.`-stripped suffix, then `stylesMapping` / `userStylesMapping` |
+| build the CSS | `:554-618` (`buildZenCss`) | honours `enableStyling`, `whitelistStyleMode`, `forceStyling`, `skipThemingList`, `skipForceThemingList`, `fallbackBackgroundList`, `disableTransparency` / `disableHover` / `disableFooter` / `disableDarkReader`, per-site feature flags, and the YouTube live-chat exception |
+| hand it to the page | `:88-323` (the frame script in `ZEN_CSS_FRAME_SOURCE`) | injects `<style id="zentral-zen-internet-styles">` into `head`, watches `head`/`documentElement`/`document`, and re-applies when a client-rendered site replaces its `head` |
+| know it worked | content `:250-310` → parent `:708-729` | the content side sends an `ack` with `applied`, `expectedLength`, `injectedLength`, `nativeLength`, `documentURL`; the parent only accepts it for the same sequence, URL and `innerWindowId` |
 
 Three design decisions in that pipeline are not accidental and are worth stating because they shape what "working"
 would even look like:
@@ -72,11 +72,11 @@ which also means the matcher has not drifted away from the add-on as of this che
 
 ### 2.2 The delivery half cannot start on the build the mod is measured against
 
-`ensureZenCssBridge()` needs `browser.messageManager.loadFrameScript` / `sendAsyncMessage` (`:636-644`). On the Zen
+`ensureZenCssBridge()` needs `browser.messageManager.loadFrameScript` / `sendAsyncMessage` (`:652-661`). On the Zen
 build this tree is measured on (`docs/zen-125b-compat-audit.md`: **1.25b, Firefox base 161.0**),
 `browser.messageManager` is `undefined`, so:
 
-- `:644` returns `null`;
+- `:661` returns `null`;
 - all four callers return early — `sendZenCss:739-740`, `updateZenCssBrowser:775-777`, `requestZenCssDocument:829-830`,
   `attachZenInternetPanelBrowser:957`;
 - nothing is logged, because `null` is the designed "this build cannot" answer and the `console.warn` at `:722-725` only
@@ -85,7 +85,7 @@ build this tree is measured on (`docs/zen-125b-compat-audit.md`: **1.25b, Firefo
 That is row B of §10.9, and it is still true. Two consequences are worth adding for this report:
 
 - **The maintenance poll pays for it.** `ZentralPanels.uc.js:2409` calls `repairZenInternetPanelCss(browsers, false)` on
-  every fallback-poll tick while a panel is open. `zenCssBrowserHealthy()` (`:814-826`) is always `false` on this build,
+  every fallback-poll tick while a panel is open. `zenCssBrowserHealthy()` (`:831-843`) is always `false` on this build,
   so every tick calls `requestZenCssDocument()` → a throwaway `ensureZenCssBridge()` → `_bgalazkaZenCssRemotenessHandler`
   already attached → `null`. No listener is leaked (the handler is installed once and removed in
   `detachZenInternetPanelBrowser`), but a preference that cannot work is being polled for as if it can.
@@ -170,17 +170,17 @@ git log --reverse --oneline | head -1                                     →  7
 
 What the *code comments* say about intent is evidence of a different kind — and it is unusually specific:
 
-- `:100-108` tears down an older bridge from "a previous hot-reloaded mod instance", and explicitly keeps a legacy
+- `:116-124` tears down an older bridge from "a previous hot-reloaded mod instance", and explicitly keeps a legacy
   message listener alive because "its DOM listeners *are* removable here" — i.e. someone had already debugged a
   restart/hot-reload failure and knew the channel could not be cleaned up.
-- `:242-250` allows a same-origin URL change during the async storage read so that "a same-document Messenger route
+- `:258-266` allows a same-origin URL change during the async storage read so that "a same-document Messenger route
   change" is not discarded — i.e. someone had already debugged Messenger specifically.
-- `:208-209` observes `documentElement` because "a client-rendered site can replace `<head>` after our
+- `:224-225` observes `documentElement` because "a client-rendered site can replace `<head>` after our
   acknowledgement" — i.e. someone had already debugged a SPA that lost its styles.
-- `:937-955` reinstalls on `DidChangeBrowserRemoteness` **and** `XULFrameLoaderCreated` because "delayed frame scripts
+- `:953-971` reinstalls on `DidChangeBrowserRemoteness` **and** `XULFrameLoaderCreated` because "delayed frame scripts
   are not a reliable substitute for explicitly reinstalling our bridge after that remoteness transition" — i.e.
   someone had already debugged a panel browser whose frame loader was swapped.
-- `:861-890` (`repairVisiblePanelPresentation(true)`) exists because "a remoteness swap landed just after the click"
+- `:878-907` (`repairVisiblePanelPresentation(true)`) exists because "a remoteness swap landed just after the click"
   and "only handles a transition that raced the button itself" — a race that was observed.
 
 Those are not the comments of a design sketch. **The bridge was developed against a live browser, it was repaired
@@ -224,14 +224,14 @@ any more". `TODO_OPEN_ITEMS.md` only mentions it through the §10.9 audit.
 
 Every part the feature needs is present *in this tree*:
 
-- the CSS reader, matcher, builder, sanitiser: present (`:408-604`);
-- the transport: present, and **dead for an environmental reason** (`:636-644`, §2.2);
+- the CSS reader, matcher, builder, sanitiser: present (`:426-620`);
+- the transport: present, and **dead for an environmental reason** (`:652-661`, §2.2);
 - the callers: present (`ZentralPanels.uc.js:2409, 2547, 2633, 2715, 2735`;
   `ZentralSecondaryViews.uc.js:196`; `ZentralPanelToolbar.uc.js:826`);
 - the preference, its schema row, its Settings toggle and its label: present
   (`extension/panels/styling/settings.json:168-172, 195-199`; `ZentralFeatureSettings.js:1086-1097, 2256-2260`;
   generated `preferences.json:4864-4869`);
-- the health check and the manual repair path: present (`:814-826`, `:861-890`, toolbar `:798-828`).
+- the health check and the manual repair path: present (`:831-843`, `:878-907`, toolbar `:798-828`).
 
 Nothing is missing from the repository. The only missing thing is a **capability of the runtime**, and the runtime's
 absence is recorded in this tree in two other places, from two other features, with the same sentence. So (c) is
@@ -312,9 +312,9 @@ The §10.9 audit listed these; this document adds the evidence each one now rest
 
 ## 7. Invariants this document relies on (so a later edit cannot make it wrong silently)
 
-- `ensureZenCssBridge` returns `null`, not a throw, when there is no channel `:636-644`.
+- `ensureZenCssBridge` returns `null`, not a throw, when there is no channel `:652-661`.
 - No second mechanism exists in `ZentralPanelStyles.uc.js`: no `ContentStyles`, no injected sheet, no
   `wrapJSObject`/`contentDocument` path. (`tests/frame-script-audit.test.cjs` asserts this.)
-- The preference defaults to `false` and is read only through `zenCssEnabled()` `:335-341`.
+- The preference defaults to `false` and is read only through `zenCssEnabled()` `:336-342`.
 - The offline sanitiser (`@import` / `url(` / `image-set(`) is not a formality: it is why the bridge never needs the
   network, and it is why a future actor must use the same builder rather than injecting the add-on's CSS verbatim.

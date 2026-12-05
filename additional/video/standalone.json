@@ -208,6 +208,7 @@
       "type": "separator",
       "label": "Shared"
     },
-    "zen.workspace.apps.insta_peek.shortcut"
+    "zen.workspace.apps.insta_peek.shortcut",
+    "zen.workspace.zentral.post_frame_script_paths"
   ]
 }

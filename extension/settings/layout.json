@@ -1559,6 +1559,7 @@
     "zen.workspace.zentral.video_preview.adaptive_detail",
     "zen.workspace.zentral.video_preview.frame_aware_capture",
     "zen.workspace.zentral.video_preview.stop_idle_timer",
+    "zen.workspace.zentral.post_frame_script_paths",
     "zen.workspace.zentral.video_preview.audio_probe_cache",
     "zen.workspace.zentral.video_preview.media_event_hints",
     "zen.workspace.zentral.video_preview.suspend_hidden_preview",

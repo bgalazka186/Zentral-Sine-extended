@@ -66,22 +66,30 @@ test("C: the live channel is a JSWindowActor and is not part of the group", () =
   assert.match(audit, /sendQuery.*not.*sendAsyncMessage|is not\s+`sendAsyncMessage`/, "and explains the difference");
 });
 
-test("D: the proposed flag is not wired yet, and the audit says so", () => {
-  // The flag name is proposed, not read: this commit is diagnosis only.
+test("D: the flag the audit proposed is now wired in the two places it named, and only there", () => {
+  // RULE CHANGED, on the record: `docs/frame-script-audit.md` §D proposed the flag and this test pinned "not wired yet"
+  // while §10.9 was diagnosis only. `TODO_OPEN_ITEMS.md` §12 (and §D itself) then asked for the flag, so the state this
+  // assertion describes is now the opposite one. The guarantee is identical in strength: the flag is read in exactly the
+  // places the audit names, no more and no fewer -- a third reader would mean the flag means two things.
   const flag = "post_frame_script_paths";
   assert.ok(audit.includes(flag), "the audit names the flag");
   const shipped = ["additional/video/controllers/ZentralVideoTransport.js",
     "additional/video/ZentralVideoPreview.uc.js", "extension/panels/styling/ZentralPanelStyles.uc.js"]
     .filter((rel) => read(rel).includes(flag));
-  assert.deepEqual(shipped, [], "no shipped source reads the flag yet: " + shipped.join(", "));
+  assert.deepEqual(shipped.sort(), [
+    "additional/video/controllers/ZentralVideoTransport.js",
+    "extension/panels/styling/ZentralPanelStyles.uc.js",
+  ].sort(), "the flag is read where the audit said it would be: " + shipped.join(", "));
+  // And it is still reversible: nothing was deleted to make the gate work.
+  assert.match(read("additional/video/controllers/ZentralVideoTransport.js"), /function legacyQuery\(/);
 });
 
 test("E: every line reference the audit gives still lands on the code it describes", () => {
   // Spot-check the citations that carry the argument, so a moved line cannot silently make the doc wrong.
   const citations = [
-    ["additional/video/controllers/ZentralVideoTransport.js", 289, /frame-script channel is gone/],
+    ["additional/video/controllers/ZentralVideoTransport.js", 293, /frame-script channel is gone/],
     ["loader/ZentralMediaPlayer.js", 10, /frame-script listener that used to fill this map/],
-    ["extension/panels/styling/ZentralPanelStyles.uc.js", 644, /loadFrameScript/],
+    ["extension/panels/styling/ZentralPanelStyles.uc.js", 661, /loadFrameScript/],
   ];
   for (const [rel, line, pattern] of citations) {
     const lines = read(rel).split("\n");

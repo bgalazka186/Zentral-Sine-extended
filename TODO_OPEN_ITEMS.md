@@ -1265,7 +1265,7 @@ Order is the owner's order. Each block states the approach and what stops it.
   code). **A** video: `bridge()`/`legacyQuery()`/`hasFrameChannel()`, the two frame helpers (~2 300 lines) and the two
   data: URIs — reachable in code, unreachable on a current build because `query()` picks the actor first and both
   fallbacks need `messageManager.loadFrameScript`, which is `undefined` there. **B** extension panels: the Zen Internet
-  CSS bridge returns `null` at `ZentralPanelStyles.uc.js:644` on a current build, so the feature is inert with no line
+  CSS bridge returns `null` at `ZentralPanelStyles.uc.js:661` on a current build, so the feature is inert with no line
   saying so and no second mechanism — that is the row that needs a decision. **C** excluded after checking: the
   JSWindowActor (the live channel; `sendQuery` is not the message manager), `ZentralMediaPlayer`, upstream, console
   snippets. **D** one flag proposed and NOT wired: `zen.workspace.zentral.post_frame_script_paths`.
@@ -1294,7 +1294,7 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **What the evidence says.** The **working half is not broken**: `matchZenCssFeatures` + `buildZenCss` were run against
   the add-on's live `styles.json`/`css-mapping.json` (667 site entries, 2070 features) and produce CSS for all four
   sites the owner named — youtube 14388 chars, whatsapp 5949, messenger 467, gemini 1800. The **delivery half cannot
-  start** on 1.25b: `ensureZenCssBridge` returns `null` at `:644` and all four callers return early, silently
+  start** on 1.25b: `ensureZenCssBridge` returns `null` at `:661` and all four callers return early, silently
   (§2.2 of the report). Two consequences added by this chunk: the panel maintenance poll pays that cost on every tick
   while a panel is open, and `sendZenCss`'s retry task returns `false` after a *successful* send, so on a build that has
   a channel each apply is armed once more than it needs to be (latent, unreachable here, **not fixed**).
