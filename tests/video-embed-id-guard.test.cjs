@@ -54,6 +54,8 @@ function watchEntryWorld() {
       functionSource(preview, "explainEntry") + "\n" + functionSource(preview, "entryDetail") + "\n" +
       // VQ-2.8: the entry's title is built by these two, so the world carries them.
       functionSource(preview, "placeholderTitle") + "\n" + functionSource(preview, "entryTitle") + "\n" +
+      // VQ-2.3: the entry also reads a `t=`/`start=` time.
+      functionSource(preview, "startSecondsFrom") + "\n" +
       functionSource(preview, "watchEntry") + "; return watchEntry; })()",
     { ...sandbox, locals: { watchFailed: sandbox.watchFailed } },
   );

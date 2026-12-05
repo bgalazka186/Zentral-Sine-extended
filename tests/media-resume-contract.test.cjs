@@ -135,4 +135,15 @@ test("1.10: the last seconds and the last 5 % are 'finished', not 'resume here'"
   assert.ok((owner.resumeSeconds?.(CLEAN) ?? 0) > 0, "no duration: the position is kept as before");
 });
 
+test("a saved point beats a link's t=, and t= is used when nothing is stored", () => {
+  // VQ-2.3: where the owner stopped matters more than the author's "start here".
+  const { owner, open, created } = boot();
+  open("https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?autoplay=1&controls=0", 30);
+  assert.match(created.at(-1), /start=30/, "nothing stored: the link's time is used");
+  const lease = open("https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?autoplay=1&controls=0");
+  owner.checkpoint(lease, 300, false, 600);
+  open("https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?autoplay=1&controls=0", 30);
+  assert.match(created.at(-1), /start=300/, "stored: the owner's own place wins over the link: " + created.at(-1));
+});
+
 console.log(`\nmedia-resume-contract (${passed} passed)`);

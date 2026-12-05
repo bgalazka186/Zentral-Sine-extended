@@ -380,6 +380,12 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-2.3** [ME] YouTube parsing: accept `music.youtube.com/watch?v=`. Read `t=` and `start=` (seconds or `1h2m3s`)
   into `entry.startSeconds` and pass it to `openWatch`. A saved resume checkpoint wins over it. `/clip/` gets a reason
   code, not a silent null.
+  **[done 2026-12-05]** `music.youtube.com` was already in the host list (VQ-2.1's key and the entry gate agree on it);
+  the time was the missing half. `startSecondsFrom(url)` reads `t=`/`start=` as seconds (`≤ 86400`) or `1h2m3s`, and the
+  entry carries `startSeconds`. `playWatch` passes `entry.startSeconds` when the caller asked for nothing specific, and
+  `resumeURL` in the loader now gives a STORED point priority over it — the owner's own place beats the author's "start
+  here" — which is a behaviour change in the loader and has its own assertion in `media-resume-contract`.
+  `youtube.com/clip/…` answers `clip`. `tests/video-start-time.test.cjs` (7 passes).
 - **VQ-2.4** [ME] `watch?v=X&list=PL...`: play X only and show the one-line notice "Playlist link: playing this video
   only" until VQ-9 exists. `/playlist?list=` gets a reason code. See also §8 Q16.
 - **VQ-2.5** [ME] Twitch: read `?t=1h2m3s` on VODs. Extend the reserved top-level paths with `dashboard moderator u team

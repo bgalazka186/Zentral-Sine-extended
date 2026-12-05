@@ -7960,7 +7960,11 @@ __zentralShim.register = function (def) {
   function resumeURL(src, start) {
     const key = resumeKey(src);
     if (!key || start === null) return src;
-    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(key);
+    // VQ-2.3: a saved point wins over a link's `t=` — one is where the owner stopped, the other is a suggestion — and
+    // `start` is the fallback only when nothing is stored.
+    const stored = positions.get(key);
+    const seconds = Number.isFinite(stored) && stored > 0 ? stored
+      : Number.isFinite(start) ? Math.max(0, Math.floor(start)) : 0;
     if (!seconds) return src;
     if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
@@ -11898,6 +11902,10 @@ __zentralShim.register = function (def) {
             if (youtube.includes(host) && /^\/(?:@|c\/|user\/|channel\/)/.test(u.pathname))
               return { ok: false, reason: 'channel-page', detail: entryDetail(u) };
           }
+          // VQ-2.3: a YouTube clip (`youtube.com/clip/Ug…`) is a different kind of thing from a video, and the reason
+          // says so rather than "no video id".
+          if (youtube.includes(host) && /^\/clip\//.test(u.pathname))
+            return { ok: false, reason: 'clip', detail: entryDetail(u) };
           const twitch = ['www.twitch.tv','twitch.tv','m.twitch.tv'];
           if (/^(?:clips\.twitch\.tv|www\.clips\.twitch\.tv)$/.test(host))
             return { ok: false, reason: 'clip', detail: entryDetail(u) };
@@ -11926,6 +11934,22 @@ __zentralShim.register = function (def) {
           const given = String(item?.title ?? '').replace(/\s+/g, ' ').trim();
           return given ? given.slice(0, 160) : placeholderTitle(provider, position);
         }
+        // VQ-2.3: "start here" links. `t=` / `start=` take seconds or the 1h2m3s form; anything else is 0, and a time
+        // is never part of a video's identity (the key ignores it).
+        function startSecondsFrom(raw) {
+          let url; try { url = new URL(String(raw ?? '').trim()); } catch (_) { return 0; }
+          const text = (url.searchParams.get('t') || url.searchParams.get('start') || '').trim().toLowerCase();
+          if (!text) return 0;
+          let seconds = 0;
+          if (/^\d{1,6}$/.test(text)) seconds = Number(text);
+          else {
+            const m = /^(?:(\d{1,3})h)?(?:(\d{1,3})m)?(?:(\d{1,3})s)?$/.exec(text);
+            if (!m || !(m[1] || m[2] || m[3])) return 0;
+            seconds = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+          }
+          // A day of video is not a timestamp; treat it as noise rather than seeking past the end.
+          return seconds > 86400 ? 0 : seconds;
+        }
         function watchEntry(item) {
           // VQ-2.7: the decision is `explainEntry`'s, and this function only builds the player URL for a verdict that
           // says yes. One list of hosts, one list of reserved paths, one reason vocabulary.
@@ -11943,7 +11967,9 @@ __zentralShim.register = function (def) {
               + '&parent=player.twitch.tv&autoplay=true';
           if (!src) { watchFailed('bad-id', entryDetail(u)); return null; }
           // The original page, kept for "open the full site" when an embed refuses to play.
-          return { src, url: u.href, title: entryTitle(item, why.key, item?.position) };
+          return { src, url: u.href, title: entryTitle(item, why.key, item?.position),
+            // VQ-2.3: a link that says where to start keeps saying it.
+            startSeconds: Number(item?.startSeconds) || startSecondsFrom(u.href) };
         }
         function unloadWatch() {
           detachTransport();
@@ -13663,7 +13689,9 @@ __zentralShim.register = function (def) {
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title };
           watchControls();
           if (startSeconds === false) return true;
-          return openWatch(entry, startSeconds);
+          // VQ-2.3: an entry can carry its own "start here" time from the link it came from. The loader gives a stored
+          // resume point priority over it, so returning to a video still resumes where the owner stopped.
+          return openWatch(entry, startSeconds === undefined ? entry.startSeconds : startSeconds);
         }
         function openWatch(entry, startSeconds) {
           if (!entry) return false;
@@ -14714,6 +14742,7 @@ __zentralShim.register = function (def) {
             planQueueAdd,
             queueAddNotice,
             queueNoteTitle,
+            startSecondsFrom,
             pushHistory,
             popHistory,
             acceptQueueItems,

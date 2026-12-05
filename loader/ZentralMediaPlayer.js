@@ -53,7 +53,11 @@
   function resumeURL(src, start) {
     const key = resumeKey(src);
     if (!key || start === null) return src;
-    const seconds = Number.isFinite(start) ? Math.max(0, Math.floor(start)) : positions.get(key);
+    // VQ-2.3: a saved point wins over a link's `t=` — one is where the owner stopped, the other is a suggestion — and
+    // `start` is the fallback only when nothing is stored.
+    const stored = positions.get(key);
+    const seconds = Number.isFinite(stored) && stored > 0 ? stored
+      : Number.isFinite(start) ? Math.max(0, Math.floor(start)) : 0;
     if (!seconds) return src;
     if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
