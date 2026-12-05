@@ -195,6 +195,57 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.4: ⤒ moves an entry to play next, without ever starting it", () => {
+  const scope = {
+    watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }, { title: "d" }, { title: "e" }],
+    watchIndex: 1,                 // b is playing
+    listRevision: 0,
+    queueOrderTouched: false,
+    queueUndo: { something: true },
+    queueView: { editing: false, pick: 0 },
+    watchControls: () => {},
+    notifyQueue: (m) => { scope.notice = m; },
+    playWatch: (i) => { scope.played = i; return true; },
+    playQueue: { refresh: () => {} },
+    // The real module hoists this from VQ-6.11's block; the slice below stops before it.
+    queueEntryTitle: (entry) => String(entry?.title || ""),
+    // Without `t` the notify line throws inside a try/catch and the test would assert on a notice that never existed.
+    t: (s) => s,
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.4: PLAY NEXT.", "        // VQ-6.1: REMOVE ONE ENTRY, ") +
+    "\n({ queuePlayNext })", scope);
+
+  // An entry FURTHER DOWN moves up to sit immediately after the playing one.
+  assert.equal(api.queuePlayNext(4), true);
+  assert.deepEqual(scope.watchItems.map(e => e.title), ["a", "b", "e", "c", "d"]);
+  assert.equal(scope.watchIndex, 1, "the playing index is unchanged");
+  assert.equal(scope.watchItems[scope.watchIndex].title, "b", "and still names the playing entry");
+  assert.equal(scope.played, undefined, "⤒ never starts playback");
+  assert.equal(scope.queueOrderTouched, true, "the order is now the owner's");
+  assert.equal(scope.queueUndo, null, "and a stale undo no longer describes this queue");
+  assert.match(String(scope.notice), /next/i, "and it says where the entry went");
+
+  // An entry ABOVE the playing one has to cross the player: the playing entry's index follows it.
+  scope.watchItems = [{ title: "a" }, { title: "b" }, { title: "c" }];
+  scope.watchIndex = 2;        // c is playing
+  api.queuePlayNext(0);        // "a" should become next
+  assert.deepEqual(scope.watchItems.map(e => e.title), ["b", "c", "a"],
+    "the playing entry keeps its player, so it moves with the index, not the entry");
+  assert.equal(scope.watchItems[scope.watchIndex].title, "c", "c is still the playing entry");
+  assert.equal(scope.watchItems[scope.watchIndex + 1].title, "a", "and a is now next");
+
+  // Nonsense is refused, and the active entry has no "play next" of its own.
+  assert.equal(api.queuePlayNext(2), false, "an entry that is already next is not a press that does anything");
+  assert.equal(api.queuePlayNext(9), false, "no such entry");
+  assert.equal(api.queuePlayNext(-1), false);
+  assert.match(file, /dataset\.zvpAction = 'play-next'/, "each row carries its own ⤒");
+  // The press must MOVE the entry. Wiring the same row button to `playWatch` would look identical and skip the video.
+  assert.match(file, /else if \(button\.dataset\.zvpAction === 'play-next'\) queuePlayNext\(index\)/,
+    "and the press moves the entry instead of starting it");
+  assert.match(file, /if \(i !== watchIndex && i !== watchIndex \+ 1\)/, "the row that is already playing or next has no ⤒");
+});
+
 test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts it back exactly", () => {
   const scope = {
     watchItems: [

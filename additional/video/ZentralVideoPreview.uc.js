@@ -3913,6 +3913,31 @@
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.4: PLAY NEXT. One press on a row puts that entry immediately after the one playing, which is the only
+        // queue edit that is about the NEXT few minutes rather than the order of the whole list. It never starts
+        // playback: the owner asked to move a title, not to skip the current one.
+        //
+        // The playing entry is tracked by IDENTITY, not by number. An entry dragged up from above the player has to cross
+        // it, and a bare "insert at watchIndex + 1" would silently move the player onto a different video.
+        function queuePlayNext(index) {
+          if (!watchItems.length || !(index >= 0) || index >= watchItems.length) return false;
+          if (index === watchIndex) return false;              // the playing entry is already playing
+          const target = watchIndex + 1;
+          if (index === target) return false;                  // already next: nothing to do, and no false notice
+          const playing = watchItems[watchIndex];
+          const [entry] = watchItems.splice(index, 1);
+          // Where the player ended up after the removal (it shifts by one when the entry came from above it).
+          const playingAt = watchItems.indexOf(playing);
+          watchIndex = playingAt >= 0 ? playingAt : 0;
+          watchItems.splice(Math.min(watchIndex + 1, watchItems.length), 0, entry);
+          // A hand edit makes the order the owner's, and a pending undo no longer describes this queue.
+          queueOrderTouched = true; queueUndo = null;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          try { notifyQueue(`${t("Play next")}: ${queueEntryTitle(entry)}`); } catch (_) {}
+          return true;
+        }
         // VQ-6.1: REMOVE ONE ENTRY, with five seconds to change your mind. The remove is immediate (a list that only
         // shrinks after a timeout feels broken), and the undo is a single slot: a second remove replaces the offer rather
         // than stacking two, because two undos fighting over one array is how entries reappear in the wrong place.
@@ -5744,6 +5769,18 @@
                 remove.dataset.zvpIndex = String(i);
                 remove.title = t("Remove from the queue");
                 remove.setAttribute('aria-label', remove.title);
+                // VQ-6.4: ⤒ on every row except the one already playing or already next — a button that would change
+                // nothing is a button that lies.
+                if (i !== watchIndex && i !== watchIndex + 1) {
+                  const playNext = document.createElement('button');
+                  playNext.type = 'button';
+                  playNext.textContent = '⤒';
+                  playNext.dataset.zvpAction = 'play-next';
+                  playNext.dataset.zvpIndex = String(i);
+                  playNext.title = t("Play next");
+                  playNext.setAttribute('aria-label', playNext.title);
+                  line.append(playNext);
+                }
                 line.append(name, remove);
                 rows.append(line);
               }
@@ -5998,10 +6035,13 @@
           // VQ-6.1: ONE listener on the container, not one per rebuilt row -- the rows are recreated whenever the list
           // changes, and a listener per row would accumulate a closure for every entry ever shown.
           ui.removeRows.addEventListener('click', (event) => {
-            const button = event.target?.closest?.('button[data-zvp-action="remove"]');
+            // One listener for both per-row actions: the container is rebuilt whenever the list changes.
+            const button = event.target?.closest?.('button[data-zvp-action]');
             if (!button) return;
             const index = Number(button.dataset.zvpIndex);
-            if (Number.isInteger(index)) queueRemoveEntry(index);
+            if (!Number.isInteger(index)) return;
+            if (button.dataset.zvpAction === 'remove') queueRemoveEntry(index);
+            else if (button.dataset.zvpAction === 'play-next') queuePlayNext(index);
           });
           mark.addEventListener('click', () => queueView.mark());
           shuffle.addEventListener('click', shuffleUpcoming);

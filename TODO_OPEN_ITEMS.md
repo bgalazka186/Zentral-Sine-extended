@@ -857,7 +857,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   entry is cleared, red when the toggle cannot turn the filter back on.
 - **VQ-6.3** [ME] Drag and drop reorder with pointer events. ↑ ↓ stay. A drag never starts playback. The active entry
   keeps its player and position (the same invariant as `queueMove`).
-- **VQ-6.4** [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.
+- **VQ-6.4** [done 2026-12-06] [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.
+  **Done:** `queuePlayNext(index)` removes the entry and re-inserts it at `watchIndex + 1`, tracking the playing entry by
+  IDENTITY (`watchItems.indexOf(playing)`) rather than by number — the case that matters is an entry from ABOVE the
+  player, which makes the index shift, and a bare insert would move the player onto a different video. It never calls
+  `playWatch` (the press moves a title, not skips the current one), marks `queueOrderTouched`, clears a stale
+  `queueUndo` and says where the entry went. The row already playing or already next gets no ⤒. Rows share VQ-6.1's
+  delegated listener. `tests/video-skip-failed.test.cjs` is 15 passes; red when the playing entry is tracked by number
+  and red when the press is wired to `playWatch` instead of the move.
 - **VQ-6.5** [ME] "Add from clipboard" ＋ icon: reads the clipboard on click, accepts many URLs, one per line, reports
   skipped ones. Resolves the playlist-add question in §8 (Q16, Q17).
 - **VQ-6.6** [ME] A filter box appears when the list has more than 12 items. It filters by title and does not change play
