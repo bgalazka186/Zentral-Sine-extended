@@ -2753,16 +2753,26 @@
     // A bare address becomes the embed on its own line (nothing else can carry the brackets). Everything the reader
     // may show as a link is covered, which matters: the previous version only handled the first two shapes and gave up
     // silently on a bare address, on a line with an earlier `[`, and on a second link on the same line.
-    function noteWatchEntries(body, opts = {}) {
+    // VQ-1.5: a parsed note is a tree, but nothing forbids a node from reaching itself (a transclusion, a callout
+    // whose child is its own object). Without these two the walk below recurses until the stack ends, which in the
+    // Notes pane is a freeze rather than an error. 64 is far past any real nesting and still a finishing bound.
+    const MAX_NOTE_WALK_DEPTH = 64;
+    // The walk itself, over blocks: separate from the parser so a test can hand it a cyclic tree directly
+    // (a fake parser cannot reach a closure, and a test that cannot make a cycle cannot prove the guard).
+    function collectNoteEmbeds(blocks) {
       const entries = [];
+      const visited = new WeakSet();
       // VQ-1.4: the document position of each embed, so `noteQueueEntries` can merge it with the list lines in
-      // reading order. `depth` counts top-level blocks only; a nested node gets its parent's position.
+      // reading order. `order` is the top-level block index; a nested node gets its parent's position.
       let cursor = 0;
-      function visit(node, order) {
+      function visit(node, order, depth) {
         if (!node || typeof node !== "object") return;
+        if (typeof depth === "number" && depth > MAX_NOTE_WALK_DEPTH) return;
+        if (visited.has(node)) return;
+        visited.add(node);
         let here = order;
         if (here === undefined && Array.isArray(node)) {
-          for (const child of node) { visit(child, cursor); cursor += 1; }
+          for (const child of node) { visit(child, cursor, 0); cursor += 1; }
           return;
         }
         if (node.t === "youtube") {
@@ -2773,10 +2783,13 @@
         } else if (node.t === "embed") {
           const spec = parseEmbedTarget(node.target);
           if (spec?.youtube || spec?.twitch) entries.push({ url: spec.target, title: spec.twitch?.label || "YouTube video", blockIndex: here ?? 0 });
-        } else for (const child of Object.values(node)) visit(child, here);
+        } else for (const child of Object.values(node)) visit(child, here, (typeof depth === "number" ? depth : 0) + 1);
       }
-      visit(parseBlocks(hideFrontMatter(body), false, opts));
+      visit(blocks);
       return entries;
+    }
+    function noteWatchEntries(body, opts = {}) {
+      return collectNoteEmbeds(parseBlocks(hideFrontMatter(body), false, opts));
     }
     // VQ-1.4: ONE queue for one note. `noteWatchEntries` (the parsed tree) and `playlistNoteEntries` (the lines)
     // each understood half of a note, so the two menu rows started two different queues from the same note, and
@@ -17551,7 +17564,7 @@
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        noteWatchEntries, noteQueueEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, collectNoteEmbeds, noteQueueEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,

@@ -177,6 +177,11 @@ finished work and reports bugs himself.
   fallback until VQ-2.8/VQ-7.3.
 - **VQ-1.5** [ME] `noteWatchEntries` walks the parsed note with `Object.values()` and no guard. Add a visited Set and a
   depth cap of 64. Test with a synthetic cyclic node.
+  **[done 2026-12-05]** The walk is now `collectNoteEmbeds(blocks)` — its own function, so a test can hand it a cycle
+  directly (a fake parser cannot reach a closure, which is why the first attempt at this test proved nothing). One
+  `WeakSet` keyed on the node, one `MAX_NOTE_WALK_DEPTH = 64`. `tests/notes-walk-guard.test.cjs` (6 passes): a self-
+  containing node returns; a video inside a cycle is found **once**; a 200-deep chain of distinct objects stops at the
+  cap; 20 levels still plays. `noteWatchEntries(body)` is now one line over it, so both menu paths get the guard.
 - **VQ-1.6** [ME] Cap a queue at 200 entries (named constant). Notice "Only the first 200 were queued".
 - **VQ-1.7** [ME] When `start()` drops items, show ONE notice "N of M cannot be played" instead of only a console line.
   Keep the console line. Needs the reason codes from VQ-2.7, so implement after it.
