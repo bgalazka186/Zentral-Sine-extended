@@ -125,9 +125,12 @@ const items = [
   assert.match(listener, /reason = "nothing-playable"/, "and the refusal, with a reason");
   assert.match(listener, /reason = "write-failed"/, "including a failed write");
 
-  const play = notes.slice(notes.indexOf("// 2.3b: a playlist saved in this note is a queue again"),
-    notes.indexOf("// 2.3b: a playlist saved in this note is a queue again") + 700);
-  assert.match(play, /playlistNoteEntries\(n\.body\)/, "and a saved playlist is offered back to the player");
+  // VQ-1.4 replaced the two readers with one (`noteQueueEntries`), so the row a saved playlist is offered under is
+  // now fed by the same read as "Play embeds in Video". The claim this test makes is unchanged: the row exists and
+  // it is fed by a reader that reads the note's own body.
+  const play = notes.slice(notes.indexOf("const queue = window.ZentralVideoPreview?.watchQueue;"),
+    notes.indexOf("return noteHeader.length ? [...noteHeader, ...items] : items;"));
+  assert.match(play, /noteQueueEntries\(n\.body/, "and a saved playlist is offered back to the player");
   assert.match(play, /Play this playlist in Video/);
   console.log("ok - both ends of the seam exist and neither assumes the other succeeded");
 }

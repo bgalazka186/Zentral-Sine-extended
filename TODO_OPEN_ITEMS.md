@@ -168,6 +168,13 @@ finished work and reports bugs himself.
 - **VQ-1.4** [ME] "Play embeds in Video" (`noteWatchEntries`) and "Play this note in Video" (`playlistNoteEntries`) must
   give the same queue for the same note. One function `noteQueueEntries(body)` returns list lines plus embeds in document
   order, deduplicated. Both menu entries call it. Test: one note, both paths, equal result.
+  **[done 2026-12-05]** `noteQueueEntries(body, opts)` merges the line reader and the tree reader by document
+  position (a list entry by its line, an embed by its top-level block index), de-duplicated by address, and the note
+  menu now reads the body ONCE and both rows start that one queue. The tree walk records `blockIndex`, which is also
+  what VQ-1.5's guard will use. Published on the module's own test seam. `tests/notes-one-queue.test.cjs` (7 passes,
+  red first — the function did not exist). Two honest notes: de-duplication is by address, so `youtu.be/X` and
+  `watch?v=X` stay two entries until VQ-2.2's canonical key; and an unlabelled embed keeps the existing "Video"
+  fallback until VQ-2.8/VQ-7.3.
 - **VQ-1.5** [ME] `noteWatchEntries` walks the parsed note with `Object.values()` and no guard. Add a visited Set and a
   depth cap of 64. Test with a synthetic cyclic node.
 - **VQ-1.6** [ME] Cap a queue at 200 entries (named constant). Notice "Only the first 200 were queued".

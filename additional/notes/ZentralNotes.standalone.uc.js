@@ -17227,20 +17227,77 @@ __zentralShim.register = function (def) {
     // silently on a bare address, on a line with an earlier `[`, and on a second link on the same line.
     function noteWatchEntries(body, opts = {}) {
       const entries = [];
-      function visit(node) {
+      // VQ-1.4: the document position of each embed, so `noteQueueEntries` can merge it with the list lines in
+      // reading order. `depth` counts top-level blocks only; a nested node gets its parent's position.
+      let cursor = 0;
+      function visit(node, order) {
         if (!node || typeof node !== "object") return;
+        let here = order;
+        if (here === undefined && Array.isArray(node)) {
+          for (const child of node) { visit(child, cursor); cursor += 1; }
+          return;
+        }
         if (node.t === "youtube") {
           const t = node.twitch;
           entries.push({ title: node.alt || t?.label || "YouTube video", url: t
             ? "https://www.twitch.tv/" + (t.channel || "videos/" + t.video)
-            : "https://youtu.be/" + node.videoId });
+            : "https://youtu.be/" + node.videoId, blockIndex: here ?? 0 });
         } else if (node.t === "embed") {
           const spec = parseEmbedTarget(node.target);
-          if (spec?.youtube || spec?.twitch) entries.push({ url: spec.target, title: spec.twitch?.label || "YouTube video" });
-        } else for (const child of Object.values(node)) visit(child);
+          if (spec?.youtube || spec?.twitch) entries.push({ url: spec.target, title: spec.twitch?.label || "YouTube video", blockIndex: here ?? 0 });
+        } else for (const child of Object.values(node)) visit(child, here);
       }
       visit(parseBlocks(hideFrontMatter(body), false, opts));
       return entries;
+    }
+    // VQ-1.4: ONE queue for one note. `noteWatchEntries` (the parsed tree) and `playlistNoteEntries` (the lines)
+    // each understood half of a note, so the two menu rows started two different queues from the same note, and
+    // which row the owner picked decided which half he lost. This returns both kinds once each, in the order a
+    // person reads the note, so the note has one queue no matter which row started it.
+    function noteQueueEntries(body, opts = {}) {
+      const reads = { ...(opts || {}) };
+      delete reads.title;
+      delete reads.at;
+      const list = playlistNoteEntries(body);
+      const embeds = noteWatchEntries(body, reads);
+      if (!embeds.length) return list;
+      if (!list.length) return embeds;
+      // A list entry is placed by the line it was written on; an embed by its top-level block index. Both readers
+      // see the same body, so this is a merge of two views of one document, not a third parse of it.
+      const lines = String(body || "").split(/\r?\n/);
+      const lineOf = new Map();
+      for (let i = 0; i < lines.length; i += 1) {
+        const m = PLAYLIST_LINE_RE.exec(lines[i]);
+        const url = m && (m[2] || m[3] || m[4] || "").trim();
+        if (url && !lineOf.has(url)) lineOf.set(url, i);
+      }
+      // Every list line knows its line number; the embed reader knows its block index. A block index is translated
+      // to a line by counting the blank-line-separated blocks the parser produces, which is the same split it used.
+      const blockStarts = [];
+      let inBlock = false;
+      for (let i = 0; i < lines.length; i += 1) {
+        const blank = !lines[i].trim();
+        if (!blank && !inBlock) { blockStarts.push(i); inBlock = true; }
+        else if (blank) inBlock = false;
+      }
+      // A fenced block or a list is one block to the parser but many lines here, so the mapping is a best effort:
+      // when it cannot be trusted, the list lines that follow the last embed keep their own order after it.
+      const blockLine = (index) => (index < blockStarts.length ? blockStarts[index] : Number.MAX_SAFE_INTEGER);
+      const placed = [];
+      for (const entry of list) placed.push({ at: lineOf.get(entry.url) ?? Number.MAX_SAFE_INTEGER, entry });
+      for (const embed of embeds) placed.push({ at: blockLine(embed.blockIndex), entry: embed });
+      // Stable sort by position: two things on the same line keep the order they were pushed in, and the list is
+      // pushed first, so a line and an embed that land on the same position read in the note's own order.
+      placed.forEach((item, i) => { item.seq = i; });
+      placed.sort((a, b) => (a.at - b.at) || (a.seq - b.seq));
+      const seen = new Set();
+      const out = [];
+      for (const { entry } of placed) {
+        if (!entry?.url || seen.has(entry.url)) continue;
+        seen.add(entry.url);
+        out.push(entry);
+      }
+      return out;
     }
     // 2.3b: a QUEUE into a note. The owner: "also make the playlist into a note". A note is the
     // one place that survives a restart, so a queue that is worth keeping must be writable as
@@ -31966,7 +32023,7 @@ __zentralShim.register = function (def) {
         DOCK_MODES, cleanDockMode, hoverStripPx, hoverTiming, hoverMayClose, HOVER_CLOSE_GRACE_MS, SHARED_TURN_WAIT_MS, STARTUP_TURN_WAIT_MS,
         makeId, parseNoteText, noteFromFile, serializeNote, titleOf, snippetOf, leadingFrontMatter, hideFrontMatter, parseForeignMeta, frontPills, MAX_FOREIGN_CHARS,
         wordCount, counterText, TEMPLATE_FOLDER, BUILTIN_TEMPLATES, templateNeedsTitle, applyTemplate, templateChoices, findBrokenLinks, unlinkBroken, addBacklink, CAPTURE_FORMATS, cleanCaptureFormat, captureLine, insertLineAt, DEMO_NOTES, DEMO_NOTE_COLORS, demoNoteColorPlan, DEMO_FOLDER, DEMO_WHERE_NOTE_ID, DEMO_CALENDAR_NOTE_ID, buildCalendarDemoBody, buildWhereDemoBody, SHOWCASE_NOTE_ID, buildShowcaseNote, demoTitle, labelSummary, inlineTags, noteTags, tagSummary, NOTE_COLORS, HIGHLIGHT_COLORS, spellcheckOn, SPELL_MAX_SUGGESTIONS, wordRangeAtOffset, replaceWordRange, cleanSpellLanguages, toggleSpellLanguage, formatSpellLanguageLabel, collectSpellSuggestions, buildEditorSpellMenuModel, outlineItems, TOC_PILL_MODES, cleanTocPill, tocPillShown, scrolledHeading, stripModel, READ_WPM, trashPlan, trashBanner, cleanTrashDays, safeFileName, createAutosaver, parseInline, parseBlocks, parseEmbedTarget, parseYouTubeUrl, parseTwitchUrl, parseMediaEmbed, parseVideoAssetLink,
-        noteWatchEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
+        noteWatchEntries, noteQueueEntries, playlistNoteBody, playlistNoteEntries, mediaEmbedLine, findMediaLinkSpan, planMediaEmbedEdit, sniffVideoMime, trailingBlockId, findBlockById, selectTransclusionBlocks,
         makeFolderUid, ensureFolderUids, cleanSidebarLabelRoads, setSidebarTabLabel, isBrowserPendingLabel, needsLabelRepair, restoreSidebarTabLabel, setNotesTabIcon, setAgendaTabIcon, notesTabColor, applyNotesFolderStyle, notesFolderIcon, resolveFolderVisual, FOLDER_STYLE, FOLDER_BEHAVIOR_OPTIONS, folderColorPresets, dedupeNotesRoots, retireNotesFolder, TINT_HEX, ZEN_TINT_DEFAULT, ZEN_FOLDER_VARS, folderTint, folderZenVars, NOTES_ZEN_ROOT_ID, notesSubId, notesKeyFromId, adoptNotesSubfolders, noteFaviconUri, agendaFaviconUri, sharedProjectionPlan, SPACE_MODES, cleanSpaceMode, SPACES_DIR, SPACE_REGISTRY_FILE, SPACE_SHARES_FILE, cleanWorkspaceId, workspaceDirKey, readZenWorkspaces, resolveActiveWorkspaceIdentity, cleanSpaceRegistry, reconcileSpaceRegistry, cleanShareTargets, cleanShareRecord, cleanSpaceShares, mergeSpaceShares, isSharedWithSpace, planSpaceSharesForSpace, resolveSpaceStorageTarget, canShareCalendarItemWithoutNote, planRootDedupe, FOLDER_COLORS, cleanFolderColor, cleanFolderIcon, FOLDER_PARTS, cleanFolderParts, serializeFolderParts, parseFolderParts, cleanFolderOpacity, serializeFolderOpacity, parseFolderOpacity, folderPartsStyle, FALLBACK_FOLDER_COLOR_PRESETS, cleanHex, colorHex, parseQuickColors, addQuickColor, cleanNoteColor, cleanHighlightColor, QUICK_COLORS_MAX, FOLDER_UID_RE, wrapSelection, ARM_TOOLS, armPending, armedTypeEdit, toggleLinePrefix, continueList, toggleCheckboxLine, toggleTableBox, splitRowSpans, cleanStyle, htmlInline, parseHtmlBlock, TASK_STATUSES, TASK_PICKER, TASK_EXTENDED, isExtendedTaskStatus, TASK_CYCLE, setLineTaskStatus, cycleTaskStatus, setTaskStatus, setHeadingLevel, insertRule, nestLines, toggleCalloutOption,
         diffSigs, blockSig, exportHtml, exportText, uniqueFileNames, EXPORT_FORMATS, assetRefs, exportZipEntries,
         bytesToBase64, dataUri, inlinePagePictures, selfContainedHtml, printPageHtml, pagePlaceholder,
@@ -44919,15 +44976,14 @@ __zentralShim.register = function (def) {
           }
         }
         const queue = window.ZentralVideoPreview?.watchQueue;
-        if (queue && !n.trashed && n.body.includes("!")) {
-          const entries = noteWatchEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
-          if (entries.length) items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(entries, { autoplay: true }) });
-        }
-        // 2.3b: a playlist saved in this note is a queue again, in the order it was written.
-        // `playlistNoteEntries` reads only the allow-listed addresses, so a hand-edited list is
-        // still a list of playable things (or it is not offered at all).
+        // VQ-1.4: ONE reader for this note, read ONCE. The two rows used to call two different readers, so a note
+        // with both a list and an embed gave two different queues and the row decided which half was lost. Now both
+        // rows offer the same queue; the labels stay, because they answer different questions ("everything media in
+        // this note" and "this note's saved list"). A note whose only content is a list still gets the playlist row.
         if (queue && !n.trashed) {
-          const queued = playlistNoteEntries(n.body);
+          const queued = noteQueueEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
+          if (queued.length)
+            items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(queued, { autoplay: true }) });
           if (queued.length > 1)
             items.unshift({ icon: "play", label: "Play this playlist in Video", action: () => queue.start(queued, { autoplay: true }) });
         }
