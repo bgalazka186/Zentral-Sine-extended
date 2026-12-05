@@ -11,6 +11,7 @@ when the ordering rules below are broken.
    elements the one added **later** is on top. Top-layer users in this mod:
 
    - `additional/notes/ZentralNotes.uc.js`: Notes standalone card, Calendar Big Picture popup & Agenda action toast: popover="manual" (Notes card only WHILE Notes has focus; Big Picture while calendar is expanded; toast shown on headless Agenda actions)
+   - `additional/video/ZentralVideoPreview.uc.js`: uses showPopover()
    - `additional/video/controllers/ZentralVideoEnlarge.js`: Big Preview: popover="manual", shown with showPopover() while enlarged
    - `loader/ZentralRuntime.js`: Shared sidebar hover card engine (createSidebarHoverCard, copied verbatim to ZentralStandaloneShim.js): used by RSS, Notes, and Agenda cards; popover="manual", re-shown on every show so it sits above Big Preview
 
@@ -126,12 +127,12 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 825 | 20 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-controls` |
 | additional/video/ZentralVideoPreview.css | 863 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
 | additional/video/ZentralVideoPreview.css | 1081 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
-| additional/video/ZentralVideoPreview.css | 1309 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
-| additional/video/ZentralVideoPreview.css | 1313 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1324 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1355 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
-| additional/video/ZentralVideoPreview.css | 1410 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1452 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1321 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
+| additional/video/ZentralVideoPreview.css | 1325 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
+| additional/video/ZentralVideoPreview.css | 1336 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1367 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
+| additional/video/ZentralVideoPreview.css | 1422 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1464 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 422 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

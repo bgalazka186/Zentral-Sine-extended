@@ -4851,6 +4851,38 @@
           }, true);
           return true;
         }
+        // VQ-3b.1 (owner report): THE BIG CARD MUST NOT WEAR THE CHROME'S STATE.
+        //
+        // `playWatch()` mounts the card with `box.after(watchCard)` -- inside the Zen sidebar, in the browser window's
+        // own document. The `<browser>` therefore paints in that document's stacking and painting contexts, so a
+        // translucency rule for an unfocused window, a `filter`, an `opacity` transition while a panel slides, or a
+        // `transform` on any ancestor reaches the video. Zentral's own panels are styled that way on purpose
+        // (`ZentralPanels.css:324-327`, `ZentralBrowserIntegrations.css:680`), so this is a real path, not a worry.
+        //
+        // The card is NOT moved: it keeps its parent, its lease, its observers and its geometry maths. Instead its own
+        // surface goes into the browser's TOP LAYER while it is enlarged -- the one place in this document that no
+        // ancestor's `opacity`, `filter` or `transform` and no `overflow:hidden` can reach. The top layer's stacking
+        // context is the card's now, which is exactly "big view is its own surface". The CSS then pins the three
+        // properties per-property (`revert`, never `inherit`) so an ancestor that does reach it still cannot dim it.
+        //
+        // `popover` is set even when `showPopover` is missing or throws: in this window the attribute is what places an
+        // element in the top layer, and a browser without the method simply keeps today's fixed-element behaviour --
+        // which is why neither branch is treated as a failure.
+        function queueTopLayer(on) {
+          const card = watchCard;
+          if (!card) return false;
+          if (on) {
+            if (card.getAttribute("popover") === "manual") return false;
+            try { card.setAttribute("popover", "manual"); } catch (_) { return false; }
+            try { if (typeof card.showPopover === "function" && !card.matches(":popover-open")) card.showPopover(); } catch (_) {}
+            return true;
+          }
+          const was = card.hasAttribute("popover");
+          try { if (typeof card.hidePopover === "function" && card.matches(":popover-open")) card.hidePopover(); } catch (_) {}
+          try { card.removeAttribute("popover"); } catch (_) {}
+          return was;
+        }
+        function setQueueTopLayer(on) { return queueTopLayer(!!on); }
         function setQueueBig(on) {
           const card = watchCard;
           if (!card || disposed) return false;
@@ -4874,6 +4906,9 @@
             return true;
           }
           card.toggleAttribute("data-enlarged", big);
+          // VQ-3b.1: the surface enters the top layer WITH the big view, and leaves with it. Before the geometry code,
+          // so the window is measured and placed in the context it will be drawn in.
+          setQueueTopLayer(big);
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
           if (big) {

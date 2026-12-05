@@ -43,7 +43,7 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 // ---- 2. the queue's big view no longer hands the picture to the clone ------------------------
 {
   const at = card.indexOf('function setQueueBig(on)');
-  const body = card.slice(at, at + 1200);
+  const body = card.slice(at, at + 3000);
   assert.match(body, /if \(!watchBrowser && enterBigPreview\(\)\)/,
     'the clone path is only for a queue with no embed: otherwise the embed is the big view');
   ok('clicking Big with an embed playing enlarges the embed, not a hidden preview card');
@@ -53,7 +53,7 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 {
   // Closed on the way in, closed on teardown, and CSS cannot show it there at all.
   const at = card.indexOf('function setQueueBig(on)');
-  const body = card.slice(at, at + 2200);
+  const body = card.slice(at, at + 3600);
   assert.match(body, /playQueue\?\.close\(\)/, 'the panel is closed when the card enlarges');
   // Three places leave the big view, and all three matter: the playlist view's own destroy,
   // the card teardown, and the back button in the playlist panel.

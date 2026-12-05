@@ -1260,6 +1260,18 @@
   box-shadow: 0 12px 40px #0009 !important; clip-path: none !important;
   background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor))) !important;
 }
+/* VQ-3b.1 (owner report: the big view "reacts to … semi transparency when unfocused"). The card is enlarged into the
+   browser's top layer by `setQueueTopLayer()` (an attribute + showPopover), which is what takes it out of the chrome
+   document's stacking context. These rules are the second half: per-property `revert` means "the UA value", so even a
+   selector that does reach this element cannot pass an ancestor's opacity/filter/transform through. `revert`, never
+   `inherit`: inherit is the mechanism of the bug. `margin:0` cancels the UA popover rule, or a dragged window would be
+   re-centred by the browser's own stylesheet. */
+#zentral-video-watch-queue[data-enlarged][popover] {
+  opacity: revert; filter: revert; transform: revert;
+  /* The UA's popover rule is `inset:0; margin:auto`: with it, a dragged window would be held by right/bottom too. The
+     card's own left/top/width/height (the `[data-enlarged]` rules below, !important) then place it alone. */
+  inset: auto; margin: 0;
+}
 /* A placed window overrides the centre-of-screen default completely: no transform, no 50 %. */
 #zentral-video-watch-queue[data-enlarged][data-big-moved] {
   left: var(--zvp-big-x, 8px) !important; top: var(--zvp-big-y, 8px) !important;

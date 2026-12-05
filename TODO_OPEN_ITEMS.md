@@ -681,7 +681,7 @@ Both are one subject: the big card is a `<browser>` **inside the browser window'
 chrome does to that document happens to the video too. The two items are ordered so the second (fullscreen) is built on
 a card that is no longer inheriting chrome effects.
 
-- **VQ-3b.1** [ME] **The big card must not inherit the chrome document's effects.** `#zentral-video-watch-queue` is
+- **VQ-3b.1** [done 2026-12-06] [ME] **The big card must not inherit the chrome document's effects.** `#zentral-video-watch-queue` is
   appended by `box.after(watchCard)` (`ZentralVideoPreview.uc.js` ~5702) into the same parent as the sidebar card, so a
   rule written for that ancestor for another reason reaches the embed: an `opacity` or `filter` on an ancestor makes the
   `<browser>` render through an offscreen surface (the "semi transparent when unfocused" report), a `transform` or
@@ -694,6 +694,19 @@ a card that is no longer inheriting chrome effects.
   (`:root`, `.zen-*`, `#navigator-toolbox`, `#tabbrowser-tabbox`) styles the card at all. Then one live check in
   `tools/console/embed-geometry.js` (already reads the card's box) records `getComputedStyle` for those five properties
   on the card and on its ancestors, so the owner's paste can show the one that is not neutral.
+
+  **Done 2026-12-06, and the placement claim was half wrong — corrected here so the next reader does not inherit it.**
+  The card's parent is `#zentral-video-preview`'s parent, i.e. the Zen sidebar element (`box.after(watchCard)`,
+  `:5702`), not `documentElement` — and that is precisely why an ancestor's `opacity`/`filter`/`transform` reaches the
+  `<browser>`: `ZentralPanels.css:324-327` and `ZentralBrowserIntegrations.css:680` style Zentral's own panels that way
+  for translucency. The card is **not moved** (lease, observers, geometry all stay); `setQueueTopLayer()` puts the card's
+  own surface into the browser's top layer while enlarged (`popover="manual"` + `showPopover`, attribute set even when
+  the method is missing or throws, so a build without it keeps the fixed-element behaviour instead of failing), and the
+  CSS pins `opacity`/`filter`/`transform` to `revert` — never `inherit`, which is the mechanism of the bug — plus
+  `inset:auto; margin:0` so the UA's popover rule cannot re-centre a dragged window.
+  `tests/video-big-view-top-layer.test.cjs` (5 passes, red when `setQueueTopLayer(big)` is removed).
+  `tests/big-view-paths.test.cjs` read `setQueueBig` by a fixed 2200-character window and went red purely because the
+  comment grew; widened to 3600 and noted. z-map regenerated (top-layer user count 3 → 4).
 - **VQ-3b.2** [ME] **"Reloads" must be counted before they are claimed.** A `<browser>` reloads when something calls
   `loadURI` on it, when its remoteness changes, or when the element is re-created; the card itself never rebuilds the
   browser while the queue is alive (`openWatch` is the only creator). The suspects are the chrome's own re-layout paths
