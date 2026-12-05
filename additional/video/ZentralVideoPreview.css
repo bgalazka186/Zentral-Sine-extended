@@ -1211,6 +1211,17 @@
 /* The card is bounded: the playlist list scrolls, it never grows the card. */
 #zentral-video-watch-queue .zvp-queue-details { max-height: min(28vh, 190px); overflow: auto; }
 #zentral-video-watch-queue .zvp-queue-details[hidden] { display: none !important; }
+/* VQ-6.1: the per-row remove strips. They scroll with the list, never grow the card, and each ✕ is a 20 px target so a
+   row of them does not push the picture out of a 175 px sidebar. */
+#zentral-video-watch-queue .zvp-queue-remove-rows { display: flex; flex-direction: column; gap: 1px; margin: 2px 0; }
+#zentral-video-watch-queue .zvp-queue-remove-rows:empty { display: none; }
+#zentral-video-watch-queue .zvp-queue-remove-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#zentral-video-watch-queue .zvp-queue-remove-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; font: 500 11px/1.5 system-ui; opacity: .85; }
+#zentral-video-watch-queue .zvp-queue-remove-line button { flex: 0 0 auto; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: inherit; font: 12px/1 system-ui; cursor: pointer; opacity: .7; }
+#zentral-video-watch-queue .zvp-queue-remove-line button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
 /* ONE LINE, AND THE POSITION IS NEVER THE THING THAT GIVES. `1/1` is one short token; if it

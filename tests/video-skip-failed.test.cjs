@@ -195,6 +195,73 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts it back exactly", () => {
+  const scope = {
+    watchItems: [
+      { title: "a" }, { title: "b", watched: true }, { title: "c" }, { title: "d" },
+    ],
+    watchIndex: 2,                 // the ACTIVE entry is c
+    listRevision: 0,
+    t: (s) => s,
+    watchControls: () => {},
+    notifyQueue: (m) => { scope.notice = m; },
+    unloadWatch: () => { scope.unloaded = true; },
+    playWatch: (i) => { scope.played = i; return true; },
+    setTimeout: () => 7,
+    clearTimeout: () => {},
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.1: REMOVE ONE ENTRY, ", "        // VQ-6.2: BULK MARKS.") +
+    "\n({ queueRemoveEntry, queueUndoRemove, queueRemovePending })", scope);
+
+  // Removing a LATER entry: the active entry keeps playing and keeps its identity.
+  assert.equal(api.queueRemoveEntry(3), true);
+  assert.equal(scope.played, undefined, "a later entry never disturbs playback");
+  assert.equal(scope.unloaded, undefined);
+  assert.equal(scope.watchIndex, 2, "the active index is unchanged");
+  assert.deepEqual(scope.watchItems.map(e => e.title), ["a", "b", "c"], "and exactly one entry is gone");
+  assert.equal(api.queueRemovePending(), true, "an undo is offered");
+
+  // Undo restores the SAME entry at the SAME place, mark included.
+  assert.equal(api.queueUndoRemove(), true);
+  assert.deepEqual(scope.watchItems.map(e => e.title), ["a", "b", "c", "d"]);
+  assert.equal(scope.watchItems[1].watched, true, "the ✓ comes back with it");
+  assert.equal(scope.watchIndex, 2, "and the active entry is still the same object");
+  assert.equal(api.queueRemovePending(), false, "only one undo is ever pending");
+
+  // Removing an EARLIER entry: the active index follows the entry it names, not the number it used to be, and the undo
+  // puts it back to where it was -- same entry, same place in the queue.
+  scope.watchItems = [{ title: "x" }, { title: "y" }, { title: "z" }];
+  scope.watchIndex = 2;                     // "z" is playing
+  api.queueRemoveEntry(0);
+  assert.equal(scope.watchIndex, 1, "the index follows the entry");
+  assert.equal(scope.watchItems[scope.watchIndex].title, "z", "which is still the entry that was playing");
+  api.queueUndoRemove();
+  assert.equal(scope.watchIndex, 2, "and the undo shifts it back, so the play position is where it was");
+  assert.equal(scope.watchItems[scope.watchIndex].title, "z");
+
+  // Removing the ACTIVE entry: its player stops, and the NEXT entry takes over as a poster -- not a new player.
+  scope.watchItems = [{ title: "x" }, { title: "y" }, { title: "z" }];
+  scope.watchIndex = 0;
+  assert.equal(api.queueRemoveEntry(0), true);
+  assert.equal(scope.unloaded, true, "the playing entry's player stops");
+  assert.equal(scope.watchIndex, 0, "and the next entry becomes index 0 -- as a poster, not as a player");
+  assert.equal(scope.played, undefined, "removing the active entry must never auto-play the next one");
+  assert.deepEqual(scope.watchItems.map(e => e.title), ["y", "z"]);
+
+  // Removing the LAST entry: the queue empties without a phantom index.
+  scope.watchItems = [{ title: "only" }];
+  scope.watchIndex = 0;
+  api.queueRemoveEntry(0);
+  assert.equal(scope.watchItems.length, 0);
+  assert.equal(scope.watchIndex, 0, "an empty queue sits at 0, not at -1 or 1");
+  assert.match(file, /remove\.dataset\.zvpAction = 'remove'/, "each row carries its own ✕");
+  assert.match(file, /remove\.dataset\.zvpIndex = String\(i\)/, "and it carries the REAL index, not its position after a filter");
+  const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-remove-title \{[^}]*text-overflow: ellipsis/,
+    "a long title truncates in its row instead of growing the list");
+});
+
 test("VQ-6.2: bulk clear-watched, and a hide-watched filter that hides rows but keeps every index real", () => {
   const scope = {
     watchItems: [

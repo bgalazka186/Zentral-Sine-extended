@@ -837,8 +837,16 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 
 ### Phase 6. Easier playlist management
 
-- **VQ-6.1** [ME] Per-row ✕ remove with a 5 s undo notice. Removing the active entry stops its player and selects the
+- **VQ-6.1** [done 2026-12-06] [ME] Per-row ✕ remove with a 5 s undo notice. Removing the active entry stops its player and selects the
   next entry as a poster. Test queue invariants. See also §8 Q18, Q19.
+  **Done:** `queueRemoveEntry(index)` (immediate) + `queueUndoRemove()` with a single 5 s `setTimeout` slot; the undo
+  button the notice already had is reused and its title/line say which offer it is ("Removed · Undo" vs "Queue
+  replaced · Undo"). Rows are ✕ strips beside the `<select>` (a select cannot hold a button), each carrying the REAL
+  index, with one delegated listener on the container. Invariants tested: removing above the active entry moves the
+  index with the entry; removing the active entry stops the player and shows the next as a poster (never auto-plays);
+  the last entry leaves index 0, not -1; undo restores the entry at its own place with its ✓, and shifts the active
+  index back. Q19 answered this way: **stop, show the next as a poster.** `tests/video-skip-failed.test.cjs` is 14
+  passes; red when the player is left running, red when the undo does not shift the active index.
 - **VQ-6.2** [done 2026-12-06] [ME] Bulk icons: clear watched, and a hide-watched toggle.
   **Done:** **✗** → `clearWatchedEntries()` (clears every ✓, reports the count, hides itself when there is nothing to
   clear, and leaves titles/order alone); **◎/◉** → `queueSetHideWatched()`, a VIEW filter that rebuilds the list from

@@ -12026,6 +12026,53 @@ __zentralShim.register = function (def) {
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.1: REMOVE ONE ENTRY, with five seconds to change your mind. The remove is immediate (a list that only
+        // shrinks after a timeout feels broken), and the undo is a single slot: a second remove replaces the offer rather
+        // than stacking two, because two undos fighting over one array is how entries reappear in the wrong place.
+        // The active entry is the only interesting case. Removing it STOPS its player and lets the next entry appear as a
+        // poster -- it never starts playing, because a delete is not a play.
+        let queueRemoveOffer = null;   // { entry, index, timer }
+        function queueRemovePending() {
+          return !!queueRemoveOffer;
+        }
+        function queueDropRemoveOffer() {
+          if (queueRemoveOffer?.timer != null) { try { clearTimeout(queueRemoveOffer.timer); } catch (_) {} }
+          queueRemoveOffer = null;
+        }
+        function queueRemoveEntry(index) {
+          if (!(index >= 0) || index >= watchItems.length) return false;
+          const entry = watchItems[index];
+          queueDropRemoveOffer();
+          watchItems.splice(index, 1);
+          const wasActive = index === watchIndex;
+          if (index < watchIndex) watchIndex--;
+          else if (wasActive) {
+            // The next entry takes the same index; at the end the last remaining one does, so the queue is never left
+            // pointing past its own end.
+            watchIndex = Math.min(watchIndex, Math.max(0, watchItems.length - 1));
+            try { unloadWatch(); } catch (_) {}
+          }
+          // The offer is armed only AFTER the splice, so its closure carries the index the entry must return to.
+          queueRemoveOffer = { entry: { ...entry }, index,
+            timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
+          listRevision++;
+          try { notifyQueue(`${t("Removed")}: ${queueEntryTitle(entry)}`); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
+        function queueUndoRemove() {
+          const offer = queueRemoveOffer;
+          if (!offer) return false;
+          queueDropRemoveOffer();
+          const at = Math.max(0, Math.min(offer.index, watchItems.length));
+          watchItems.splice(at, 0, offer.entry);
+          // Putting an entry back BEFORE the active one moves the active one with it; the same entry stays active.
+          if (at <= watchIndex) watchIndex++;
+          listRevision++;
+          try { notifyQueue(`${t("Restored")}: ${queueEntryTitle(offer.entry)}`); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
         // VQ-6.2: BULK MARKS. Two things the owner does after a long queue: clear every ✓, and hide the rows that have one.
         // The filter is a VIEW: it never renumbers, never moves, never drops an entry, and never hides the entry that is
         // playing. Everything downstream (ordinals, move up/down, the copy formatters) keeps using real indices.
@@ -13791,6 +13838,30 @@ __zentralShim.register = function (def) {
             }
             ui.list.replaceChildren(items);
             ui.revision = listRevision;
+            // VQ-6.1: one ✕ per visible row, with the row's real index on the button -- after a VQ-6.2 filter the list
+            // is shorter than the queue, so position-in-list is not an index.
+            try {
+              const rows = document.createDocumentFragment();
+              for (const i of queueVisibleIndices()) {
+                const entry = watchItems[i];
+                if (!entry) continue;
+                const line = document.createElement('div');
+                line.className = 'zvp-queue-remove-line';
+                const name = document.createElement('span');
+                name.className = 'zvp-queue-remove-title';
+                name.textContent = `${i + 1}. ${entry.title}`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.textContent = '✕';
+                remove.dataset.zvpAction = 'remove';
+                remove.dataset.zvpIndex = String(i);
+                remove.title = t("Remove from the queue");
+                remove.setAttribute('aria-label', remove.title);
+                line.append(name, remove);
+                rows.append(line);
+              }
+              ui.removeRows?.replaceChildren(rows);
+            } catch (_) {}
           }
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           ui.list.value = String(selected);
@@ -13974,7 +14045,9 @@ __zentralShim.register = function (def) {
           undo.setAttribute('aria-label', undo.title);
           undo.type = 'button';
           undo.hidden = true;
-          undo.addEventListener('click', () => { undoQueueStart(); });
+          // VQ-6.1: the same button is the remove's undo while one is pending. One control per question ("undo what?")
+          // beats two buttons that look identical and do different things.
+          undo.addEventListener('click', () => { if (queueRemovePending()) queueUndoRemove(); else undoQueueStart(); });
           notice.append(noticeText, retry, openSite, resync, undo);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
@@ -13985,6 +14058,8 @@ __zentralShim.register = function (def) {
           nextLine.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
           const summary = el('summary','',t("Playlist"));
+          // VQ-6.1: the per-row ✕ strips. A <select> cannot hold a button, so the rows live beside it and scroll with it.
+          const removeRows = el('div','zvp-queue-remove-rows');
           const list = el('select','');
           list.setAttribute('aria-label',t("Play a playlist item"));
           const rowEdit = el('div','zvp-queue-edit');
@@ -14004,14 +14079,14 @@ __zentralShim.register = function (def) {
           }
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
-          details.append(summary, list, rowEdit);
+          details.append(summary, removeRows, list, rowEdit);
           card.append(head, stage, seekRow, row, notice, label, nextLine, details);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -14033,6 +14108,14 @@ __zentralShim.register = function (def) {
             listRevision++; watchControls();
           };
           up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
+          // VQ-6.1: ONE listener on the container, not one per rebuilt row -- the rows are recreated whenever the list
+          // changes, and a listener per row would accumulate a closure for every entry ever shown.
+          ui.removeRows.addEventListener('click', (event) => {
+            const button = event.target?.closest?.('button[data-zvp-action="remove"]');
+            if (!button) return;
+            const index = Number(button.dataset.zvpIndex);
+            if (Number.isInteger(index)) queueRemoveEntry(index);
+          });
           mark.addEventListener('click', () => queueView.mark());
           shuffle.addEventListener('click', shuffleUpcoming);
           // The playlist list scrolls inside the card; it never grows it.
@@ -14209,13 +14292,19 @@ __zentralShim.register = function (def) {
           // The state is visible on the card itself, so a screenshot says which of the three answers it is.
           setIfChanged(watchCard, 'data-entry-state', state.kind);
           setFlag(resync, 'hidden', !diverged);
-          // The undo is offered with its own sentence, and only while it is pending.
-          setFlag(ui.undo, 'hidden', !queueUndo);
-          if (queueUndo && !diverged && !message) {
+          // The undo is offered with its own sentence, and only while one is pending — a replaced queue OR a removed
+          // entry (VQ-6.1). The title says which, because the press does different things.
+          const removePending = queueRemovePending();
+          setFlag(ui.undo, 'hidden', !queueUndo && !removePending);
+          if (removePending && !diverged && !message) {
+            if (text.textContent !== t("Removed · Undo")) text.textContent = t("Removed · Undo");
+            setFlag(ui.notice, 'hidden', false);
+          } else if (queueUndo && !diverged && !message) {
             if (text.textContent !== t("Queue replaced · Undo")) text.textContent = t("Queue replaced · Undo");
             setFlag(ui.notice, 'hidden', false);
           }
-          if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
+          if (removePending && !diverged) setIfChanged(ui.undo, 'title', t("Undo the removal"));
+          else if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
           setFlag(ui.details, 'hidden', !watchItems.length);
           const editGlyph = ui.editing ? '✓' : '↕';

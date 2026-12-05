@@ -57,7 +57,11 @@ test("start() offers the undo before it replaces the list, and only when the old
   assert.match(body, /keepQueueForUndo\(/, "start() keeps the old queue");
   // It offers the undo by keeping the notice text and letting the card's own button restore it.
   assert.match(body, /Queue replaced · Undo/, "and offers to put it back");
-  assert.match(file, /undo\.addEventListener\('click', \(\) => \{ undoQueueStart\(\); \}\)/, "with a button that calls it");
+  // VQ-6.1: the same button now answers BOTH offers -- a replaced queue and a removed entry -- so the rule is that the
+  // press reaches `undoQueueStart()` for the replace offer, not that the call is the whole handler.
+  assert.match(file, /undo\.addEventListener\('click', \(\) => \{[^}]*undoQueueStart\(\)[^}]*\}\)/s, "with a button that calls it");
+  assert.match(file, /if \(queueRemovePending\(\)\) queueUndoRemove\(\); else undoQueueStart\(\)/,
+    "and a pending removal takes precedence over a replaced queue");
   const keepAt = body.indexOf("keepQueueForUndo(");
   const replaceAt = body.indexOf("watchItems = plan.kept");
   assert.ok(keepAt > 0 && replaceAt > keepAt, "kept BEFORE the list is replaced, or there is nothing to keep");
