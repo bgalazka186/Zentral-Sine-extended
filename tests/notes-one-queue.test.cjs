@@ -86,13 +86,13 @@ test("the same address written twice is queued once", () => {
   assert.equal(queue[0].title, "Once", "the first written title wins");
 });
 
-test("the two forms of one video are still two entries — that is VQ-2.2, not this task", () => {
-  // Recorded deliberately: de-duplication here is by address, and `youtu.be/X` and `youtube.com/watch?v=X` are two
-  // strings for one video. Canonical keys (`yt:<id>`) are VQ-2.1/VQ-2.2 and will collapse these; asserting it now
-  // would either fail or make this test lie about what is implemented.
+test("the two forms of one video are ONE entry (VQ-2.2 did what this test used to defer)", () => {
+  // This assertion started life as the opposite: de-duplication was by address, and `youtu.be/X` and
+  // `youtube.com/watch?v=X` were two rows. VQ-2.2 keys by `canonicalMediaKey`, so the note now queues the video once.
   const queue = api.noteQueueEntries(
     "1. [A](https://youtu.be/aaaaaaaaaaa)\n2. [B](https://www.youtube.com/watch?v=aaaaaaaaaaa)", {});
-  assert.equal(queue.length, 2, "two addresses until VQ-2.2 dedupes by canonical key");
+  assert.equal(queue.length, 1, "one video, one row");
+  assert.equal(queue[0].url, "https://youtu.be/aaaaaaaaaaa", "the first spelling wins, so the row keeps its line");
 });
 
 test("a note with no playable thing gives an empty queue, not an error", () => {

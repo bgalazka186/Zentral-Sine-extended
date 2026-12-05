@@ -28,11 +28,21 @@ function grab(name) {
   const rest = notes.slice(at + 10);
   const offset = rest.search(/\n    (?:\/\/|function )/);
   assert.ok(offset > 0, name + " has no end");
-  const from = start > 0 ? start : at;
+  // The comment block above `parseYouTubeUrl` is now part of the key slice, so it must not be carried twice.
+  const from = Math.max(start > 0 ? start : at, notes.indexOf("    function parseYouTubeUrl("));
   return notes.slice(from, at + 10 + offset);
 }
 
+const KEY = (() => {
+  // VQ-2.2: the writer now asks `canonicalMediaKey`, so the slice must carry it AND the two look-up tables it closes
+  // over — a lifted function that references an identifier it cannot see is the "helper outside the slice" trap.
+  const start = notes.indexOf("const MEDIA_KEY_YOUTUBE_MODES");
+  const end = notes.indexOf("    function parseYouTubeUrl(");
+  assert.ok(start > 0 && end > start, "the key is in the Notes source");
+  return notes.slice(start, end).trimEnd();
+})();
 const src = [
+  KEY,
   grab("parseYouTubeUrl"),
   grab("parseTwitchUrl"),
   grab("parseMediaEmbed"),

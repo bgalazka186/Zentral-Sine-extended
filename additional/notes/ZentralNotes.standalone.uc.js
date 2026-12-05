@@ -17314,8 +17314,8 @@ __zentralShim.register = function (def) {
       delete reads.at;
       const list = playlistNoteEntries(body);
       const embeds = noteWatchEntries(body, reads);
-      if (!embeds.length) return list;
-      if (!list.length) return embeds;
+      // No early return when one reader is empty: de-duplication (VQ-2.2) lives after the merge and a note that has
+      // only list lines still needs it. The merge below is cheap and the position maps are empty in that case.
       // A list entry is placed by the line it was written on; an embed by its top-level block index. Both readers
       // see the same body, so this is a merge of two views of one document, not a third parse of it.
       const lines = String(body || "").split(/\r?\n/);
@@ -17347,8 +17347,10 @@ __zentralShim.register = function (def) {
       const seen = new Set();
       const out = [];
       for (const { entry } of placed) {
-        if (!entry?.url || seen.has(entry.url)) continue;
-        seen.add(entry.url);
+        // VQ-2.2: one video, one row — the key, not the spelling of the address.
+        const key = entry?.url ? canonicalMediaKey(entry.url) || entry.url : "";
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
         out.push(entry);
       }
       return out;
@@ -17376,10 +17378,14 @@ __zentralShim.register = function (def) {
       let n = 0;
       for (const item of Array.isArray(items) ? items : []) {
         const url = String(item?.url || "").trim();
-        if (!url || seen.has(url)) continue;
+        if (!url) continue;
+        // VQ-2.2: de-duplicated by canonical key, not by the address as typed, so a queue that holds
+        // `youtu.be/X` and `youtube.com/watch?v=X` writes ONE line (VQ-2.1 gives the key).
+        const key = canonicalMediaKey(url) || url;
+        if (seen.has(key)) continue;
         const spec = parseMediaEmbed(url);
         if (!spec) continue;              // never write a line that cannot be played
-        seen.add(url);
+        seen.add(key);
         n += 1;
         const label = String(item?.title || spec.label || "Video").replace(/\s+/g, " ").trim().slice(0, 160) || "Video";
         // VQ-1.2: the backslash is escaped FIRST, or a title that already contains `\[` becomes an

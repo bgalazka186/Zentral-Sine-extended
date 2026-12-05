@@ -306,6 +306,14 @@ finished work and reports bugs himself.
 - **VQ-2.2** [ME] Dedupe by canonical key everywhere (start, add, `playlistNoteBody`, `noteQueueEntries`). The old
   raw-URL check treated `youtu.be/X` and `youtube.com/watch?v=X` as different videos. Pref
   `video.queue.allow_duplicates`, default off. A skipped duplicate shows the notice "Already queued".
+  **[done 2026-12-05]** Key-based de-duplication in all four places: the Video add model (`planQueueAdd`), the Notes
+  merge (`noteQueueEntries`), the saved-playlist writer (`playlistNoteBody`), and `watchQueue.start` (which now shares
+  the planner). `tests/media-queue-dedupe.test.cjs` (5 passes). Two things found on the way: `noteQueueEntries` had an
+  early `return list` for a note with no embeds, so a note made only of list lines never reached the de-duplication at
+  all — the shortcut is gone; and the notices were counting duplicates and unplayable items into one sentence, which
+  is useless at the moment it is read, so `queueAddNotice` now says "Already queued" (or "N are already queued") for
+  duplicates and keeps "N of M cannot be played" for the rest. `video.queue.allow_duplicates` (default off) is plumbed
+  to the planner; the pref itself is declared in the next chunk, with VQ-2.9's other prefs.
 - **VQ-2.3** [ME] YouTube parsing: accept `music.youtube.com/watch?v=`. Read `t=` and `start=` (seconds or `1h2m3s`)
   into `entry.startSeconds` and pass it to `openWatch`. A saved resume checkpoint wins over it. `/clip/` gets a reason
   code, not a silent null.
@@ -326,6 +334,22 @@ finished work and reports bugs himself.
   200 cap and the skipped notice, and returns `{added, skipped}`. `watchQueue.start` becomes close-old-queue plus
   `queueAdd`. All later add entry points use it. `start()` on a running queue must not destroy it silently: if watched
   marks or a custom order exist, show an undo notice that restores the previous queue.
+  **[done 2026-12-05]** `watchQueue.add(items, {where, playNow})` and a pure `planQueueAdd(current, incoming, opts)`
+  (de-duplication, the 200 ceiling via `capQueueEntries` — the number lives there, not in a second copy — and one
+  notice), plus `insertQueueEntries(items, entries, where, index)` which decides placement and how far the queue's own
+  index moves. `start()` is now the same planner from an empty list, so "why is that line missing" has one answer for
+  both paths. `tests/video-queue-add.test.cjs` (16 passes), `tests/video-queue-cap.test.cjs` updated to follow the cap
+  into the planner. Two details worth knowing: inserting `'next'` never restarts the player — only `watchIndex` moves,
+  the lease and the browser are untouched — and a negative index is clamped to 0 because `splice(-4, 0, …)` counts from
+  the end and would have inserted in the wrong place (the first test run caught exactly that).
+  **Not yet done in this item:** the undo notice for `start()` over a running queue with watched marks or a custom
+  order. It needs the marks themselves, which are VQ-2.9's companion item in Phase 6 (watched state); starting a queue
+  today still replaces the old one silently, as before this commit. Split off as **VQ-2.9b** below rather than left
+  implied.
+
+- **VQ-2.9b** [ME] Split out of VQ-2.9 (written 2026-12-05): `start()` over a running queue with watched marks or a
+  custom order replaces it silently. Keep one level of "queue before the start" and show an undo notice that restores
+  it; a manual add to the new queue clears the undo. Depends on the watched marks from Phase 6, so it lands with them.
 
 ### Phase 3. The embed must autoplay, no manual click
 

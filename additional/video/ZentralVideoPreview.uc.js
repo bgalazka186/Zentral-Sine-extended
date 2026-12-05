@@ -3641,6 +3641,56 @@
           if (list.length <= MAX_QUEUE_ENTRIES) return { entries: list, dropped: 0 };
           return { entries: list.slice(0, MAX_QUEUE_ENTRIES), dropped: list.length - MAX_QUEUE_ENTRIES };
         }
+        // VQ-2.9 (and VQ-2.2): what an add actually keeps. Pure, so the notice, the deduplication and the cap are
+        // testable without a window; `queueAdd` below is the part that touches the card.
+        // De-duplication is by canonical key (VQ-2.1), so `youtu.be/X` and `watch?v=X` are ONE video — the raw-URL
+        // check this replaces treated them as two and queued the same video twice.
+        function planQueueAdd(current, incoming, opts = {}) {
+          const base = Array.isArray(current) ? current : [];
+          const list = Array.isArray(incoming) ? incoming.filter(Boolean) : [];
+          const allowDuplicates = opts.allowDuplicates === true;
+          const seen = new Set(base.map(entry => canonicalMediaKey(entry.url) || entry.src));
+          const kept = [];
+          let duplicates = 0;
+          for (const entry of list) {
+            const key = canonicalMediaKey(entry.url) || entry.src;
+            if (!allowDuplicates && seen.has(key)) { duplicates++; continue; }
+            seen.add(key);
+            kept.push(entry);
+          }
+          // The ceiling is `capQueueEntries`' decision, not a second copy of the number: the plan asks it what a queue
+          // of `base + kept` would become, and takes the difference.
+          const { entries: whole } = capQueueEntries(base.concat(kept));
+          const take = whole.slice(base.length);
+          const capped = kept.length - take.length;
+          return { kept: take, duplicates, capped, skipped: duplicates + capped };
+        }
+        // VQ-1.7 / VQ-2.2 / VQ-2.9: one notice for a batch, and it says WHICH reason. "A duplicate" and "not
+        // playable" are different problems with different fixes, so they are never counted into one sentence.
+        function queueAddNotice(plan, offered) {
+          const duplicate = plan.duplicates || 0;
+          const unplayable = (plan.skipped || 0) - duplicate;
+          if (unplayable > 0) return unplayable + ' of ' + offered + ' cannot be played';
+          if (duplicate === 1) return 'Already queued';
+          if (duplicate > 1) return duplicate + ' are already queued';
+          return '';
+        }
+        // VQ-2.9: where an insert goes, and what it does to the queue's own index.
+        //
+        // Insertion never restarts the player. `'end'` appends; `'next'` puts the entries after the playing one. When
+        // the insert lands at or before the playing index, the queue's index moves by the number inserted — the lease,
+        // the browser and the video are untouched, because the entry under the cursor is the same entry.
+        function insertQueueEntries(items, entries, where, index) {
+          const list = Array.isArray(items) ? items.slice() : [];
+          const incoming = Array.isArray(entries) ? entries.slice() : [];
+          if (!incoming.length) return { items: list, added: 0, moved: 0 };
+          // Clamped on both sides: `splice(-4, 0)` counts from the end, which would silently insert in the wrong place.
+          const before = where === 'next' ? Math.max(0, Math.min(Number(index) + 1 || 0, list.length)) : list.length;
+          list.splice(before, 0, ...incoming);
+          const moved = before <= index ? incoming.length : 0;
+          return { items: list, added: incoming.length, moved };
+        }
+
         // VQ-2.1: the identity of a playable thing, independent of the address shape that named it, so
         // `youtu.be/X` and `youtube.com/watch?v=X` are ONE entry in a queue and one resume point.
         // Standalone Notes and Video cannot import each other, so this function exists twice, verbatim, and
@@ -5461,23 +5511,47 @@
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
+          // VQ-2.9: `start` is the whole-queue path and `queueAdd` is the growing path; both filter through the same
+          // allow-list, the same key and the same ceiling, so "why did that line not appear" has one answer.
           start(items) {
             if (disposed || !Array.isArray(items) || !window.ZentralMediaPlayer) return false;
             const accepted = items.map(watchEntry).filter(Boolean);
             // The cap is applied AFTER the allow-list, so the notice counts entries that were playable and cut by the
             // ceiling, not items that were never playable in the first place.
-            const { entries, dropped } = capQueueEntries(accepted);
-            if (!entries.length || !enabled()) return false;
+            const plan = planQueueAdd([], accepted, arguments[1]);
+            if (!plan.kept.length || !enabled()) return false;
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
-            closeWatch(); clearClosingOffer(); watchSession++; watchItems = entries;
-            if (dropped) notifyQueue('Only the first ' + MAX_QUEUE_ENTRIES + ' were queued');
+            closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
+            const said = queueAddNotice(plan, accepted.length);
+            if (said) notifyQueue(said);
             // Poster state: the list is live, nothing is loaded and nothing eats a click.
             // `start(items, {autoplay:true})` is for console tools and the live test only.
             const autoplay = arguments[1]?.autoplay === true;
             const ok = playWatch(0, autoplay ? undefined : false);
             if (!ok && !watchCard) closeWatch(); // never strand an invisible queue that blocks the next request
             return ok;
+          },
+          // VQ-2.9: add to the queue you are watching. `where:'next'` inserts after the playing entry, `playNow`
+          // starts a new queue when none is running. A running queue is never restarted, and its marks and order stay.
+          add(items, opts = {}) {
+            if (disposed || !Array.isArray(items)) return { added: 0, skipped: 0 };
+            const accepted = items.map(watchEntry).filter(Boolean);
+            const plan = planQueueAdd(watchItems, accepted, opts);
+            const said = queueAddNotice(plan, accepted.length);
+            if (!plan.kept.length) { if (said) notifyQueue(said); return { added: 0, skipped: plan.skipped }; }
+            if (!watchCard || !watchItems.length) {
+              if (opts.playNow === false) return { added: 0, skipped: plan.skipped };
+              const ok = watchQueue.start(plan.kept, opts);
+              return { added: ok ? plan.kept.length : 0, skipped: plan.skipped };
+            }
+            // A running queue: the list changes, the lease does not. The index follows the playing entry.
+            const placed = insertQueueEntries(watchItems, plan.kept, opts.where, watchIndex);
+            watchItems = placed.items;
+            if (placed.moved) watchIndex += placed.moved;
+            listRevision++; watchControls();
+            if (said) notifyQueue(said);
+            return { added: plan.kept.length, skipped: plan.skipped };
           },
           next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
@@ -6341,6 +6415,9 @@
           Object.assign(window.__zentralVideoTestSeam, {
             CAPTURE_RATES: [...CAPTURE_RATES],
             canonicalMediaKey,
+            insertQueueEntries,
+            planQueueAdd,
+            queueAddNotice,
             captureRateTenths,
             captureIntervalMs,
             captureRateDescription,
