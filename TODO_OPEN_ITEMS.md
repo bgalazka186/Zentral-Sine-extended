@@ -1179,16 +1179,21 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **Fact this settled for §10.5:** a Notes embed is a REMOTE `<browser>` (`browser.setAttribute('remote','true')` in
   `loader/ZentralMediaPlayer.js:127`), which is why its clock is read through a window actor and not from chrome.
 
-### 10.5 "Play this one tab embedded" for a single sleeping tab or pasted link — [ME], needs one owner fact
-- **Approach:** a menu command that takes exactly one tab (or a pasted URL), creates a one-entry
-  queue and calls the existing `watchQueue.start()` path — no new player, no second code path.
-  The entry point and its label are the open part.
-- **Existing:** `watchQueue` has `add`/`start`/`startPlaying` and the round-10 surface switch; the
-  tab context menu work lives in `extension/panels/...` (`ZentralAppShortcuts.js`).
-- **STOPPED until answered:** where the action lives (tab context menu item / Tools menu /
-  keyboard command) and whether "sleeping" means an unloaded tab that must be woken before its
-  URL is known. §1.10 and `ZentralPanelStyles.js:640` show unloaded tabs are a real state here, so
-  waking order is not a detail to guess.
+### 10.5 "Play this one tab embedded" for a single sleeping tab or pasted link — [done, `6e5ada9`]
+- **Approach:** a menu command that takes exactly one tab (or a pasted URL), creates a one-entry queue and calls the
+  existing `watchQueue.start()` path — no new player, no second code path. The entry point and its label are the open part.
+- **Existing:** `watchQueue` has `add`/`start`/`startPlaying` and the round-10 surface switch; the tab context menu work
+  lives in `extension/panels/...` (`ZentralAppShortcuts.js`).
+- **Owner's answer (asked, with the research):** the item lives in the **tab context menu**, works on **any tab loaded
+  or unloaded**, and a sleeping tab **must not be woken**. The research that made "wake it first" unnecessary: the
+  address of a dormant/discarded tab is already readable (`__SS_lazyData.url`, `SessionStore.getLazyTabValue`,
+  `getTabState`) — the module's own `siteGroupTabUrl()` has done exactly that since the site groups shipped.
+- **Done:** `additional/video/ZentralVideoTabPlay.js` (pure: `tabIsSleeping`, `tabPlayUrl`, `planTabPlay`,
+  `planAddressPlay`, `TAB_PLAY_TEXTS`) + the chrome half in `ZentralVideoPreview.uc.js` (one row in `#tabContextMenu`,
+  `watchQueue.start(items, { autoplay: true })`, refusal in the card's notice line, row removed on destroy, part loaded
+  `optional: true`). `window.ZentralVideoPreview.playAddress(url)` for a pasted address. 7 Polish rows added, and
+  `tests/settings-language.test.cjs` now reads `TAB_PLAY_TEXTS`. `tests/video-tab-play.test.cjs` 6 passes; red-first
+  proved by making a sleeping tab report its empty live URI.
 
 ### 10.6 Retryable actor registration — [done, `c0b8a5d`]
 - **Approach:** `ensureActor()` latches `deps.actorAttempted = true` before it tries and never
@@ -1272,5 +1277,6 @@ Order is the owner's order. Each block states the approach and what stops it.
   the video `title` strings, (b) add a runtime table for the card. Do not pick one silently.
 
 ### Sequence and halt count
-`10.1 → 10.2 → 10.3 → 10.4 → 10.6 → 10.7 → 10.8 → 10.9 → 10.10` are runnable now; `10.5` is halted on the owner
-(one question). The expected markers are `[9/10] Tasks Done 1 halted`, or `[10/10]` once 10.5's question is answered.
+Nothing in §10 is halted now. Done: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7. Left, in order: 10.8 (the owner said
+to write it from `AGENTS.md`), 10.9 (audit only) and 10.10 (the owner chose the tooltip/test scope), so the last
+marker is `[10/10] Tasks Done 0 halted`.
