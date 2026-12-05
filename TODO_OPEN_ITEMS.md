@@ -2149,5 +2149,13 @@ the source of this run's 21 writes, and saying so is the difference between a fi
 thing only: **who calls this 2.1 times a second in a resting window.** The writes are now free, so the next measurement
 that matters is 14.2/14.4 (if those numbers stay high, the caller's stack is the next probe, not another attribute).
 
+**14.8 is the same shape, one attribute set over.** The owner's tile-sync paste also reported `@data-loaded`,
+`@data-tab-loaded`, `@class` and `@bgalazka-tab-panel-launcher` at **0** in that window, so the 45 writes/s of `@value`,
+`@bgalazka-fc-layers`, `@bgalazka-folder-colors` and `@zsg-group` were **not** reproduced with panels closed. Those four
+names belong to the sidebar/folder/group CSS, and the `rss` row is a *different* window state. Step 1 for 14.8 is
+therefore not another guess: the same probe, run once more **with the sidebar expanded and a folder and an RSS card
+visible** (the state the `rss` row was measured in), which is one paste and no code. Until then nothing in the tree
+claims to have fixed 14.8, and this entry says so rather than counting the 14.1 fix twice.
+
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
