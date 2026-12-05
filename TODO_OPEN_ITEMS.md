@@ -1591,5 +1591,13 @@ overrun; a "saving" larger than the whole baseline is printed as `IMPOSSIBLE` in
 passes disagree by more than the baseline spread is marked as noise; and the report says which of its two "suspended"
 blocks is authoritative.
 
+**14.1/14.8 step 1 is written: `tools/console/tile-sync-probe.js`** (one paste, 10 s, read-only, `tests/tile-sync-probe.test.cjs`
+replays it, 7 passes). It wraps `requestTileSync`/`syncCornerTiles` on the panel context, attributes every call to its JS
+stack, counts writes of the five attributes the run named — including writes of the value the attribute already had —
+restores both doors, and ends with one of three verdicts: the writes followed the calls (fix is the comparison at
+`ZentralCornerPanels.uc.js:976-978`), the door was called but not rewritten (cost is inside the sync body), or no door was
+called at all (the writes come from a path that does not go through them, and the next step is a stack from inside the
+sync). Run it in the same window state as the feature probe, with `panel-enhancements` suspended the way the probe does it.
+
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
