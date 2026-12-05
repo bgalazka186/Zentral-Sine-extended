@@ -70,9 +70,15 @@ test("the observation is still recorded as an observation, with the probe that w
     "the document itself says it is not a defect yet");
   assert.ok(fs.existsSync(path.join(root, "tools/console/video-receiver-processes.js")),
     "the probe named here exists");
-  // The probe must be read-only: no element created, no attribute written, no timer, no preference.
-  assert.doesNotMatch(probe, /createElement|createXULElement|setAttribute\(|removeAttribute|appendChild/);
-  assert.doesNotMatch(probe, /setTimeout|setInterval|requestAnimationFrame/);
+  // The probe must be read-only: no element created, no attribute written, no timer, no preference. The clipboard
+  // prelude every console tool starts with is stripped first: its single timer is what copies the report, it is
+  // installed `quiet: false` in this file (no timer at all) and it is tested on its own.
+  const own = probe
+    .replace(/\/\* zentral-clipboard-prelude:start[\s\S]*?zentral-clipboard-prelude:end \*\//, "")
+    .replace(/^var __pasteLog = .*$/m, "");
+  assert.doesNotMatch(own, /createElement|createXULElement|setAttribute\(|removeAttribute|appendChild/);
+  assert.doesNotMatch(own, /setTimeout|setInterval|requestAnimationFrame/);
+  assert.match(probe, /__zentralAutoClipboard\(\{ quiet: false \}\)/, "this one installs the prelude without a timer");
   assert.doesNotMatch(probe, /prefs\.set|Services\.prefs\.set/);
   // And it must parse as the expression the Browser Console evaluates.
   const body = probe.slice(probe.indexOf("(() => {"));

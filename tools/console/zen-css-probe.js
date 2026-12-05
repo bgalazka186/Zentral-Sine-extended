@@ -1,5 +1,131 @@
 #!/usr/bin/env node
 "use strict";
+
+/* zentral-clipboard-prelude:start
+ *
+ * Pasted at the top of every console tool in this folder, so a run copies itself without anyone selecting text.
+ *
+ * Why it exists: the two things that used to get lost were the printed *warnings* and the *errors*. A probe that throws
+ * never reaches its own clipboard call, and a line printed with console.warn never entered a report at all. So this
+ * records every console line from the moment it is installed, and copies when the console has been quiet for a moment —
+ * a tool that answers with `return` inside an IIFE, or from a `setTimeout` after 10 s, both end the same way: quiet, then
+ * a copy that contains the whole run.
+ *
+ * It is inlined verbatim into each tool by tools/apply-console-clipboard.cjs (which is also how `--check` proves the
+ * copies have not drifted), and tests/console-clipboard-prelude.test.cjs replays it against a fake console: the original
+ * output still goes out, warn/error are recorded, a thrown error still copies, and the wrapper is removed afterwards.
+ *
+ * It never changes behaviour: no preference, no file, no DOM. If the clipboard is unavailable it says so in one line and
+ * the recording is printed instead.
+ */
+var __zentralAutoClipboard = function (options) {
+  const opts = options || {};
+  const lines = [];
+  const original = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  const toText = (value) => {
+    if (typeof value === "string") return value;
+    // Not `instanceof Error`: an error thrown by another realm (a panel's content process, a frame script) fails that
+    // test and used to be recorded as "{}" — which is exactly the line that must survive.
+    if (value && typeof value === "object" && typeof value.message === "string" &&
+        (typeof value.name === "string" || typeof value.stack === "string"))
+      return (value.name || "Error") + ": " + value.message;
+    try {
+      const json = JSON.stringify(value);
+      return json === undefined ? String(value) : json;
+    } catch (_) {
+      return String(value);
+    }
+  };
+  let quiet = null;
+  let copied = false;
+  let dirty = false;
+  const copy = (exact) => {
+    // A header, because the owner pastes this into a chat next to other reports: it says which run and how big it is.
+    // `exact` is for the tools whose copy is consumed by their own tests (a JSON report, a one-line RESULT): those get
+    // the recording when it carries nothing but their own output, and the clipboard text they wrote themselves
+    // otherwise — so an improvement for a person never changes what a test reads.
+    const recorded = lines.join("\n");
+    const text = exact === true ? recorded : "[zentral console report] " + lines.length + " line(s) · " + new Date().toISOString() + "\n\n" + recorded;
+    if (!text.trim()) return false;
+    try {
+      Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+      return true;
+    } catch (_) {}
+    try {
+      if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+  const restore = () => {
+    for (const name of Object.keys(original)) console[name] = original[name];
+  };
+  const finish = () => {
+    if (quiet === null) return false; // already finished and restored
+    clearTimeout(quiet);
+    quiet = null;
+    copied = true;
+    const ok = copy();
+    restore();
+    original.log.call(console,
+      ok
+        ? "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat."
+        : "[clipboard] could not copy; the report is printed above.");
+    return ok;
+  };
+  // One copy per quiet period, not per line: a MutationObserver dump of 300 lines must not write the clipboard 300
+  // times. The timer is armed by a *new line*, never by itself — an always-armed timer keeps a node replay of this
+  // file alive forever, which is how the first version of this block made every harness time out at 600 s.
+  const arm = () => {
+    dirty = true;
+    if (opts.quiet === false) return; // a tool that finishes by hand (read-only, no timer of its own)
+    // A host without timers (a replay in a sandbox, an older console) must not turn the prelude into the crash it is
+    // supposed to report: without a timer there is simply no automatic copy, and `finish()` still works.
+    if (typeof setTimeout !== "function") return;
+    if (quiet !== null && typeof clearTimeout === "function") clearTimeout(quiet);
+    quiet = setTimeout(function () {
+      quiet = null;
+      if (!dirty || !lines.length) return;
+      dirty = false;
+      // `exact: true` is for the tools whose clipboard text their own test parses as JSON: the recording *is* their
+      // report (they print exactly one thing), so the header is left off and the bytes stay what the test expects.
+      // `passive` is for a tool that already copies its own formatted report and appends `__pasteLog.lines` to it: the
+      // prelude records, and never overwrites that copy with the recording.
+      const ok = opts.passive === true ? false : copy(opts.exact === true);
+      if (ok) {
+        copied = true;
+        if (opts.onCopied) { try { opts.onCopied(lines.join("\n")); } catch (_) {} }
+        // Say it, or the owner has no way to know whether the clipboard is current. Not recorded, because it is a
+        // statement about the copy, not part of the report. Still installed: the next line arms another copy, so the
+        // last copy of a run is the complete one.
+        original.log.call(console, "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat.");
+      }
+    }, opts.quietMs || 1200);
+  };
+  for (const name of Object.keys(original)) {
+    console[name] = function (...args) {
+      // Cap the recording at the NEWEST 600 lines: a person reads this, and the report is the last thing a probe
+      // prints — dropping the tail would drop the answer and keep the setup noise.
+      lines.push((name === "log" ? "" : "[" + name + "] ") + args.map(toText).join(" "));
+      if (lines.length > 600) lines.splice(0, lines.length - 600);
+      arm();
+      return original[name].apply(console, args);
+    };
+  }
+  // A thrown error is the case that used to lose everything: copy first, then let it propagate as usual.
+  try {
+    if (typeof addEventListener === "function") {
+      addEventListener("error", () => { finish(); });
+      addEventListener("unhandledrejection", () => { finish(); });
+    }
+  } catch (_) {}
+  arm();
+  return { finish, copy, restore, lines, get copied() { return copied; } };
+};
+/* zentral-clipboard-prelude:end */
+var __pasteLog = __zentralAutoClipboard();
 /* One structured probe for the Zen Internet panel CSS question.
  *
  * Run it in the **Browser Console** (`Ctrl+Shift+J`) with a Zentral panel open (Messenger, WhatsApp, Gemini, YouTube)
