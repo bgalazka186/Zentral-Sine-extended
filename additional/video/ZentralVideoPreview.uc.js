@@ -3911,6 +3911,33 @@
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.9: REPEAT. One state, one icon, three values -- off -> all -> one -> off -- because a separate checkbox per
+        // mode is how "repeat one" ends up meaning "repeat all" after a queue edit. The end-of-video path asks this
+        // function what to open next, so the mode cannot disagree with what actually played.
+        let watchRepeat = 'off';
+        const QUEUE_REPEAT_ORDER = ['off', 'all', 'one'];
+        function queueRepeatNext() {
+          if (watchItems[watchIndex + 1]) return watchIndex + 1;
+          // At the end: `all` wraps, `one` replays the same entry, `off` has nothing (the caller ends the queue).
+          if (watchRepeat === 'all' && watchItems.length) return 0;
+          if (watchRepeat === 'one') return watchIndex;
+          return null;
+        }
+        function queueRepeatCycle() {
+          const at = QUEUE_REPEAT_ORDER.indexOf(watchRepeat);
+          watchRepeat = QUEUE_REPEAT_ORDER[(at < 0 ? 0 : at + 1) % QUEUE_REPEAT_ORDER.length];
+          // `one` must replay without pretending to be a different entry: the counter only moves when it is not 'one'.
+          try { watchControls(); } catch (_) {}
+          listRevision++;
+          return watchRepeat;
+        }
+        function queueRepeatGlyph() {
+          return watchRepeat === 'one' ? '⟲¹' : watchRepeat === 'all' ? '⟲∞' : '⟲';
+        }
+        function queueRepeatLabel() {
+          return watchRepeat === 'one' ? t("Repeat this item")
+            : watchRepeat === 'all' ? t("Repeat the queue") : t("Repeat off");
+        }
         // VQ-6.12: WHAT FOLLOWS, on the line the card already uses for where you are. The collapsed list is not a place
         // the owner sees while a video plays, and "1 / 7" alone does not say what "next" will open. One line, truncated
         // by CSS (a title is 160 characters at most), and nothing at all on the last item or in an empty queue.
@@ -5402,9 +5429,15 @@
               // video, and its own end must advance the queue again.
               watchEnded = true;
               const entry = watchItems[watchIndex];
-              if (entry) entry.watched = true;
+              // VQ-6.9: `one` replays the same entry, so it is NOT "watched" again and NOT finished. The mode decides
+              // before anything is marked.
+              const next = queueRepeatNext();
+              if (entry && next !== watchIndex) entry.watched = true;
               listRevision++;
-              if (watchItems[watchIndex + 1]) playWatch(watchIndex + 1);
+              if (next != null) {
+                // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`.
+                playWatch(next);
+              }
               // The notice IS the message the owner sees: `watchControls(text)` only sets the
               // poster line, which is hidden while a player is up.
               else { unloadWatch(); notifyQueue(t("Finished")); }
@@ -5572,6 +5605,9 @@
           const next = button('','⏭',() => playWatch(watchIndex+1),'next');
           const close = button('','✕',() => closeWatch(),'close');
           const sleep = button('','☾',() => {},'sleep');
+          // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
+          // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
+          const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');
           // YouTube's own UI is opt-in: its chrome covers the play area at sidebar width.
           const source = button('','⚙',() => setYouTubeControls(!watchYouTubeControls),'youtube-ui');
           const audio = button('','♪',() => {
@@ -5689,7 +5725,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -5904,6 +5940,19 @@
             setIfChanged(ui.edit, 'aria-label', editTitle);
           }
           setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          // VQ-6.9: the repeat icon IS the state; `aria-pressed` reads true for anything but off.
+          try {
+            if (ui.repeat) {
+              const glyph = queueRepeatGlyph();
+              if (ui.repeat.textContent !== glyph) ui.repeat.textContent = glyph;
+              const label = queueRepeatLabel();
+              if (ui.repeat.getAttribute('title') !== label) {
+                ui.repeat.title = label;
+                setIfChanged(ui.repeat, 'aria-label', label);
+              }
+              setIfChanged(ui.repeat, 'aria-pressed', watchRepeat === 'off' ? 'false' : 'true');
+            }
+          } catch (_) {}
           // VQ-5.4: the bulk clear exists exactly while a skipped row exists.
           try { setFlag(ui.unskip, 'hidden', !watchItems.some(entry => entry?.skipped === true)); } catch (_) {}
           setIfChanged(ui.list, 'aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));

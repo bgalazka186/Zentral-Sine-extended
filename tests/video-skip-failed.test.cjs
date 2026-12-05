@@ -146,6 +146,55 @@ test("VQ-5.2: the last entry's failure does not close the queue silently", () =>
     "and the owner is told with the state's own sentence, not a silent stop");
 });
 
+test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-video path obeys it", () => {
+  const scope = {
+    watchItems: [{ title: "a" }, { title: "b" }],
+    watchIndex: 1,
+    listRevision: 0,
+    t: (s) => s,
+    watchControls: () => {},
+    playWatch: (i) => { scope.played = i; return true; },
+    unloadWatch: () => { scope.unloaded = true; },
+    notifyQueue: (m) => { scope.notice = m; },
+  };
+  const api = vm.runInNewContext(
+    // The whole repeat block INCLUDING its `let watchRepeat` and the order constant -- those are part of the rule.
+    slice("        // VQ-6.9: REPEAT.", "        // VQ-6.12: WHAT FOLLOWS") + "\n({ queueRepeatNext, queueRepeatCycle, queueRepeatGlyph, queueRepeatLabel })",
+    scope);
+
+  assert.equal(api.queueRepeatGlyph(), "⟲", "off is the same quiet glyph");
+  api.queueRepeatCycle();
+  assert.equal(vm.runInNewContext("watchRepeat", scope), "all", "first press: repeat everything");
+  api.queueRepeatCycle();
+  assert.equal(vm.runInNewContext("watchRepeat", scope), "one", "second press: repeat this one");
+  api.queueRepeatCycle();
+  assert.equal(vm.runInNewContext("watchRepeat", scope), "off", "third press: back off, so it always cycles");
+
+  // off: the last item ends (unloads); all: wraps to the first; one: replays the same entry.
+  assert.equal(api.queueRepeatNext(), null, "off at the end: no next entry");
+  vm.runInNewContext("watchRepeat = 'all'", scope);
+  assert.equal(api.queueRepeatNext(), 0, "all wraps to the first entry");
+  vm.runInNewContext("watchRepeat = 'one'", scope);
+  assert.equal(api.queueRepeatNext(), 1, "one replays the current entry");
+  // The card must actually carry it: one small icon whose glyph and title are repainted from these two functions, and
+  // whose press is the cycle -- not a second place that keeps the same three states.
+  assert.match(file, /const repeat = button\('','⟲',\(\) => queueRepeatCycle\(\),'repeat'\)/, "one icon, wired to the cycle");
+  assert.match(file, /ui\.repeat\.textContent = glyph/, "the icon is the state");
+  assert.match(file, /ui\.repeat\.title = label/, "and its hover title says which state it is in");
+  // The end-of-video path must ASK the mode. A function nobody calls is a design comment, and the previous version of
+  // this test proved only the function's own arithmetic.
+  const endPath = slice("            if (media.ended === true && !watchEnded) {", "            return;");
+  assert.match(endPath, /queueRepeatNext\(\)/, "the end-of-video path reads the repeat mode");
+  assert.doesNotMatch(endPath, /if \(watchItems\[watchIndex \+ 1\]\) playWatch\(watchIndex \+ 1\);\s*\n\s*\/\/ The notice/,
+    "and no longer decides on the array neighbour alone");
+  // `one` is a replay, not a second viewing: it must not mark the entry watched on the way round.
+  assert.match(endPath, /next !== watchIndex/, "repeat-one is not marked watched again");
+
+  // Not at the end: every mode simply goes on, because there IS a next.
+  scope.watchIndex = 0;
+  assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
+});
+
 test("VQ-6.12: the card names the next item on one line, and stops when there is none", () => {
   // The owner's list is the only place the next title appears today, and the list is collapsed by default: while a
   // video plays the card says where you are but not what follows.

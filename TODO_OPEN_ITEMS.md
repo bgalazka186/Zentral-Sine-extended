@@ -850,7 +850,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-6.7** [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
 - **VQ-6.8** [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
   Document in the README. Space stays owned by the card. See also VQ-1.25.
-- **VQ-6.9** [ME] Repeat modes off / all / one with a single ⟲ icon that cycles. See also VQ-1.16.
+- **VQ-6.9** [done 2026-12-06] [ME] Repeat modes off / all / one with a single ⟲ icon that cycles. See also VQ-1.16.
+  **Done:** `watchRepeat` + `QUEUE_REPEAT_ORDER = ['off','all','one']`, `queueRepeatCycle()`/`queueRepeatNext()`/
+  `Glyph()`/`Label()`; one icon in the controls row (⟲ / ⟲∞ / ⟲¹, `aria-pressed` for anything but off, hover title names
+  the state). The END-OF-VIDEO path now asks `queueRepeatNext()`: wrap to the first on `all`, replay the same entry on
+  `one` **without marking it watched again**, end the queue on `off`. The mode is per open queue and never written to disk.
+  `tests/video-skip-failed.test.cjs` is 10 passes; two of its assertions first proved only the function's arithmetic while
+  the real caller still used the array neighbour — the test now reads the end-of-video path itself and fails red when that
+  call is replaced.
 - **VQ-6.10** [ME] Sleep timer ⏲: "stop after this item", or in 15, 30 or 60 min. One one-shot timer, notice when it
   fires. See also VQ-8.2.
 - **VQ-6.11** [ME] Copy queue as Markdown and as plain URLs (icon, hover title).
