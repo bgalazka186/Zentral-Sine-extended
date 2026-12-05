@@ -183,6 +183,11 @@ finished work and reports bugs himself.
   containing node returns; a video inside a cycle is found **once**; a 200-deep chain of distinct objects stops at the
   cap; 20 levels still plays. `noteWatchEntries(body)` is now one line over it, so both menu paths get the guard.
 - **VQ-1.6** [ME] Cap a queue at 200 entries (named constant). Notice "Only the first 200 were queued".
+  **[done 2026-12-05]** `MAX_QUEUE_ENTRIES = 200` and a pure `capQueueEntries(entries)` next to `watchEntry`;
+  `watchQueue.start` caps the entries the **allow-list accepted** (so the notice counts playable entries that were cut,
+  not items that were never playable) and shows one notice with the number from the constant.
+  `tests/video-queue-cap.test.cjs` (6 passes) lifts the pure function, drills the call site, and checks the literal is
+  not repeated. VQ-2.9's `queueAdd` reuses both.
 - **VQ-1.7** [ME] When `start()` drops items, show ONE notice "N of M cannot be played" instead of only a console line.
   Keep the console line. Needs the reason codes from VQ-2.7, so implement after it.
 - **VQ-1.8** [ME] Resume position is lost when the surface changes. `positions` in `loader/ZentralMediaPlayer.js` is keyed

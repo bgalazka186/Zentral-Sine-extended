@@ -11696,6 +11696,15 @@ __zentralShim.register = function (def) {
         // YouTube's player, not videos. The second gate is `playerURLAllowed` in the loader.
         const YOUTUBE_PLAYER_MODES = new Set(['videoseries', 'live_stream']);
         const isYouTubePlayerMode = id => YOUTUBE_PLAYER_MODES.has(String(id || '').toLowerCase());
+        // VQ-1.6: a queue has a ceiling. "Queue unread videos" on a long feed, or a stored note with a thousand lines,
+        // would otherwise build a thousand rows and a thousand ticks. Pure, so the number and the notice are testable
+        // without a window; VQ-2.9's `queueAdd` uses the same constant and the same function.
+        const MAX_QUEUE_ENTRIES = 200;
+        function capQueueEntries(entries) {
+          const list = Array.isArray(entries) ? entries : [];
+          if (list.length <= MAX_QUEUE_ENTRIES) return { entries: list, dropped: 0 };
+          return { entries: list.slice(0, MAX_QUEUE_ENTRIES), dropped: list.length - MAX_QUEUE_ENTRIES };
+        }
         function watchEntry(item) {
           let u; try { u = new URL(item.url); } catch (error) { watchFailed('unreadable item URL', error); return null; }
           if (u.protocol !== 'https:' || u.port || u.username || u.password) {
@@ -13480,11 +13489,15 @@ __zentralShim.register = function (def) {
           eligible: item => !!watchEntry(item),
           start(items) {
             if (disposed || !Array.isArray(items) || !window.ZentralMediaPlayer) return false;
-            const entries = items.map(watchEntry).filter(Boolean);
+            const accepted = items.map(watchEntry).filter(Boolean);
+            // The cap is applied AFTER the allow-list, so the notice counts entries that were playable and cut by the
+            // ceiling, not items that were never playable in the first place.
+            const { entries, dropped } = capQueueEntries(accepted);
             if (!entries.length || !enabled()) return false;
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = entries;
+            if (dropped) notifyQueue('Only the first ' + MAX_QUEUE_ENTRIES + ' were queued');
             // Poster state: the list is live, nothing is loaded and nothing eats a click.
             // `start(items, {autoplay:true})` is for console tools and the live test only.
             const autoplay = arguments[1]?.autoplay === true;
