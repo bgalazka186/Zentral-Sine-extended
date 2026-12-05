@@ -966,16 +966,25 @@
             tile.title = title;
             tile.setAttribute("aria-label", title);
           }
-          tile.dataset.active =
-            active === record.app.id ||
-            !!browsers
-              .get(record.app.id)
-              ?.hasAttribute("data-bgalazka-triple-slot")
-              ? "true"
-              : "false";
-          tile.dataset.loaded = panelLoaded ? "true" : "false";
+          // Writing the value an attribute already carries is still a mutation:
+          // it invalidates style and wakes the observers watching the tile. A
+          // sync that runs on every tab event would otherwise report a change
+          // that did not happen, on every pass, for every tile.
+          const summary = {
+            active:
+              active === record.app.id ||
+              !!browsers
+                .get(record.app.id)
+                ?.hasAttribute("data-bgalazka-triple-slot")
+                ? "true"
+                : "false",
+            loaded: panelLoaded ? "true" : "false",
+            tabLoaded: tabLoaded ? "true" : "false",
+          };
+          for (const key of ["active", "loaded", "tabLoaded"])
+            if (tile.dataset[key] !== summary[key])
+              tile.dataset[key] = summary[key];
           syncEssentialBadge(record, panelBrowser);
-          tile.dataset.tabLoaded = tabLoaded ? "true" : "false";
         }
         pruneIsolationTiles();
         ctx.syncAppPanelBrowserActivity?.();

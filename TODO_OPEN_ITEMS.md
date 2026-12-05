@@ -1599,5 +1599,16 @@ restores both doors, and ends with one of three verdicts: the writes followed th
 called at all (the writes come from a path that does not go through them, and the next step is a stack from inside the
 sync). Run it in the same window state as the feature probe, with `panel-enhancements` suspended the way the probe does it.
 
+**14.1 step 2 is done, from the tree rather than a guess: the code at `:976-978` did write without comparing, and the
+comparison is now in place** (`tests/corner-tiles-noop-writes.test.cjs`, 4 passes — it lifts the real `syncCornerTiles`
+with balanced braces, calls it twice over one unchanged fixture, and counts `dataset` writes: before the fix the second
+pass wrote all three attributes again, 3 per tile per pass; after it, a no-op pass writes none). One `summary` object
+holds the three values and a three-name loop writes only what differs, so the write itself is unchanged in meaning. This
+does **not** close 14.1: the run counted ~114–172 writes per 12 s of `@data-active`/`@data-loaded`/`@data-tab-loaded`,
+and only the panel's own paste can say whether those writes go through this function (verdict 1) or through something else
+(verdict 3). If they do, this fix removes nearly all of them; if they do not, the fix is still correct and the 152/174/172 %
+has another owner. 14.8 (`@value`, `@bgalazka-fc-layers`, `@bgalazka-folder-colors`, `@zsg-group`) is a different writer
+and is untouched by this.
+
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
