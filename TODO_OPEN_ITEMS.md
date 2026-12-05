@@ -839,7 +839,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 
 - **VQ-6.1** [ME] Per-row ✕ remove with a 5 s undo notice. Removing the active entry stops its player and selects the
   next entry as a poster. Test queue invariants. See also §8 Q18, Q19.
-- **VQ-6.2** [ME] Bulk icons: clear watched, and a hide-watched toggle.
+- **VQ-6.2** [done 2026-12-06] [ME] Bulk icons: clear watched, and a hide-watched toggle.
+  **Done:** **✗** → `clearWatchedEntries()` (clears every ✓, reports the count, hides itself when there is nothing to
+  clear, and leaves titles/order alone); **◎/◉** → `queueSetHideWatched()`, a VIEW filter that rebuilds the list from
+  `queueVisibleIndices()`. It never hides the playing entry, never renumbers, and every `<option>` keeps the real queue
+  index as its value, so a press after filtering still means the entry it names. The glyph is the state and its title
+  carries the hidden count. The list now also paints ⚠ for skipped entries (it had been dropped from the row text).
+  `tests/video-skip-failed.test.cjs` is 13 passes; red when the playing row is hidden too, red when only the playing
+  entry is cleared, red when the toggle cannot turn the filter back on.
 - **VQ-6.3** [ME] Drag and drop reorder with pointer events. ↑ ↓ stay. A drag never starts playback. The active entry
   keeps its player and position (the same invariant as `queueMove`).
 - **VQ-6.4** [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.

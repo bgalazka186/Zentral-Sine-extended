@@ -119,6 +119,11 @@ absent rather than empty.
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.
 
+**Bulk marks.** **✗** clears every ✓ in one press (it hides itself when there is nothing marked, and it says how many it
+cleared). **◎ / ◉** is a view filter: on, it hides the rows that carry a ✓ — but never the entry that is playing — and
+its title says how many it is hiding. The filter never renumbers, reorders or drops entries: it hides rows, so `4.` stays
+`4.` and every action still refers to the entry it names.
+
 **Copy the queue.** Two small icons: **⧉** copies the queue as Markdown (`1. [title](url)`, brackets in a title escaped),
 **⛓** copies bare URLs, one per line, for whatever only accepts links. Both copy the whole queue as it stands —
 duplicates included, order as shown — and neither touches playback or the network. A title with no URL is a line without

@@ -195,6 +195,50 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.2: bulk clear-watched, and a hide-watched filter that hides rows but keeps every index real", () => {
+  const scope = {
+    watchItems: [
+      { title: "a", watched: true }, { title: "b" }, { title: "c", watched: true },
+      { title: "d" }, { title: "e", watched: true },
+    ],
+    watchIndex: 2,                 // the PLAYING entry is a watched one, by design (you replay it sometimes)
+    listRevision: 0,
+    t: (s) => s,
+    watchControls: () => {},
+    notifyQueue: (m) => { scope.notice = m; },
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.2: BULK MARKS.", "        // VQ-6.11: COPY THE QUEUE.") +
+    "\n({ clearWatchedEntries, queueVisibleIndices, queueSetHideWatched, queueWatchedGlyph, queueHiddenCount })", scope);
+
+  // The filter: hides watched rows, never the playing one, and the numbers it keeps are the REAL ones.
+  assert.deepEqual([...api.queueVisibleIndices()], [0, 1, 2, 3, 4], "the filter is off until asked");
+  api.queueSetHideWatched(true);
+  assert.deepEqual([...api.queueVisibleIndices()], [1, 2, 3], "watched rows are hidden, the playing entry is not");
+  assert.equal(api.queueHiddenCount(), 2, "and it says how many it hid");
+  assert.equal(scope.listRevision, 1, "the list is repainted once, not on every read");
+
+  // Clear watched: every mark, not just the hidden ones, and the queue itself is untouched.
+  const before = scope.watchItems.map((e) => e.title);
+  assert.equal(api.clearWatchedEntries(), 3, "it reports the number of marks it cleared");
+  assert.deepEqual(scope.watchItems.map((e) => !!e.watched), [false, false, false, false, false]);
+  assert.deepEqual(scope.watchItems.map((e) => e.title), before, "no entry is removed or reordered");
+  assert.match(String(scope.notice), /watch/i, "and it says what it did");
+  assert.equal(api.clearWatchedEntries(), 0, "a second press does nothing and says nothing is left");
+  assert.deepEqual([...api.queueVisibleIndices()], [0, 1, 2, 3, 4], "with nothing watched, the filter hides nothing");
+
+  // The glyph IS the filter state, and the row numbers stay the queue's own.
+  api.queueSetHideWatched(false);
+  assert.equal(api.queueWatchedGlyph(), "◎");
+  api.queueSetHideWatched(true);
+  assert.equal(api.queueWatchedGlyph(), "◉");
+  assert.match(file, /const clearWatched = button\('','✗',\(\) => clearWatchedEntries\(\),'clear-watched'\)/, "one icon clears the marks");
+  assert.match(file, /const hideWatched = button\('','◎',\(\) => queueSetHideWatched\(!queueHideWatched\),'hide-watched'\)/, "and one toggles the filter");
+  assert.match(file, /setFlag\(ui\.clearWatched, 'hidden', !watchItems\.some/, "the clear button hides when there is nothing to clear");
+  assert.match(file, /for \(const i of queueVisibleIndices\(\)\)/, "the list is built from the visible indices");
+  assert.match(file, /option\.value = String\(i\)/, "and each option keeps the real queue index");
+});
+
 test("VQ-6.11: the queue copies as Markdown or as bare URLs, and the paste is the queue", () => {
   const pasted = [];
   const scope = {

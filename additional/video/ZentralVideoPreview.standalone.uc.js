@@ -12026,6 +12026,43 @@ __zentralShim.register = function (def) {
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.2: BULK MARKS. Two things the owner does after a long queue: clear every ✓, and hide the rows that have one.
+        // The filter is a VIEW: it never renumbers, never moves, never drops an entry, and never hides the entry that is
+        // playing. Everything downstream (ordinals, move up/down, the copy formatters) keeps using real indices.
+        let queueHideWatched = false;
+        function queueSetHideWatched(on) {
+          queueHideWatched = !!on;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          return queueHideWatched;
+        }
+        function queueWatchedGlyph() {
+          return queueHideWatched ? '◉' : '◎';
+        }
+        function queueVisibleIndices() {
+          const all = [];
+          for (let i = 0; i < watchItems.length; i++) all.push(i);
+          if (!queueHideWatched) return all;
+          // The playing entry stays visible even when marked: hiding the row of the video you are watching is a bug.
+          return all.filter((i) => i === watchIndex || !watchItems[i]?.watched);
+        }
+        function queueHiddenCount() {
+          return queueHideWatched ? watchItems.length - queueVisibleIndices().length : 0;
+        }
+        function clearWatchedEntries() {
+          let cleared = 0;
+          for (const entry of watchItems) {
+            if (entry && entry.watched) { entry.watched = false; cleared++; }
+          }
+          if (cleared) {
+            listRevision++;
+            try { notifyQueue(`${t("Cleared watched marks")}: ${cleared}`); } catch (_) {}
+            try { watchControls(); } catch (_) {}
+          } else {
+            try { notifyQueue(t("Nothing to clear")); } catch (_) {}
+          }
+          return cleared;
+        }
         // VQ-6.11: COPY THE QUEUE. Two formats, one pure pair of formatters and one write: Markdown for a chat or a
         // note, bare URLs for whatever only accepts links. Nothing here reaches the network, keeps a copy of the queue
         // anywhere, or touches playback -- a copy that paused the video would be a worse feature than no copy.
@@ -13743,11 +13780,15 @@ __zentralShim.register = function (def) {
           if (!ui.details.open) return;
           if (ui.revision !== listRevision) {
             const items = document.createDocumentFragment();
-            watchItems.forEach((entry, i) => {
+            // VQ-6.2: built from the VISIBLE indices -- a hidden row is absent, not disabled -- and every option keeps the
+            // real queue index as its value, so choosing one still means the same entry it always did.
+            for (const i of queueVisibleIndices()) {
+              const entry = watchItems[i];
+              if (!entry) continue;
               const option = document.createElement('option'); option.value = String(i);
-              option.textContent = `${entry.watched ? '✓ ' : ''}${i+1}. ${entry.title}`;
+              option.textContent = `${entry.skipped ? '⚠ ' : entry.watched ? '✓ ' : ''}${i+1}. ${entry.title}`;
               items.append(option);
-            });
+            }
             ui.list.replaceChildren(items);
             ui.revision = listRevision;
           }
@@ -13831,6 +13872,16 @@ __zentralShim.register = function (def) {
           const close = button('','✕',() => closeWatch(),'close');
           // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
           const sleep = button('','☾',() => queueSleepCycle(),'sleep');
+          // VQ-6.2: clear every ✓, and a filter that hides the marked rows (never the playing one). The glyph is the
+          // filter's state and its title names the press, so neither button needs a label.
+          const clearWatched = button('','✗',() => clearWatchedEntries(),'clear-watched');
+          clearWatched.dataset.zvpAction = 'clear-watched';
+          clearWatched.title = t("Clear watched marks");
+          clearWatched.setAttribute('aria-label', clearWatched.title);
+          const hideWatched = button('','◎',() => queueSetHideWatched(!queueHideWatched),'hide-watched');
+          hideWatched.dataset.zvpAction = 'hide-watched';
+          hideWatched.title = t("Hide watched");
+          hideWatched.setAttribute('aria-label', hideWatched.title);
           // VQ-6.11: two small icons, Markdown and bare URLs. Their whole explanation is the hover title.
           const copyMd = button('','⧉',() => queueCopy('markdown'),'copy-markdown');
           copyMd.dataset.zvpAction = 'copy-markdown';
@@ -13960,7 +14011,7 @@ __zentralShim.register = function (def) {
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -14175,6 +14226,18 @@ __zentralShim.register = function (def) {
             setIfChanged(ui.edit, 'aria-label', editTitle);
           }
           setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          // VQ-6.2: the filter icon IS the filter state; the clear button disappears when there is nothing to clear.
+          try {
+            if (ui.hideWatched) {
+              const glyph = queueWatchedGlyph();
+              if (ui.hideWatched.textContent !== glyph) ui.hideWatched.textContent = glyph;
+              setIfChanged(ui.hideWatched, 'aria-pressed', queueHideWatched ? 'true' : 'false');
+              const hidden = queueHiddenCount();
+              const label = hidden ? `${t("Hide watched")} (${hidden})` : t("Hide watched");
+              if (ui.hideWatched.getAttribute('title') !== label) { ui.hideWatched.title = label; setIfChanged(ui.hideWatched, 'aria-label', label); }
+            }
+            if (ui.clearWatched) setFlag(ui.clearWatched, 'hidden', !watchItems.some(entry => entry?.watched === true));
+          } catch (_) {}
           // VQ-6.10: ☾ IS the sleep state, exactly as ⟲ is the repeat state.
           try {
             if (ui.sleep) {
