@@ -1282,6 +1282,36 @@ Order is the owner's order. Each block states the approach and what stops it.
   playlist buttons must take their `title`/`aria-label` from that table (`iconTitles`). 0 missing: the Polish was
   already there, nothing was silently English. Red-first proved by deleting the "Shuffle upcoming" row.
 
+### 10.11 Zen Internet panel CSS — the forensic report the owner asked for (owner's words) — [done, report only; the decision is the owner's]
+- **Owner's words:** the integration "should do few things 1. take styles from zen internet addon and apply them to
+  sites in zentral web panels, for example messenger whatsapp, gemini youtube"; "it works for some sites some part of
+  the time"; "we should gather data about this unused code so we can guess what it was supouse to do and what happened
+  to this function, like was it bad approach? was feature abbardoned? or maybe it was marked as unused by mistake since
+  other part of mod is not in repo".
+- **Done:** `docs/zen-internet-panel-css-forensics.md` + `tests/zen-internet-panel-css-forensics.test.cjs` (10 passes,
+  checks every citation and every claim against the tree) + `tools/console/zen-css-probe.js` (read-only report the owner
+  can paste). No source line changed.
+- **What the evidence says.** The **working half is not broken**: `matchZenCssFeatures` + `buildZenCss` were run against
+  the add-on's live `styles.json`/`css-mapping.json` (667 site entries, 2070 features) and produce CSS for all four
+  sites the owner named — youtube 14388 chars, whatsapp 5949, messenger 467, gemini 1800. The **delivery half cannot
+  start** on 1.25b: `ensureZenCssBridge` returns `null` at `:644` and all four callers return early, silently
+  (§2.2 of the report). Two consequences added by this chunk: the panel maintenance poll pays that cost on every tick
+  while a panel is open, and `sendZenCss`'s retry task returns `false` after a *successful* send, so on a build that has
+  a channel each apply is armed once more than it needs to be (latent, unreachable here, **not fixed**).
+- **The three hypotheses:** (a) bad approach — partly (a private, unversioned `storage.local` read, a silent-failure
+  design, no second mechanism), but not the reason it stopped; (b) abandoned — possible, unprovable here; (c) marked
+  unused because the rest of the mod is elsewhere — **no**: every part is in this tree, and the only missing thing is a
+  runtime capability the tree records in two other places. The git history cannot date it: the file arrives with the
+  initial import `79a22e8`, so "was it ever seen working" is **unknown**, not guessed.
+- **"Some sites, some of the time" — the leading candidate:** the Zen Internet add-on's own content script
+  (`<all_urls>`, `document_start`) styles panel pages by hostname with no notion of a panel, so what the owner saw may
+  have been the add-on rather than this bridge. Falsifiable in one step: turn the Zentral preference off and see whether
+  the panel stays styled. `tools/console/zen-css-probe.js` prints `hasMM`, the add-on's `active`/`hasStorage`, the
+  preference, and the snippet that tells `zentral-zen-internet-styles` apart from `zeninternet-styles`.
+- **Waiting on the owner:** the report's §6 lists four options (retire / re-implement delivery on a window actor using
+  the video module's pattern / one honest flag / leave as is). Nothing is deleted or gated before that answer, per the
+  standing rule. The probe output is what would narrow §6 to one option.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.

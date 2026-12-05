@@ -47,6 +47,7 @@ docs/*
 !docs/owner-mod-prefs.json
 !docs/settings-audit.md
 !docs/frame-script-audit.md
+!docs/zen-internet-panel-css-forensics.md
 patches/
 zentral/upstream/
 
