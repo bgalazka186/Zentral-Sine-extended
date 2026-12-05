@@ -84,6 +84,87 @@ test("warn and error lines are in the copied text — the two kinds that used to
   );
 });
 
+test("a second quiet period copies again — the fullscreen probe's three runs, minutes apart", () => {
+  // The owner's failure, exactly: a tool that prints install lines, waits for a person to press a key, and prints
+  // again. The prelude used to clear its "there is something new" flag on the FIRST copy, so only the install lines
+  // were ever copied ("[zentral console report] 4 line(s)" and nothing else) and every later report was recorded but
+  // never copied.
+  const w = world();
+  w.install();
+  w.sandbox.console.log("[fullscreen cost] installed · console: browser");
+  w.sandbox.console.log("[fullscreen cost] 1) fullscreenCost('big')");
+  w.quiet();
+  assert.equal(w.copied.length, 1, "the install lines copy once, as before");
+  assert.match(w.copied[0], /installed/, "and that copy is the short one");
+  // Minutes later, the first phase finishes.
+  w.sandbox.console.log("[fullscreen cost] big done {\"medianCPUPercent\": 12.5}");
+  w.quiet();
+  assert.equal(w.copied.length, 2, "the phase report is copied too, not silently swallowed");
+  assert.match(w.copied[1], /big done/, "and it is the NEW report, not the install lines again");
+  // The recording is cumulative on purpose (a report is the whole run), so the second copy carries the setup lines
+  // AND the new report. What must be true is that the new one is in it and that the clipboard ends on the newest text.
+  assert.match(w.copied[1], /medianCPUPercent/, "the numbers are in the copy, not just the instructions");
+  // And the third phase, once more.
+  w.sandbox.console.log("[fullscreen cost] fullscreen done {\"medianCPUPercent\": 41}");
+  w.quiet();
+  assert.equal(w.copied.length, 3);
+  assert.match(w.copied[2], /fullscreen done/);
+});
+
+test("hold() keeps the instructions off the clipboard while the owner is still setting up", () => {
+  // The fullscreen probe prints four instruction lines, then waits for a person. Without hold(), those four lines are
+  // copied 1.2 s later and the owner's clipboard holds a manual instead of a report — which is how "4 line(s)" happened.
+  const w = world();
+  const log = w.install();
+  log.hold("still setting up");
+  w.sandbox.console.log("[fullscreen cost] installed · console: browser");
+  w.sandbox.console.log("[fullscreen cost] 1) fullscreenCost('big')");
+  w.quiet();
+  assert.equal(w.copied.length, 0, "nothing is copied while held");
+  assert.equal(log.lines.length, 2, "but the lines are still recorded");
+  // The phase starts: from now on the clipboard is worth having.
+  w.sandbox.console.log("big done {medianCPUPercent:12.5}");
+  log.release();
+  w.quiet();
+  assert.equal(w.copied.length, 1, "release() arms the copy again");
+  assert.match(w.copied[0], /medianCPUPercent/, "and the report is what lands");
+  // After the report, a tool may hold again until the next keypress.
+  log.hold("next phase is a keypress away");
+  w.sandbox.console.log("[fullscreen cost] press f");
+  w.quiet();
+  assert.equal(w.copied.length, 1, "a held second instruction is not copied");
+});
+
+test("copyNow() copies the recording at the moment the tool chooses", () => {
+  // The automatic copy cannot tell a report from a manual: it fires 1.2 s after any quiet. A tool whose report arrives
+  // half a minute later (after a person pressed a key) has to be able to say "copy NOW".
+  const w = world();
+  const log = w.install();
+  log.hold("setting up");
+  w.sandbox.console.log("[probe] installed");
+  w.quiet();
+  assert.equal(w.copied.length, 0, "held: the automatic copy does nothing");
+  w.sandbox.console.log("[probe] phase done {\"medianCPUPercent\":41.2}");
+  assert.equal(log.copyNow(), true, "the tool copies on demand");
+  assert.equal(w.copied.length, 1);
+  assert.match(w.copied[0], /medianCPUPercent/, "and the clipboard holds the numbers");
+  // A second phase copies again; the previous copy is replaced by the fuller recording.
+  w.sandbox.console.log("[probe] second phase done {\"medianCPUPercent\":12}");
+  log.copyNow();
+  assert.equal(w.copied.length, 2);
+  assert.match(w.copied[1], /second phase done/);
+  assert.match(w.copied[1], /medianCPUPercent/, "and it is not just the instructions");
+});
+
+test("a copy the tool made itself is never overwritten by the recording (passive)", () => {
+  const w = world();
+  const log = vm.runInContext("__zentralAutoClipboard({ quietMs: 10, passive: true })", w.sandbox);
+  w.sandbox.console.log("line one");
+  w.quiet();
+  assert.equal(w.copied.length, 0, "passive records and never copies");
+  assert.equal(log.lines.length, 1, "and the lines are still recorded for the tool to append");
+});
+
 test("a tool that throws still copies: the error is the report", () => {
   const w = world();
   const log = w.install();
@@ -156,8 +237,12 @@ test("the copy is capped, so a MutationObserver dump cannot become a 5000-line c
 
 test("every console paste in tools/console starts with this block before any of its own code", () => {
   const dir = path.join(root, "tools/console");
-  const skip = new Set(["_auto-clipboard.js", "video-check.js", "measure-compact-reveal.min.js"]);
-  const files = fs.readdirSync(dir).filter((name) => name.endsWith(".js") && !skip.has(name));
+  // The `.min.js` builds are one line by design, so their comments (the prelude's markers) are stripped by terser: the
+  // readable file each one is built from is checked here, and `build-console-oneliner.cjs --check` proves the build is
+  // current.
+  const skip = new Set(["_auto-clipboard.js", "video-check.js"]);
+  const files = fs.readdirSync(dir).filter((name) => name.endsWith(".js") && !name.endsWith(".min.js") && !skip.has(name));
+
   assert.ok(files.length >= 18, "the folder is still populated (found " + files.length + ")");
   for (const name of files) {
     const text = fs.readFileSync(path.join(dir, name), "utf8");

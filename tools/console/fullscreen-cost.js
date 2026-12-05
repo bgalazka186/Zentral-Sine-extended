@@ -86,6 +86,10 @@ var __zentralAutoClipboard = function (options) {
   // One copy per quiet period, not per line: a MutationObserver dump of 300 lines must not write the clipboard 300
   // times. The timer is armed by a *new line*, never by itself — an always-armed timer keeps a node replay of this
   // file alive forever, which is how the first version of this block made every harness time out at 600 s.
+  // `hold()` is for a tool that prints setup lines and then waits for a person: nothing is copied while held (the window
+  // would fill the clipboard with instructions), and `release()` arms the copy for the next quiet period. It is opt-in,
+  // so every existing tool keeps the old behaviour exactly.
+  let held = false;
   const arm = () => {
     dirty = true;
     if (opts.quiet === false) return; // a tool that finishes by hand (read-only, no timer of its own)
@@ -95,8 +99,13 @@ var __zentralAutoClipboard = function (options) {
     if (quiet !== null && typeof clearTimeout === "function") clearTimeout(quiet);
     quiet = setTimeout(function () {
       quiet = null;
+      if (held) return;
       if (!dirty || !lines.length) return;
-      dirty = false;
+      // NOTE: `dirty` stays true. The next console line re-arms another copy anyway, so leaving it set costs nothing and
+      // removes a silent failure: this used to clear it, and a tool that prints, waits for the owner, and prints again
+      // (the fullscreen probe runs three phases minutes apart) copied its INSTALL lines 1.2 s in and could never copy
+      // again — `[zentral console report] 4 line(s)` and no report. One copy per quiet period is still what happens; a
+      // quiet period is only ever ended by a new line.
       // `exact: true` is for the tools whose clipboard text their own test parses as JSON: the recording *is* their
       // report (they print exactly one thing), so the header is left off and the bytes stay what the test expects.
       // `passive` is for a tool that already copies its own formatted report and appends `__pasteLog.lines` to it: the
@@ -130,13 +139,47 @@ var __zentralAutoClipboard = function (options) {
     }
   } catch (_) {}
   arm();
-  return { finish, copy, restore, lines, get copied() { return copied; } };
+  return { finish, copy, restore, lines, get copied() { return copied; },
+    // Copy the recording RIGHT NOW. For a tool that prints setup lines, waits for a person, then prints a report: the
+    // automatic copy cannot know which moment is the report, but the tool does. Deterministic, no timers involved.
+    copyNow() {
+      if (!lines.length) return false;
+      const ok = copy(opts.exact === true);
+      if (ok) copied = true;
+      original.log.call(console, ok
+        ? "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat."
+        : "[clipboard] could not copy; the report is printed above.");
+      return ok;
+    },
+    hold(reason) { held = true; return true; },
+    // Releasing re-arms a copy: the next quiet period after this point copies.
+    release() { held = false; arm(); return true; },
+    get held() { return held; } };
 };
 /* zentral-clipboard-prelude:end */
 var __pasteLog = __zentralAutoClipboard();
+const FULLSCREEN_COST_VERSION = "2026-12-05.2";
+// The browser window, whichever of the several doorways exists on this Gecko. Returns null instead of throwing, so a
+// wrong console gets one sentence rather than a stack.
+function windowFor() {
+  try {
+    if (typeof Services === "undefined") return null;
+    const s = Services;
+    return (s.wm.getMostRecentBrowserWindow && s.wm.getMostRecentBrowserWindow())
+      || (s.wm.getMostRecentWindow && s.wm.getMostRecentWindow("navigator:browser"))
+      || null;
+  } catch (_) { return null; }
+}
 globalThis.fullscreenCost = function (phase) {
-  if (!['big', 'fullscreen', 'after'].includes(phase)) throw Error("Expected big, fullscreen, or after");
-  const w = Services.wm.getMostRecentBrowserWindow?.() || Services.wm.getMostRecentWindow('navigator:browser');
+  phase = String(phase || "").trim().toLowerCase();
+  if (!['big', 'fullscreen', 'after'].includes(phase)) {
+    // No throw: an unknown argument prints how to call it. A thrown error in a console paste reads as "the tool is
+    // broken" and hides the fact that the tool is installed and fine.
+    console.log("[fullscreen cost] Installed and running. Call it as fullscreenCost('big') / ('fullscreen') / ('after')");
+    return { error: "unknown phase", expected: ["big", "fullscreen", "after"], version: FULLSCREEN_COST_VERSION };
+  }
+  const w = windowFor();
+  if (!w) return { error: "no browser window", version: FULLSCREEN_COST_VERSION };
   const counter = n => n == null || !Number.isFinite(Number(n)) || Number(n) < 0 ? NaN : Number(n);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const read = async () => {
@@ -179,7 +222,7 @@ globalThis.fullscreenCost = function (phase) {
   };
   const settle = 4000;      // let a transition finish before the first sample
   const samples = 9, every = 3000;
-  return (async () => {
+  const run = (async () => {
     await sleep(settle);
     let prev = await read();
     const rows = [], before = surfaces();
@@ -215,8 +258,26 @@ globalThis.fullscreenCost = function (phase) {
         'If `browsers` is 2 or `visible` changes to two names, this is OW-154 again, not a fullscreen cost.',
     };
   })();
+  // Printing from inside the tool means `await` is a convenience, not a requirement: a console that does not support
+  // top-level await still gets the report, and the clipboard prelude still copies it once the console goes quiet.
+  run.then(report => {
+    console.log("[fullscreen cost] " + phase + " done\n" + JSON.stringify(report, null, 1));
+    // The copy is explicit and happens HERE: the automatic one cannot tell a report from a manual, and a phase takes
+    // half a minute, so any timer-based rule copied the instructions instead. A held prelude also never fires by itself.
+    __pasteLog.copyNow();
+  });
+  return run;
 };
-console.log('[fullscreen cost] Run:  await fullscreenCost("big")  — with the big card open, audio only on, playing.');
-console.log('[fullscreen cost] Then press `f`/fullscreen, wait ~36 s, run:  await fullscreenCost("fullscreen")');
-console.log('[fullscreen cost] Then leave fullscreen, wait, run:  await fullscreenCost("after")');
-console.log('[fullscreen cost] The last run copies its report to the clipboard automatically.');
+// Install-time self-check. Everything here is one line on purpose: if the paste is cut short, the missing line is the
+// evidence, and the console is the first place it would show.
+// The prelude stays HELD for this tool's whole life: it must never copy the instructions by itself (that is exactly
+// what happened to the owner — "[zentral console report] 4 line(s)" and no numbers). Each phase copies its own report at
+// the moment it finishes, and a thrown error still copies through the prelude's error listener.
+__pasteLog.hold("still setting up");
+console.log("[fullscreen cost] installed " + FULLSCREEN_COST_VERSION + " · console: " +
+  (typeof Services === "undefined" ? "PAGE console (WRONG — use Browser Console, Ctrl+Shift+J)" : "browser") +
+  " · window found: " + (windowFor() ? "yes" : "NO"));
+console.log("[fullscreen cost] 1) with the big card open, audio only, playing:   fullscreenCost('big')");
+console.log("[fullscreen cost] 2) press f/fullscreen, wait ~36 s:               fullscreenCost('fullscreen')");
+console.log("[fullscreen cost] 3) leave fullscreen, wait, then:                 fullscreenCost('after')");
+console.log("[fullscreen cost] No await needed: each call prints its report when it finishes, and the last one is copied.");

@@ -101,6 +101,10 @@ var __zentralAutoClipboard = function (options) {
   // One copy per quiet period, not per line: a MutationObserver dump of 300 lines must not write the clipboard 300
   // times. The timer is armed by a *new line*, never by itself — an always-armed timer keeps a node replay of this
   // file alive forever, which is how the first version of this block made every harness time out at 600 s.
+  // `hold()` is for a tool that prints setup lines and then waits for a person: nothing is copied while held (the window
+  // would fill the clipboard with instructions), and `release()` arms the copy for the next quiet period. It is opt-in,
+  // so every existing tool keeps the old behaviour exactly.
+  let held = false;
   const arm = () => {
     dirty = true;
     if (opts.quiet === false) return; // a tool that finishes by hand (read-only, no timer of its own)
@@ -110,8 +114,13 @@ var __zentralAutoClipboard = function (options) {
     if (quiet !== null && typeof clearTimeout === "function") clearTimeout(quiet);
     quiet = setTimeout(function () {
       quiet = null;
+      if (held) return;
       if (!dirty || !lines.length) return;
-      dirty = false;
+      // NOTE: `dirty` stays true. The next console line re-arms another copy anyway, so leaving it set costs nothing and
+      // removes a silent failure: this used to clear it, and a tool that prints, waits for the owner, and prints again
+      // (the fullscreen probe runs three phases minutes apart) copied its INSTALL lines 1.2 s in and could never copy
+      // again — `[zentral console report] 4 line(s)` and no report. One copy per quiet period is still what happens; a
+      // quiet period is only ever ended by a new line.
       // `exact: true` is for the tools whose clipboard text their own test parses as JSON: the recording *is* their
       // report (they print exactly one thing), so the header is left off and the bytes stay what the test expects.
       // `passive` is for a tool that already copies its own formatted report and appends `__pasteLog.lines` to it: the
@@ -145,7 +154,22 @@ var __zentralAutoClipboard = function (options) {
     }
   } catch (_) {}
   arm();
-  return { finish, copy, restore, lines, get copied() { return copied; } };
+  return { finish, copy, restore, lines, get copied() { return copied; },
+    // Copy the recording RIGHT NOW. For a tool that prints setup lines, waits for a person, then prints a report: the
+    // automatic copy cannot know which moment is the report, but the tool does. Deterministic, no timers involved.
+    copyNow() {
+      if (!lines.length) return false;
+      const ok = copy(opts.exact === true);
+      if (ok) copied = true;
+      original.log.call(console, ok
+        ? "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat."
+        : "[clipboard] could not copy; the report is printed above.");
+      return ok;
+    },
+    hold(reason) { held = true; return true; },
+    // Releasing re-arms a copy: the next quiet period after this point copies.
+    release() { held = false; arm(); return true; },
+    get held() { return held; } };
 };
 /* zentral-clipboard-prelude:end */
 var __pasteLog = __zentralAutoClipboard({ quiet: false });  // reads only, no timer: finished by hand below

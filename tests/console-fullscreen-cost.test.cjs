@@ -44,11 +44,33 @@ test("it says when two pictures are the answer instead of a fullscreen cost", ()
 });
 
 test("the three phases are stated, in order, with the wait between them", () => {
-  const order = ["fullscreenCost(\"big\")", "fullscreenCost(\"fullscreen\")", "fullscreenCost(\"after\")"];
+  const order = ["fullscreenCost('big')", "fullscreenCost('fullscreen')", "fullscreenCost('after')"];
   const positions = order.map((call) => src.indexOf(call));
   assert.ok(positions.every((p) => p > 0), "all three are named");
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, "in the order they must be run");
   assert.match(src, /36 s|~36/, "the owner is told how long one phase takes");
+});
+
+test("the instructions are held OFF the clipboard until a phase actually runs", () => {
+  // The owner's failure: the prelude copied the four install lines and the clipboard held a manual instead of a report.
+  // The rule the tool must follow: stay held, and copy explicitly when a phase finishes.
+  const lines = src.split("\n");
+  const at = (needle) => lines.findIndex((line) => line.includes(needle));
+  const installHold = at('__pasteLog.hold("still setting up")');
+  const installLog = at('console.log("[fullscreen cost] installed');
+  assert.ok(installHold > 0 && installLog > installHold, "held before the first instruction line");
+  const copyNow = at("__pasteLog.copyNow();");
+  const done = at('phase + " done');
+  assert.ok(copyNow > done, "the copy happens right after the report is printed");
+  // And never a timer-based release: that copied the instructions 1.2 s after a phase began.
+  assert.ok(at("__pasteLog.release()") < 0, "no automatic release anywhere in this tool");
+});
+
+test("with no await, the report still prints and still copies", () => {
+  // `run.then(...)` is what makes `fullscreenCost('big')` work in a console without top-level await.
+  assert.match(src, /run\.then\(report => \{/);
+  assert.match(src, /console\.log\("\[fullscreen cost\] " \+ phase \+ " done/);
+  assert.match(src, /copyNow\(\)/);
 });
 
 test("the clipboard prelude is inlined verbatim, so the report copies itself", () => {
