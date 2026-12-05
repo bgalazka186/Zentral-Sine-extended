@@ -3913,6 +3913,72 @@
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-6.5: ADD FROM CLIPBOARD. The owner copies a list of links somewhere and presses ＋. Two decisions matter:
+        //   - the verdict on "is this playable" is `explainEntry`, the same function the queue itself uses. A second regex
+        //     here would be a second allow-list, and it would drift from the one that decides what can actually play;
+        //   - the parse is separate from the read and from the insert, so what a paste will do is testable without a
+        //     clipboard, and a refused read gets its own sentence instead of pretending the clipboard was empty.
+        // Everything goes through `watchQueue.add`, so the ceiling, the duplicate rule and the notice are the queue's.
+        const QUEUE_CLIPBOARD_LINK = /https?:\/\/[^\s<>"'`]+/gi;
+        function queueReadClipboard() {
+          try {
+            // The system clipboard, through the service the tree already uses for reading. No network, no file.
+            const transferable = Components.classes["@mozilla.org/widget/transferable;1"]
+              .createInstance(Components.interfaces.nsITransferable);
+            try { transferable.init(null); } catch (_) { transferable.init(window.docShell); }
+            transferable.addDataFlavor("text/plain");
+            Components.classes["@mozilla.org/widget/clipboard;1"].getService(Components.interfaces.nsIClipboard)
+              .getData(transferable, Components.interfaces.nsIClipboard.kGlobalClipboard);
+            const data = {};
+            transferable.getTransferData("text/plain", data);
+            const text = data.value?.QueryInterface?.(Components.interfaces.nsISupportsString)?.data
+              ?? data.value?.data ?? "";
+            return String(text || "");
+          } catch (_) { return null; }   // null, not "": a refused read is not an empty clipboard
+        }
+        function queueUrlsFromText(text) {
+          const raw = String(text ?? "").match(QUEUE_CLIPBOARD_LINK) || [];
+          const urls = [], seen = new Set();
+          let skipped = 0, why = "";
+          for (const candidate of raw) {
+            // Trailing punctuation belongs to the sentence, not the address: "…?v=abc)." and "…?v=abc," both arrive.
+            const url = candidate.replace(/[.,;:!?)\]}]+$/, "");
+            let key;
+            try { key = new URL(url).href; } catch (_) { skipped++; why ||= t("Unreadable link"); continue; }
+            if (seen.has(key)) continue;                    // a paste often names the same video twice
+            seen.add(key);
+            const verdict = explainEntry({ url });
+            if (!verdict?.ok) {
+              skipped++;
+              // Name the host: "unsupported-host" is our word, not the owner's, and a paste made of the wrong thing must
+              // be obvious from the notice alone.
+              let host = "";
+              try { host = new URL(url).hostname; } catch (_) {}
+              why ||= host ? `${host}: ${t("not a video page")}` : t("Not a playable video");
+              continue;
+            }
+            urls.push(url);
+          }
+          return { urls, skipped, why };
+        }
+        function queueAddFromClipboard() {
+          const text = queueReadClipboard();
+          if (text === null) { try { notifyQueue(t("The clipboard could not be read")); } catch (_) {} return 0; }
+          const { urls, skipped, why } = queueUrlsFromText(text);
+          if (!urls.length) {
+            const said = skipped ? `${t("No playable links in the clipboard")} (${skipped}: ${why})` : t("No playable links in the clipboard");
+            try { notifyQueue(said); } catch (_) {}
+            return 0;
+          }
+          // `where:'next'` is the queue's own insert; `add` reports its own skipped count (its ceiling and duplicates).
+          const result = queueAddItems(urls.map(url => ({ url })), { where: 'next' });
+          const added = Number(result?.added ?? result ?? 0) || 0;
+          const total = skipped + (Number(result?.skipped) || 0);
+          const said = total ? `${t("Added from the clipboard")}: ${added} · ${t("skipped")}: ${total}`
+            : `${t("Added from the clipboard")}: ${added}`;
+          try { notifyQueue(said); } catch (_) {}
+          return added;
+        }
         // VQ-6.4: PLAY NEXT. One press on a row puts that entry immediately after the one playing, which is the only
         // queue edit that is about the NEXT few minutes rather than the order of the whole list. It never starts
         // playback: the owner asked to move a title, not to skip the current one.
@@ -5982,6 +6048,11 @@
           nextLine.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
           const summary = el('summary','',t("Playlist"));
+          // VQ-6.5: ＋ reads the clipboard on the press (it never watches it) and adds what it can play.
+          const addClipboard = button('','＋',() => queueAddFromClipboard(),'add-clipboard');
+          addClipboard.dataset.zvpAction = 'add-clipboard';
+          addClipboard.title = t("Add from the clipboard");
+          addClipboard.setAttribute('aria-label', addClipboard.title);
           // VQ-6.1: the per-row ✕ strips. A <select> cannot hold a button, so the rows live beside it and scroll with it.
           const removeRows = el('div','zvp-queue-remove-rows');
           const list = el('select','');
@@ -6010,7 +6081,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, addClipboard, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };

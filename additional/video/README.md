@@ -119,6 +119,13 @@ absent rather than empty.
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.
 
+**Add from the clipboard.** **＋** reads the clipboard *on the press* (it never watches it), pulls every `http(s)` link out
+of the text — trailing punctuation and surrounding prose left behind, duplicates collapsed — and asks the queue's own
+`explainEntry` whether each one is playable, so there is no second allow-list to drift. What survives goes in through
+`watchQueue.add`, which means the ceiling, the duplicate rule and its own notice still apply. The notice reports how many
+were added and how many were skipped, and names the first refusal's host: pasting the wrong thing has to be obvious. A
+refused clipboard read says so; it is never reported as "nothing to paste".
+
 **Play next.** **⤒** on a row moves that entry to sit immediately after the one playing, without starting it — the one
 queue edit that is about the next few minutes rather than the order of the whole list. The playing entry is tracked by
 identity, not by number, so an entry that comes from *above* the player crosses it without dragging the player onto a

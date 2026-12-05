@@ -865,8 +865,17 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   `queueUndo` and says where the entry went. The row already playing or already next gets no ⤒. Rows share VQ-6.1's
   delegated listener. `tests/video-skip-failed.test.cjs` is 15 passes; red when the playing entry is tracked by number
   and red when the press is wired to `playWatch` instead of the move.
-- **VQ-6.5** [ME] "Add from clipboard" ＋ icon: reads the clipboard on click, accepts many URLs, one per line, reports
+- **VQ-6.5** [done 2026-12-06] [ME] "Add from clipboard" ＋ icon: reads the clipboard on click, accepts many URLs, one per line, reports
   skipped ones. Resolves the playlist-add question in §8 (Q16, Q17).
+  **Done:** `queueUrlsFromText(text)` (pure: links pulled out of prose, trailing `.,;:!?)]}` stripped, duplicates
+  collapsed by href, verdicts from the queue's OWN `explainEntry` — never a second allow-list), `queueReadClipboard()`
+  (nsITransferable/nsIClipboard, `null` on refusal, not `""`), `queueAddFromClipboard()` (inserts through
+  `watchQueue.add` with `where:'next'`, so the ceiling/duplicate rules and its own notice still apply). The notice
+  reports added + skipped and names the first refusal's HOST ("example.com: not a video page") — "unsupported-host" is
+  our word, not the owner's. **Q16/Q17 answered:** any number of links per paste, added after the playing entry, with
+  the count reported. `tests/video-skip-failed.test.cjs` is 16 passes; red when trailing punctuation is kept, red when
+  the refusal sentence is replaced. Finding worth keeping: a function DECLARATION overwrites any same-named value in a
+  `vm` context at instantiation, so the fake reader must be installed AFTER the script runs.
 - **VQ-6.6** [ME] A filter box appears when the list has more than 12 items. It filters by title and does not change play
   order.
 - **VQ-6.7** [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
@@ -901,6 +910,19 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   shown only while a next entry exists (the last item shows no line at all, not an empty one); CSS truncates it with
   ellipsis so a 160-character title cannot grow the card. `tests/video-skip-failed.test.cjs` covers the three cases
   (next / last / empty) and the CSS, red when the glyph is dropped.
+- **VQ-6.15** [OWNER 2026-12-06] [ME] **The controls row is cluttered.** After VQ-6.1/6.2/6.4/6.5/6.9/6.10/6.11 the second
+  row holds too many 26 px targets for a 175 px sidebar. The rare ones move behind one **⋯ "more"** button that expands
+  them in place (no new card, no popup window): the YouTube-chrome toggle (⚙ "elementy sterujące YouTube"), repeat
+  (⟲, "powtarzanie włączone"), copy as URLs (⛓), copy as Markdown (⧉). Everything used while watching stays on the
+  bar: ⏮ ▶ ⏭, the transport, plus ✕ close. The visible row keeps at most eight targets; the expanded block is one row
+  of the same icon buttons. Hover titles stay on every button and **⋯** carries `aria-expanded`. Two rules: no moved
+  button loses its function, and the block is collapsed again on every new queue.
+- **VQ-6.16** [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
+  like the video-preview big picture's fullscreen (VQ-3b.3/3b.4: the same element, the same exit, the same
+  `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which
+  press reaches which handler, and whether the big card's own fullscreen control is wired at all. Any fix needs a test
+  that fails on the current code.
+
 - **VQ-6.13** [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
   no positions) and restore them as a poster-state queue at startup. Cleared when the queue closes.
 - **VQ-6.14** [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,

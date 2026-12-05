@@ -195,6 +195,75 @@ test("VQ-6.9: repeat is one icon cycling off → all → one, and the end-of-vid
   assert.equal(api.queueRepeatNext(), 1, "mid-queue all three modes advance normally");
 });
 
+test("VQ-6.5: ＋ reads the clipboard, keeps the links, and reports what it skipped", () => {
+  const scope = {
+    watchItems: [],
+    t: (s) => s,
+    notifyQueue: (m) => { scope.notice = m; },
+    // The real `explainEntry` decides what is playable -- a private guess at "is this a video" would be a second copy of
+    // the allow-list, and the two would drift. Only the clipboard read and the insert are faked.
+    explainEntry: (item) => {
+      const url = String(item?.url ?? "");
+      return /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(url) ||
+        /^https:\/\/youtu\.be\/[A-Za-z0-9_-]{11}(\?.*)?$/.test(url)
+        ? { ok: true, reason: null, detail: "", key: "k" }
+        : { ok: false, reason: "unsupported-host", detail: "" };
+    },
+    // `URL` is a host object in Node, so a bare vm context has no global constructor for it -- without it every link
+    // reads as "unreadable", which is a fixture error wearing the product's clothes.
+    URL,
+    // The insertion path is the queue's own (`watchQueue.add`), so the fixture records what it was offered.
+    queueAddItems: (items) => { scope.added.push(...items); return { added: items.length, skipped: 0 }; },
+    watchFailed: () => {},
+  };
+  scope.added = [];
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.5: ADD FROM CLIPBOARD.", "        // VQ-6.4: PLAY NEXT.") +
+    "\n({ queueUrlsFromText, queueAddFromClipboard })", scope);
+  // AFTER the run, never before: a function DECLARATION is instantiated at the start of its script, so it overwrites any
+  // value the context held for that name. This is the one function that would touch the system clipboard.
+  vm.runInNewContext("queueReadClipboard = () => globalThis.clipboardText", scope);
+
+  // Mixed input: prose, a bare link, a link with punctuation around it, a duplicate, a non-video link.
+  scope.clipboardText = [
+    "have a look at these",
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+    "https://youtu.be/bbbbbbbbbbb?t=30).",   // the sentence's punctuation is glued to the address
+    "(<- this one is good)",
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+    "https://example.com/not-a-video",
+  ].join("\n");
+  const parsed = api.queueUrlsFromText(scope.clipboardText);
+  assert.deepEqual([...parsed.urls], [
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+    "https://youtu.be/bbbbbbbbbbb?t=30",
+  ], "links survive the punctuation around them, the duplicate collapses, and prose is not a link");
+  assert.equal(parsed.skipped, 1, "the one link-shaped line that is not playable is counted as skipped");
+  assert.match(String(parsed.why), /example\.com|not/i, "naming the first refusal, so pasting the wrong thing is obvious");
+
+  // A press: what was added is exactly the links, and the notice reports both counts.
+  assert.equal(api.queueAddFromClipboard(), 2);
+  assert.deepEqual(scope.added.map(e => e.url), [
+    "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+    "https://youtu.be/bbbbbbbbbbb?t=30",
+  ]);
+  assert.match(String(scope.notice), /2/, "the notice carries the count that was added");
+  assert.match(String(scope.notice), /1/, "and the count that was skipped");
+
+  // A clipboard with nothing usable is said out loud, not silently ignored.
+  scope.clipboardText = "just words";
+  assert.equal(api.queueAddFromClipboard(), 0);
+  assert.match(String(scope.notice), /no.*link|nothing/i);
+
+  // A refused read is its own sentence: "the clipboard is empty" would be a lie, and /clipboard/ would match BOTH
+  // sentences, so the assertion names the refusal itself.
+  scope.clipboardText = null;
+  assert.equal(api.queueAddFromClipboard(), 0);
+  assert.match(String(scope.notice), /could not be read/i);
+
+  assert.match(file, /dataset\.zvpAction = 'add-clipboard'/, "the ＋ icon exists");
+});
+
 test("VQ-6.4: ⤒ moves an entry to play next, without ever starting it", () => {
   const scope = {
     watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }, { title: "d" }, { title: "e" }],
