@@ -87,10 +87,12 @@ assert.equal(typeof st.paused, 'boolean');
 // Three dropped entries plus one transport warning from this sandbox's bare timers;
 // every one of them is labelled, none is silent.
 const failures = warns.filter((w) => w.includes('[Zentral video]'));
-assert.ok(failures.length >= 3 && failures.length <= 4, 'every dropped entry is reported, none silently');
-assert.match(warns.join('\n'), /\[Zentral video\] watch queue · unreadable item URL/);
-assert.match(warns.join('\n'), /plain https video page/);
-assert.match(warns.join('\n'), /no supported player for this page/);
+assert.ok(failures.length >= 3 && failures.length <= 4, 'every dropped entry is reported, none silently: ' + JSON.stringify(warns));
+// VQ-2.7 replaced the free-text reasons with reason codes (and a short detail), so a console reader gets the same
+// vocabulary the notice uses. The three refusals here are: an unreadable string, a non-https URL, an unsupported host.
+assert.match(warns.join('\n'), /\[Zentral video\] watch queue · unreadable/);
+assert.match(warns.join('\n'), /watch queue · not-https/);
+assert.match(warns.join('\n'), /watch queue · unsupported-host/);
 
 // ---- the enlarged Video card exposes the same queue ----
 const toggle = bar.querySelector('.zentral-video-playlist-toggle');

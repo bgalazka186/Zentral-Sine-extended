@@ -82,5 +82,8 @@ test("'Already queued' and 'cannot be played' are different sentences, chosen pe
     else if (file[i] === "}") { depth -= 1; if (depth === 0) { body = file.slice(at, i + 1); break; } }
   }
   assert.match(body, /Already queued/, "duplicates get their own words");
-  assert.match(body, /cannot be played/, "and unplayable items keep theirs");
+  assert.match(body, /summariseSkips\(reasons/, "unplayable items go through the reason summary (VQ-1.7)");
+  assert.match(file.slice(file.indexOf("function summariseSkips("), file.indexOf("function queueAddNotice(")),
+    /cannot be played/, "and that summary is where the sentence lives");
+
 });

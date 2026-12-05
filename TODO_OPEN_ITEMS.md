@@ -190,6 +190,16 @@ finished work and reports bugs himself.
   not repeated. VQ-2.9's `queueAdd` reuses both.
 - **VQ-1.7** [ME] When `start()` drops items, show ONE notice "N of M cannot be played" instead of only a console line.
   Keep the console line. Needs the reason codes from VQ-2.7, so implement after it.
+  **[done 2026-12-05]** `summariseSkips(codes, offered)` gives one sentence with the reasons in it, most common first,
+  in plain words ("4 of 12 cannot be played: clip, no video id"); an unknown code is shown as itself rather than
+  dropped. `queueAddNotice` composes up to three different sentences — refusals, "the queue is full" (from
+  `MAX_QUEUE_ENTRIES`, not the word "unplayable"), and "Already queued" — each about a different problem, so a full
+  queue no longer reads as a broken video. `acceptQueueItems` does the allow-list and the reason collection in ONE pass.
+  `tests/video-skip-notice.test.cjs` (6 passes).
+  **Caught by the suite, worth remembering:** the first `acceptQueueItems` collected the reasons and forgot to call
+  `watchFailed`, so the batch notice would have replaced the per-refusal console lines that VQ-1.7 says to keep —
+  `video-playlist-in-big-video` failed with a console holding exactly one unrelated line. The console lines are back,
+  and the last test in the new file asserts both call sites keep them.
 - **VQ-1.8** [ME] Resume position is lost when the surface changes. `positions` in `loader/ZentralMediaPlayer.js` is keyed
   by the whole `src`, which contains `controls=0|1&disablekb=1`. Watching in the clean picture and then switching to the
   provider UI (⚙) starts from 0. Key by canonical key (VQ-2.1: `yt:<id>`, `tw:v:<id>`) instead of `src`; keep the
@@ -327,6 +337,13 @@ finished work and reports bugs himself.
   allow-list. See also VQ-1.12.
 - **VQ-2.7** [ME] `explainEntry(item)` returns a reason code: unreadable, not-https, playlist-url, channel-page,
   reserved-path, unsupported-host, clip, bad-id. `watchEntry` uses it. Test table.
+  **[done 2026-12-05]** `explainEntry(item)` returns `{ok, reason, detail, key}`; `ENTRY_REASONS` is the declared
+  vocabulary; `watchEntry` now *delegates* to it and only builds the player URL, so the refusal and the reason cannot
+  drift (the test asserts `watchEntry` does not repeat the host tests). `detail` is host + path, capped at 80
+  characters, never a full URL with a query. `tests/video-entry-reasons.test.cjs` (5 passes) with a 23-address table.
+  The old free-text console messages are gone: the console now reads `watch queue · bad-id https://…`, which is the
+  same word the notice uses. `tests/video-embed-id-guard` and `video-playlist-in-big-video` were updated to the codes
+  (both had asserted the sentences).
 - **VQ-2.8** [ME] Unlabelled entries get numbered placeholder titles ("YouTube video 3"), never the URL path. Applies to
   Notes (`noteWatchEntries`) and the Video card. See also VQ-7.3.
 - **VQ-2.9** [ME] FOUNDATION: `queueAdd(entries, {where: 'end'|'next', playNow:false})`. It appends or inserts after the

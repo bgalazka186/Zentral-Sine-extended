@@ -19,31 +19,30 @@ const file = fs.readFileSync(path.join(root, "additional/video/ZentralVideoPrevi
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 
-/** The constant and the function, verbatim, from the card. */
+/** A top-level function, verbatim, by balanced braces — the parameter list is skipped so `opts = {}` is not the body. */
+function lift(name) {
+  const at = file.indexOf(`function ${name}(`);
+  assert.ok(at > 0, `${name} is in the card`);
+  let parens = 0, from = file.indexOf("(", at);
+  for (let i = from; i < file.length; i += 1) {
+    if (file[i] === "(") parens += 1;
+    else if (file[i] === ")") { parens -= 1; if (parens === 0) { from = i; break; } }
+  }
+  let depth = 0;
+  for (let i = file.indexOf("{", from); i < file.length; i += 1) {
+    if (file[i] === "{") depth += 1;
+    else if (file[i] === "}") { depth -= 1; if (depth === 0) return file.slice(at, i + 1); }
+  }
+  throw new Error(`${name} has no closing brace`);
+}
+
+/** The ceiling and the two functions that speak about it, verbatim, from the card. */
 const cap = vm.runInNewContext(
   "(function(){\n" +
     /const MAX_QUEUE_ENTRIES = \d+;/.exec(file)[0] + "\n" +
-    (() => {
-      const at = file.indexOf("function capQueueEntries(entries) {");
-      assert.ok(at > 0, "capQueueEntries is in the card");
-      let depth = 0;
-      for (let i = file.indexOf("{", at); i < file.length; i += 1) {
-        if (file[i] === "{") depth += 1;
-        else if (file[i] === "}") { depth -= 1; if (depth === 0) return file.slice(at, i + 1); }
-      }
-      throw new Error("capQueueEntries has no closing brace");
-    })() +
-    "\n" + (() => {
-      const at = file.indexOf("function queueAddNotice(plan, offered) {");
-      assert.ok(at > 0, "queueAddNotice is in the card");
-      let depth = 0;
-      for (let i = file.indexOf("{", file.indexOf(")", at)); i < file.length; i += 1) {
-        if (file[i] === "{") depth += 1;
-        else if (file[i] === "}") { depth -= 1; if (depth === 0) return file.slice(at, i + 1); }
-      }
-      throw new Error("queueAddNotice has no closing brace");
-    })() +
-    "\nreturn { capQueueEntries, MAX_QUEUE_ENTRIES, queueAddNotice };\n})()", {});
+    file.slice(file.indexOf("const SKIP_WORDS = {"), file.indexOf("function summariseSkips(")) +
+    lift("capQueueEntries") + "\n" + lift("summariseSkips") + "\n" + lift("queueAddNotice") + "\n" +
+    "return { capQueueEntries, MAX_QUEUE_ENTRIES, queueAddNotice };\n})()", {});
 
 /** The `start` method only, by balanced braces — `next:` appears much earlier in the file than the queue object. */
 function startBody() {
@@ -65,10 +64,13 @@ test("the cap is 200, named, and used by start()", () => {
   // VQ-2.9 moved the ceiling into `planQueueAdd` so `start` and `add` share it; `start` still asks the planner, and
   // still shows the sentence, with the number from the constant.
   assert.match(start, /const plan = planQueueAdd\(\[\], accepted, arguments\[1\]\)/, "start() caps the accepted entries");
-  assert.match(start, /const said = queueAddNotice\(plan, accepted\.length\)/, "and says so, once");
-  assert.equal(cap.queueAddNotice({ skipped: 2 }, 5), "2 of 5 cannot be played",
-    "the sentence is built in one place, from the plan's count");
-  assert.equal(cap.queueAddNotice({ skipped: 0 }, 5), "", "and saying nothing is the only other answer");
+  assert.match(start, /const said = queueAddNotice\(plan, offered, reasons\)/, "and says so, once, with the reasons");
+  assert.equal(cap.queueAddNotice({ skipped: 1, duplicates: 0, capped: 0 }, 5, ["clip"]), "1 of 5 cannot be played: clip",
+    "the refusal sentence is built in one place, from the codes");
+  assert.equal(cap.queueAddNotice({ skipped: 60, duplicates: 0, capped: 60 }, 260, []),
+    "Only the first 200 were queued", "a full queue says the queue is full, with the number from the constant");
+  assert.equal(cap.queueAddNotice({ skipped: 0, duplicates: 0, capped: 0 }, 5, []), "",
+    "and saying nothing is the only other answer");
 });
 
 test("260 entries become the first 200, and 60 are reported dropped", () => {
@@ -88,7 +90,7 @@ test("at or under the cap nothing is dropped and nothing is said", () => {
 
 test("the cap counts playable entries, because it runs after the allow-list", () => {
   const start = startBody();
-  const allowAt = start.indexOf("items.map(watchEntry).filter(Boolean)");
+  const allowAt = start.indexOf("acceptQueueItems(items)");
   const capAt = start.indexOf("planQueueAdd([], accepted");
   assert.ok(allowAt > 0 && capAt > allowAt, "the allow-list runs first, the cap second");
 });

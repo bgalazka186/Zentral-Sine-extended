@@ -3665,15 +3665,55 @@
           const capped = kept.length - take.length;
           return { kept: take, duplicates, capped, skipped: duplicates + capped };
         }
-        // VQ-1.7 / VQ-2.2 / VQ-2.9: one notice for a batch, and it says WHICH reason. "A duplicate" and "not
-        // playable" are different problems with different fixes, so they are never counted into one sentence.
-        function queueAddNotice(plan, offered) {
+        // VQ-1.7: the one sentence for a batch with refusals in it. `skips` are reason codes from `explainEntry`
+        // (VQ-2.7), most common first, and an unknown code is shown as itself rather than hidden — a vocabulary that
+        // silently swallows what it does not know is how "the queue is shorter and nobody said why" happened.
+        const SKIP_WORDS = {
+          'unreadable': 'unreadable link',
+          'not-https': 'not an https link',
+          'playlist-url': 'playlist page',
+          'channel-page': 'channel page',
+          'reserved-path': 'Twitch page',
+          'unsupported-host': 'unsupported site',
+          'clip': 'clip',
+          'bad-id': 'no video id',
+        };
+        function summariseSkips(skips, offered) {
+          const codes = Array.isArray(skips) ? skips.filter(code => typeof code === 'string' && code) : [];
+          if (!codes.length) return '';
+          const counts = new Map();
+          for (const code of codes) counts.set(code, (counts.get(code) || 0) + 1);
+          const words = [...counts.entries()].sort((a, b) => b[1] - a[1])
+            .map(([code, n]) => SKIP_WORDS[code] || code).filter((word, i, all) => all.indexOf(word) === i);
+          return codes.length + ' of ' + offered + ' cannot be played: ' + words.join(', ');
+        }
+        // VQ-1.7 / VQ-2.2 / VQ-2.9: one notice for a batch, and it says WHICH reason. "A duplicate", "not playable"
+        // and "the queue is full" are three different problems with three different fixes, so they are never counted
+        // into one sentence. `reasons` are the codes `explainEntry` refused (VQ-2.7).
+        function queueAddNotice(plan, offered, reasons = []) {
+          const parts = [];
+          if (Array.isArray(reasons) && reasons.length) parts.push(summariseSkips(reasons, offered));
+          if (plan.capped > 0) parts.push('Only the first ' + MAX_QUEUE_ENTRIES + ' were queued');
           const duplicate = plan.duplicates || 0;
-          const unplayable = (plan.skipped || 0) - duplicate;
-          if (unplayable > 0) return unplayable + ' of ' + offered + ' cannot be played';
-          if (duplicate === 1) return 'Already queued';
-          if (duplicate > 1) return duplicate + ' are already queued';
-          return '';
+          if (!parts.length && duplicate) {
+            parts.push(duplicate === 1 ? 'Already queued' : duplicate + ' are already queued');
+          }
+          return parts.join(' · ');
+        }
+        // The allow-list and the reasons in one pass: `watchEntry` is what builds a player URL, and asking it twice
+        // (once for the entry, once for the reason) would run the same checks twice and could disagree.
+        function acceptQueueItems(items) {
+          const entries = [], reasons = [];
+          for (const item of Array.isArray(items) ? items : []) {
+            const why = explainEntry(item);
+            // The console keeps one line per refusal (VQ-1.7): the notice is a summary of these lines, never their
+            // replacement, so a developer reading the console sees every item.
+            if (!why.ok) { watchFailed(why.reason, why.detail); reasons.push(why.reason); continue; }
+            const entry = watchEntry(item);
+            if (entry) entries.push(entry);
+            else { reasons.push(why.reason || 'unsupported-host'); }
+          }
+          return { entries, reasons, offered: Array.isArray(items) ? items.length : 0 };
         }
         // VQ-2.9: where an insert goes, and what it does to the queue's own index.
         //
@@ -3729,34 +3769,62 @@
           }
           return null;
         }
+        // VQ-2.7: one vocabulary for "why not", so a notice can count reasons instead of saying nothing. `watchEntry`
+        // below is built on this function, which is what keeps the refusal and the reason from drifting apart.
+        const ENTRY_REASONS = ['unreadable','not-https','playlist-url','channel-page','reserved-path',
+          'unsupported-host','clip','bad-id'];
+        // A short, safe detail for the console: a host and the first path segment, never a full URL with a query.
+        function entryDetail(u) {
+          if (!u) return '';
+          return (u.hostname + u.pathname).slice(0, 80);
+        }
+        function explainEntry(item) {
+          const raw = typeof item === 'string' ? item : item?.url;
+          let u; try { u = new URL(String(raw ?? '').trim()); } catch (_) {
+            return { ok: false, reason: 'unreadable', detail: '' };
+          }
+          if (u.protocol !== 'https:' || u.port || u.username || u.password)
+            return { ok: false, reason: 'not-https', detail: entryDetail(u) };
+          const host = u.hostname.toLowerCase();
+          const youtube = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'];
+          if (host === 'youtu.be' || host === 'www.youtu.be' || youtube.includes(host)) {
+            if (youtube.includes(host) && u.pathname === '/playlist')
+              return { ok: false, reason: 'playlist-url', detail: entryDetail(u) };
+            if (youtube.includes(host) && /^\/(?:@|c\/|user\/|channel\/)/.test(u.pathname))
+              return { ok: false, reason: 'channel-page', detail: entryDetail(u) };
+          }
+          const twitch = ['www.twitch.tv','twitch.tv','m.twitch.tv'];
+          if (/^(?:clips\.twitch\.tv|www\.clips\.twitch\.tv)$/.test(host))
+            return { ok: false, reason: 'clip', detail: entryDetail(u) };
+          if (twitch.includes(host) && /^\/\w{1,25}\/clips?\//.test(u.pathname))
+            return { ok: false, reason: 'clip', detail: entryDetail(u) };
+          // The key is the verdict on "is this a playable video". Everything left is a host or a path that cannot be
+          // played, and the only question is which sentence to show.
+          const key = canonicalMediaKey(u.href);
+          if (key) return { ok: true, reason: null, detail: '', key };
+          if (!youtube.includes(host) && !twitch.includes(host) && host !== 'youtu.be' && host !== 'www.youtu.be')
+            return { ok: false, reason: 'unsupported-host', detail: entryDetail(u) };
+          const oneWord = /^\/([A-Za-z0-9_]{1,25})\/?$/.exec(u.pathname);
+          if (twitch.includes(host) && oneWord && MEDIA_KEY_TWITCH_RESERVED.has(oneWord[1].toLowerCase()))
+            return { ok: false, reason: 'reserved-path', detail: entryDetail(u) };
+          return { ok: false, reason: 'bad-id', detail: entryDetail(u) };
+        }
         function watchEntry(item) {
-          let u; try { u = new URL(item.url); } catch (error) { watchFailed('unreadable item URL', error); return null; }
-          if (u.protocol !== 'https:' || u.port || u.username || u.password) {
-            watchFailed('item is not a plain https video page', u.protocol + '//' + u.host);
+          // VQ-2.7: the decision is `explainEntry`'s, and this function only builds the player URL for a verdict that
+          // says yes. One list of hosts, one list of reserved paths, one reason vocabulary.
+          const why = explainEntry(item);
+          if (!why.ok) {
+            watchFailed(why.reason, why.detail);
             return null;
           }
-          let id, src;
-          if (u.hostname === 'youtu.be') id = u.pathname.slice(1);
-          else if (['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(u.hostname))
-            id = u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(?:embed|shorts|live|v)\/([^/]+)\/?$/.exec(u.pathname)?.[1];
-          if (isYouTubePlayerMode(id)) {
-            // A list-only or live-stream embed: it would play nothing, and the row would show an error.
-            watchFailed('this is a YouTube playlist/live-stream mode, not a video', 'embed/' + id);
-            return null;
-          }
-          if (/^[\w-]{11}$/.test(id || '')) src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1';
-          else if (['www.twitch.tv','twitch.tv','m.twitch.tv'].includes(u.hostname)) {
-            const channel = /^\/(\w{1,25})\/?$/.exec(u.pathname), vod = /^\/videos?\/(\d{1,20})\/?$/.exec(u.pathname);
-            // A one-word path is a channel UNLESS it is one of Twitch's own pages: "/directory"
-            // is a page, not a streamer, and queueing it would autoplay a channel that does not
-            // exist. This list is Twitch's reserved top-level paths, not a preference.
-            const reserved = new Set(['directory','videos','settings','subscriptions','inventory','wallet',
-              'drops','search','p','downloads','jobs','turbo','friends','following','store','prime','legal',
-              'privacy','about','jobs','creatorcamp','security','collections','product','purchases','messages','popout']);
-            if ((channel || vod) && !(channel && reserved.has(channel[1].toLowerCase())))
-              src = 'https://player.twitch.tv/?' + (vod ? 'video=v' + vod[1] : 'channel=' + channel[1]) + '&parent=player.twitch.tv&autoplay=true';
-          }
-          if (!src) { watchFailed('no supported player for this page', u.hostname + u.pathname.slice(0, 60)); return null; }
+          const u = new URL(String(item.url).trim());
+          let src;
+          if (why.key.startsWith('yt:'))
+            src = 'https://www.youtube-nocookie.com/embed/' + why.key.slice(3) + '?autoplay=1';
+          else
+            src = 'https://player.twitch.tv/?' + (why.key.startsWith('tw:v:') ? 'video=v' + why.key.slice(5) : 'channel=' + why.key.slice(5))
+              + '&parent=player.twitch.tv&autoplay=true';
+          if (!src) { watchFailed('bad-id', entryDetail(u)); return null; }
           // The original page, kept for "open the full site" when an embed refuses to play.
           return { src, url: u.href, title: String(item.title || u.pathname).slice(0,160) };
         }
@@ -5515,7 +5583,7 @@
           // allow-list, the same key and the same ceiling, so "why did that line not appear" has one answer.
           start(items) {
             if (disposed || !Array.isArray(items) || !window.ZentralMediaPlayer) return false;
-            const accepted = items.map(watchEntry).filter(Boolean);
+            const { entries: accepted, reasons, offered } = acceptQueueItems(items);
             // The cap is applied AFTER the allow-list, so the notice counts entries that were playable and cut by the
             // ceiling, not items that were never playable in the first place.
             const plan = planQueueAdd([], accepted, arguments[1]);
@@ -5523,7 +5591,7 @@
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
-            const said = queueAddNotice(plan, accepted.length);
+            const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
             // Poster state: the list is live, nothing is loaded and nothing eats a click.
             // `start(items, {autoplay:true})` is for console tools and the live test only.
@@ -5536,9 +5604,9 @@
           // starts a new queue when none is running. A running queue is never restarted, and its marks and order stay.
           add(items, opts = {}) {
             if (disposed || !Array.isArray(items)) return { added: 0, skipped: 0 };
-            const accepted = items.map(watchEntry).filter(Boolean);
+            const { entries: accepted, reasons, offered } = acceptQueueItems(items);
             const plan = planQueueAdd(watchItems, accepted, opts);
-            const said = queueAddNotice(plan, accepted.length);
+            const said = queueAddNotice(plan, offered, reasons);
             if (!plan.kept.length) { if (said) notifyQueue(said); return { added: 0, skipped: plan.skipped }; }
             if (!watchCard || !watchItems.length) {
               if (opts.playNow === false) return { added: 0, skipped: plan.skipped };
@@ -6415,9 +6483,13 @@
           Object.assign(window.__zentralVideoTestSeam, {
             CAPTURE_RATES: [...CAPTURE_RATES],
             canonicalMediaKey,
+            explainEntry,
+            ENTRY_REASONS,
+            summariseSkips,
             insertQueueEntries,
             planQueueAdd,
             queueAddNotice,
+            acceptQueueItems,
             captureRateTenths,
             captureIntervalMs,
             captureRateDescription,

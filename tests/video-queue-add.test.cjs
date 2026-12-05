@@ -137,7 +137,7 @@ test("a queue already at the cap keeps nothing and says so", () => {
   const p = plan(full, [V1]);
   assert.equal(p.kept.length, 0);
   assert.equal(p.capped, 1);
-  assert.equal(notice(p, 1), "1 of 1 cannot be played");
+  assert.equal(notice(p, 1), "Only the first 200 were queued", "a full queue says the queue is full, not that the video is bad");
 });
 
 test("the notice counts everything skipped, in one sentence", () => {
@@ -159,8 +159,8 @@ test("start() and add() go through the same planner, key and ceiling", () => {
   const queue = file.slice(file.indexOf("const watchQueue = {"), file.indexOf("state: () =>", file.indexOf("const watchQueue = {")));
   assert.match(queue, /const plan = planQueueAdd\(\[\], accepted, arguments\[1\]\)/, "start() plans from empty");
   assert.match(queue, /const plan = planQueueAdd\(watchItems, accepted, opts\)/, "add() plans against the live queue");
-  assert.equal((queue.match(/items\.map\(watchEntry\)\.filter\(Boolean\)/g) || []).length, 2,
-    "both paths use the one allow-list");
+  assert.equal((queue.match(/acceptQueueItems\(items\)/g) || []).length, 2,
+    "both paths use the one allow-list, and it reports reasons as well as entries");
   assert.match(queue, /insertQueueEntries\(watchItems, plan\.kept, opts\.where, watchIndex\)/,
     "a running queue is edited in place, not restarted");
   assert.match(queue, /if \(placed\.moved\) watchIndex \+= placed\.moved/, "the index follows the playing entry");

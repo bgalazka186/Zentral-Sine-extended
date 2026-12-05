@@ -44,8 +44,14 @@ function watchEntryWorld() {
     watchFailed: (where, error) => refused.push({ where, error: String(error?.message || error || "") }),
   };
   vm.createContext(sandbox);
+  // VQ-2.7: `watchEntry` now asks `explainEntry`, so the world carries the gate and the key it stands on — lifted from
+  // the file, not re-implemented here (a copy would let the guard and its test drift apart).
+  const keyStart = preview.indexOf("const MEDIA_KEY_YOUTUBE_MODES");
+  const keyEnd = preview.indexOf("function explainEntry(item) {");
+  const key = preview.slice(keyStart, keyEnd);
   const fn = vm.runInNewContext(
-    "(function(){ var watchFailed = locals.watchFailed;" + constantsSource() + "\n" +
+    "(function(){ var watchFailed = locals.watchFailed;" + constantsSource() + "\n" + key +
+      functionSource(preview, "explainEntry") + "\n" + functionSource(preview, "entryDetail") + "\n" +
       functionSource(preview, "watchEntry") + "; return watchEntry; })()",
     { ...sandbox, locals: { watchFailed: sandbox.watchFailed } },
   );
@@ -98,9 +104,11 @@ test("a player-mode path is refused by watchEntry, with a reason", () => {
     assert.equal(entry, null, url + " must not become a queue entry");
   }
   assert.ok(refused.length >= MODE_URLS.length, "every refusal is reported (" + refused.length + " reasons)");
+  // VQ-2.7 gave refusals a vocabulary, and a player mode is `bad-id`: the path is id-shaped and the id is not a video.
+  // The old free-text reason ("not a video") was replaced by the code, so the assertion follows the code.
   assert.ok(
-    refused.some((line) => /videoseries|live_stream|playlist-mode|not a video/i.test(line.where)),
-    "the reason names the mode rather than 'no supported player': " + JSON.stringify(refused.map((r) => r.where)),
+    refused.every((line) => line.where === "bad-id"),
+    "the reason is the code, not a sentence: " + JSON.stringify(refused.map((r) => r.where)),
   );
 });
 
