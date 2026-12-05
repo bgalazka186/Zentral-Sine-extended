@@ -1373,6 +1373,32 @@ Order is the owner's order. Each block states the approach and what stops it.
   mod's `<style>`, the add-on's `<style>`, their lengths, `<head>` children and the timestamp. Run once now; the table in
   `docs/zen-internet-panel-css.md` starts from it, and every later phase is compared against it instead of against memory.
 
+#### 12.2 The actor module, with its browser-side half testable in node — [done; the parent does not call it yet (12.3)]
+- **Owner's stop/go 1 is still open** (the probe paste). So 12.2 is written to the branch-safe shape: the module exists,
+  is registered by nobody, and the parent keeps exactly the frame-script path it had. A parent calling an unregistered
+  actor would be a query into nothing, and `tests/zen-css-actor-contract.test.cjs` fails if one appears.
+- **The contract came first (A1).** `docs/zen-internet-panel-css.md` §12.2 now states the three names the parent may
+  send (`apply`, `clear`, `probe`), the `data` each carries, and the one ack every kind answers with — the six fields
+  `record.onAck` validates today plus `sequence` and `url`, which is how a stale reply gets dropped. The test reads both
+  sides and can fail: it is run against a synthetic good actor (passes) and five single-defect variants (each caught).
+- **The module:** `extension/panels/styling/ZentralZenCssActor.sys.mjs`. Everything above the `JSWindowActorChild`
+  subclass is plain functions over a document — `applyCss`, `clearCss`, `readState`, `ack`, `handle` — so node can run
+  the real applying logic. It takes the style id the parent already looks for (`zentral-zen-internet-styles`), appends
+  once after the add-on's sheet, leaves the page alone when the add-on already carries the same rules (`applied: true`,
+  `skipped: "native"`, no second sheet), reports a detached sheet honestly, and answers an unknown kind rather than
+  throwing. No timer, no storage, no frame-script API, no observer of its own — the three-observer ceiling is a
+  *parent*-side budget and the module spends none of it.
+- **Tests:** `tests/zen-css-actor.test.cjs` (11 passes — one sheet in `<head>` and an ack that describes it, a second
+  apply is not a second sheet, ordering after the add-on's, native-dedup, clear leaves the add-on alone, probe never
+  writes, unknown kind answered, empty payload clears, a page that replaced `<head>` is detected and re-applied, clear of
+  nothing is a no-op); `tests/zen-css-actor-contract.test.cjs` (4 passes).
+- **Rule change recorded:** `tests/zen-internet-panel-css.test.cjs` pinned `Status: phase 12.1 only` and "exactly one
+  phase is done". Both are now the exact done/not-started list (12.1, 12.2 done; 12.3–12.5 not) — stricter, and written
+  into the plan so the change is on the record rather than implied.
+- **What is NOT done here:** 12.3 (the parent registers the actor and asks it first, frame script still there) waits on
+  stop/go 1 — `getActor` must answer in the owner's paste. If it throws, 12.2 is still useful as the thing option 3
+  would delete and option 1 cannot use, and the plan says so.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.

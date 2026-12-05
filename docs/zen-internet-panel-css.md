@@ -1,8 +1,11 @@
 # Zen Internet styles in Zentral web panels — making the adapter deliver (option 1)
 
-**Status: phase 12.1 only. Nothing in the mod changed yet.** This document is the working record for the owner's
-decision (`TODO_OPEN_ITEMS.md` §12): *try to make the adapter reliable* (option 1), while keeping option 2 (leave as is)
-and option 3 (delete) reachable "at any moment". Every phase below has a **stop/go** line and a number, so "we should do
+**Status: phases 12.1 and 12.2.** 12.1 is the probe and the phase-0 baseline; 12.2 is the actor module itself, written
+and tested in node (`extension/panels/styling/ZentralZenCssActor.sys.mjs`, `tests/zen-css-actor.test.cjs`, contract in
+`tests/zen-css-actor-contract.test.cjs`). **The parent does not call the actor yet** — that is 12.3 — so no panel is
+styled by the new path today and nothing in the shipped behaviour has changed. This document is the working record for
+the owner's decision (`TODO_OPEN_ITEMS.md` §12): *try to make the adapter reliable* (option 1), while keeping option 2
+(leave as is) and option 3 (delete) reachable "at any moment". Every phase below has a **stop/go** line and a number, so "we should do
 2 or 3" can be a measurement instead of an argument.
 
 The forensics that led here are in `docs/zen-internet-panel-css-forensics.md` (what the feature was for, why it is
@@ -89,7 +92,7 @@ with a second mechanism.
 | phase | what | state |
 | :-- | :-- | :-- |
 | **12.1** | probe + capability check + phase-0 baseline | **done in this chunk**; needs one paste from the owner |
-| **12.2** | the actor: one module, self-contained, whose browser-side side is testable in node | not started |
+| **12.2** | the actor: one module, self-contained, whose browser-side side is testable in node | **done** — `ZentralZenCssActor.sys.mjs` + 11 node tests; the parent still does not call it |
 | **12.3** | parent calls the actor first, frame script still there; ack/health unchanged | not started |
 | **12.4** | owner live check on the four sites (Messenger, WhatsApp, Gemini, YouTube) | not started |
 | **12.5** | fold the frame script away — only after a clean 12.4 | not started |
@@ -108,6 +111,51 @@ with a second mechanism.
   document's hostname, so a subframe with a different host must not inherit the top document's rules.
 - **No page-side timer and no storage.** If the add-on's `<style>` replaces ours late, the existing observers answer;
   if the CSS never arrived, the parent's own retry deadline (`deliver`, bounded, unchanged) is the only clock.
+
+### 12.2 contract — written before the module, checked by `tests/zen-css-actor-contract.test.cjs`
+
+The parent and the page are two processes, so the only thing they share is this table. It is written down **before**
+the module exists, because the failure this feature already has is a parent that was written against an imagined child
+and then hid the mismatch behind a silent `return null`.
+
+**Module:** `extension/panels/styling/ZentralZenCssActor.sys.mjs` — **actor name** `ZentralZenCss`, registered once with
+`allFrames: false` (the CSS is chosen by the document's own hostname; a subframe with another host must not inherit the
+top document's rules) and `safeForUntrustedWebProcess: true` (the opt-in ordinary web processes need).
+
+| the parent sends (`sendQuery(kind, data)`) | `data` it carries | the child answers (one ack object) |
+| :-- | :-- | :-- |
+| `apply` | `css`, `url`, `sequence`, `windowId` | `applied`, `expectedLength`, `injectedLength`, `nativeLength`, `documentURL`, `windowId`, `sequence`, `url` |
+| `clear` | `url`, `sequence`, `windowId` | the same ack, with `applied: true` and `expectedLength: 0` |
+| `probe` | `url`, `windowId` | the same ack, describing what the page has now (no write) |
+
+**The ack fields are not new.** `applied`, `expectedLength`, `injectedLength`, `nativeLength`, `documentURL` and
+`windowId` are exactly what `record.onAck` validates today, so `zenCssBrowserHealthy` and
+`repairVisiblePanelPresentation(true)` keep working unchanged. `sequence` and `url` are what let the parent drop a reply
+that belongs to an older request — the same two fields the frame script sends, so the rewrite cannot pass a stale ack.
+
+**Hard rules, each one a check in the test, not a comment:**
+
+- **no page timer** — 0 `setTimeout` / `setInterval` / `requestAnimationFrame` in the module. The parent's bounded
+  `deliver` deadline is the only clock (budget row "timers per page: **0**").
+- **at most three observers**, and **none watching a tree it writes into**: no `subtree: true`, no observer on
+  `<head>` while the child appends the `<style>` to it. The current `headObserver` does exactly that; the actor gets it
+  right because it re-anchors from `documentElement`'s `childList` only.
+- **no storage on the page** — no `Services.prefs`, `localStorage`, `sessionStorage`, `indexedDB`. The CSS arrives in
+  the query; a panel never waits on the extension's storage (budget row "storage reads on the bridge path: **0**").
+- **no frame-script API** — `loadFrameScript` and `sendAsyncMessage` do not appear in the module.
+- **exactly three names** — a branch for a name the parent never sends is an unreachable branch, and a name the parent
+  sends that the child does not answer is the dead-control bug. The test reads both sides.
+
+**Until the module exists the test runs branch A:** nothing in the tree may mention `ZentralZenCss` (a parent written
+against an absent child is the bug, not the fix), the frame-script path must stay byte-for-byte what it is, and D1's gate
+stays the only thing in front of it. Branch B starts checking the module the moment the file appears.
+
+**Rule change recorded (12.2).** `tests/zen-internet-panel-css.test.cjs` used to assert the literal
+`Status: phase 12.1 only` and "exactly one phase is done". Both were correct while only 12.1 existed and both would
+have to be gamed to land 12.2, so they are changed on the record: the status line is now matched as *the phases that are
+done*, and the phase table is asserted as an exact list of done/not-started phases (12.1 and 12.2 done, 12.3–12.5 not
+started). The check is stricter, not looser: a phase that is marked done in one file and not the other is still red, and
+`tests/zen-css-actor-contract.test.cjs` fails if the plan's row for 12.2 says done while the module is missing.
 
 ### 12.3 design notes
 

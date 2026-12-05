@@ -25,7 +25,9 @@ let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 
 test("the plan is a plan: status, the owner's three options, and no claim of a fix", () => {
-  assert.match(plan, /Status: phase 12\.1 only/);
+  // Rule change recorded in the plan (§12.2): the status names the phases that are DONE, not a fixed number.
+  assert.match(plan, /\*\*Status: phases 12\.1 and 12\.2\.\*\*/);
+  assert.match(plan, /The parent does not call the actor yet/, "12.3 is not claimed");
   for (const option of [/option 1/i, /option 2/i, /option 3/i]) assert.match(plan, option);
   assert.match(plan, /no tab activation, ever/, "it keeps the constraint the owner's account revealed");
 });
@@ -77,9 +79,10 @@ test("phase state is one story in the plan and in the TODO row", () => {
     assert.ok(plan.includes(phase), "the plan lists " + phase);
     assert.ok(todo.includes(phase), "the TODO row lists " + phase);
   }
-  // Exactly one phase is done, and both files say it is 12.1.
+  // The done phases are named one by one, and every later one is still not started.
   assert.match(plan, /\*\*12\.1\*\* \| probe \+ capability check \+ phase-0 baseline \| \*\*done in this chunk\*\*/);
-  for (const later of ["12.2", "12.3", "12.4", "12.5"]) {
+  assert.match(plan, /\*\*12\.2\*\* \| the actor[^\n]*\| \*\*done\*\*/);
+  for (const later of ["12.3", "12.4", "12.5"]) {
     assert.match(plan, new RegExp("\\*\\*" + later.replace(".", "\\.") + "\\*\\*[^\\n]*\\| not started"), later + " is not claimed");
   }
   assert.match(todo, /#### 12\.1 Probe and phase-0 record/);
