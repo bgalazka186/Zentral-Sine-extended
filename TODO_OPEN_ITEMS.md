@@ -1242,27 +1242,35 @@ Order is the owner's order. Each block states the approach and what stops it.
   owner schema row or an `externalPrefs` line; and for the two **B** rows, whether they should read the
   full key. The rows are listed in `docs/settings-audit.md`.
 
-### 10.8 "Red test triage" guide in `AGENTS.md` — [ME], needs the recovery plan text
-- **Approach:** a short section: what a red test means here (the test or the source, never the
-  assertion), the three supported ways to make it green (fix the source; fix the test only when a
-  doc/TODO says the rule changed; tighten a fake), and the forbidden ones (delete an assertion,
-  widen a regex, `|| true`, skip). Written from the rules already in `AGENTS.md`, not invented.
-- **STOPPED until answered:** the owner refers to "the one in the recovery plan". No recovery plan
-  document exists in this tree (checked `AGENTS.md`, `docs/*.md`, `TODO_*`). Either paste it or
-  confirm that the section above is what should be written — otherwise this task would be guessing
-  at a text I have never seen.
+### 10.8 "Red test triage" guide in `AGENTS.md` — [done, `e707cb7`]
+- **Approach:** a short section: what a red test means here (the test or the source, never the assertion), the three
+  supported ways to make it green (fix the source; fix the test only when a doc/TODO says the rule changed; tighten a
+  fake), and the forbidden ones (delete an assertion, widen a regex, `|| true`, skip). Written from the rules already in
+  `AGENTS.md`, not invented.
+- **Owner's answer:** there is no separate recovery plan — "it was not a plan but prompt i pasted you". So the section
+  is written from `AGENTS.md` plus the chain this repository really runs.
+- **Done:** `AGENTS.md` → "When a test goes red (triage)": the two meanings, the three supported fixes, the forbidden
+  list, the verify chain in run order with its expected output, `--keep-version` (never `--bump` while pinned), "prove
+  the fix, then prove the test" (re-introduce the defect from a `/tmp` copy, watch it fail, restore, record both), and
+  the reader rule (`tests/helpers/read-notes-source.cjs`). `tests/red-test-triage.test.cjs` 6 passes checks the section
+  against the tree — every command exists and is listed in run order, the FAKE-SUBSET notes and the helper are real, no
+  shipped source hides a failure with `|| true`. Red-first proved by naming a tool that does not exist.
 
-### 10.9 Dead code audit for frame-script paths — [ME] audit, [OWNER] deletion
+### 10.9 Dead code audit for frame-script paths — [done, `dbf5506`] audit only; deletion waits on the owner
 - **Approach:** list every frame-script entry point that cannot run on this Zen
-  (`loadFrameScript`/`sendAsyncMessage`/`addMessageListener` on a browser's message manager,
-  `ZentralVideoFrame.js`, `ZentralVideoBasicFrame.js`, the `frame-*` live modes), mark each with
-  its caller and what still depends on it, and propose **one flag** that gates the whole group.
-  Nothing is deleted, per the owner.
-- **Known good starting facts:** the transport's `bridge()` throws on a build with no message
-  manager; R3 (commit `0cfa810`) now names that state on the picker; `tests/video-one-slot.test.cjs:432`
-  asserts no transport call needs a message manager. The audit must therefore say which of these
-  paths are *already* unreachable and which would become unreachable by the flag.
-- **Status:** ready, audit only; the flag is the owner's decision after reading the list.
+  (`loadFrameScript`/`sendAsyncMessage`/`addMessageListener` on a browser's message manager, `ZentralVideoFrame.js`,
+  `ZentralVideoBasicFrame.js`, the `frame-*` live modes), mark each with its caller and what still depends on it, and
+  propose **one flag** that gates the whole group. Nothing is deleted, per the owner.
+- **Done:** `docs/frame-script-audit.md` + `tests/frame-script-audit.test.cjs` (6 passes, checks the audit against the
+  code). **A** video: `bridge()`/`legacyQuery()`/`hasFrameChannel()`, the two frame helpers (~2 300 lines) and the two
+  data: URIs — reachable in code, unreachable on a current build because `query()` picks the actor first and both
+  fallbacks need `messageManager.loadFrameScript`, which is `undefined` there. **B** extension panels: the Zen Internet
+  CSS bridge returns `null` at `ZentralPanelStyles.uc.js:644` on a current build, so the feature is inert with no line
+  saying so and no second mechanism — that is the row that needs a decision. **C** excluded after checking: the
+  JSWindowActor (the live channel; `sendQuery` is not the message manager), `ZentralMediaPlayer`, upstream, console
+  snippets. **D** one flag proposed and NOT wired: `zen.workspace.zentral.post_frame_script_paths`.
+- **Waiting on the owner:** (1) is the Zen Internet panel CSS meant to work — retire it, re-implement on a window actor,
+  or gate it off; (2) the flag now, or the flag plus the deletion once it has run `false` cleanly.
 
 ### 10.10 Polish coverage for the new queue buttons — [ME], needs a scope decision
 - **Existing mechanism:** `extension/settings/i18n/pl.json` is a flat English→Polish table used by
@@ -1310,8 +1318,8 @@ Order is the owner's order. Each block states the approach and what stops it.
   (b); `listRevision++` and `playQueue?.refresh()` so the list, the `<select>` and the big view never disagree.
 
 ### Sequence and halt count
-Nothing in §10 is halted now. Done: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7. Left, in order: 10.8 (the owner said
-to write it from `AGENTS.md`), 10.9 (audit only) and 10.10 (the owner chose the tooltip/test scope), so the last
-marker is `[10/10] Tasks Done 0 halted`.
+Nothing in §10 is blocked on an unanswered question. Done: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8 and 10.9
+(audit only — the deletion it lists still waits on the owner, by design). Left: 10.10 (the owner chose the tooltip/test
+scope).
 
 §11 was added on 2026-12-02 and is run after §10.
