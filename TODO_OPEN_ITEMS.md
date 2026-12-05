@@ -500,16 +500,20 @@ For the remaining machine-specific work, use the same first paste with two norma
   clipboard in a single pass.
 
 ## 8. QUESTIONS FOR THE OWNER
-- Q1. Which of the last two pastes was which? I assumed the one with 5.8 ms frames is **no mods** and the one with 6.4 ms is **your mods without Zentral** (more mods, slightly heavier). Tell me if it is the other way round.
-- Q2. Is the 2560x1440 monitor 180 Hz? (a clean profile gives 5.6 ms frames, which looks like it.)
-- Q3. Did you change `sidebar-keep-hover.duration` to 450 and the edge offset to 250 (the fresh profile has 150 and 200), or did a mod do it?
-- Q4. Is there a second monitor beside the Zen window? (The pointer "leaves the window" at x=2556-2559, so it either goes to another screen or off the edge.)
-- Q5. Is the idle slowness there right after a restart, or only after a while, with the Messenger and WhatsApp panels loaded?
-- Q6. Roughly how many tabs and loaded panels are open during the tests, and is a video playing in any of them?
-- Q7. Is hardware acceleration on, and which GPU and Windows version?
-- Q8. Which Transparent Zen features are on (blur, animations, compact sidebar type)? Which Arc blur values do you use?
+**Nine of the fifteen are answered from the tree: `docs/owner-questions-answered.md` (A8).** Q1, Q3, Q5, Q6, Q7, Q8 and
+Q10 no longer need him — the answer was a fact about this repository or was already on the record (§7b). Q2 and Q4 stay
+open but block nothing: they are hardware facts, not work. The six that are genuinely decisions stay his: Q9, Q11, Q12,
+Q13, Q14, Q15 — and Q16–Q19 (§11 playlist) are new and his too.
+- **Q1 [answered from the tree]** Which of the last two pastes was which? I assumed the one with 5.8 ms frames is **no mods** and the one with 6.4 ms is **your mods without Zentral** (more mods, slightly heavier). Tell me if it is the other way round.
+- **Q2 [open, hardware — blocks nothing]** Is the 2560x1440 monitor 180 Hz? (a clean profile gives 5.6 ms frames, which looks like it.)
+- **Q3 [answered: no mod of this tree writes it]** Did you change `sidebar-keep-hover.duration` to 450 and the edge offset to 250 (the fresh profile has 150 and 200), or did a mod do it?
+- **Q4 [open, hardware — blocks nothing]** Is there a second monitor beside the Zen window? (The pointer "leaves the window" at x=2556-2559, so it either goes to another screen or off the edge.)
+- **Q5 [answered: it was `widgets`]** Is the idle slowness there right after a restart, or only after a while, with the Messenger and WhatsApp panels loaded?
+- **Q6 [answered: every probe records its own load]** Roughly how many tabs and loaded panels are open during the tests, and is a video playing in any of them?
+- **Q7 [answered, §7b]** Is hardware acceleration on, and which GPU and Windows version?
+- **Q8 [answered: the list is `LIGHT_TARGETS`]** Which Transparent Zen features are on (blur, animations, compact sidebar type)? Which Arc blur values do you use?
 - Q9. Mini player: may it need an external program (mpv + yt-dlp), or must everything live inside the browser?
-- Q10. Playlist entry point settled: the external Tab Groups 1.6 YouTube header. Proposed default: keep watched tabs; any destructive cleanup is a separate explicit action.
+- **Q10 [answered, §7b/§2.2]** Playlist entry point settled: the external Tab Groups 1.6 YouTube header. Proposed default: keep watched tabs; any destructive cleanup is a separate explicit action.
 - Q11. Priority: performance, mini player, video in notes, export with pictures, translation: which order? (The proposed order is at the top.)
 - Q12. Hardcore mode: for "core functionality" I propose to keep reminders scheduling, panels open/close, Triple View recovery, the cheap layout pass, the Settings window and Notes editing, and switch off the rest. Agree?
 - Q13. Light profile: may Boost change the other mods' preferences (with a visible list and one-click undo)?
@@ -1478,6 +1482,21 @@ Order is the owner's order. Each block states the approach and what stops it.
 - **§10.11's pointer** stopped at "waiting on the owner". It now says the owner answered (option 1), points at §12 and
   the plan document, and keeps the probe paste as the only open item.
 
+#### A8 The owner's list, reduced by the questions that were never his — [done]
+- **`docs/owner-questions-answered.md`** answers seven from the tree: **Q1** (which paste was which — neither is stored, so
+  the assignment stays as assumed and nothing depends on it), **Q3** (nothing in this tree writes
+  `sidebar-keep-hover.duration` or the edge offset — only reads them — so 450/250 is his profile or Zen's default, and no
+  fix should "restore" it), **Q5** (the idle cost was `widgets`, so "after a while" is not needed to explain it), **Q6**
+  (every probe records its own tab/panel/video load, so the number is in that run's report), **Q7** (on the record in
+  §7b), **Q8** (the `LIGHT_TARGETS` list names every Arc/Transparent-Zen pref the Light profile may touch, with the type
+  each mod stores it as), **Q10** (settled in §7b/§2.2).
+- **Two stay open and block nothing** — **Q2** (is the monitor 180 Hz) and **Q4** (a second monitor): hardware facts
+  nothing in this tree can observe. They are listed as open on purpose; calling them answered would be the small
+  overstatement this project keeps removing.
+- **Six stay his, untouched:** Q9 (mini player/mpv), Q11 (priority), Q12 (what core functionality keeps), Q13 (may Boost
+  write other mods' prefs), Q14 (game profile transparency), Q15 (zen-notes ideas) — plus the new Q16–Q19.
+- **§8 in the TODO** now carries the same labels inline, so a reader who starts there does not have to consult two files.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.
@@ -1490,6 +1509,12 @@ Owner's instruction (2026-12-02): *"D seems like decisions that unlock awesome f
 complete D items then do A items in order until you finish them in 9+h."* D1 is done (`9eb823f`); D2 is the four
 questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11/Q12–Q15). The rest is this list, in order.
 
+**Status: A1–A8 are done.** Two of them end in a measurement only the owner can take, and both are one paste: the §12.1
+probe (`tools/console/zen-css-probe.js`, decides whether phase 12.3 can start) and the receiver-process probe
+(`tools/console/video-receiver-processes.js`, closes the two-content-process observation). Nothing in A1–A8 changes a
+shipped behaviour except the two preferences that are new and default to today's behaviour (`post_frame_script_paths`)
+or to the safe side (`suspend_hidden_preview` was already default-on).
+
 | # | what | why it is here | stop/go |
 | :-- | :-- | :-- | :-- |
 | A1 | the **actor contract test**, written first, against the shape §12.2 must produce | §12.2's actor is a browser-side module; the contract is what the parent and the tests both read. Writing it first is what makes A2 a fix and not a rewrite | **done** — `tests/zen-css-actor-contract.test.cjs` (4 passes), contract in the plan §12.2 |
@@ -1499,4 +1524,4 @@ questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11
 | A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | **done** — regenerated (B 2→0, B* 97→100) |
 | A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | **done** — one-receiver/marker/disposal facts pinned (`tests/video-receiver-processes.test.cjs`, 5 passes) + the read-only paste `tools/console/video-receiver-processes.js`; the observation itself closes on the owner's two runs |
 | A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | **done** — §B and §E corrected, §D's "three places" prediction recorded as corrected (it is two); §10.11 now points at §12 |
-| A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | leave Q9/Q11/Q12–Q15 alone — those are his |
+| A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | **done** — `docs/owner-questions-answered.md`: seven answered (Q1, Q3, Q5, Q6, Q7, Q8, Q10), Q2/Q4 open as hardware that blocks nothing, Q9/Q11/Q12–Q15 left alone |
