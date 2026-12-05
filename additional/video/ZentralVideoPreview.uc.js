@@ -5660,11 +5660,17 @@
           const down = el('button','','↓'); down.type='button'; down.dataset.zvpAction='later';
           const mark = el('button','','✓'); mark.type='button'; mark.dataset.zvpAction='mark';
           const shuffle = el('button','','⇄'); shuffle.type='button'; shuffle.dataset.zvpAction='shuffle';
+          // VQ-5.4: one bulk action for the marks the skip rule leaves behind. It appears only when there is something to
+          // clear, and it is the same `clearSkippedEntries()` the rule tests -- never a second sweep of the same flags.
+          const unskip = el('button','','⚠'); unskip.type='button'; unskip.dataset.zvpAction='clear-skipped';
+          unskip.hidden = true;
           for (const [node, title] of [[edit,t("Reorder playlist")],[up,t("Move earlier")],
-            [down,t("Move later")],[mark,t("Mark watched")],[shuffle,t("Shuffle upcoming")]]) {
+            [down,t("Move later")],[mark,t("Mark watched")],[shuffle,t("Shuffle upcoming")],
+            [unskip,t("Clear skipped marks")]]) {
             node.title = title; node.setAttribute('aria-label', title);
           }
-          rowEdit.append(edit, up, down, mark, shuffle);
+          rowEdit.append(edit, up, down, mark, shuffle, unskip);
+          unskip.addEventListener('click', () => { clearSkippedEntries(); });
           details.append(summary, list, rowEdit);
           card.append(head, stage, seekRow, row, notice, label, details);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
@@ -5672,7 +5678,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, noticeText, retry, openSite,
+            summary, edit, up, down, mark, shuffle, unskip, noticeText, retry, openSite,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -5878,6 +5884,8 @@
             setIfChanged(ui.edit, 'aria-label', editTitle);
           }
           setIfChanged(ui.edit, 'aria-pressed', String(ui.editing));
+          // VQ-5.4: the bulk clear exists exactly while a skipped row exists.
+          try { setFlag(ui.unskip, 'hidden', !watchItems.some(entry => entry?.skipped === true)); } catch (_) {}
           setIfChanged(ui.list, 'aria-label', ui.editing ? t("Choose an item to move") : t("Play a playlist item"));
           setFlag(ui.up, 'hidden', !ui.editing);
           setFlag(ui.down, 'hidden', !ui.editing);
@@ -5998,7 +6006,7 @@
         // VQ-5.2's bulk action: retrying a skipped entry is one property, so it lives with the same rule.
         function clearSkippedEntries() {
           let removed = 0;
-          for (const entry of watchItems) if (entry?.skipped === true) { entry.skipped = false; removed++; }
+          for (const entry of watchItems) if (entry?.skipped === true) { entry.skipped = false; entry.watched = false; removed++; }
           if (removed) { listRevision++; try { watchControls(); } catch (_) {} }
           return removed;
         }

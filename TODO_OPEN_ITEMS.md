@@ -826,11 +826,14 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   text twin + `standalone.json` `preferenceOrder` + `layout.json` order + pl.json. **Still owed here: the ADVANCE** —
   when the state is `failed:live-expired` the queue should move to the next item once, with the skipped entry marked ⚠ and
   NOT watched. That needs the same one-shot rule as VQ-5.2 and will land with it.
-- **VQ-5.4** [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
+- **VQ-5.4** [done 2026-12-06] [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
   **Partly done with VQ-5.2:** the card's existing ↻ now goes through `retryEntry()`, which clears that entry's ⚠, its
   `watched` flag and its failure clock before re-opening it — one open path, so the retry cannot disagree with the row.
-  Still owed here: the BULK "remove failed" icon (`clearSkippedEntries()` exists and is tested through the same rule but
-  has no button yet).
+  **Finished 2026-12-06:** the bulk icon is in the list row (`⚠`, `data-zvp-action="clear-skipped"`), created hidden,
+  shown only while an entry carries a skip mark, and its click calls `clearSkippedEntries()` — the same function the rule
+  uses — which clears both `skipped` and `watched` on the affected rows (a cleared mark must not read as "seen").
+  `tests/video-skip-failed.test.cjs` is 8 passes; the two visibility assertions were made to fail red against a button
+  that is created visible and against a handler that re-implements the sweep. pl.json: "Clear skipped marks".
 
 ### Phase 6. Easier playlist management
 

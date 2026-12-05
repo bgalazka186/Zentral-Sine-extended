@@ -79,7 +79,7 @@ function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, lengt
   scope.Date = { now: () => clock };
   scope.setClock = (ms) => { clock = ms; };
   assert.ok(block.includes("function entryState()"), "the state function is in the slice");
-  const api = vm.runInNewContext(block + "\n({ queueSkipFailedSeconds, maybeSkipFailed, markEntrySkipped })", scope);
+  const api = vm.runInNewContext(block + "\n({ queueSkipFailedSeconds, maybeSkipFailed, markEntrySkipped, entryState, clearSkippedEntries })", scope);
   return { api, scope, items };
 }
 
@@ -144,6 +144,27 @@ test("VQ-5.2: the last entry's failure does not close the queue silently", () =>
   assert.equal(w.items[2].skipped, true, "the entry still says it failed");
   assert.match(String(w.scope.notice), /cannot play|did not start|stream/i,
     "and the owner is told with the state's own sentence, not a silent stop");
+});
+
+test("VQ-5.4: the bulk button exists, is hidden until an entry is skipped, and clears only the skipped marks", () => {
+  // The list row's own icon set: the new one must be a small icon button with a hover title (the module's rule) and it
+  // must not be a second implementation of the skip rule -- it calls clearSkippedEntries().
+  assert.match(file, /const unskip = el\('button','','⚠'\)/, "a bulk ⚠ icon exists in the list row");
+  assert.match(file, /const unskip = el\('button','','⚠'\);[\s\S]{0,200}unskip\.hidden = true;/,
+    "and it starts hidden, so an empty queue does not offer a clear-nothing button");
+  assert.match(file, /unskip\.dataset\.zvpAction='clear-skipped'/, "and it is identified like its neighbours");
+  assert.match(file, /setFlag\(ui\.unskip, 'hidden', !watchItems\.some\(entry => entry\?\.skipped === true\)\)/,
+    "it appears only when something is marked");
+  assert.match(file, /unskip\.addEventListener\('click', \(\) => \{ clearSkippedEntries\(\); \}\)/,
+    "and its action is the one function, not a copy");
+
+  const w = world({ pref: 0, length: 3 });
+  w.items[1].skipped = true;
+  assert.equal(w.api.clearSkippedEntries(), 1, "one mark cleared");
+  assert.strictEqual(w.items[1].skipped, false);
+  // Cleared through the button, the entry must not read as "seen": both flags off is the only honest pair.
+  assert.strictEqual(w.items[1].watched, false, "and it does not become watched on the way out");
+  assert.equal(w.api.clearSkippedEntries(), 0, "nothing left to clear is not an error");
 });
 
 test("VQ-5.2: the pref is a real one — schema, defaults, order and translation, not just a getIntPref", () => {
