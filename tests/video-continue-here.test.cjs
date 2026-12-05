@@ -1,7 +1,9 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const file=fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'),'utf8');
-const code=file.slice(file.indexOf('        let handoffBusy'),file.indexOf('        const onPref = () =>',file.indexOf('        let handoffBusy')));
+const tabTitle=(()=>{const at=file.indexOf('function cleanTabTitle(');let d=0;for(let i=file.indexOf('{',at);i<file.length;i++){if(file[i]==='{')d++;else if(file[i]==='}'){d--;if(d===0)return file.slice(file.indexOf('const TAB_TITLE_SUFFIX'),i+1);}}throw Error('cleanTabTitle has no end');})();
+// VQ-1.30: `handoffEntry` cleans the tab label, so the slice carries the cleaner.
+const code=tabTitle+'\n'+file.slice(file.indexOf('        let handoffBusy'),file.indexOf('        const onPref = () =>',file.indexOf('        let handoffBusy')));
 async function run(mode) {
   const url='https://www.youtube.com/watch?v=aaaaaaaaaaa', src='https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?autoplay=1';
   let ticks=0, start, pauses=0,undos=0,closed=0,ok=true;

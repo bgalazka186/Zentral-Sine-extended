@@ -331,6 +331,13 @@ finished work and reports bugs himself.
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".
+  **[done 2026-12-05]** `cleanTabTitle(label)` in the card: strips a 1-3 digit counter in parentheses and the exact
+  " - YouTube" / " - YouTube Music" / " - Twitch" suffixes, in either order, in a loop; collapses whitespace; falls
+  back to "Video" when nothing is left. Deliberately narrow: "(2024) A year in review" and "(live) A concert" keep
+  their brackets, and "How YouTube works" / "A talk about YouTube - YouTube" keep their words. Used by all three paths
+  that read `tab.label` (`siteGroupHasVideos`, `playSiteGroup`, `handoffEntry`), and `tests/video-tab-title.test.cjs`
+  (6 passes) asserts no path keeps the raw label. Three existing harnesses slice those functions in isolation and had
+  to carry the new helper — `video-continue-here`, `video-external-site-group`, `video-site-group-providers`.
 - **VQ-1.31** [ME] `playSiteGroup` silently skips pinned and essential tabs (`tab.pinned`, `zen-essential`). If a group's
   tabs are pinned, the button answers "No videos in this group" with no hint why. Count what was skipped and say it:
   "N pinned tabs skipped". Pref `video.queue.include_pinned`, default off. [OWNER-PASTE] first: a Browser Console

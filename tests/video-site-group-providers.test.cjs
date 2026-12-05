@@ -16,10 +16,22 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const file = fs.readFileSync(path.join(__dirname, "..", "additional", "video", "ZentralVideoPreview.uc.js"), "utf8");
+/** VQ-1.30's label cleaner, lifted from the card: these functions now call it, so the slice must carry it. */
+const CLEAN_TAB_TITLE = (() => {
+  const at = file.indexOf("function cleanTabTitle(");
+  assert.ok(at > 0, "cleanTabTitle is in the card");
+  let depth = 0;
+  for (let i = file.indexOf("{", at); i < file.length; i += 1) {
+    if (file[i] === "{") depth += 1;
+    else if (file[i] === "}") { depth -= 1; if (depth === 0) return file.slice(file.indexOf("const TAB_TITLE_SUFFIX"), i + 1); }
+  }
+  throw new Error("cleanTabTitle has no closing brace");
+})();
+
 const from = file.indexOf("        const siteSection =");
 const to = file.indexOf("        function clearSiteGroups() {");
 assert.ok(from > 0 && to > from, "the site-group block is where this test expects it");
-const block = file.slice(from, to);
+const block = CLEAN_TAB_TITLE + file.slice(from, to);
 
 const SECTION = ".zen-workspace-normal-tabs-section";
 const HEADER = '.zsg-header[context="zsg-header-menu"][data-label]';

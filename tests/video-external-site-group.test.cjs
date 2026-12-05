@@ -17,9 +17,11 @@ let lease=null;
 // The player owner hangs off `window`, exactly as it does in the browser.
 const win={};
 Object.defineProperty(win,'ZentralMediaPlayer',{get(){ return { get current(){ return lease; } }; }});
+const cardFile=fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'),'utf8');
+const CLEAN_TAB_TITLE=(()=>{const at=cardFile.indexOf('function cleanTabTitle(');let d=0;for(let i=cardFile.indexOf('{',at);i<cardFile.length;i++){if(cardFile[i]==='{')d++;else if(cardFile[i]==='}'){d--;if(d===0)return cardFile.slice(cardFile.indexOf('const TAB_TITLE_SUFFIX'),i+1);}}throw Error('cleanTabTitle has no end');})();
 const ctx={disposed:false,Services:{prefs:{getStringPref:()=>JSON.stringify([{name:'Movies',sites:['youtube.com']}])}},window:win,watchItems:[],handoffBusy:false,enabled:()=>true,t:x=>x,
  watchEntry:({url})=>{probes++;return {src:'https://www.youtube-nocookie.com/embed/'+url.split('/').pop()};},watchQueue:{start(items){queued=items.map(i=>i.title).join(',');return true;}}};
-const play=vm.runInNewContext(s.slice(s.indexOf('        const siteSection ='),s.indexOf('        function decorateSiteHeader'))+'\nplaySiteGroup',ctx);
+const play=vm.runInNewContext(CLEAN_TAB_TITLE+s.slice(s.indexOf('        const siteSection ='),s.indexOf('        function decorateSiteHeader'))+'\nplaySiteGroup',ctx);
 assert.equal(play(native),'');assert.equal(probes,0);assert.equal(play(head),'');assert.equal(queued,'aaaaaaaaaaa,bbbbbbbbbbb');
 // A queue opened by this very button is replaceable: a second press must never refuse.
 ctx.watchItems.push({});

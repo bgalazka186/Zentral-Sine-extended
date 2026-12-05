@@ -12063,6 +12063,22 @@ __zentralShim.register = function (def) {
           editing: false,
         };
 
+        // VQ-1.30: a tab label carries the browser's decorations — a notification counter ("(3) ") and the site's own
+        // suffix (" - YouTube", " - Twitch"). The queue row should read like the video's name. Narrow rules on purpose:
+        // "(2024) A year in review" is a real title, so only a 1-3 digit counter is stripped, and only the exact
+        // " - <site>" suffix forms.
+        const TAB_TITLE_SUFFIX = /^(.*?)\s+[-\u2013\u2014]\s+(?:YouTube(?:\s+Music)?|Twitch)$/;
+        function cleanTabTitle(label) {
+          let text = String(label ?? "").replace(/\s+/g, " ").trim();
+          let previous = "";
+          // The suffix and the counter can appear in either order, so the loop runs until neither applies.
+          while (text && text !== previous) {
+            previous = text;
+            text = text.replace(TAB_TITLE_SUFFIX, "$1").trim();
+            text = text.replace(/^\(\d{1,3}\)\s*/, "").trim();
+          }
+          return text || "Video";
+        }
         // VQ-1.14: where the queue came from, so its saved note can be named after it. Reset on every new queue; an
         // "add to the running queue" does not change it.
         let queueSource = { group: '', noteTitle: '' };
@@ -13855,7 +13871,7 @@ __zentralShim.register = function (def) {
               s.data?.kind !== "video" || s.data.paused || s.tab.hasAttribute("pending") ||
               s.tab.hasAttribute("discarded") || s.tab.muted || Number(s.tab.userContextId) > 0 || s.tab.hasAttribute("usercontextid") && Number(s.tab.getAttribute("usercontextid"))) return null;
           const url = s.browser.currentURI?.spec;
-          const entry = watchEntry({url,title:s.tab.label});
+          const entry = watchEntry({url,title:cleanTabTitle(s.tab.label)});
           return entry && {entry,url,tab:s.tab,b:s.browser};
         }
         function canContinue(s) {
@@ -14102,7 +14118,7 @@ __zentralShim.register = function (def) {
             for (const tab of members) {
               if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
               const url=siteGroupTabUrl(tab);
-              if(url && watchEntry({url, title:tab.label})) return true;
+              if(url && watchEntry({url, title:cleanTabTitle(tab.label)})) return true;
             }
           }
           return false;
@@ -14131,7 +14147,7 @@ __zentralShim.register = function (def) {
             for (const tab of members) {
               if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
               const url=siteGroupTabUrl(tab);
-              const item={url,title:tab.label};
+              const item={url,title:cleanTabTitle(tab.label)};
               // The validator decides, not the host: whatever `watchEntry` can build a player
               // for (YouTube embed, Twitch channel/VOD) goes into the queue.
               if(url && watchEntry(item)) items.push(item);
