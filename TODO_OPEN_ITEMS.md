@@ -707,7 +707,12 @@ a card that is no longer inheriting chrome effects.
   `tests/video-big-view-top-layer.test.cjs` (5 passes, red when `setQueueTopLayer(big)` is removed).
   `tests/big-view-paths.test.cjs` read `setQueueBig` by a fixed 2200-character window and went red purely because the
   comment grew; widened to 3600 and noted. z-map regenerated (top-layer user count 3 → 4).
-- **VQ-3b.2** [ME] **"Reloads" must be counted before they are claimed.** A `<browser>` reloads when something calls
+- **VQ-3b.2** [ME] **"Reloads" must be counted before they are claimed.** **STEP 1 DONE 2026-12-06:**
+  `tools/console/queue-browser-lifetime.js` (45 s, read-only, `tests/queue-browser-lifetime.test.cjs` 5 passes, prelude
+  carried). It observes only the queue card for `.zvp-queue-browser` added/removed, groups the writers by JS stack,
+  separates "the same node moved and came back" from "a second node was created" (different fixes), and prints the
+  identity answer plus one of three verdicts; no URL, no title, no note text. **It changes no product code, so nothing
+  in this tree claims the reload is fixed or caused.** The fix is chosen from the paste, exactly as 14.1 was. A `<browser>` reloads when something calls
   `loadURI` on it, when its remoteness changes, or when the element is re-created; the card itself never rebuilds the
   browser while the queue is alive (`openWatch` is the only creator). The suspects are the chrome's own re-layout paths
   that move the card's ancestor: `repositionGrid()` (`ZentralAppsLauncher.js` ~1363) does `sidebarContainer.insertBefore(grid,
