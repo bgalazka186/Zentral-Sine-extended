@@ -1,0 +1,123 @@
+"use strict";
+/* VQ-3.2: after a player opens, the queue says — within its first three clock reads — whether the embed is
+ * `playing`, `paused-at-start` or `no-media`, and says it once per session when autoplay was blocked.
+ *
+ * Why a test: "autoplay is blocked" has been a guess in four owner reports. The three answers have different fixes
+ * (`paused-at-start` is a click away; `no-media` is an unavailable video; `playing` needs nothing), so the queue must
+ * record which one it is instead of letting the owner describe it.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const { document } = require("./helpers/fake-dom.cjs")();
+const src = fs.readFileSync(require.resolve("../additional/video/ZentralVideoPreview.uc.js"), "utf8");
+const root = document.documentElement;
+const box = { parentNode: root, after: (el) => root.append(el) };
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+
+/** A queue whose actor answers with `answerFor(pollNumber)`. Polls are driven by hand so no timer is involved. */
+function world(answerFor) {
+  let active = null, polls = 0, warned = 0;
+  const logs = [];
+  const owner = {
+    open(opts) {
+      assert.equal(active, null);
+      const browser = document.createElement("browser");
+      opts.host.append(browser);
+      browser.currentURI = { spec: opts.src };
+      browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => ({
+        sendQuery(name) {
+          if (name !== "State") return { then(run) { run(null); return { catch() {} }; } };
+          const answer = answerFor(++polls);
+          return { then(run) { run(answer); return { catch() {} }; } };
+        },
+      }) } };
+      return (active = { ...opts, browser });
+    },
+    release(lease) { if (lease && active === lease) { active = null; lease.browser.remove(); lease.onRelease(); } },
+  };
+  const queue = vm.runInNewContext(
+    src.slice(src.indexOf("        let sleepOffer = null"), src.indexOf("        const onPref = () =>", src.indexOf("let sleepOffer = null"))) + "\nwatchQueue",
+    { disposed: false, t: (text) => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true,
+      mount() {}, box, ACTOR: "ZentralVideoBridgeTest", Math: Object.assign(Object.create(Math), { random: () => 0 }),
+      Services: { prefs: { getBoolPref: (n, f) => f } },
+      // Counted by MESSAGE, not by call: the lifted slice warns about two harness-only gaps (it has no `picture` and no
+      // window event target), and those must not be mistaken for this feature's one line.
+      console: { warn: (...args) => { const text = args.join(" "); if (/autoplay blocked/.test(text)) warned++; logs.push(text); },
+        log() {}, error() {} },
+      Date, setTimeout: () => 0, clearTimeout: () => {} },
+  );
+  const entries = ["aaaaaaaaaaa", "bbbbbbbbbbb"].map((id, i) => ({ title: String(i), url: "https://youtu.be/" + id }));
+  return { queue, entries, polls: () => polls, warned: () => warned, logs };
+}
+
+const media = (patch = {}) => Object.assign({ id: 1, kind: "video", currentTime: 0, duration: 100, paused: false,
+  ended: false, pageMediaKey: "k", currentSrc: "https://blob" }, patch);
+
+test("a playing embed is recorded as playing, and nothing is warned about", () => {
+  const w = world(() => media({ currentTime: 0.4 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  // Cross-realm object: compare the shape, not identity (the repo's own note for vm-lifted code).
+  assert.equal(JSON.stringify(w.queue.state().autoplay), JSON.stringify({ result: "playing", reads: 1 }));
+  assert.equal(w.warned(), 0);
+});
+
+test("an embed that stays paused at 0 is paused-at-start, warned once per session, not a failure", () => {
+  const w = world(() => media({ paused: true, currentTime: 0 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  const first = w.queue.state().autoplay;
+  assert.equal(first.reads, 1);
+  assert.equal(first.result, "paused-at-start");
+  assert.equal(w.warned(), 1, "one line per session");
+  assert.match(w.logs.filter((line) => /autoplay blocked/.test(line))[0], /autoplay blocked/);
+  // A second entry in the same session must not warn again; it records its own answer.
+  w.queue.next();
+  assert.equal(w.warned(), 1, "still one line");
+});
+
+test("no video element is never reported as an autoplay block", () => {
+  const w = world(() => null);
+  w.queue.start(w.entries, { source: { group: "g" } });
+  w.queue.poll();
+  assert.equal(w.queue.state().autoplay.result, "no-media");
+  // The three answers have three different fixes: only `paused-at-start` is an autoplay problem.
+  assert.equal(w.warned(), 0);
+});
+
+test("no media in the first read is not an answer: `no-media` is only final after three reads", () => {
+  // The embed's page is still loading a moment after the lease opens, so an empty first read is normal. Deciding
+  // `no-media` on it would label every slow load as "unavailable".
+  const w = world((n) => (n === 1 ? null : media({ paused: true, currentTime: 0 })));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  assert.equal(w.queue.state().autoplay.result, "paused-at-start", "read 2 had an element and it was paused");
+  assert.equal(w.queue.state().autoplay.reads, 2);
+});
+
+test("a player that never produces an element is no-media, and it is only said at the third read", () => {
+  // `start()` already performs more than three reads (openWatch, attachTransport, then the catch-up reads), so the
+  // budget can be spent before the caller looks. What matters is that the answer arrives from the third read and not
+  // from the first: a read count of 3 with `no-media` is the proof, and reads 1-2 stored nothing.
+  const w = world(() => null);
+  w.queue.start(w.entries, { source: { group: "g" } });
+  assert.equal(JSON.stringify(w.queue.state().autoplay), JSON.stringify({ result: "no-media", reads: 3 }));
+  assert.ok(w.polls() >= 3, "three reads were needed, and they happened: " + w.polls());
+});
+
+test("once decided, later reads never rewrite the answer for that entry", () => {
+  let paused = true;
+  const w = world(() => media({ paused, currentTime: 0 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  assert.equal(w.queue.state().autoplay.result, "paused-at-start");
+  paused = false;
+  w.queue.poll(); w.queue.poll();
+  assert.equal(w.queue.state().autoplay.result, "paused-at-start", "the entry's opening answer stands");
+});
+
+test("a poster queue (nothing opened) has no autoplay answer at all", () => {
+  const w = world(() => media());
+  w.queue.start(w.entries, { poster: true });
+  assert.equal(w.queue.state().autoplay, null);
+});
+
+console.log("\nvideo-autoplay-diagnostics (" + passed + " passed)");

@@ -11734,6 +11734,9 @@ __zentralShim.register = function (def) {
         let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
+        // VQ-3.2: what the embed did in the first reads after it was opened. `null` means no player was opened (a poster
+        // queue, or nothing yet), so "no answer" is never confused with "no media". Set once per entry, within 3 reads.
+        let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
         const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
@@ -13180,6 +13183,26 @@ __zentralShim.register = function (def) {
         function pollTransport() {
           refreshQueueClock();
         }
+        // VQ-3.2: autoplay diagnostics. Three answers, each with a different fix, recorded once per opened entry:
+        //   playing        — the embed plays by itself; nothing to do
+        //   paused-at-start — it loaded and is waiting for a click (autoplay blocked): warn once per session
+        //   no-media       — there is no video element at all (unavailable, region, age, embedding refused): not autoplay
+        // `reads` counts the clock reads that have seen this entry, so the report can say how quickly it decided.
+        function recordAutoplay(result, blocked) {
+          if (watchAutoplay) return;
+          const reads = ++watchAutoplayReads;
+          if (reads > 3) return;                              // three reads is the budget; a slow embed does not reopen it
+          // A missing element in the first read is the page still loading, not an answer: `no-media` is only final when
+          // the budget is spent and there is still nothing. `playing` and `paused-at-start` are decided at once.
+          if (result === 'no-media' && reads < 3) return;
+          watchAutoplay = { result, reads };
+          if (blocked && !watchAutoplayWarned) {
+            watchAutoplayWarned = true;
+            // `watchFailed` IS the one console line (`[Zentral video] watch queue · autoplay blocked`), so it is not
+            // logged twice — a second warning here would make "once per session" false in the console the owner reads.
+            try { watchFailed('autoplay blocked', { host: 'embed', reads }); } catch (_) {}
+          }
+        }
         function refreshQueueClock() {
           if (!watchBrowser || !watchLease) return;
           if (watchPollBusy) return;
@@ -13191,6 +13214,8 @@ __zentralShim.register = function (def) {
             watchPollBusy = false;
             if (browser !== watchBrowser) return;
             if (!media) {
+              // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
+              recordAutoplay('no-media', false);
               // No video element at all (embedding refused, region block, ad wall): the
               // owner must be told once and offered a way out, not left with a blank slot.
               if (watchPollCount++ > 3 && !watchPosterWarned) {
@@ -13202,6 +13227,10 @@ __zentralShim.register = function (def) {
               }
               return;
             }
+            // VQ-3.2: the first reads after opening say whether it plays. A paused element at the start is the autoplay
+            // block the owner has reported; a ticking clock is fine; both are recorded, only one warns.
+            recordAutoplay(media.paused === true && !(Number(media.currentTime) > 0) ? 'paused-at-start' : 'playing',
+              media.paused === true && !(Number(media.currentTime) > 0));
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
             // Divergence is read from where the browser is now (see watchDiverged). The
             // actor never reports a videoId, and YouTube's in-page Next does not change the
@@ -13272,6 +13301,11 @@ __zentralShim.register = function (def) {
           if (!delay) return;
           // One self-rescheduling read: nothing polls the player while the card is closed.
           if (watchLease) refreshQueueClock();
+          // VQ-3.2: while the autoplay answer is still open, continue from this read instead of waiting a whole
+          // interval. It stops on its own — `recordAutoplay` closes the answer after three reads, or on the first clear
+          // one — so a poster, a closed card and a decided entry schedule nothing. Without this the answer was "settled"
+          // by a read that never happened, and `state().autoplay` kept reporting the first (empty) read.
+          if (watchLease && !watchAutoplay) refreshQueueClock();
           watchPoll = setTimeout(schedulePoll, delay);
         }
         // The provider's header is gone in the clean surface; the bar's progress is the clock.
@@ -13283,6 +13317,7 @@ __zentralShim.register = function (def) {
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
+          watchAutoplay = null; watchAutoplayReads = 0;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
@@ -13986,6 +14021,8 @@ __zentralShim.register = function (def) {
             // flag while the loaded URL stayed the same, so a state that disagrees with the
             // lease is the report, in one line.
             providerUI: !!watchYouTubeControls,
+            // VQ-3.2: `{result, reads}` for the entry that is open, `null` when nothing was opened (a poster queue).
+            autoplay: watchAutoplay,
             diverged: watchDiverged() }),
           poll: () => refreshQueueClock(),
           playlist: {

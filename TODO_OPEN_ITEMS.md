@@ -613,6 +613,15 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-3.2** [ME] Autoplay diagnostics: after each `openWatch`, within 3 clock reads, record
   `playing | paused-at-start | no-media` in `watchQueue.state().autoplay`. Log
   `[Zentral video] watch queue · autoplay blocked` once per session. Add it to `tests/console/live-video-test.js`.
+  **[done 2026-12-06]** `state().autoplay` is `{result, reads}` for the open entry and `null` for a poster queue, so
+  "no answer yet" and "no media" cannot be confused. The three answers have three fixes, which is the whole point:
+  `playing` (nothing to do), `paused-at-start` (autoplay blocked: one `watchFailed` line per session, which is the line
+  the owner already filters for), `no-media` (unavailable/region/age: **not** an autoplay problem and never warns).
+  A missing element in the **first** read is the page still loading, so `no-media` only settles on the third read while
+  the other two are decided at once — found by the test, not assumed. The catch-up reads come from `schedulePoll`'s
+  existing self-rescheduling read (it continues while the answer is open, so it is one read at a time and stops on its
+  own); no new timer. `tests/video-autoplay-diagnostics.test.cjs` (7 passes, registered in `fake-vs-real`; red when the
+  three-read rule is removed).
 - **VQ-3.3** [ME] Carry user activation to the embed's browsing context: when the embed first reports media, call
   `browser.browsingContext?.notifyUserGestureActivation?.()` inside try/catch. Test with a fake context that records the
   call. The result shows in VQ-3.2's field.
