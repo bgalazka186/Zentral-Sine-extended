@@ -625,6 +625,11 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
 - **VQ-3.3** [ME] Carry user activation to the embed's browsing context: when the embed first reports media, call
   `browser.browsingContext?.notifyUserGestureActivation?.()` inside try/catch. Test with a fake context that records the
   call. The result shows in VQ-3.2's field.
+  **[done 2026-12-06]** `carryUserActivation(browser)` runs on the read that first reports media for that browser, once
+  per player (keyed by the browser, reset with the entry), never on a poster, never twice per player, and swallows a
+  refusal or a missing door so the clock cannot be broken by an autoplay convenience. It is deliberately fire-and-forget:
+  whether it worked is read from `state().autoplay` (VQ-3.2), not claimed here.
+  `tests/video-user-activation.test.cjs` (6 passes, registered in `fake-vs-real`; red when the call is removed).
 - **VQ-3.4** [ME] If autoplay is still blocked: start muted through the actor and show the existing speaker button as
   "unmute". Pref `video.queue.autoplay_fallback_muted`, default on. Never raise volume automatically.
 - **VQ-3.5** [ME] Only if the owner still reports blocked autoplay after 3.3 and 3.4: an `autoplay-media` allow

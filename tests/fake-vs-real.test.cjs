@@ -84,6 +84,12 @@ const REGISTRY = [
     answers: ['State', 'List', 'Control'],
   },
   {
+    file: 'tests/video-user-activation.test.cjs',
+    which: 'actor',
+    why: 'VQ-3.3: only the first media read matters; the activation door is on the browsing context',
+    answers: ['State'],
+  },
+  {
     file: 'tests/video-autoplay-diagnostics.test.cjs',
     which: 'actor',
     why: 'the three autoplay answers: State only, answered per read',

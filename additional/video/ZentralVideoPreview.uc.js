@@ -3624,6 +3624,8 @@
         // VQ-3.2: what the embed did in the first reads after it was opened. `null` means no player was opened (a poster
         // queue, or nothing yet), so "no answer" is never confused with "no media". Set once per entry, within 3 reads.
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
+        // VQ-3.3: the browser whose context was already told about the owner's activation, so it is asked once per player.
+        let watchActivationFor = null;
         const QUEUE_COMMAND = 'Zentral:QueueCommand';
         // Every queue/playlist failure is reported once, under the same [Zentral video] label
         // the enlarged preview uses, so the `zent` console filter shows both surfaces.
@@ -5075,6 +5077,19 @@
         //   paused-at-start — it loaded and is waiting for a click (autoplay blocked): warn once per session
         //   no-media       — there is no video element at all (unavailable, region, age, embedding refused): not autoplay
         // `reads` counts the clock reads that have seen this entry, so the report can say how quickly it decided.
+        // VQ-3.3: one request per opened player, made when that player's own read first reports media. The browser is the
+        // key, so a new entry (a new browser) asks again; a second read of the same player never does. A missing door on
+        // an older build is silent, and a refusal is swallowed: an autoplay convenience must never cost the clock.
+        function carryUserActivation(browser) {
+          if (!browser || watchActivationFor === browser) return false;
+          watchActivationFor = browser;
+          try {
+            const context = browser.browsingContext;
+            if (typeof context?.notifyUserGestureActivation !== 'function') return false;
+            context.notifyUserGestureActivation();
+            return true;
+          } catch (_) { return false; }
+        }
         function recordAutoplay(result, blocked) {
           if (watchAutoplay) return;
           const reads = ++watchAutoplayReads;
@@ -5114,6 +5129,11 @@
               }
               return;
             }
+            // VQ-3.3: the embed has a video now, so ask Gecko to carry the owner's activation into its browsing context.
+            // A click that starts a queue is a real gesture, but the embed is a different context and does not inherit
+            // it; `notifyUserGestureActivation` is the door for exactly that. Fire and forget: it is a request, Gecko may
+            // ignore it, and the answer to "did it work" is VQ-3.2's `state().autoplay`, not this call.
+            carryUserActivation(browser);
             // VQ-3.2: the first reads after opening say whether it plays. A paused element at the start is the autoplay
             // block the owner has reported; a ticking clock is fine; both are recorded, only one warns.
             recordAutoplay(media.paused === true && !(Number(media.currentTime) > 0) ? 'paused-at-start' : 'playing',
@@ -5205,6 +5225,7 @@
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
+          watchActivationFor = null;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
