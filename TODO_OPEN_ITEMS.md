@@ -1399,6 +1399,47 @@ Order is the owner's order. Each block states the approach and what stops it.
   stop/go 1 — `getActor` must answer in the owner's paste. If it throws, 12.2 is still useful as the thing option 3
   would delete and option 1 cannot use, and the plan says so.
 
+#### A3 The idle baseline, as a gate — [done]
+- **Why it was needed:** §3 of the plan states hard limits ("1 actor registration, 0 page timers, ≤3 observers, 0
+  storage reads on the bridge path, 1 CSS build per hostname+revision") and none of them was measured anywhere. A
+  budget nobody can fail is a sentence, not a limit.
+- **`tools/bench/zen-css-idle.cjs`** counts, per file in the delivery path: timers, observers, subtree watches, storage
+  reads, and observers that write into the tree they watch (the P3 finding `observer-writes-its-own-tree`, matched on
+  the same node, not on "a write happened nearby"). It slices the dead frame script out of its template literal and
+  measures it separately, so the comparison "the actor spends none of what the frame script spends" has both numbers.
+  `--check` exits 1 when the actor spends a timer, an observer, a storage read or a subtree watch, or when the module
+  disappears — a missing module is a failure, not a zero.
+- **Today's numbers:** parent `ZentralPanelStyles.uc.js` 5 timers (source reads, not per tick), 0 observers of its own
+  (its observers live in the CSS string it builds); the frame script it embeds: **4 observers, 2 subtree watches, 1
+  written-into tree** (slice :98 = file :186); actor: **0 / 0 / 0 / 0**. The parent's one "self-writing" hit is that
+  same loop arriving through the string, which the bench says in its own words so the number is not read as a defect
+  of the parent.
+- **The live half is a paste, not a fabricated number:** `--emit` prints a read-only probe (no timer, no write) that
+  asks the panel part the mod already publishes (`zenCssBrowserHealthy`, `zenCssEnabled`) for each panel browser and
+  returns `manager: typeof browser.messageManager` next to it. That is the same question stop/go 1 asks, measured
+  where the owner can see it.
+- **Tests:** `tests/zen-css-idle-bench.test.cjs` (7 passes): counts are counts of code and not of prose, a planted
+  writing observer is reported while a plain one is not, each budget breach fails the gate on a fixture tree, a missing
+  actor fails it, the frame-script slice's line arithmetic is exact, the real tree still holds, and the emitted probe
+  parses as JavaScript and contains no timer and no write.
+
+#### A4 The two "dead" `library_resize` rows: the audit was wrong, not the prefs — [done]
+- **What it looked like:** `docs/settings-audit.md` group B (schema row with no evidence of a read) held
+  `…library_resize.minimum_content_width_px` and `…library_resize.animate_content`. Both are read today:
+  `number(".minimum_content_width_px", 200, 0, 1000)` where `number(key)` does `getIntPref(PREF + key, …)`, and
+  `getBoolPref(PREF + ".animate_content", false)`. `PREF` is each file's own literal.
+- **The rule added (in `tools/audit-settings.cjs`), two shapes and no guessing:** a helper in the same file whose body
+  reads `PREF + <its own parameter>`, called with a literal suffix; and a single statement that reads
+  `get*Pref(PREFIX + "literal")`. A helper that does not concatenate its file's prefix is not evidence, and
+  `PREFIX + "." + suffix` is not the key `PREFIX.` (that mistake put `…sidebar_startup_recalculate.` into the orphan
+  list on the first run, which is why the rule checks what follows the literal).
+- **Every number is accounted for, by diffing the tool against its previous commit:** read 277→280 (+`animate_content`,
+  +`minimum_content_width_px`, +`library_resize.mode`, which the same literal rule now proves); B 2→0; B* 97→100 (the
+  three proven rows are listed there with their file:line); orphans unchanged at 27; drift unchanged at 0. **No
+  preference was removed, renamed or re-defaulted** — the fix is the reader.
+- **Tests:** `tests/settings-audit-helper-reads.test.cjs` (4 passes) pins both real shapes on a fixture tree, pins the
+  shape that must NOT match, and asserts the real tree has no B row and still declares both prefs.
+
 ### Sequence and halt count
 §10 is complete. All ten are done: 10.1 `82b7440`, 10.2 `f7d7e82`, 10.3 `f6a7156`, 10.4 `9668d22`, 10.5 `6e5ada9`,
 10.6 `c0b8a5d`, 10.7 `93da0a8`+`fd8c511`, 10.8 `e707cb7`, 10.9 `dbf5506` (audit only), 10.10 `7afcbf9`.
@@ -1413,11 +1454,11 @@ questions above (Q16–Q19); D3 was already answered on the record (§7b, Q9/Q11
 
 | # | what | why it is here | stop/go |
 | :-- | :-- | :-- | :-- |
-| A1 | the **actor contract test**, written first, against the shape §12.2 must produce | §12.2's actor is a browser-side module; the contract is what the parent and the tests both read. Writing it first is what makes A2 a fix and not a rewrite | red first, then green in A2 |
-| A2 | the actor module itself, with its browser-side half testable in node | this is §12.2; it is the only mechanism that can reach a panel page on a build with no message manager | needs A1 green + the probe's `answers:` paste; `throws:`/`hasMM:false` ⇒ option 2 |
-| A3 | `tools/bench/zen-css-idle.cjs` — the idle-cost baseline | §12's budget can only be enforced against a number; "no per-page timer, ≤3 observers" is a claim until it is measured | a run on the owner's build is the evidence |
-| A4 | the two dead `library_resize` rows | §P3/settings-audit `unknownDead`: `…minimum_content_width_px` and `…animate_content` are read through a runtime-built key, so the audit's leaf scan cannot see the read. The fix is the **audit tool's recognition rule**, not a pref removal | no preference is removed here |
-| A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | regenerated, not hand-edited |
+| A1 | the **actor contract test**, written first, against the shape §12.2 must produce | §12.2's actor is a browser-side module; the contract is what the parent and the tests both read. Writing it first is what makes A2 a fix and not a rewrite | **done** — `tests/zen-css-actor-contract.test.cjs` (4 passes), contract in the plan §12.2 |
+| A2 | the actor module itself, with its browser-side half testable in node | this is §12.2; it is the only mechanism that can reach a panel page on a build with no message manager | **done as a module** — `tests/zen-css-actor.test.cjs` (11 passes); the parent does not call it (12.3 waits on the probe) |
+| A3 | `tools/bench/zen-css-idle.cjs` — the idle-cost baseline | §12's budget can only be enforced against a number; "no per-page timer, ≤3 observers" is a claim until it is measured | **done** — `tests/zen-css-idle-bench.test.cjs` (7 passes); the live half is `--emit` |
+| A4 | the two dead `library_resize` rows | §P3/settings-audit `unknownDead`: `…minimum_content_width_px` and `…animate_content` are read through a runtime-built key, so the audit's leaf scan cannot see the read. The fix is the **audit tool's recognition rule**, not a pref removal | **done** — B is 0, `tests/settings-audit-helper-reads.test.cjs` (4 passes); no preference removed |
+| A5 | `docs/settings-audit.md` refresh | the counts in it are a contract for `tests/settings-audit.test.cjs`; it must be regenerated after A4 changes the rule | **done** — regenerated (B 2→0, B* 97→100) |
 | A6 | "Video holds two content processes while idle" | an observation with no owner run behind it. Either it becomes a task with a failing test, or it is closed with the reason written down | closed honestly if it cannot be reproduced |
 | A7 | docs hygiene — `docs/frame-script-audit.md` §B, the §10.11 pointer | §B still describes the bridge as inert with no flag; D1 changed that. §10.11's pointer must lead to §12, not stop at the report | citations re-checked by `tests/frame-script-audit.test.cjs` |
 | A8 | pre-answer the owner-independent §8 questions | every §8 question whose answer does not need the owner gets answered from the tree, so his list shrinks to the ones only he can answer | leave Q9/Q11/Q12–Q15 alone — those are his |

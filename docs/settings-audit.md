@@ -6,10 +6,10 @@ deleted, renamed or edited**. Every row is a place to open and check.
 | | count |
 | :-- | --: |
 | owner schema rows | 614 |
-| preferences read by code | 277 |
+| preferences read by code | 280 |
 | A: read, owned by no schema, not declared external | 27 |
-| B: schema row with no evidence of a read (open each one) | 2 |
-| B (dynamic): leaf name appears, so the key is built at runtime | 97 |
+| B: schema row with no evidence of a read (open each one) | 0 |
+| B (dynamic): leaf name appears, so the key is built at runtime | 100 |
 | C: declared default differs from the code fallback | 0 |
 
 ## A. Read by code, declared nowhere
@@ -59,8 +59,6 @@ means nothing in the tree mentions it at all.
 
 | pref | declared in | leaf seen in |
 | :-- | :-- | :-- |
-| `zen.workspace.zentral.experimental.library_resize.animate_content` | additional/library/settings.json |  |
-| `zen.workspace.zentral.experimental.library_resize.minimum_content_width_px` | additional/library/settings.json |  |
 
 ## B (dynamic). Full key absent, leaf present — built at runtime
 
@@ -83,7 +81,10 @@ Listed so the counts add up and so nobody re-reports them as dead. Example:
 | `zen.workspace.zentral.experimental.compact_sidebar_hover.exit_grace_ms` | additional/tabs/compact-hover/settings.json | leaf quoted in additional/tabs/compact-hover/ZentralCompactHover.uc.js |
 | `zen.workspace.zentral.experimental.compact_sidebar_hover.window_entry_reveal.panels` | additional/tabs/compact-hover/settings.json | leaf quoted in additional/boost/ZentralBoost.uc.js<br>leaf quoted in extension/panels/ZentralPanels.uc.js<br>leaf quoted in extension/performance/ZentralPerfHarness.uc.js |
 | `zen.workspace.zentral.experimental.compact_sidebar_hover.window_entry_reveal.panels.only_when_not_pushing` | additional/tabs/compact-hover/settings.json | leaf quoted in tools/audit-settings.cjs |
-| `zen.workspace.zentral.experimental.library_resize.mode` | additional/library/settings.json | leaf quoted in additional/folders/ZentralColorfulFolders.uc.js<br>leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in additional/notes/flavors/ZentralNotesFlavors.js |
+| `zen.workspace.zentral.experimental.library_resize.animate_content` | additional/library/settings.json | read via additional/library/ZentralLibraryResize.uc.js:375 via PREF + literal |
+| `zen.workspace.zentral.experimental.library_resize.minimum_content_width_px` | additional/library/settings.json | read via additional/library/ZentralLibraryResize.uc.js:487 via number() |
+| `zen.workspace.zentral.experimental.library_resize.mode` | additional/library/settings.json | read via additional/library/ZentralLibraryResize.uc.js:470 via PREF + literal |
+| `zen.workspace.zentral.experimental.sidebar_startup_recalculate.delay_seconds` | additional/tabs/compact-hover/settings.json | read via additional/tabs/compact-hover/ZentralCompactHover.uc.js:911 via REPAIR_PREF + literal |
 | `zen.workspace.zentral.experimental.sidebar_startup_recalculate.extra_width_px` | additional/tabs/compact-hover/settings.json | leaf quoted in additional/tabs/compact-hover/ZentralCompactHover.uc.js<br>leaf quoted in extension/settings/controllers/ZentralFeatureSettings.js |
 | `zen.workspace.zentral.experimental.sidebar_startup_recalculate.hold_ms` | additional/tabs/compact-hover/settings.json | leaf quoted in additional/tabs/compact-hover/ZentralCompactHover.uc.js<br>leaf quoted in extension/settings/controllers/ZentralFeatureSettings.js |
 | `zen.workspace.zentral.experimental.sidebar_startup_recalculate.target_width_px` | additional/tabs/compact-hover/settings.json | leaf quoted in additional/tabs/compact-hover/ZentralCompactHover.uc.js<br>leaf quoted in extension/settings/controllers/ZentralFeatureSettings.js |

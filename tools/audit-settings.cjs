@@ -150,6 +150,62 @@ function collect() {
     for (const match of text.matchAll(/\+\s*["'`](_[a-z0-9_]+)["'`]/g)) segments.add(match[1]);
   }
 
+  // A pref read through a HELPER, not spelled out at the call site. Two shapes exist in this tree and both were
+  // reported as "no evidence of a read" until this rule was added (A4): a constant PREFIX plus a literal suffix
+  // (`Services.prefs.getIntPref(PREF + key, …)` called as `number(".minimum_content_width_px", …)`, where `key` is
+  // the caller's argument), and a constant prefix plus a literal suffix in its own statement
+  // (`getBoolPref(PREF + ".animate_content", …)`). `PREF` and the helper are bound within the same file, which is
+  // what makes this a proof and not a guess: the helper's body shows `PREF + key`, so a call `name(".leaf")` reads
+  // `PREF + ".leaf"`, and `PREF` is that file's own literal.
+  const lineAt = (text, index) => text.slice(0, index).split("\n").length;
+  const helperReads = new Map(); // pref -> file:line
+  for (const { file, text } of code) {
+    const prefixes = [...text.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*["'`]([^"'`]+)["'`]/g)]
+      .filter((m) => /^[a-z]+(?:\.[a-z0-9_]+)+$/.test(m[2]) && !/\.json$/.test(m[2]))
+      .map((m) => ({ name: m[1], value: m[2] }));
+    if (!prefixes.length) continue;
+    const byPrefix = (line, offset) =>
+      prefixes.find((p) => new RegExp("\\b" + p.name + "\\s*\\+").test(line.slice(0, offset)));
+    // (1) a helper that takes the suffix: `function number(key, …) { … getIntPref(PREF + key, …) }`
+    const helpers = [];
+    for (const match of text.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(\s*([A-Za-z_$][\w$]*)/g)) {
+      const body = text.slice(match.index, match.index + 600);
+      const readsKey = new RegExp("get(?:Int|Bool|String|Char)Pref\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\+\\s*" + match[2] + "\\b").exec(body);
+      if (readsKey) helpers.push({ name: match[1], prefix: readsKey[1] });
+    }
+    for (const helper of helpers) {
+      const prefix = prefixes.find((p) => p.name === helper.prefix);
+      if (!prefix) continue;
+      const callPattern = new RegExp("\\b" + helper.name + "\\(\\s*[\"']([^\"']+)[\"']", "g");
+      for (const call of text.matchAll(callPattern)) {
+        const pref = prefix.value + call[1];
+        if (!helperReads.has(pref)) helperReads.set(pref, file + ":" + lineAt(text, call.index) + " via " + helper.name + "()");
+      }
+    }
+    // (2) a read on one statement: `… getIntPref(PREF + ".animate_content", …)`
+    const oneLine = /(?:get|set)(?:Int|Bool|String|Char)Pref\(\s*([A-Za-z_$][\w$]*)\s*\+\s*(["'\x60])([^"'\x60]+)\2/g;
+    for (const read of text.matchAll(oneLine)) {
+      const prefix = prefixes.find((p) => p.name === read[1]);
+      if (!prefix) continue;
+      // `PREFIX + "." + suffix` is NOT the key `PREFIX.` — the suffix is a variable, which the concat-segment rule
+      // already handles. Keeping the bare prefix as a "read" put `…sidebar_startup_recalculate.` into the orphan list
+      // (A4, first run). Only the literal suffix belongs to this rule.
+      const after = text.slice(read.index + read[0].length, read.index + read[0].length + 12);
+      if (/^\s*\+/.test(after) && read[3].endsWith(".")) continue;
+      const pref = prefix.value + read[3];
+      if (!helperReads.has(pref)) helperReads.set(pref, file + ":" + lineAt(text, read.index) + " via " + prefix.name + " + literal");
+    }
+  }
+  // A helper-proven read is a read, not a mention: it says WHO reads the key, which is the question the audit asks.
+  for (const [pref, where] of helperReads) {
+    if (!reads.has(pref)) reads.set(pref, []);
+    if (!reads.get(pref).includes(where)) reads.get(pref).push(where);
+    if (!readKinds.has(pref)) readKinds.set(pref, new Set());
+    readKinds.get(pref).add("helper");
+    if (!mentions.has(pref)) mentions.set(pref, []);
+    if (!mentions.get(pref).includes(where)) mentions.get(pref).push(where);
+  }
+
   const orphanReads = [...reads].filter(([pref]) => !owned.has(pref) && !external.has(pref));
   const unknownDead = [];
   const dynamicDead = [];
@@ -167,6 +223,16 @@ function collect() {
     // out of the "nothing found" list, so that list stays small enough to open by hand.
     if (leafHits.length) dynamicDead.push({ pref, owner, via: leafHits.map((file) => "leaf quoted in " + file) });
     else unknownDead.push({ pref, owner, leafSeenIn: leafHits });
+  }
+
+  // A helper-proven read is listed as B* (key built at runtime) with its evidence, so the report shows WHERE it is
+  // read instead of dropping the row. Without this the pref would be skipped by the loop above (it is mentioned) and
+  // appear in neither list, which reads as "not audited" rather than "proven".
+  for (const [pref, where] of helperReads) {
+    if (!owned.has(pref)) continue;
+    const row = dynamicDead.find((entry) => entry.pref === pref);
+    if (row) row.via.push("read via " + where);
+    else dynamicDead.push({ pref, owner: owned.get(pref), via: ["read via " + where] });
   }
 
   // A native-panel read is expected: the panel IS the owner of that pref from the user's side.
