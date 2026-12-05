@@ -1162,17 +1162,22 @@ Order is the owner's order. Each block states the approach and what stops it.
   any unregistered test that defines a fake `sendQuery`, so it cannot silently go stale. No
   consolidation of the duplicated inline fakes was attempted -- that is a separate decision.
 
-### 10.4 Notes embed resume positions — [ME], needs one owner fact
-- **Approach:** a Notes video remembers where it stopped, keyed by the same identity the video
-  module uses for a source (`documentURI` + media key), stored per note; reopening resumes at the
-  saved position; the queue's existing resume path is reused, not a second one.
-- **Existing:** nothing. `additional/notes` has no video resume today (checked: the only `resume`
-  hits are an AudioContext and a wake comment), and `TODO_OPEN_ITEMS.md` §2.3 "video pasted into a
-  note" is still a research note.
-- **STOPPED until answered:** §2.3 describes the embed but not its owner. Which player does a
-  Notes video use — the same queue embed (`ZentralMediaPlayer`) or a plain `<video>` pasted from a
-  link — and should the position survive a note being moved between folders/trashed? Without that
-  the storage key and the resume call are guesses.
+### 10.4 Notes embed resume positions — [done, `9668d22`]
+- **Approach:** a Notes video remembers where it stopped, keyed by the same identity the video module uses for a
+  source (`documentURI` + media key), stored per note; reopening resumes at the saved position; the queue's existing
+  resume path is reused, not a second one.
+- **Existing:** nothing. `additional/notes` has no video resume today (checked: the only `resume` hits are an
+  AudioContext and a wake comment), and `TODO_OPEN_ITEMS.md` §2.3 "video pasted into a note" is still a research note.
+- **Owner's answer (asked, not guessed):** persist per note, survive a folder move, **survive the Trash**, and be
+  dropped when the note leaves the Trash for good (empty / auto-empty / delete-forever).
+- **Done:** `additional/notes/ZentralNotesResume.js` (module `notes-resume`, pure), store `videoPositions` in
+  `meta.json` (`META_PER_NOTE_KEYS`, so windows merge per note), `removeNoteFiles()` forgets it, `trash(id)` does not.
+  The sheet passes the stored second through `ZentralMediaPlayer.open({ startSeconds })` — the existing resume
+  parameter, not a second path — and learns the clock through the video module's published actor (`State`), stopping
+  after three unanswered attempts or when the lease is released. `tests/notes-video-resume.test.cjs` 8 passes;
+  red-first proved by making the table not-per-note.
+- **Fact this settled for §10.5:** a Notes embed is a REMOTE `<browser>` (`browser.setAttribute('remote','true')` in
+  `loader/ZentralMediaPlayer.js:127`), which is why its clock is read through a window actor and not from chrome.
 
 ### 10.5 "Play this one tab embedded" for a single sleeping tab or pasted link — [ME], needs one owner fact
 - **Approach:** a menu command that takes exactly one tab (or a pasted URL), creates a one-entry
@@ -1267,6 +1272,5 @@ Order is the owner's order. Each block states the approach and what stops it.
   the video `title` strings, (b) add a runtime table for the card. Do not pick one silently.
 
 ### Sequence and halt count
-`10.1 → 10.2 → 10.3 → 10.6 → 10.7 → 10.9 → 10.10` are runnable now; `10.4`, `10.5`, `10.8` are
-halted on the owner (three questions). Therefore the expected chat markers are
-`[1/10] Tasks Done 3 halted` … `[7/10] Tasks Done 3 halted` unless an owner answer unblocks one.
+`10.1 → 10.2 → 10.3 → 10.4 → 10.6 → 10.7 → 10.8 → 10.9 → 10.10` are runnable now; `10.5` is halted on the owner
+(one question). The expected markers are `[9/10] Tasks Done 1 halted`, or `[10/10]` once 10.5's question is answered.
