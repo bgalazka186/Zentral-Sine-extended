@@ -11956,6 +11956,41 @@ __zentralShim.register = function (def) {
         function queuePosition() {
           return watchItems.length ? `${watchIndex+1} / ${watchItems.length}` : '';
         }
+        // VQ-1.15: the places this queue has been, newest last. Reset with the queue, never with the entry.
+        let watchHistory = [];
+        // Opening an entry FROM HISTORY must not push that entry back on the stack, or Previous would bounce between
+        // two videos for ever (5 → 1 → 5 → 1). `queuePrevious` pops first; this is the "come back here" half.
+        function playWatchHistory(index) {
+          const here = watchIndex;
+          const ok = playWatch(index);
+          if (ok) watchIndex = index;
+          // The entry we came FROM becomes the next history step, so Previous walks the path back and forth sensibly:
+          // from 1 back to 5 is a forward step the owner asked for, and it is remembered like any other jump.
+          watchHistory = pushHistory(watchHistory, here);
+          return ok;
+        }
+        // VQ-1.16: the ends of the queue are stated, not silent. Next on the last item used to return false and do
+        // nothing that the owner could see.
+        function queueNext() {
+          if (watchItems[watchIndex + 1]) return playWatch(watchIndex + 1);
+          notifyQueue(t("last item"));
+          return false;
+        }
+        function queuePrevious() {
+          // VQ-1.15: the place you were, if you jumped; the array neighbour when you did not.
+          const back = popHistory(watchHistory);
+          if (!back.fallback) {
+            watchHistory = back.stack;
+            if (watchItems[back.entry]) {
+              const to = back.entry;
+              // `playWatch` would push the current entry on the way out; this IS the way out, so it is direct.
+              return playWatchHistory(to);
+            }
+          }
+          if (watchIndex > 0) return playWatch(watchIndex - 1);
+          notifyQueue(t("first item"));
+          return false;
+        }
         function queueJump(index) {
           if (!watchItems[index]) return false;
           // Same rule as the sidebar list: in reorder mode a pick only selects.
@@ -11964,6 +11999,10 @@ __zentralShim.register = function (def) {
             playQueue?.refresh();
             return true;
           }
+          // VQ-1.15: a jump records where the owner was, so Previous comes back here rather than to the array neighbour.
+          if (index === watchIndex) return playWatch(index);
+          const here = watchIndex;
+          if (watchCard && watchItems.length) watchHistory = pushHistory(watchHistory, here);
           return playWatch(index);
         }
         function queueMove(delta) {
@@ -11997,8 +12036,10 @@ __zentralShim.register = function (def) {
           position: queuePosition,
           jump: queueJump,
           play: index => playWatch(index),
-          previous: () => playWatch(watchIndex-1),
-          next: () => playWatch(watchIndex+1),
+          // VQ-1.15 / VQ-1.16: the list's own arrows are the same functions as the card's, so Previous means "where I
+          // was" in both views and the ends are stated in both views.
+          previous: () => queuePrevious(),
+          next: () => queueNext(),
           toggle: () => (watchBrowser ? unloadWatch() : playWatch(watchIndex)),
           move: queueMove,
           pick: 0,
@@ -12860,9 +12901,27 @@ __zentralShim.register = function (def) {
           return true;
         }
 
+        // VQ-1.15: Previous is not "the array neighbour". A jump (the list, a note, a shuffle) records where you were,
+        // and Previous walks back through those places; when the stack is empty it falls back to array order, which is
+        // what the old code always did. Bounded, because a long session should not grow a list of everything.
+        const MAX_QUEUE_HISTORY = 50;
+        function pushHistory(stack, index) {
+          const list = Array.isArray(stack) ? stack.slice() : [];
+          if (!Number.isInteger(index) || index < 0) return list;
+          // Opening the same entry twice in a row (a reload of the surface, a seek) is not two places to go back to.
+          if (list.length && list[list.length - 1] === index) return list;
+          list.push(index);
+          return list.length > MAX_QUEUE_HISTORY ? list.slice(list.length - MAX_QUEUE_HISTORY) : list;
+        }
+        function popHistory(stack) {
+          const list = Array.isArray(stack) ? stack : [];
+          if (!list.length) return { entry: null, stack: [], fallback: true };
+          return { entry: list[list.length - 1], stack: list.slice(0, -1), fallback: false };
+        }
+
         function shuffleUpcoming() {
-          // Fisher–Yates on the unplayed tail only. Neither the current lease nor
-          // the source group/note is touched, and Previous still follows history.
+          // Fisher–Yates on the unplayed tail only. Neither the current lease nor the source group/note is touched.
+          // VQ-1.15: Previous follows HISTORY now (`queuePrevious`), so a shuffle no longer changes where "back" is.
           for (let i = watchItems.length - 1; i > watchIndex + 1; i--) {
             const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
             [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
@@ -13724,6 +13783,8 @@ __zentralShim.register = function (def) {
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
+            // A new queue has no past. `playWatch` below applies the poster/autoplay rule for entry 0.
+            watchHistory = [];
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
@@ -13755,7 +13816,7 @@ __zentralShim.register = function (def) {
             if (said) notifyQueue(said);
             return { added: plan.kept.length, skipped: plan.skipped };
           },
-          next: () => playWatch(watchIndex+1), previous: () => playWatch(watchIndex-1),
+          next: () => queueNext(), previous: () => queuePrevious(),
           unload() { unloadWatch(); watchControls(); }, close: closeWatch,
           startPlaying: (index = watchIndex) => playWatch(index),
           seek: (seconds) => queueControl('seek', seconds),
@@ -14625,6 +14686,8 @@ __zentralShim.register = function (def) {
             planQueueAdd,
             queueAddNotice,
             queueNoteTitle,
+            pushHistory,
+            popHistory,
             acceptQueueItems,
             captureRateTenths,
             captureIntervalMs,

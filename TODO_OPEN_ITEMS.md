@@ -258,8 +258,19 @@ finished work and reports bugs himself.
 - **VQ-1.15** [ME] Previous is not history. `previous` is `playWatch(watchIndex-1)`, so after a jump or a shuffle it goes
   to the array neighbour. The code comment claims "Previous still follows history". Add a queue-local history stack
   (max 50); Previous pops it and falls back to array order when it is empty. Test: jump 1 to 5, Previous returns to 1.
+  **[done 2026-12-05]** `pushHistory`/`popHistory` (`MAX_QUEUE_HISTORY = 50`, newest last, the same entry twice in a row
+  is not history, pure), `watchHistory` reset with the queue, `queueJump` records where the owner was, and
+  `playWatchHistory` records the way back so Previous can cross the path in both directions instead of bouncing
+  between two videos. The lying comment in `shuffleUpcoming` is corrected. **Both surfaces** were using the bare
+  neighbour call — the enlarged card's arrows and the sidebar list's `queueView.previous/next` — and both now use the
+  same functions. `tests/video-queue-history.test.cjs` (11 passes).
 - **VQ-1.16** [ME] Next on the last item and Previous on the first return false silently. Show a one-line notice
   ("last item" / "first item"), or wrap when repeat-all (VQ-6.9) is on.
+  **[done 2026-12-05]** `queueNext()` and `queuePrevious()` state the ends ("last item" / "first item") instead of
+  returning false in silence, wired into both surfaces. Wrapping on repeat-all is VQ-6.9's, and is noted there: this
+  commit has no repeat mode to check, so it must not pretend to wrap. `tests/settings-language` caught the two new
+  strings before I did — they are in `pl.json` ("pierwsza pozycja" / "ostatnia pozycja"), which is the rule for every
+  user-visible string in this tree.
 - **VQ-1.17** [ME] Two windows can play two queues at once, because every window has its own `ZentralMediaPlayer` slot.
   Add cross-window arbitration through `Services.obs` (topic `zentral-media-player-start`, payload = window id). Other
   windows' queues unload their player, KEEP their list, and show "Paused: another window started playing". Pref
