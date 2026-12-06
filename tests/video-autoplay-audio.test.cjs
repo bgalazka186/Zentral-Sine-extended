@@ -157,12 +157,18 @@ test("16.10: the wiring -- an advance states that it is one, and playWatch reads
     "playWatch marks an entry only when an advance opened it");
   // Both automatic advances use the wrapper, and the poster/gesture paths do not.
   const ended = slice("            if (media.ended === true && !watchEnded) {", "            // Resume position:");
-  assert.match(ended, /queueAdvanceTo\(next\)/, "the end-of-video advance is an advance");
+  // VQ-1.23 changed the CALL, not the rule: the end-of-video advance must still be an automatic advance (so
+  // `queueAdvancePending` marks the entry as auto-opened), but it now goes through `queueAdvanceChain`, which honours
+  // `playWatch`'s answer instead of dropping it. Asserting the old literal would pin the bug this row fixes.
+  assert.match(ended, /queueAdvance(?:Chain|To)\(next\)/, "the end-of-video advance is an advance");
+  assert.match(ended, /queueAdvanceChain\b/, "and it goes through the chain that reacts to a failed open");
   assert.doesNotMatch(ended, /playWatch\(next\)/, "and no longer a bare playWatch");
   const skipStart = src.indexOf("        function maybeSkipFailed() {");
   assert.ok(skipStart > 0, "maybeSkipFailed exists");
   const skip = src.slice(skipStart, skipStart + 1400);
-  assert.match(skip, /queueAdvanceTo\(watchIndex \+ 1\)/, "the failed-entry advance is an advance too");
+  // Same rule as the ended branch above: it is still an automatic advance, now through the chain (VQ-1.23).
+  assert.match(skip, /queueAdvance(?:Chain|To)\(watchIndex \+ 1\)/, "the failed-entry advance is an advance too");
+  assert.match(skip, /queueAdvanceChain\b/, "and it reacts when the entry after a failed one cannot open either");
   // The muted start is what arms it, and it is read from THIS poll's media object -- not from `watchState`, whose
   // fields are still the previous read at that point in the function.
   const read = slice("            // A started-muted picture says so", "            if (typeof media.paused === 'boolean'");

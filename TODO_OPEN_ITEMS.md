@@ -653,6 +653,15 @@ VQ task below and before any restructure work.
 - **VQ-1.23** [ME] A failed auto-advance leaves the queue stuck. When `ended` fires and `playWatch(next)` fails to open,
   the queue stops and `watchEnded` stays true. After the "Player unavailable" notice, mark that entry failed (VQ-5.1)
   and try the one after it, at most 3 entries in a row. Test with a fake open that throws.
+  [done 2026-12-02] Fixed. `queueAdvanceTo()` returned `playWatch`'s answer and every caller dropped it, so an automatic
+  advance onto an entry that could not open ended the queue: "Player unavailable" on screen, `watchEnded` already true
+  (set before the attempt, cleared only by a new `playWatch` — which never came), and the `ended` branch dead from then on.
+  Added `queueAdvanceChain(index)`, which keeps `queueAdvanceTo()` as the one-attempt primitive, marks the entry that
+  could not open with `markEntrySkipped()`, tries the next, and stops after `MAX_QUEUE_ADVANCE_CHAIN = 3` with one notice
+  ("The next entries could not be played", +pl) instead of three or none. `queueAdvanceDepth` is decremented in a `finally`,
+  so a throwing embed cannot poison the next advance. The `ended` branch and `maybeSkipFailed()`'s next-entry retry both go
+  through the chain now. Tests: `tests/video-advance-failure-chain.test.cjs` (6) — red before, green after; two
+  `video-autoplay-audio` assertions that pinned the old literal call were updated to the rule they were protecting.
 - **VQ-1.24** [ME] A saved or restored queue silently loses entries that fail the allow-list. When `playlistNoteEntries`
   or the restore (VQ-6.13) drops a line, the owner must see "N lines skipped" with reason codes, not an unexplained
   shorter queue. Test with a note containing one bad line.

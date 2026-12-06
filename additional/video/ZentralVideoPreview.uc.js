@@ -6701,9 +6701,10 @@
               if (entry && next !== watchIndex) entry.watched = true;
               listRevision++;
               if (next != null) {
-                // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`. 16.10: through
-                // `queueAdvanceTo()`, because nothing here was asked for by the owner.
-                queueAdvanceTo(next);
+                // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`. 16.10: through the
+                // advance chain, because nothing here was asked for by the owner -- VQ-1.23: and because its ANSWER is
+                // what decides whether the queue is still able to move.
+                queueAdvanceChain(next);
               }
               // The notice IS the message the owner sees: `watchControls(text)` only sets the
               // poster line, which is hidden while a player is up.
@@ -7656,7 +7657,7 @@
           const message = entryStateNotice(state) || t("This video cannot play here");
           if (watchItems[watchIndex + 1]) {
             notifyQueue(message);
-            return queueAdvanceTo(watchIndex + 1);
+            return queueAdvanceChain(watchIndex + 1);
           }
           // Nothing follows: the row keeps its ⚠ and the owner is told why, once. The queue is not closed behind them.
           notifyQueue(message);
@@ -7724,6 +7725,46 @@
         function queueAdvanceTo(index) {
           queueAdvancePending = true;
           try { return playWatch(index); } finally { queueAdvancePending = false; }
+        }
+        // VQ-1.23: ONE FAILED OPEN MUST NOT END THE QUEUE.
+        //
+        // `queueAdvanceTo` returns `playWatch`'s answer, and every caller used to drop it. `playWatch` answers false for an
+        // entry whose player cannot open, so an automatic advance onto a dead entry left: "Player unavailable" on screen,
+        // `watchEnded` already set to true (it is set BEFORE the attempt and only cleared by a new `playWatch`, which never
+        // came), and nothing else. The end-of-video branch was then dead for the rest of the queue's life -- a queue that
+        // looks alive and silently stops advancing.
+        //
+        // The rule, in three parts: mark the entry that could not open (so the list says why), try the one after it, and
+        // stop after MAX_QUEUE_ADVANCE_CHAIN attempts with ONE sentence. A chain that keeps trying is a loop; a chain that
+        // stops silently is the bug this replaces. `queueAdvanceDepth` is reset in a `finally` so a throwing embed cannot
+        // poison the next advance.
+        const MAX_QUEUE_ADVANCE_CHAIN = 3;
+        let queueAdvanceDepth = 0;
+        function queueAdvanceChain(index) {
+          if (disposed) return false;
+          let at = Number(index);
+          let tries = 0;
+          queueAdvanceDepth += 1;
+          try {
+            while (Number.isInteger(at) && at >= 0 && at < watchItems.length && tries < MAX_QUEUE_ADVANCE_CHAIN) {
+              tries += 1;
+              if (queueAdvanceTo(at)) return true;
+              // The entry could not open. Mark it so the row stops looking playable, and so the next attempt is not the
+              // same entry again.
+              const entry = watchItems[at];
+              try { markEntrySkipped(entry); } catch (_) {}
+              at += 1;
+            }
+          } finally {
+            queueAdvanceDepth = Math.max(0, queueAdvanceDepth - 1);
+          }
+          // Nothing in the next three could open. Say it once, in the queue's own words, and stay where we are: the
+          // player that could not open has already explained itself, and moving the index onto a dead entry helps nobody.
+          try {
+            notifyQueue(t("The next entries could not be played"));
+            watchControls();
+          } catch (_) {}
+          return false;
         }
         function queueNoteMutedStart(entry) {
           if (!entry || entry !== queueStartedEntry) return false;
