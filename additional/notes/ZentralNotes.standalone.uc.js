@@ -14328,8 +14328,15 @@ __zentralShim.register = function (def) {
   // VQ-1.8: keyed by the VIDEO, not by the URL that happened to carry it. `src` contains the player surface
   // (`controls=0|1`, `disablekb=1`), so the clean picture and the provider UI were two keys for one video and
   // switching surface (⚙) started from 0. A live channel has no position at all.
-  function resumeKey(src) {
+  //
+  // VQ-1.27: AND A LIVE STREAM HAS NO POSITION, WHICHEVER PROVIDER IT CAME FROM. A Twitch channel already managed that
+  // (`?channel=` has no key). A YouTube live does not: `/live/<id>` embeds as `embed/<id>` with a perfectly good video
+  // id, so it was remembered like any recording and the next open sought to a `start=` that is minutes behind the
+  // stream — or, worse, past a shorter stream's end. A video id cannot say whether it is live, so the LEASE is marked
+  // instead (`markLive`), from the one place that knows: the card's clock poll, reading the actor's `live` flag.
+  function resumeKey(src, live) {
     if (typeof src !== 'string') return '';
+    if (live === true) return '';
     const yt = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([\w-]{11})(?:[?#]|$)/.exec(src);
     if (yt) return 'yt:' + yt[1];
     if (!src.startsWith('https://player.twitch.tv/')) return '';
@@ -14349,9 +14356,20 @@ __zentralShim.register = function (def) {
   // because the seek has not landed, and deleting the point in that window lost it for good.
   const START_GRACE_MS = 5000;
   const openedAt = new WeakMap();
+  // VQ-1.27: leases the card has seen playing live. A WeakSet, so a released lease takes its mark with it, and a lease
+  // that is opened again (a new video in the same player) starts unmarked -- the mark describes THIS playback.
+  const liveLeases = new WeakSet();
+  function markLive(lease, live = true) {
+    if (!lease) return false;
+    if (live) liveLeases.add(lease); else liveLeases.delete(lease);
+    // The clock of a live item is not a resume point for the recording either: if an earlier read stored one before the
+    // card had learned the item was live, the mark retires it now rather than leaving it to be resumed from.
+    if (live) { try { positions.delete(resumeKey(lease.src)); } catch (_) {} }
+    return true;
+  }
   function checkpoint(lease, seconds, ended, duration) {
     if (!lease || current !== lease) return false;
-    const key = resumeKey(lease.src);
+    const key = resumeKey(lease.src, liveLeases.has(lease));
     if (!key) return false;
     if (!Number.isFinite(seconds) || seconds < 0) return false;
     // A 0 right after a resumed open is the clock lagging the seek, not the owner rewinding. Ignore it.
@@ -14581,6 +14599,9 @@ __zentralShim.register = function (def) {
     hasLiveDocument,
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
     checkpoint,
+    // VQ-1.27: the host says "this one is live". Nothing else needs to know: the key and the checkpoint both consult it.
+    markLive,
+    isLive: (lease) => !!lease && liveLeases.has(lease),
     resumeSeconds,
     resumeKey,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });

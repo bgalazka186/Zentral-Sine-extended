@@ -3946,7 +3946,7 @@
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (_) {}
           detachTransport();
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
           window.ZentralMediaPlayer?.release(watchLease);
           watchControls();
         }
@@ -3963,7 +3963,7 @@
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
           // The playlist panel and the big queue card belong to this queue only.
           playQueue?.close();
           if (wasBig) setQueueBig(false);
@@ -6526,7 +6526,7 @@
         // stage, the controls sit in a sibling row. Exactly one of poster / browser /
         // owned picture is visible at a time, which is what makes it read as one player.
         let watchPicture = null;
-        let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
+        let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
         let watchNotice = null;
         // The provider can navigate itself (YouTube's own Next button, a redirect). The
         // queue never guesses: it reports the divergence and offers one click back.
@@ -6559,6 +6559,9 @@
           // left the clock to natural playback (the owner's "+2 s in 1.2 s").
           if (kind === 'seek') return sendTransport({ action: 'seek', value: Number(value) });
           if (kind === 'seekRelative') {
+            // VQ-1.27: ±10 s in a live stream would ask for a position in a buffer that may not exist. The edge arrows
+            // are disabled on the card too; this is the same second lock as `seekFromBar`.
+            if (watchState.live === true) return false;
             const target = watchState.time + Number(value);
             const bounded = watchState.duration > 0
               ? Math.max(0, Math.min(target, watchState.duration - 0.25))
@@ -6776,10 +6779,17 @@
               else { unloadWatch(); notifyQueue(t("Finished")); }
               return;
             }
+            // VQ-1.27: IS THIS ITEM LIVE? The actor already answered (`duration === Infinity`) and the card dropped it.
+            // A live item is not a video with a very long duration: it has no end, no position worth remembering and no
+            // honest seek target, so the flag decides three things below rather than being displayed and forgotten.
+            watchState.live = media.live === true;
+            try { window.ZentralMediaPlayer?.markLive?.(watchLease, watchState.live); } catch (_) {}
             // Resume position: the queue owns the embed's clock, so it reports it. A finished
-            // video clears its own checkpoint instead of leaving a stale one.
+            // video clears its own checkpoint instead of leaving a stale one. A LIVE one is never checkpointed: its
+            // clock is a position in a stream that will not be there next time (`markLive` above is what makes the
+            // loader agree, and it also retires a point an early read may have stored before this flag arrived).
             try {
-              if (watchLease && Number.isFinite(media.currentTime))
+              if (!watchState.live && watchLease && Number.isFinite(media.currentTime))
                 // VQ-1.10: the duration goes with it, so the player can recognise "stopped in its last seconds" as
                 // finished instead of storing a resume point three seconds before the end.
                 window.ZentralMediaPlayer?.checkpoint?.(watchLease, media.currentTime, media.ended === true, media.duration);
@@ -6858,6 +6868,10 @@
         }
         // The provider's header is gone in the clean surface; the bar's progress is the clock.
         function seekFromBar(fraction) {
+          // VQ-1.27: a live item's duration is Infinity, so the fraction would be 0 of Infinity -- a seek to nowhere
+          // dressed as a percentage. The bar is disabled on the card; this is the second lock, for a press that got
+          // through before the flag arrived.
+          if (watchState.live === true) return false;
           if (!Number.isFinite(fraction) || !(watchState.duration > 0)) return false;
           const time = Math.max(0, Math.min(watchState.duration - 0.25, watchState.duration * Math.max(0, Math.min(1, fraction))));
           return queueControl('seek', time);
@@ -7493,11 +7507,16 @@
           }
           const sourceGlyph = watchYouTubeControls ? '▣' : '⚙';
           if (ui.source.textContent !== sourceGlyph) ui.source.textContent = sourceGlyph;
-          setFlag(ui.seek, 'disabled', !ready);
+          // VQ-1.27: never re-enabled for a live item -- `ready` says the player is up, not that it has a length.
+          setFlag(ui.seek, 'disabled', !ready || watchState.live === true);
           const duration = watchState.duration;
           // VQ-1.26: an ad's duration is the ad's, so a thumb placed by it is a lie about this video. The bar is
           // indeterminate (a class the stylesheet gives the marching state to) and the clock below shows the ad's time.
           setFlag(ui.seek, 'data-ad', watchState.adShowing === true);
+          // VQ-1.27: a stream has no scrub target, so the bar is disabled (not hidden: the row keeps its shape) and the
+          // elapsed clock stops claiming a position in something with no length.
+          setFlag(ui.seek, 'data-live', watchState.live === true);
+          if (watchState.live === true) setFlag(ui.seek, 'disabled', true);
           if (!ui.scrubbing() && watchState.adShowing !== true) {
             const value = duration > 0 ? Math.round((watchState.time / duration) * 1000) : 0;
             // The seek bar moves once a second while playing, so this one really does change --
@@ -7900,7 +7919,7 @@
           if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);
           // Poster first, always. The browser appears only when the owner presses play,
           // so the slot is never a blank embedded page that eats the first click.
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title, adShowing:false };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title, adShowing:false, live:false };
           watchControls();
           if (startSeconds === false) return true;
           // VQ-2.3: an entry can carry its own "start here" time from the link it came from. The loader gives a stored

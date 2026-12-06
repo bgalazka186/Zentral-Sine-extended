@@ -196,7 +196,21 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
   const keys = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
   // VQ-1.8: `resumeURL` now asks `resumeKey`, so the slice carries it (the "helper outside the slice" trap again).
-  const resume = playerSrc.slice(playerSrc.indexOf('function resumeKey(src)'), playerSrc.indexOf('function notify()'));
+  // The slice ENDS at `resumeURL` itself: keying it on `notify()` ran past the VQ-1.27 `markLive`/`checkpoint` block,
+  // which needs a lease and `positions` the lifted function never has -- the second time this exact anchor moved.
+  const resume = (() => {
+    const from = playerSrc.indexOf('function resumeKey(src, live)');
+    const at = playerSrc.indexOf('function resumeURL(src, start)');
+    assert.ok(from > 0 && at > from, "resumeKey and resumeURL are both there");
+    // To the end of resumeURL's own block: it is the last function the lifted code needs, and stopping AT its first line
+    // leaves the very function the test returns undefined.
+    let depth = 0, began = false, end = -1;
+    for (let i = playerSrc.indexOf("{", at); i < playerSrc.length; i += 1) {
+      if (playerSrc[i] === "{") { depth += 1; began = true; }
+      else if (playerSrc[i] === "}") { depth -= 1; if (began && depth === 0) { end = i + 1; break; } }
+    }
+    return playerSrc.slice(from, end);
+  })();
   const allowed = vm.runInNewContext('(function(){' + keys + '; return playerURLAllowed;})()', { Object });
   const build = vm.runInNewContext(
     '(function(){' + resume + '; return resumeURL;})()', { positions: new Map() });

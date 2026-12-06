@@ -1233,6 +1233,10 @@
    stays visible and keeps its shape, so the row does not jump; it just stops claiming a position. */
 #zentral-video-watch-queue .zvp-queue-seek[data-ad="true"] { opacity: .45; }
 #zentral-video-watch-queue .zvp-queue-seek[data-ad="true"]::-moz-range-progress { background: transparent; }
+/* VQ-1.27: a live stream has no position to scrub to. The bar keeps its place and its shape (no row jump), and the time
+   beside it is a stream clock, so it is marked rather than pretending to be a thumb that can be dragged. */
+#zentral-video-watch-queue .zvp-queue-seek[data-live="true"] { opacity: .45; }
+#zentral-video-watch-queue .zvp-queue-seek[data-live="true"]::-moz-range-thumb { visibility: hidden; }
 #zentral-video-watch-queue .zvp-queue-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; opacity: .8; }
 #zentral-video-watch-queue .zvp-queue-notice {
   order: 4; display: flex; align-items: center; gap: 6px; padding: 2px 4px;

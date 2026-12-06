@@ -708,6 +708,16 @@ VQ task below and before any restructure work.
   `checkpoint`), so reopening seeks to a meaningless `start=`. Add `watchState.live`; show a LIVE icon; disable the seek
   bar and edge arrows (or limit them to the DVR window if the actor reports one); never checkpoint a live item. Test.
   See also VQ-5.3.
+  [done 2026-12-03] Both halves, and the loader half was the one the row under-stated. The card now keeps the flag
+  (`watchState.live`, in all four places the state is rebuilt), marks the lease for the loader, skips the checkpoint for a
+  live item, refuses a live `seekFromBar` and a live `seekRelative` (second locks, for a press that beats the flag), and
+  disables the bar with `data-live="true"` so the row keeps its shape. The loader is where the "meaningless `start=`" lived:
+  `resumeKey()` maps a YouTube embed by its id, and `/live/<id>` embeds as `embed/<id>` — a REAL key — while Twitch's
+  `?channel=` deliberately had none. `resumeKey(src, live)` now returns nothing for a live lease, `markLive(lease)` marks
+  it (a WeakSet, so a released lease forgets and a reused one starts unmarked) AND retires a point an early read may have
+  stored, and `checkpoint()` consults the mark. The actor needed nothing: it already answered `live: duration === Infinity`.
+  Tests: `tests/video-live-stream.test.cjs` (6) — red before; `managed-player` had a slice anchored on `function notify()`
+  that my insert moved and it is now anchored on `resumeURL`'s own block (the second time that anchor moved).
 - **VQ-1.28** [ME] A pause near the end counts as "finished". The actor's `finished()` returns true when the element is
   paused within 0.75 s of the duration. A user pause or a seek to the end followed by a pause advances the queue and
   marks the item watched. Ignore the "paused near the end" rule when the queue itself toggled pause or seeked within the
