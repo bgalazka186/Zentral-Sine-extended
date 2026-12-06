@@ -2955,6 +2955,15 @@ the *same* property on the same pass. Two different values for one attribute per
 source the probe could see, and the probe's own `@title` count could never have settled. The available-mode list is
 already the `-availability` block in full, so the dead write is gone and the status is the only writer.
 
+**16.7 is done (this run).** `showNotes()` (`ZentralNotes.uc.js:39057`) returned an already-open host immediately, so a
+pseudo-tab click that landed on a sheet folded inside an autohidden panel never reached `openFromNow()`'s
+`ensurePanelShown()` — the reveal the shortcut has used since S6 W5 simply was not on that path. The reveal is now asked
+for before the early return, and only when a host is hidden; a closed sheet still takes the normal path (which reveals on
+its way in), and a panel that does not answer leaves the sheet where it is instead of building a second one.
+`tests/notes-bars.test.cjs` gained the case and is 33 passes — red against the old source with *"exactly one reveal
+request for one request: []"* — with three sub-cases: a visible panel is not asked to reveal itself, a hidden one is
+revealed by exactly one request, and an unanswering panel changes nothing (no second sheet).
+
 **Rows refused outright:**
 
 - **`S1`** (blank `about:blank#zn-…` tab selected, content blanked, whole-screen blink). The owner's own correction: clicking a

@@ -39042,9 +39042,19 @@
         return host;
       }
       // Open (or keep open) and say where it is now.
+      //
+      // 16.7 (owner, 2026-12-06): "if notes is in panel and panel is active and open but hidden, clicking on
+      // note/reminder pseudo-tab should reveal it". A sheet folded inside an autohidden panel still reports
+      // `isOpen()`, so the early return below used to answer a pseudo-tab click from a Notes nobody could see:
+      // `openFrom` — which is where `ensurePanelShown()` lives — was never reached. The reveal is asked for here,
+      // before the early return, and only when a host is actually hidden; a closed sheet still takes the normal
+      // path, which already reveals the panel on its way in.
       async function showNotes(want = "") {
         const host = routeFor(want).host;
-        if (host?.isOpen()) return host;
+        if (host?.isOpen()) {
+          if (panelsHidden()) await ensurePanelShown();
+          return host;
+        }
         if (!host && floating?.isOpen()) return floating;
         return openFrom(want);
       }

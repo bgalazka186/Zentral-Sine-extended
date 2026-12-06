@@ -49,6 +49,9 @@ Object.defineProperty(El.prototype, "offsetParent", { get() { return this.parent
 document.dispatchEvent = document.dispatchEvent || (() => true);
 const win = {
   document,
+  // 16.7 drives the same `showNotes` the pseudo-tab route ends in. The seam is opt-in: `ZentralNotes.uc.js`
+  // publishes it only when this object exists before start(), and only the coordinator's own functions.
+  __zentralNotesTestSeam: {},
   __zentralNotesLangTables: { en: require("../additional/notes/i18n/en.js"), pl: require("../additional/notes/i18n/pl.js") },
   ZentralRuntime: {
     register: (def) => (registered = def),
@@ -422,6 +425,62 @@ async function test(name, fn) { await fn(); passed++; console.log("ok -", name);
     box.remove();
     mutationCallbacks.slice().forEach((cb) => cb([{ addedNodes: [], removedNodes: [box] }]));
     await sleep(120);
+  });
+
+  /* 16.7 — the owner's one Notes ask (2026-12-06): "if notes is in panel and panel is active and open but hidden,
+   * clicking on note/reminder pseudo-tab should reveal it". The pseudo-tab route ends in `showNotes("")`, whose
+   * early return answered an OPEN sheet without asking whether that sheet could be seen — so an autohidden panel
+   * stayed hidden and the click did nothing visible. `showNotes` now asks for the reveal (the same one-event
+   * contract the shortcut has used since S6 W5) before it returns a hidden host. */
+  await test("16.7: a pseudo-tab request reveals a panel that is open but hidden, and still does nothing when visible", async () => {
+    const html = document.documentElement;
+    root.setAttribute("open", "");
+    if (floatCard0() && !floatCard0().hidden) floatCard0().querySelector(".zn-btn"); // no-op: keeps the linter honest
+    // Open Notes on the primary bar, the ordinary way.
+    if (!sheetsIn(slider).some((s) => !s.hidden)) { toolbar.firstElementChild.click(); await sleep(40); await flush(); }
+    assert.ok(sheetsIn(slider).some((s) => !s.hidden), "Notes is open inside the panel");
+    const events = [];
+    const realDispatch = document.dispatchEvent;
+    let answerReveal = true;
+    document.dispatchEvent = (ev) => {
+      events.push(ev.type);
+      // The panel suite answers like ZentralPanelHover does: it slides the panel back.
+      if (ev.type === "zentral-notes-request-reveal" && answerReveal) setTimeout(() => html.removeAttribute("bgalazka-hover-panel-hidden"), 20);
+      return true;
+    };
+    const revealRequests = () => events.filter((t) => t === "zentral-notes-request-reveal").length;
+    try {
+      // (a) visible panel: a request must not ask for a reveal.
+      html.removeAttribute("bgalazka-hover-panel-hidden");
+      await win.__zentralNotesTestSeam.sidebar.showNotes("");
+      assert.equal(revealRequests(), 0, "a visible panel is not asked to reveal itself");
+      assert.ok(sheetsIn(slider).some((s) => !s.hidden), "and the open sheet is still the one returned");
+
+      // (b) open but hidden: the request reveals it.
+      html.setAttribute("bgalazka-hover-panel-enabled", "true");
+      html.setAttribute("bgalazka-hover-panel-hidden", "true");
+      const handle = await win.__zentralNotesTestSeam.sidebar.showNotes("");
+      assert.equal(revealRequests(), 1, "exactly one reveal request for one request: " + JSON.stringify(events));
+      assert.equal(html.hasAttribute("bgalazka-hover-panel-hidden"), false, "the panel is visible again");
+      assert.ok(handle, "the same sheet is returned, not a second Notes");
+
+      // (c) the panel does not answer: the sheet still comes back, and nothing is opened twice.
+      html.setAttribute("bgalazka-hover-panel-hidden", "true");
+      answerReveal = false;
+      events.length = 0;
+      const sheet = sheetsIn(slider).filter((s) => !s.hidden).length;
+      await win.__zentralNotesTestSeam.sidebar.showNotes("");
+      assert.equal(revealRequests(), 1, "one request was made");
+      assert.equal(html.hasAttribute("bgalazka-hover-panel-hidden"), true, "an unanswering panel stays hidden");
+      assert.equal(sheetsIn(slider).filter((s) => !s.hidden).length, sheet, "and no second sheet was built");
+      html.removeAttribute("bgalazka-hover-panel-hidden");
+      html.removeAttribute("bgalazka-hover-panel-enabled");
+    } finally {
+      answerReveal = true;
+      document.dispatchEvent = realDispatch;
+      if (sheetsIn(slider).some((s) => !s.hidden)) { toolbar.firstElementChild.click(); await flush(); }
+      await sleep(120);
+    }
   });
 
   await test("dock to sidebar: button appears in the sidebar row, card opens beside the sidebar, toggle cleans up", async () => {
