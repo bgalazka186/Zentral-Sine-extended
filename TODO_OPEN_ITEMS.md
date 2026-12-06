@@ -2967,3 +2967,41 @@ already the `-availability` block in full, so the dead write is gone and the sta
 
 **Order inside this section:** 16.1 (largest count, two files, one test) → 16.4 (same shape, second writer) → 16.2/16.3
 (the paint loop) → 16.7 (the owner's functional ask) → 16.8 → 16.5/16.9 (probe first). Nothing here changes a preference.
+
+### 16.10 Autoplay on a queue turns the video MUTED (owner report, 2026-12-06 — next item)
+
+**The owner's words:** *"autoplay kinda works on playlist videos but, it turns video in muted state, that is an issue."*
+
+**The mechanism is in the tree, and it is one branch, not a mystery.** When the queue moves to the next entry by itself
+— the end-of-video path (`ZentralVideoPreview.uc.js:~6406`), the failed-entry advance (`maybeSkipFailed`, `:7285`), or
+any `playWatch(index + 1)` — the new player is opened by `openWatch()`. Its `play()` carries **no user activation**
+(a timer fired it), so the platform refuses an audible play. The actor answers that refusal in
+`additional/video/content/ZentralVideoActor.sys.mjs:1369-1373`:
+
+```js
+case "toggle":
+  if (!media.paused) { media.pause(); break; }
+  media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+```
+
+The muted retry is the *right* answer to a policy refusal for a button press — the video must start, and the card then
+offers ⛔/speaker to unmute, which is the flow `:6240` and `:6686` were built around. It is the **wrong** answer for an
+automatic advance: nothing was asked for, the picture starts silently, and the owner has no reason to look for a speaker
+button — they never pressed anything. The queue also knows the difference, because `playWatch` is the one place an
+advance goes through: a deliberate click and an automatic advance share it, and only the latter needs to carry the
+previous item's mute state forward (or to be refused rather than played silently).
+
+**What must be decided before code** (no guessing, and no new preference unless the owner asks): whether an automatic
+advance should (a) start audible and, if the platform refuses, **stop and say so** instead of playing a silent picture,
+(b) start muted but **unmute itself as soon as a real gesture arrives** (the first click/keypress anywhere in the card),
+or (c) keep today's behaviour and make the mute state loud on screen (the card already says it; the owner did not see
+it). The `muted` flag is already reported back to the card (`ZentralVideoPreview.uc.js:6440-6442`), so (b) and (c) need
+no actor change at all.
+
+**Test that will settle it:** `tests/video-autoplay-audio.test.cjs` — drive the real `sendTransport`/`queueControl`
+seam with `paused:true, muted:true` arriving right after an automatic advance, and assert which of the three outcomes
+the chosen branch produces; plus a guard that a *deliberate* press on a muted entry is never silently unmuted (the
+reverse bug, and the one the actor comment warns about).
+
+**Why it goes here and not into VQ-1.20:** VQ-1.20 is provider *error* classification; this is a policy interaction
+with the queue's own advance. It is a video bug in a shipped path, so it runs before 16.8/16.5/16.9.
