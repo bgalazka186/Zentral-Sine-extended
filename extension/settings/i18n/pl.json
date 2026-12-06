@@ -1516,5 +1516,8 @@
   "Paused: another window started playing": "Wstrzymano: inne okno zaczęło odtwarzać",
   "Reopen at the last time": "Otwórz ponownie od ostatniego miejsca",
   "Drop to add to the playlist": "Upuść, aby dodać do playlisty",
-  "Referrer sent to YouTube for an embed (empty = none)": "Adres odsyłający wysyłany do YouTube przy osadzeniu (puste = brak)"
+  "Referrer sent to YouTube for an embed (empty = none)": "Adres odsyłający wysyłany do YouTube przy osadzeniu (puste = brak)",
+  "Queue order restored": "Kolejność kolejki przywrócona",
+  "Queue shuffled · Undo order": "Kolejka wymieszana · Cofnij kolejność",
+  "Restore the order before the shuffle": "Przywróć kolejność sprzed wymieszania"
 }

@@ -45,8 +45,12 @@ const owner = {
   },
   release(lease) { if (!lease || active !== lease) return; active = null; lease.browser.remove(); lease.onRelease(); },
 };
+const timers = [];
 const q = vm.runInNewContext(src.slice(src.indexOf('        let sleepOffer = null'), src.indexOf('        const onPref = () =>', src.indexOf('let sleepOffer = null'))) + '\nwatchQueue',
-  { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, ACTOR: 'ZentralVideoBridgeTest', Math: Object.assign(Object.create(Math), { random: () => 0 }) });
+  { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, ACTOR: 'ZentralVideoBridgeTest', Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    // VQ-1.22's shuffle offer arms a timer; the fake DOM has no clock, and the test only needs it to not throw. Timers are
+    // collected so a future assertion can read them instead of waiting.
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; }, clearTimeout: () => {} });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
 // Poster first (owner decision): the list is live, nothing loads until the click.
 assert.equal(q.start(items), true);

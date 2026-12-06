@@ -483,6 +483,23 @@ finished work and reports bugs himself.
 - **VQ-1.22** [ME] Shuffle cannot be undone. `shuffleUpcoming` overwrites the order of the upcoming items. Keep one level
   of "order before shuffle" and add an undo icon that shows for 30 s or until the next order change. Test that undo
   restores the exact order and that a manual move clears it.
+  **[done 2026-12-02]** The tree agreed with the row and the bug was one word: `shuffleUpcoming` set `queueUndo = null`
+  on its way past — shuffling destroyed the undo it had just made possible — and nothing snapshotted the pre-shuffle order.
+  The fix is NOT to reuse `queueUndo`: that slot means "the queue I replaced", is offered by the same ↶ while a queue
+  runs, and is consumed by a different restore (marks, index, history). So a shuffle got its own one-level snapshot
+  (`queueShuffleUndo`), its own restore (`queueUndoShuffle`, which answers "Queue order restored"), and its own 30 s life
+  (`QUEUE_SHUFFLE_UNDO_MS`; expiry drops the offer and does **not** silently un-shuffle). The card's single ↶ now answers
+  three pending facts in order of locality — shuffle order, then a removed entry, then the replaced queue — and its
+  sentence and title say which, because "Undo" after a shuffle reads as "stop the shuffle". Every existing
+  `queueOrderTouched = true; queueUndo = null` order change now calls `queueDropShuffleUndo()` instead, so a manual move,
+  a drop or an insert clears the offer exactly as the row asked. `tests/video-shuffle-undo.test.cjs` (7 passes, red
+  first): exact order restored, one level only (two shuffles undo one step), a move clears it, expiry drops the offer
+  without touching the queue, and the click order. Three older slice tests had to learn about the new helper —
+  `video-start-undo` asserted the old one-line listener (rewritten to assert the *rule*, which VQ-6.1 already did once);
+  `video-skip-failed` and `video-watch-queue` needed `queueDropShuffleUndo`/`setTimeout` in their preludes, the same
+  pattern those files already use for hoisted neighbours. Three translated strings added to `pl.json`. One honest note:
+  the icon is the card's existing ↶, not a second button — VQ-1.22 asks for "an undo icon" and a second identical arrow
+  beside the first would be the clutter VQ-6.15 is already about.
 - **VQ-1.23** [ME] A failed auto-advance leaves the queue stuck. When `ended` fires and `playWatch(next)` fails to open,
   the queue stops and `watchEnded` stays true. After the "Player unavailable" notice, mark that entry failed (VQ-5.1)
   and try the one after it, at most 3 entries in a row. Test with a fake open that throws.

@@ -4098,7 +4098,7 @@
           watchIndex = Math.max(0, watchItems.indexOf(playing));
           if (queueView?.editing && queueView.pick) queueView.pick = watchItems[watchItems.indexOf(queueView.pick)] || queueView.pick;
           // The order is the owner's now, so a pending undo no longer describes this queue.
-          queueOrderTouched = true; queueUndo = null;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           listRevision++;
           try { watchControls(); } catch (_) {}
           try { playQueue?.refresh(); } catch (_) {}
@@ -4145,7 +4145,7 @@
           watchIndex = playingAt >= 0 ? playingAt : 0;
           watchItems.splice(Math.min(watchIndex + 1, watchItems.length), 0, entry);
           // A hand edit makes the order the owner's, and a pending undo no longer describes this queue.
-          queueOrderTouched = true; queueUndo = null;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           listRevision++;
           try { watchControls(); } catch (_) {}
           try { playQueue?.refresh(); } catch (_) {}
@@ -4822,7 +4822,7 @@
           if (!(slot >= 0 && slot < watchItems.length)) return false;
           if (slot === from) return false;                // the drop changed nothing: no render, no undo invalidation
           // VQ-2.9b: a hand move makes the order the owner's, and a pending undo no longer describes this queue.
-          queueOrderTouched = true; queueUndo = null;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           const entry = watchItems[from];
           const playing = watchItems[watchIndex];
           watchItems.splice(from, 1);
@@ -4855,7 +4855,7 @@
           if (!watchItems.length) return false;
           // VQ-2.9b: a hand move makes the order the owner's, which is what an undo would preserve — and it also
           // means the pending undo no longer matches what is on screen.
-          queueOrderTouched = true; queueUndo = null;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           const from = queueView.editing ? queueView.pick : watchIndex;
           const to = from + delta;
           if (!watchItems[from] || to < 0 || to >= watchItems.length) return false;
@@ -6303,10 +6303,59 @@
           return { entry: list[list.length - 1], stack: list.slice(0, -1), fallback: false };
         }
 
+        // VQ-1.22: "Shuffle cannot be undone." The row's fix is one level of the order a shuffle replaced, and its own
+        // acceptance line is "undo restores the exact order and a manual move clears it".
+        //
+        // It is deliberately NOT `queueUndo`: that slot means "the queue I replaced", is offered by the card's ↶ while a
+        // queue is running, and is consumed by a different sentence and a different restore (marks, index, history). Two
+        // meanings in one slot is how the button ends up undoing the wrong thing, so a shuffle keeps its own snapshot and
+        // its own door, and both are dropped by the same events (a manual move, a new queue) -- which is what keeps the
+        // one-level rule honest.
+        let queueShuffleUndo = null;
+        // The row says "shows for 30 s or until the next order change". 30 s is the offer's whole life: past it the owner
+        // has moved on, and an undo that appears after the queue has played two more items would restore an order they no
+        // longer recognise. The timer is dropped by every clear (`queueShuffleUndo = null` sites above and a manual move).
+        const QUEUE_SHUFFLE_UNDO_MS = 30000;
+        let queueShuffleUndoTimer = null;
+        function queueDropShuffleUndo() {
+          if (queueShuffleUndoTimer != null) { try { clearTimeout(queueShuffleUndoTimer); } catch (_) {} }
+          queueShuffleUndoTimer = null;
+          queueShuffleUndo = null;
+        }
+        function queueArmShuffleUndo() {
+          if (queueShuffleUndoTimer != null) { try { clearTimeout(queueShuffleUndoTimer); } catch (_) {} }
+          // The module runs inside a browser window, where a timer is unref'd only to keep a headless harness awake; the
+          // guard is here so the offer still appears in an environment that has no `setTimeout` at all (a test slice, a
+          // stripped chrome window) instead of throwing inside the click that asked for the shuffle.
+          try {
+            queueShuffleUndoTimer = setTimeout(() => { queueShuffleUndoTimer = null; queueShuffleUndo = null; try { watchControls(); } catch (_) {} }, QUEUE_SHUFFLE_UNDO_MS);
+            queueShuffleUndoTimer?.unref?.();
+          } catch (_) { queueShuffleUndoTimer = null; }
+        }
+        function queueOrderSnapshot() {
+          // Copies the entries (a shuffle swaps array slots, and the objects are shared with the notes/history), and
+          // records the index so a restore puts the owner back on the entry they were watching.
+          return { items: watchItems.map((entry) => ({ ...entry })), index: watchIndex };
+        }
+        function queueUndoShuffle() {
+          const saved = queueShuffleUndo;
+          queueDropShuffleUndo();
+          if (!saved || !saved.items.length) return false;
+          watchItems = saved.items;
+          watchIndex = Math.min(saved.index, watchItems.length - 1);
+          queueOrderTouched = true;          // the order is still the owner's: they arranged it, then asked for it back
+          listRevision++; watchControls();
+          notifyQueue(t("Queue order restored"));
+          return true;
+        }
         function shuffleUpcoming() {
           // Fisher–Yates on the unplayed tail only. Neither the current lease nor the source group/note is touched.
           // VQ-1.15: Previous follows HISTORY now (`queuePrevious`), so a shuffle no longer changes where "back" is.
-          queueOrderTouched = true; queueUndo = null;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
+          // VQ-1.22: the tail about to be scrambled, kept so ↶-order can put it back. Taken AFTER the null above, so a
+          // shuffle never borrows the "queue replaced" slot.
+          queueShuffleUndo = queueOrderSnapshot();
+          queueArmShuffleUndo();
           for (let i = watchItems.length - 1; i > watchIndex + 1; i--) {
             const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
             [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
@@ -6917,7 +6966,13 @@
           undo.hidden = true;
           // VQ-6.1: the same button is the remove's undo while one is pending. One control per question ("undo what?")
           // beats two buttons that look identical and do different things.
-          undo.addEventListener('click', () => { if (queueRemovePending()) queueUndoRemove(); else undoQueueStart(); });
+          undo.addEventListener('click', () => {
+            // VQ-1.22: the order undo can be pending at the same time as the other two, so it goes first — it is the most
+            // local change. The replaced-queue snapshot is the widest, and is never reached while a narrower one waits.
+            if (queueShuffleUndo) queueUndoShuffle();
+            else if (queueRemovePending()) queueUndoRemove();
+            else undoQueueStart();
+          });
           notice.append(noticeText, retry, openSite, resync, undo);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
@@ -7302,15 +7357,22 @@
           // The undo is offered with its own sentence, and only while one is pending — a replaced queue OR a removed
           // entry (VQ-6.1). The title says which, because the press does different things.
           const removePending = queueRemovePending();
-          setFlag(ui.undo, 'hidden', !queueUndo && !removePending);
+          const orderPending = !!queueShuffleUndo;
+          setFlag(ui.undo, 'hidden', !queueUndo && !removePending && !orderPending);
           if (removePending && !diverged && !message) {
             if (text.textContent !== t("Removed · Undo")) text.textContent = t("Removed · Undo");
             setFlag(ui.notice, 'hidden', false);
           } else if (queueUndo && !diverged && !message) {
             if (text.textContent !== t("Queue replaced · Undo")) text.textContent = t("Queue replaced · Undo");
             setFlag(ui.notice, 'hidden', false);
+          } else if (orderPending && !diverged && !message) {
+            // Its own sentence: "Undo" after a shuffle would be read as "stop the shuffle", which is not what it does —
+            // it puts the previous order back.
+            if (text.textContent !== t("Queue shuffled · Undo order")) text.textContent = t("Queue shuffled · Undo order");
+            setFlag(ui.notice, 'hidden', false);
           }
-          if (removePending && !diverged) setIfChanged(ui.undo, 'title', t("Undo the removal"));
+          if (orderPending && !diverged) setIfChanged(ui.undo, 'title', t("Restore the order before the shuffle"));
+          else if (removePending && !diverged) setIfChanged(ui.undo, 'title', t("Undo the removal"));
           else if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
           else if (watchClockGaveUp(watchClockFailures)) setIfChanged(resync, 'title', t("Reopen at the last time"));

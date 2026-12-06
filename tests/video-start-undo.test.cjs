@@ -60,8 +60,14 @@ test("start() offers the undo before it replaces the list, and only when the old
   // VQ-6.1: the same button now answers BOTH offers -- a replaced queue and a removed entry -- so the rule is that the
   // press reaches `undoQueueStart()` for the replace offer, not that the call is the whole handler.
   assert.match(file, /undo\.addEventListener\('click', \(\) => \{[^}]*undoQueueStart\(\)[^}]*\}\)/s, "with a button that calls it");
-  assert.match(file, /if \(queueRemovePending\(\)\) queueUndoRemove\(\); else undoQueueStart\(\)/,
-    "and a pending removal takes precedence over a replaced queue");
+  // VQ-1.22 added a third door to the same control (a shuffle's order), so this asserts the RULE — a pending removal is
+  // reached before the replaced-queue restore — instead of one line's formatting. The order is the promise, not the syntax.
+  const listenerAt = file.indexOf("undo.addEventListener('click'");
+  assert.ok(listenerAt > 0, "the undo control still has its listener");
+  const listener = file.slice(listenerAt, file.indexOf("});", listenerAt));
+  const removeAt = listener.indexOf("queueRemovePending()");
+  const startAt = listener.indexOf("undoQueueStart()");
+  assert.ok(removeAt > 0 && startAt > removeAt, "and a pending removal takes precedence over a replaced queue");
   const keepAt = body.indexOf("keepQueueForUndo(");
   const replaceAt = body.indexOf("watchItems = plan.kept");
   assert.ok(keepAt > 0 && replaceAt > keepAt, "kept BEFORE the list is replaced, or there is nothing to keep");

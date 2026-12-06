@@ -312,6 +312,10 @@ test("VQ-6.4: ⤒ moves an entry to play next, without ever starting it", () => 
     listRevision: 0,
     queueOrderTouched: false,
     queueUndo: { something: true },
+    // VQ-1.22: the same "a manual move clears the undo" line now also drops the shuffle's order. The slice stops before
+    // the helper's own definition, so it is named here -- the assertion below is that the line CALLS it, not that it
+    // inlines the clear a second time.
+    queueDropShuffleUndo: () => { scope.shuffleUndoDropped = true; },
     queueView: { editing: false, pick: 0 },
     watchControls: () => {},
     notifyQueue: (m) => { scope.notice = m; },
@@ -1098,6 +1102,7 @@ test("VQ-6.3: a drop is one move of one entry, and it never starts playback", ()
     watchIndex: 2,                       // c is playing
     listRevision: 0,
     queueUndo: "stale", queueOrderTouched: false,
+    queueDropShuffleUndo: () => {},
     queueView: { editing: false, pick: 0 },
     watchControls: () => { scope.rendered = (scope.rendered || 0) + 1; },
     playQueue: { refresh: () => { scope.refreshed = true; } },
@@ -1199,6 +1204,10 @@ test("VQ-6.3b: dropping a tab or a link on a row adds it there -- reading the dr
     notifyQueue: (m) => { scope.notice = m; },
     watchControls: () => { scope.rendered = (scope.rendered || 0) + 1; },
     playQueue: { refresh: () => {} },
+    // VQ-1.22: a drop appends, which counts as an order change, so the shuffle offer is dropped through the helper. The
+    // slice starts after the helper's definition; it is named here rather than faked away, and the drop test asserts the
+    // call happened.
+    queueDropShuffleUndo: () => { scope.shuffleUndoDropped = (scope.shuffleUndoDropped || 0) + 1; },
     t: (s) => s,
     URL, Math, Array, Number, String, Object, Set, JSON,
   };
