@@ -149,4 +149,44 @@ const items = [
   console.log("ok - both ends of the seam exist and neither assumes the other succeeded");
 }
 
-console.log("\nvideo-playlist-note (5 passed)");
+
+{
+  // VQ-1.3: the reader learned every shape a person or this writer produces. Until it did, a note whose list was
+  // hand-edited (a `)` instead of a `.`, a `-` bullet, a link with a "title" part, an angle-bracketed address, or the
+  // `![](url)` form the Notes embed itself writes) read as an EMPTY queue -- the entries were there, visible, and the
+  // player said there was nothing to play.
+  const shapes = [
+    "1. [One](https://www.youtube.com/watch?v=aaaaaaaaaaa)",
+    "2) [Two](https://www.youtube.com/watch?v=bbbbbbbbbbb)",
+    "- [Three](https://www.youtube.com/watch?v=ccccccccccc)",
+    "* [Four](https://www.youtube.com/watch?v=ddddddddddd)",
+    "+ [Five](https://www.youtube.com/watch?v=eeeeeeeeeee)",
+    '[Six](https://www.youtube.com/watch?v=fffffffffff "a hover title")',
+    "[Seven](<https://www.youtube.com/watch?v=ggggggggggg>)",
+    "<https://www.youtube.com/watch?v=hhhhhhhhhhh>",
+    "https://www.youtube.com/watch?v=iiiiiiiiiii",
+    "![](https://www.youtube.com/watch?v=jjjjjjjjjjj)",
+    "![](https://i.ytimg.com/vi/kkkkkkkkkkk/default.jpg)",
+  ];
+  const read = api.playlistNoteEntries(shapes.join("\n"));
+  assert.deepEqual(read.map((e) => e.title).slice(0, 10),
+    ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "YouTube video 1", "YouTube video 2", "YouTube video 3"],
+    "every shape is one entry, in WRITTEN order -- including the three unlabelled ones, numbered as the writer numbers them");
+  // The eleventh line is an IMAGE on a host that is not a player: `![](url)` is accepted only when the url is playable.
+  assert.equal(read.length, 10, "an `![](url)` whose address is not a video is not an entry: " + read.length);
+  // Written order, not grouped by shape: a queue is played in the order it reads.
+  assert.deepEqual(read.map((e) => e.url),
+    ["https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+      "https://www.youtube.com/watch?v=ccccccccccc", "https://www.youtube.com/watch?v=ddddddddddd",
+      "https://www.youtube.com/watch?v=eeeeeeeeeee", "https://www.youtube.com/watch?v=fffffffffff",
+      "https://www.youtube.com/watch?v=ggggggggggg", "https://www.youtube.com/watch?v=hhhhhhhhhhh",
+      "https://www.youtube.com/watch?v=iiiiiiiiiii", "https://www.youtube.com/watch?v=jjjjjjjjjjj"],
+    "and the addresses come out in the same order");
+  // Prose that merely mentions a link is still prose: a sentence is not a queue line.
+  assert.deepEqual(api.playlistNoteEntries("I liked [this talk](https://www.youtube.com/watch?v=aaaaaaaaaaa) a lot."), [],
+    "a sentence is not an entry");
+  // The writer's own output round-trips through the widened reader, unchanged.
+  const body = api.playlistNoteBody(items, { title: "Watch queue" });
+  assert.equal(api.playlistNoteEntries(body).length, 3, "the writer's body still reads back as its three entries");
+}
+console.log("\nvideo-playlist-note (6 passed)");

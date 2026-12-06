@@ -297,9 +297,15 @@ finished work and reports bugs himself.
   `tests/video-playlist-roundtrip.test.cjs` (6 passes, red first). The one shape that stays refused is an *unescaped*
   `]` inside a label (`[x](y](url)`) — Markdown needs the escape and guessing which `](` is the boundary could put a
   wrong address in a queue, so that line is skipped rather than invented.
-- **VQ-1.3** [ME] `playlistNoteEntries` accepts only `N. [title](url)`. Also accept `N)`, `- * +` bullets,
+- **VQ-1.3** [done 2026-12-06] [ME] `playlistNoteEntries` accepts only `N. [title](url)`. Also accept `N)`, `- * +` bullets,
   `[t](url "title")`, `[t](<url>)`, a bare `<url>` and `![](url)` lines. Output order = written order. The writer stays
   unchanged. Test per shape.
+  **Already satisfied by VQ-1.2/1.3 (`921fe5a`)**: `PLAYLIST_LINE_RE` accepts `N.`/`N)`/`- * +`, `[t](url "title")`,
+  `[t](<url>)`, `<url>`, a bare address and `![](url)`, and the reader walks lines in order. Proven here rather than
+  assumed: `tests/video-playlist-note.test.cjs` now runs ONE note containing all eleven shapes and asserts ten entries in
+  written order with the right titles (the eleventh is an `![]()` pointing at a thumbnail host, which is correctly not a
+  video), that a sentence mentioning a link is still prose, and that the writer's own body still round-trips. Green
+  without a product change — the value of this task was the proof, and the file said so before the proof existed.
 - **VQ-1.4** [ME] "Play embeds in Video" (`noteWatchEntries`) and "Play this note in Video" (`playlistNoteEntries`) must
   give the same queue for the same note. One function `noteQueueEntries(body)` returns list lines plus embeds in document
   order, deduplicated. Both menu entries call it. Test: one note, both paths, equal result.
