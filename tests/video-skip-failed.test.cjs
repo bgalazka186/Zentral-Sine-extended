@@ -583,7 +583,8 @@ test("VQ-6.8: the keyboard on the focused card selects, plays, deletes and steps
   assert.match(onKey, /queueKeyboardAction\(/, "the card's key handler asks this rule");
   assert.match(onKey, /if \(!action\) return;/, "a key the rule does not claim falls through untouched");
   assert.match(onKey, /event\.repeat && action\.startsWith\("play:"\)/, "and a held Enter does not restart the video");
-  assert.match(onKey, /if \(isTyping\(event\.target\)\) return;/, "a text field keeps its keys");
+  // VQ-6.8b made this the shadow-aware question; `video-skip-failed` checks that handler, so it moves with it.
+  assert.match(onKey, /if \(queueIsTyping\(event\)\) return;/, "a text field keeps its keys");
 });
 
 test("VQ-6.7: a title learned while playing replaces the placeholder, and never overwrites a real one", () => {
@@ -1154,6 +1155,126 @@ test("VQ-6.3: a drop is one move of one entry, and it never starts playback", ()
   assert.match(panel, /queueReorder\(moved\.from, slot\)/, "and the move is the same one the arrows use");
   assert.doesNotMatch(panel, /playWatch|queueJump|watchQueue\.start/, "a drag never starts playback");
   assert.match(panel, /pointercancel/, "a cancelled drag does not move anything");
+  // VQ-6.3b: the other half of dragging -- a tab or a link lands AT the row it is dropped on, through the same allow-list
+  // the paste uses. `dragover` must preventDefault or no drop fires at all, and an empty payload is never claimed, so a
+  // dropped paragraph still goes where the browser would send it.
+  assert.match(panel, /addEventListener\('dragover'/, "the list accepts native drags");
+  assert.match(panel, /dropEffect = 'copy'/, "with the copy cursor, because an entry is added, not moved");
+  assert.match(panel, /const at = hit \? hit\.index : watchItems\.length;/, "the drop point is the row it was dropped on");
+  assert.match(panel, /queueDropInsert\(urls, at\)/, "and the insert is the one function");
+  assert.doesNotMatch(panel, /explainEntry|watchEntry\(/, "the drop does not re-implement the allow-list");
   // The row says which entry it is, so a drop does not have to assume the list's selection is the dragged row.
   assert.match(file, /line\.dataset\.zvpIndex = String\(i\);/, "every row carries its own queue index");
+});
+
+test("VQ-6.3b: dropping a tab or a link on a row adds it there -- reading the drop, not guessing its type", () => {
+  const scope = {
+    watchItems: [{ url: "https://youtu.be/aaaaaaaaaaa", title: "a" }, { url: "https://youtu.be/bbbbbbbbbbb", title: "b" }],
+    watchIndex: 0,
+    listRevision: 0,
+    queueView: { editing: false, pick: 0 },
+    explainEntry: (item) => {
+      const url = String(item?.url ?? "");
+      return /^https:\/\/(?:www\.youtube\.com\/watch\?v=|youtu\.be\/)[\w-]{11}(?:[?&#].*)?$/.test(url) || /^https:\/\/player\.twitch\.tv\//.test(url)
+        ? { ok: true, reason: null, key: "k" } : { ok: false, reason: "unsupported-host" };
+    },
+    watchEntry: (item) => (/^https?:\/\//.test(String(item?.url || ""))
+      ? { url: String(item.url), title: String(item.title || "Video"), src: "src", placeholder: !item.title }
+      : null),
+    canonicalMediaKey: (url) => {
+      const m = /(?:youtu\.be\/|v=)([\w-]{11})/.exec(String(url || ""));
+      return m ? "yt:" + m[1] : null;
+    },
+    // The REAL duplicate/ceiling rule, sliced from the product: a fake would let the drop pass a test about a rule the
+    // queue does not actually apply. (An arrow here reads `scope`, which is still being built -- see `planQueueAdd` below.)
+    planQueueAdd: null,
+    capQueueEntries: (list) => ({ entries: list.slice(0, 200) }),
+    notifyQueue: (m) => { scope.notice = m; },
+    watchControls: () => { scope.rendered = (scope.rendered || 0) + 1; },
+    playQueue: { refresh: () => {} },
+    t: (s) => s,
+    URL, Math, Array, Number, String, Object, Set, JSON,
+  };
+  scope.planQueueAdd = vm.runInNewContext(
+    slice("        function planQueueAdd(current, incoming, opts = {})", "        // VQ-1.7: the one sentence") +
+    "\nplanQueueAdd", scope);
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.3b: DROP A TAB OR A LINK", "        function queueAddFromClipboard") +
+    "\n({ queueDropPayload, queueDropInsert })", scope);
+
+  // A browser drag carries several flavours at once; the reader takes the first that yields something playable and does
+  // NOT decide from one type. A tab drag has no `text/url-list`, and a link drag has no `application/x-moz-tabbrowser`.
+  const dt = (types, data) => ({ types, getData: (type) => data[type] ?? "" });
+  // Plain JSON again: the arrays are made in the vm realm, and deepEqual compares prototypes.
+  const dropped = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(dropped(api.queueDropPayload(dt(["text/uri-list", "text/plain"], {
+    "text/uri-list": "# a comment\r\nhttps://youtu.be/ccccccccccc\r\nhttps://youtu.be/ddddddddddd\r\n",
+    "text/plain": "two links",
+  }))), ["https://youtu.be/ccccccccccc", "https://youtu.be/ddddddddddd"], "a uri-list is one line per address, comments skipped");
+  assert.deepEqual(dropped(api.queueDropPayload(dt(["text/plain"], { "text/plain": "https://www.youtube.com/watch?v=eeeeeeeeeee&t=30" }))),
+    ["https://www.youtube.com/watch?v=eeeeeeeeeee&t=30"], "a link dragged as plain text still lands whole");
+  assert.deepEqual(dropped(api.queueDropPayload(dt(["text/x-moz-url"], {
+    "text/x-moz-url": "https://youtu.be/fffffffffff\nTab title\nhttps://youtu.be/ggggggggggg\nAnother",
+  }))), ["https://youtu.be/fffffffffff", "https://youtu.be/ggggggggggg"], "an x-moz-url is address/title alternating lines");
+  assert.deepEqual(dropped(api.queueDropPayload(dt(["text/html"], {
+    "text/html": '<a href="https://youtu.be/hhhhhhhhhhh">a link</a>',
+  }))), ["https://youtu.be/hhhhhhhhhhh"], "an html link's href, with the entity decoded");
+  assert.deepEqual(dropped(api.queueDropPayload(dt(["text/plain"], { "text/plain": "just some words" }))), [], "prose is not a queue");
+  assert.deepEqual(dropped(api.queueDropPayload(null)), [], "and a drag with no data is not an error");
+
+  // A drop ON a row inserts AT that row, not after the playing one -- the owner pointed at a place in the list.
+  assert.equal(api.queueDropInsert(["https://youtu.be/ccccccccccc"], 1), 1, "one playable link at row 1");
+  assert.deepEqual(dropped(scope.watchItems.map((e) => e.url)), [
+    "https://youtu.be/aaaaaaaaaaa", "https://youtu.be/ccccccccccc", "https://youtu.be/bbbbbbbbbbb",
+  ], "it lands at the row that was dropped on");
+  assert.equal(scope.watchIndex, 0, "and nothing started playing");
+  // A duplicate is refused by the same rule the paste uses, and said out loud.
+  assert.equal(api.queueDropInsert(["https://youtu.be/ccccccccccc"], 0), 0, "the same address twice is not two rows");
+  assert.match(String(scope.notice), /already/i, "and it says so");
+  // A link the allow-list refuses is refused here too: the drop has no second gate.
+  assert.equal(api.queueDropInsert(["https://example.com/nope"], 0), 0, "an unplayable address adds nothing");
+  // The end of the list is a valid place to point at, and a "past the end" drop is the same place rather than nothing.
+  assert.equal(api.queueDropInsert(["https://youtu.be/iiiiiiiiiii"], scope.watchItems.length), 1);
+  assert.equal(scope.watchItems[scope.watchItems.length - 1].url, "https://youtu.be/iiiiiiiiiii", "a drop past the last row appends");
+});
+
+test("VQ-6.8b: typing anywhere in the browser wins over the queue -- including inside a shadow root", () => {
+  // A shadow tree is the shape Zen's own editors use. `event.target` is then the HOST, whose closest('input') is null,
+  // so a gate that only looks at `event.target` decides "not typing" and eats the arrow key the owner was typing with.
+  // `nodeType: 1` is what makes a node an element on the path -- the product walks for the first element, which is the
+  // only thing that is true across a shadow boundary in every browser this ships to.
+  const input = { nodeType: 1, localName: "input", type: "text", isContentEditable: false, closest: () => null };
+  const host = { nodeType: 1, localName: "div", isContentEditable: false, closest: () => null };
+  const scene = {
+    // Shaped like a real event: the path starts at the real target, however deep.
+    withPath: (deep) => ({ composedPath: () => [deep, host, null], target: host, isComposing: false }),
+    plain: (target) => ({ target, isComposing: false }),
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.8b: TYPING WINS", "        function queueKeyboardSelection()") +
+    "\n({ queueKeyTarget, queueIsTyping })",
+    // `window` too: the product skips it on the path, and an undefined global would make the walk throw into its catch.
+    { String, Array, Object, console, window: {}, document: { activeElement: null } });
+
+  assert.equal(api.queueKeyTarget(scene.withPath(input)), input, "the real target is the deepest one on the path");
+  assert.equal(api.queueIsTyping(scene.withPath(input)), true,
+    "a text field inside a shadow root is typing, even though event.target is only its host");
+  assert.equal(api.queueIsTyping(scene.withPath(host)), false, "the host itself is not a text field");
+  // Composing with an IME is typing: cancelling the key would break the candidate window.
+  assert.equal(api.queueIsTyping({ target: host, isComposing: true }), true, "an IME composition keeps every key");
+  // The types that are always typing, and the two that are not.
+  const field = (localName, extra = {}) => ({ nodeType: 1, localName, isContentEditable: false, closest: () => null, ...extra });
+  for (const node of [field("textarea"), field("input", { type: "text" }), field("select"), field("input")])
+    assert.equal(api.queueIsTyping(scene.plain(node)), true, "typing: " + node.localName + "/" + (node.type || ""));
+  assert.equal(api.queueIsTyping(scene.plain(field("input", { type: "range" }))), false,
+    "a range is NOT typing: it is a control, and the arrows belong to it by its own rules");
+  assert.equal(api.queueIsTyping(scene.plain({ nodeType: 1, localName: "div", isContentEditable: true, closest: () => null })), true,
+    "a rich-text editor is typing");
+  assert.equal(api.queueIsTyping(null), false, "and a missing event is not typing");
+
+  // The card must use this, not the older single-argument check, or the two answers drift.
+  assert.match(file, /if \(queueIsTyping\(event\)\) return;/,
+    "the key handler asks the shadow-aware question");
+  assert.doesNotMatch(file, /if \(isTyping\(event\.target\)\) return;/,
+    "and no longer asks the one that cannot see past a shadow host");
 });

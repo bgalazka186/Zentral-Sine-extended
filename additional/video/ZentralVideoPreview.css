@@ -1249,6 +1249,13 @@
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-over] {
   box-shadow: inset 0 2px 0 0 color-mix(in srgb, currentColor 55%, transparent);
 }
+/* VQ-6.3b: a tab or a link hovering over the list draws a full outline, not the insertion line a row drag uses -- a drop
+   INSERT lands in the row it is over, so the row itself is the target. */
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-into] {
+  outline: 2px solid color-mix(in srgb, currentColor 55%, transparent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
 
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }

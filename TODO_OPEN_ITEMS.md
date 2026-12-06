@@ -867,6 +867,19 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   keeps a sloppy click from reordering, and `pointercancel` moves nothing. `tests/video-skip-failed.test.cjs` 25 passes,
   red three ways: a drop that lands where it already was still moving, the player index no longer following its entry,
   and every ✕ press starting as a drag.
+- **VQ-6.3b** [OWNER 2026-12-06] [done 2026-12-06] Drag a tab or a link onto a row to ADD it to the queue at that row;
+  and the keyboard must leave the rest of the browser usable (typing never reorders or plays anything).
+  **Done:** `queueDropPayload(dataTransfer)` reads whichever flavour yields an address (`text/x-moz-url` first, because it
+  is the only one that carries a title and its lines alternate address/title; then `text/uri-list` with `#` comments;
+  then html with entities decoded; then plain text), and never decides from one type alone. `queueDropInsert(urls, at)`
+  inserts at the dropped row through `explainEntry`/`watchEntry` and `planQueueAdd`, so the drop has no second allow-list,
+  no second duplicate rule and no second ceiling; the playing entry keeps its player by identity, the dropped order is
+  kept, a drop past the last row appends, and `dragover` only claims the event when the payload has something to insert.
+  Typing: `queueIsTyping(event)` walks `composedPath()` to the FIRST ELEMENT — the old `isTyping(event.target)` saw the
+  shadow HOST of a shadow-mounted editor and treated a text field as a plain div — and refuses during an IME composition
+  (`isComposing`/`keyCode 229`), which the old gate also missed. `[role="combobox"]` added. `tests/video-skip-failed.test.cjs`
+  27 passes; red for: shadow target ignored, IME composition losing keys, a drop reading one flavour only, and a drop that
+  inserts at the playing row instead of the pointed one.
 - **VQ-6.4** [done 2026-12-06] [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.
   **Done:** `queuePlayNext(index)` removes the entry and re-inserts it at `watchIndex + 1`, tracking the playing entry by
   IDENTITY (`watchItems.indexOf(playing)`) rather than by number — the case that matters is an entry from ABOVE the

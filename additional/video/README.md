@@ -191,6 +191,17 @@ and when the queue is empty. The edit goes through Notes' own save path, so its 
 history like any other edit; there is no separate undo stack. A queue built from a site group has no origin note, so the
 button does not appear at all.
 
+**Drop a tab or a link into the list.** Drag a tab from the tab bar, or a link out of a page, onto a row in the Playlist
+list: it becomes an entry **at that row** (past the last row appends). One drag can carry several links; they keep their
+order. Addresses go through the same allow-list as a paste, so a duplicate is refused and named, and a page that cannot be
+played here adds nothing and lets the drop fall through to the browser. This is separate from dragging a row: a row drag
+has no payload and moves, a tab or link drag has a payload and inserts. Nothing starts playing.
+
+**Typing always wins.** The card listens for its keys in the capture phase, so it sees every keystroke in the browser
+first. It gives every key back when the real target is a text field — including fields inside a shadow-rooted editor,
+which are invisible to a check that only looks at `event.target` — and during an IME composition, so a Polish or Japanese
+candidate window is never closed by an arrow key. A range slider is not typing: its arrows stay its own.
+
 **Drag to reorder.** In the Playlist list, press a row's **name** and drag it up or down; the row under the pointer shows
 where it will land. A drag moves one entry and never starts playback, and the playing entry keeps its player and its
 position — moving it changes its slot, not what is playing. **↑ ↓** still work and do the same thing: a drag is their

@@ -12090,6 +12090,104 @@ __zentralShim.register = function (def) {
           }
           return { urls, skipped, why };
         }
+        // VQ-6.3b: DROP A TAB OR A LINK ON A ROW. Dragging used to mean one thing here -- moving a row -- and the owner
+        // asked for the other half: a tab from the tab bar, or a link from a page, dropped on the list, becomes an entry
+        // AT THAT ROW. Dragging a row and dragging a link are told apart by where the drag started, not by sniffing
+        // addresses: a row drag is ours (`queueDrag` is set on pointerdown) and a foreign drag is everything else.
+        //
+        // The payload is read from whichever flavour yields an address. A drag from the tab bar carries
+        // `text/x-moz-url` (address, TITLE, address, TITLE -- alternating, which is why a naive split on newlines doubles
+        // the list), a link carries `text/uri-list` or plain text or html, and a drop from a page can carry all of them
+        // at once. No type decides the answer by itself; the first one that parses wins.
+        const QUEUE_DROP_ADDRESS = /https?:\/\/[^\s"'<>`]+/gi;
+        function queueDropAddresses(text) {
+          // A uri-list is one address per line and `#` starts a comment. A plain paragraph of prose is not an address.
+          const out = [];
+          for (const line of String(text ?? '').split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
+            const found = trimmed.match(QUEUE_DROP_ADDRESS);
+            if (found) out.push(...found.map(url => url.replace(/[.,;:!?)\]]+$/, '')));
+          }
+          return out;
+        }
+        function queueDropPayload(dataTransfer) {
+          if (!dataTransfer) return [];
+          const types = Array.from(dataTransfer.types || []);
+          const read = (type) => { try { return String(dataTransfer.getData(type) || ''); } catch (_) { return ''; } };
+          // Tab drags first: `text/x-moz-url` is the only flavour that carries a TITLE, and its shape is unique.
+          if (types.includes('text/x-moz-url')) {
+            const lines = read('text/x-moz-url').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+            const urls = [];
+            for (let i = 0; i < lines.length; i += 2) {
+              if (!QUEUE_DROP_ADDRESS.test(lines[i])) continue;      // a trailing odd line is a title without an address
+              QUEUE_DROP_ADDRESS.lastIndex = 0;
+              urls.push(lines[i]);
+            }
+            QUEUE_DROP_ADDRESS.lastIndex = 0;
+            if (urls.length) return urls;
+          }
+          if (types.includes('text/uri-list')) {
+            const urls = queueDropAddresses(read('text/uri-list'));
+            if (urls.length) return urls;
+          }
+          for (const type of ['text/html', 'text/plain', 'text/unicode']) {
+            if (!types.includes(type) && type !== 'text/unicode') continue;
+            const text = read(type);
+            if (!text) continue;
+            // An HTML link carries the href with its entities escaped; a page's own text carries the address as written.
+            const urls = queueDropAddresses(text.replace(/&#38;|&amp;/g, '&'));
+            if (urls.length) return urls;
+          }
+          return [];
+        }
+        // The insert. Everything goes through the queue's own allow-list (`explainEntry`/`watchEntry`), the same key set
+        // the paste uses, so a drop has no second gate and a duplicate cannot arrive by a different road. The count is
+        // what a notice should be able to say out loud: how many landed and how many were refused.
+        function queueDropInsert(urls, at) {
+          const list = Array.isArray(urls) ? urls : [];
+          if (!list.length || !watchItems.length) return 0;
+          const accepted = [];
+          const reasons = [];
+          for (const url of list) {
+            const why = explainEntry({ url });
+            if (!why?.ok) { reasons.push(why?.reason || 'unsupported-host'); continue; }
+            const entry = watchEntry({ url });
+            if (!entry) { reasons.push(why?.reason || 'unsupported-host'); continue; }
+            accepted.push(entry);
+          }
+          if (!accepted.length) {
+            try { notifyQueue(t("Nothing in that drop can be played here")); } catch (_) {}
+            return 0;
+          }
+          // The drop point is a POSITION IN THE LIST AS SHOWN (a filtered list shows a subset, but a dropped entry is the
+          // owner's answer to "here"), clamped so the end of the list is a valid target.
+          const place = Math.max(0, Math.min(Number(at) || 0, watchItems.length));
+          const plan = planQueueAdd(watchItems, accepted, {});
+          if (!plan.kept.length) {
+            try { notifyQueue(t("Already queued")); } catch (_) {}
+            return 0;
+          }
+          const before = place;
+          const playing = watchItems[watchIndex];
+          // Inserted a position at a time so the dropped order is kept: one splice of the whole batch would put them in
+          // backwards relative to the row the owner pointed at.
+          watchItems.splice(before, 0, ...plan.kept);
+          // The playing entry keeps its player: only its slot moves, exactly as a reorder does.
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          if (queueView?.editing && queueView.pick) queueView.pick = watchItems[watchItems.indexOf(queueView.pick)] || queueView.pick;
+          // The order is the owner's now, so a pending undo no longer describes this queue.
+          queueOrderTouched = true; queueUndo = null;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          try {
+            const said = plan.skipped ? `${t("Added")}: ${plan.kept.length} · ${t("skipped")}: ${plan.skipped}`
+              : `${t("Added")}: ${plan.kept.length}`;
+            notifyQueue(said);
+          } catch (_) {}
+          return plan.kept.length;
+        }
         function queueAddFromClipboard() {
           const text = queueReadClipboard();
           if (text === null) { try { notifyQueue(t("The clipboard could not be read")); } catch (_) {} return 0; }
@@ -12379,6 +12477,47 @@ __zentralShim.register = function (def) {
         // `queueKeyboardAction` is pure on purpose: the handler that owns the window listener is untestable (it needs the
         // whole document), and this is the one place the mapping lives, so the mapping is what gets tested.
         let queueKeyboardPick = -1;
+        // VQ-6.8b: TYPING WINS, EVERYWHERE. The card has a capture-phase key listener on the window, so it sees every
+        // key in the browser before anything else does. That is only safe if it can answer "is this keystroke someone
+        // typing?" correctly, and the older answer could not:
+        //
+        //   - `event.target` is the HOST of a shadow tree, not the field inside it. Zen's own editors and several panel
+        //     controls are shadow-mounted, so their inputs looked like a plain div and the arrows were eaten;
+        //   - an IME composition (any language that offers candidate windows) must keep its keys, or the candidate
+        //     window closes on the first arrow.
+        //
+        // The real target is the first node on `composedPath()` that is an element, because that list crosses shadow
+        // boundaries by definition. Everything else -- the field types, the range exception, contentEditable -- is the
+        // same rule as before, kept in one place so the two cannot disagree.
+        function queueKeyTarget(event) {
+          try {
+            const path = event?.composedPath?.();
+            if (Array.isArray(path)) {
+              for (const node of path) {
+                if (!node || node === window || node === document) continue;
+                if (node.nodeType === 1) return node;
+              }
+            }
+          } catch (_) {}
+          return event?.target || null;
+        }
+        function queueIsTyping(event) {
+          if (!event) return false;
+          // An IME composition is typing whatever the target is.
+          if (event.isComposing === true || event.keyCode === 229) return true;
+          const node = queueKeyTarget(event);
+          if (!node) return false;
+          try {
+            if (node.isContentEditable) return true;
+            const tag = node.localName;
+            if (tag === 'textarea' || tag === 'select') return true;
+            if (tag === 'input') {
+              // A range keeps its own arrow keys by design; it is a control, not a text field.
+              return (node.type || 'text') !== 'range';
+            }
+            return !!node.closest?.('textarea,select,input,[contenteditable],[role="textbox"],[role="combobox"]');
+          } catch (_) { return false; }
+        }
         function queueKeyboardSelection() {
           if (!watchItems.length) return -1;
           // The reorder pick is an ENTRY (that is what `queueView.setEditing` stores), so it is found, not trusted as a
@@ -13036,7 +13175,7 @@ __zentralShim.register = function (def) {
             if (!watchBrowser || !watchCard?.isConnected) return;
             // Typing anywhere wins over playback: a panel, a note or a URL field must keep
             // every key. This listener is in the capture phase, so it has to be this strict.
-            if (isTyping(event.target)) return;
+            if (queueIsTyping(event)) return;
             // Owning a key means the card is what the owner is working with: focus inside
             // it, or the pointer on its picture. Otherwise the key belongs to the window.
             if (!queueOwnsKeys(event)) return;
@@ -14692,6 +14831,9 @@ __zentralShim.register = function (def) {
           // the pointer is the question, and after a capture `event.target` is the container.
           (() => {
             let drag = null;
+            // VQ-6.3b: our own row drag and a foreign one (a tab, a link) never overlap -- a row drag is pointer events
+            // with no payload, a foreign drag is a native drag with data. `queueDropPayload` is therefore the test: an
+            // empty payload is not a drop, and a filled one is never a row move.
             const rowAt = (x, y) => {
               const lines = [...(ui.removeRows.querySelectorAll?.('.zvp-queue-remove-line') || [])];
               for (const line of lines) {
@@ -14742,6 +14884,35 @@ __zentralShim.register = function (def) {
               if (slot !== null) queueReorder(moved.from, slot);
             };
             ui.removeRows.addEventListener('pointerup', (event) => end(event, true));
+            // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
+            // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
+            ui.removeRows.addEventListener('dragover', (event) => {
+              const urls = queueDropPayload(event.dataTransfer);
+              if (!urls.length) return;
+              event.preventDefault();
+              try { event.dataTransfer.dropEffect = 'copy'; } catch (_) {}
+              const hit = rowAt(event.clientX, event.clientY);
+              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) {
+                setFlag(node, 'data-zvp-drop-into', hit && node === hit.line ? 'true' : null);
+              }
+            });
+            ui.removeRows.addEventListener('dragleave', (event) => {
+              // Only when the pointer has actually left the container: `dragleave` also fires moving between rows.
+              if (ui.removeRows.contains?.(event.relatedTarget)) return;
+              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) setFlag(node, 'data-zvp-drop-into', null);
+            });
+            ui.removeRows.addEventListener('drop', (event) => {
+              const urls = queueDropPayload(event.dataTransfer);
+              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) setFlag(node, 'data-zvp-drop-into', null);
+              if (!urls.length) return;
+              // Claimed only when there is something to insert: a drop of prose or of an unsupported page must fall
+              // through to the browser rather than vanish into a handler that will refuse it anyway.
+              event.preventDefault();
+              event.stopPropagation?.();
+              const hit = rowAt(event.clientX, event.clientY);
+              const at = hit ? hit.index : watchItems.length;
+              queueDropInsert(urls, at);
+            });
             ui.removeRows.addEventListener('pointercancel', (event) => end(event, false));
             // Escape abandons a drag in flight: the key handler above returns early while one is running.
             ui.removeRows.addEventListener('keydown', (event) => { if (event.key === 'Escape') end(event, false); });

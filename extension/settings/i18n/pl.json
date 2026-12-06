@@ -1512,5 +1512,8 @@
   "The note has no single playlist to replace": "Notatka nie ma jednej listy do zastąpienia",
   "The queue is empty": "Kolejka jest pusta",
   "This queue did not come from a note": "Ta kolejka nie pochodzi z notatki",
-  "Update the note this queue came from": "Zaktualizuj notatkę, z której pochodzi ta kolejka"
+  "Update the note this queue came from": "Zaktualizuj notatkę, z której pochodzi ta kolejka",
+  "Added": "Dodano",
+  "Already queued": "Już w kolejce",
+  "Nothing in that drop can be played here": "Nic z tego przeciągnięcia nie da się tu odtworzyć"
 }
