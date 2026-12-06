@@ -197,6 +197,13 @@ order. Addresses go through the same allow-list as a paste, so a duplicate is re
 played here adds nothing and lets the drop fall through to the browser. This is separate from dragging a row: a row drag
 has no payload and moves, a tab or link drag has a payload and inserts. Nothing starts playing.
 
+**One window plays.** Every window has its own player, so without arbitration two windows can run two queues at once —
+the same audio twice, from two pictures. With `video_preview.single_window_playback` on (the default), starting a queue in
+one window pauses the player in any other that is playing, **keeps its queue** and says so; the list is never cleared,
+because "another window is playing" is not "forget what you were watching". The message that crosses windows carries one
+number — the window's id — and nothing about what is playing. Turn the pref off for the old behaviour (two players, no
+listener at all).
+
 **Typing always wins.** The card listens for its keys in the capture phase, so it sees every keystroke in the browser
 first. It gives every key back when the real target is a text field — including fields inside a shadow-rooted editor,
 which are invisible to a check that only looks at `event.target` — and during an IME composition, so a Polish or Japanese

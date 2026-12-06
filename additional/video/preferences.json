@@ -450,6 +450,12 @@
     "defaultValue": false
   },
   {
+    "property": "zen.workspace.zentral.video_preview.single_window_playback",
+    "label": "Only one window plays at a time (the others keep their queue)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
     "type": "separator",
     "label": "Appearance & layout · Size & shape"
   },

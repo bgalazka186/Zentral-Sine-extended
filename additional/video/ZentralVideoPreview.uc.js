@@ -4360,6 +4360,71 @@
         // `queueKeyboardAction` is pure on purpose: the handler that owns the window listener is untestable (it needs the
         // whole document), and this is the one place the mapping lives, so the mapping is what gets tested.
         let queueKeyboardPick = -1;
+        // VQ-1.17: ONE WINDOW PLAYS. Every window has its own managed player, so two windows could run two queues at
+        // once: the same audio twice from two pictures, and no way for the owner to tell which one is "the video".
+        //
+        // The arbitration is an observer notification, and the payload is deliberately ONE number -- a window id. No
+        // address, no title, nothing about what is playing crosses the boundary: the other windows only need to know
+        // that SOMETHING started, because their job is to go quiet, not to describe it.
+        //
+        // A window that receives another window's start releases its player and KEEPS its list. Clearing the queue
+        // would answer "another window is playing" by throwing away the queue this one was in the middle of, which is
+        // the opposite of what the message means.
+        const QUEUE_SINGLE_WINDOW_PREF = 'zen.workspace.zentral.video_preview.single_window_playback';
+        const QUEUE_PLAYBACK_TOPIC = 'zentral-media-player-start';
+        let queueWindowId = 0;
+        function zentralWindowId() {
+          // A window id only has to be unique per session, and `Date.now()` alone collides between two windows opened
+          // in the same millisecond. The counter is what makes the second one different.
+          if (!queueWindowId) {
+            queueWindowId = Date.now() % 100000000 + (zentralWindowId.counter = (zentralWindowId.counter || 0) + 1);
+          }
+          return queueWindowId;
+        }
+        function singleWindowPlayback(readPref) {
+          const read = typeof readPref === 'function' ? readPref : (key, fallback) => {
+            try { return Services.prefs.getBoolPref(key, fallback); } catch (_) { return fallback; }
+          };
+          return read(QUEUE_SINGLE_WINDOW_PREF, true) !== false;
+        }
+        // Pure: "is this notification another window starting to play?" -- ours comes back to us through the same
+        // observer service, and a payload that is not an id is not evidence of anything, so both are refused.
+        function queueOtherWindowStarted(subject) {
+          const raw = subject?.data;
+          if (typeof raw !== 'string' || !raw) return false;
+          let payload = null;
+          try { payload = JSON.parse(raw); } catch (_) { return false; }
+          const id = Number(payload?.window);
+          if (!Number.isFinite(id) || id <= 0) return false;
+          return id !== zentralWindowId();
+        }
+        function queuePublishPlayback() {
+          try {
+            Services.obs.notifyObservers(null, QUEUE_PLAYBACK_TOPIC, JSON.stringify({ window: zentralWindowId() }));
+            return true;
+          } catch (_) { return false; }
+        }
+        // The behaviour, with its three effects passed in so this is testable without a window: releasing the player,
+        // keeping the list, and saying why. `isLive` is asked FIRST: "Paused: another window started playing" over a
+        // player that was never playing is a sentence about nothing.
+        function queuePauseForOtherWindow(ctx) {
+          if (!ctx?.isLive?.()) return false;
+          try { ctx.unload?.(); } catch (_) {}
+          try { ctx.notice?.(t("Paused: another window started playing")); } catch (_) {}
+          return true;
+        }
+        const queueOtherWindowObserver = {
+          observe: (subject, topic) => {
+            if (topic !== QUEUE_PLAYBACK_TOPIC) return;
+            if (!singleWindowPlayback()) return;          // off means the old behaviour, silently
+            if (!queueOtherWindowStarted(subject)) return;
+            queuePauseForOtherWindow({
+              isLive: () => !!(watchCard && watchBrowser),
+              unload: () => unloadWatch(),
+              notice: (text) => { try { watchControls(text); } catch (_) {} },
+            });
+          },
+        };
         // VQ-6.8b: TYPING WINS, EVERYWHERE. The card has a capture-phase key listener on the window, so it sees every
         // key in the browser before anything else does. That is only safe if it can answer "is this keystroke someone
         // typing?" correctly, and the older answer could not:
@@ -7245,6 +7310,9 @@
           return openWatch(entry, startSeconds === undefined ? entry.startSeconds : startSeconds);
         }
         function openWatch(entry, startSeconds) {
+          // VQ-1.17: the one place a queue player is created, so the one place to say so. Before the lease exists there is
+          // nothing playing to announce.
+
           if (!entry) return false;
           // One builder for both surfaces: `cleanPlayerSrc` writes `controls=0` or
           // `controls=1` (round 10; before that the provider-UI branch handed back the
@@ -7271,6 +7339,9 @@
               onRelease() { detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
+            // Announced AFTER the lease exists: "this window started playing" must not reach another window before this
+            // one actually has a player to pause if the message comes back.
+            queuePublishPlayback();
             watchState.videoId = queueVideoId(watchLease.src) || watchState.videoId;
             b.classList.add('zvp-queue-browser');
             clearQueueBoxSize(b);
@@ -8154,6 +8225,12 @@
             }
           } catch (_) {}
         }
+        // VQ-1.17: tell the other windows when this one starts playing, and go quiet when they do. Registered only when
+        // the pref allows it: off means no listener at all, which is the same "two windows, two players" behaviour this
+        // had before, with nothing left running to pretend otherwise.
+        try {
+          if (singleWindowPlayback()) Services.obs.addObserver(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC);
+        } catch (_) {}
         const unsubscribePlayer = window.ZentralMediaPlayer?.subscribe(lease => {
           syncPlayer(lease);
           syncWatchSurface(lease);
@@ -8280,6 +8357,7 @@
           visibilityWakeFrame = null;
           changedVideoPrefs.clear();
           window.removeEventListener("zentral-language-change",onLanguageChange);
+          try { Services.obs.removeObserver(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC); } catch (_) {}
           Services.prefs.removeObserver(videoSettingsBranch, onVideoSetting);
           compactObserver.disconnect();
           pictureObserver?.disconnect();

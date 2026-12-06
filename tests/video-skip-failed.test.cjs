@@ -1324,3 +1324,95 @@ test("VQ-1.13: the Notes embed keeps trying with backoff instead of giving up af
     "the README no longer says the embed cannot report its clock");
   assert.match(readme, /A Notes embed reports its own position/, "it says what happens now");
 });
+
+test("VQ-1.17: another window starting to play pauses this window's player, and keeps its list", () => {
+  // Every window has its own managed-player slot, so two windows could play two queues at once -- the same audio twice,
+  // from two pictures, with no way to tell which is real. One window plays; the others say so and keep their queue.
+  const TOPIC = "zentral-media-player-start";
+  const observed = [];
+  const scope = {
+    window: { setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {} },
+    Services: {
+      obs: {
+        addObserver: (observer, topic) => observed.push({ observer, topic }),
+        removeObserver: () => {},
+        notifyObservers: null,     // not used here: nothing in the "other window" path calls it
+        observe: null,
+      },
+    },
+    prefs: () => true,
+    t: (s) => s,
+    Number, String, Object, Boolean, Array, JSON,
+  };
+  scope.Services.obs.notifyObservers = (subject, topic, data) => {
+    scope.published = { subject, topic, data };
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-1.17: ONE WINDOW PLAYS.", "        // VQ-6.8b: TYPING WINS") +
+    "\n({ singleWindowPlayback, queueOtherWindowStarted, queuePauseForOtherWindow, queuePublishPlayback, zentralWindowId })",
+    scope);
+
+  // A payload names the window that started. Anything that is not another window's payload is ignored: our own
+  // announcement comes back to us through the same observer service.
+  const mine = api.zentralWindowId();
+  assert.ok(Number.isInteger(mine) && mine > 0, "a window has a positive integer id: " + mine);
+  assert.equal(api.zentralWindowId(), mine, "and it does not change between calls");
+  assert.equal(api.queueOtherWindowStarted({ data: JSON.stringify({ window: api.zentralWindowId() }) }), false,
+    "our own start is not news");
+  assert.equal(api.queueOtherWindowStarted({ data: JSON.stringify({ window: 2 }) }), true, "another window's start is");
+  assert.equal(api.queueOtherWindowStarted({ data: "" }), false, "an empty payload is not a start");
+  assert.equal(api.queueOtherWindowStarted({ data: "{oops" }), false, "and a corrupt one is refused, not guessed");
+  assert.equal(api.queueOtherWindowStarted(null), false);
+
+  // The behaviour: a player here is released, the list is NOT touched, and the card says why it went quiet.
+  scope.playerLive = true;
+  scope.items = 3;
+  scope.releasedWatch = false;
+  scope.noticeText = "";
+  const ctx = {
+    isLive: () => scope.playerLive,
+    items: () => scope.items,
+    unload: () => { scope.releasedWatch = true; scope.playerLive = false; },
+    notice: (text) => { scope.noticeText = text; },
+  };
+  assert.equal(api.queueOtherWindowStarted({ data: JSON.stringify({ window: 2 }) }), true);
+  // Nothing happens until the caller acts on it: the pure predicate answers, the handler is what pauses.
+  assert.equal(scope.releasedWatch, false, "the predicate has no side effects");
+
+  // With no player here, another window's start changes nothing -- "Paused: another window" over a player that was
+  // never playing is a sentence about nothing.
+  scope.playerLive = false;
+  assert.equal(api.queuePauseForOtherWindow(ctx), false, "nothing to pause, nothing said");
+  assert.equal(scope.items, 3, "and the list is never touched");
+
+  scope.playerLive = true;
+  assert.equal(api.queuePauseForOtherWindow(ctx), true, "a playing queue pauses");
+  assert.equal(scope.releasedWatch, true, "the player is released");
+  assert.equal(scope.items, 3, "the queue is KEPT, not cleared");
+  assert.match(String(scope.noticeText), /another window/i, "and the card says why: " + scope.noticeText);
+
+  // The pref: on by default, and off means the old behaviour (two windows, two players) with no listener at all.
+  assert.equal(api.singleWindowPlayback(() => undefined), true, "on unless the pref says otherwise");
+  assert.equal(api.singleWindowPlayback((key, fallback) => (key.endsWith("single_window_playback") ? false : fallback)), false,
+    "the pref can turn it off");
+  // Publishing happens when this window starts, and carries only its id -- never an address or a title.
+  api.queuePublishPlayback();
+  assert.equal(scope.published.topic, TOPIC, "the topic is the one the item names");
+  assert.deepEqual(JSON.parse(scope.published.data), { window: api.zentralWindowId() },
+    "and the payload is the window id, nothing else");
+  // The topic is a constant, so these name the observer and the topic symbolically -- a regex on the string would pass
+  // while the constant pointed somewhere else.
+  assert.match(file, /Services\.obs\.addObserver\(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC\)/,
+    "the window listens for the topic");
+  assert.match(file, /Services\.obs\.removeObserver\(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC\)/,
+    "and stops listening when the window goes away");
+  assert.match(file, /const QUEUE_PLAYBACK_TOPIC = 'zentral-media-player-start';/,
+    "which is the topic the item names");
+  assert.match(file, /queuePublishPlayback\(\);[\s\S]{0,80}watchState\.videoId/,
+    "and a queue player is announced right after its lease exists");
+  // The one-line difference that would silently destroy the queue: `closeWatch` clears `watchItems`, `unloadWatch` does
+  // not. The message means "go quiet", not "forget what you were playing".
+  const observer = slice("        const queueOtherWindowObserver = {", "        // VQ-6.8b: TYPING WINS");
+  assert.match(observer, /unload: \(\) => unloadWatch\(\)/, "pausing releases the player");
+  assert.doesNotMatch(observer, /closeWatch/, "and never closes the queue");
+});

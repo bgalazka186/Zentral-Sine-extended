@@ -423,10 +423,20 @@ finished work and reports bugs himself.
   commit has no repeat mode to check, so it must not pretend to wrap. `tests/settings-language` caught the two new
   strings before I did — they are in `pl.json` ("pierwsza pozycja" / "ostatnia pozycja"), which is the rule for every
   user-visible string in this tree.
-- **VQ-1.17** [ME] Two windows can play two queues at once, because every window has its own `ZentralMediaPlayer` slot.
+- **VQ-1.17** [done 2026-12-06] [ME] Two windows can play two queues at once, because every window has its own `ZentralMediaPlayer` slot.
   Add cross-window arbitration through `Services.obs` (topic `zentral-media-player-start`, payload = window id). Other
   windows' queues unload their player, KEEP their list, and show "Paused: another window started playing". Pref
   `video.queue.single_window_playback`, default on. Test with a fake observer service. See also §7 (multi-window).
+  **Done** as `zen.workspace.zentral.video_preview.single_window_playback` (default true). The payload is ONE number, the
+  window's id (`Date.now() % 1e8 + counter`, because two windows opened in the same millisecond would collide): nothing
+  about the address or the title crosses the boundary — the other windows only need to know that something started, since
+  their job is to go quiet, not to describe it. Our own announcement comes back through the same observer service and is
+  refused by id. On receipt, `unloadWatch()` releases the player and the queue is KEPT — `closeWatch()` would clear
+  `watchItems`, which would answer "another window is playing" by throwing away this one's queue. The notice is only shown
+  when a player was actually live. Pref off means no listener at all. Announced right after the lease exists in
+  `openWatch`, the one place a queue player is created. `tests/video-skip-failed.test.cjs` 29 passes; red three ways: our
+  own id pausing us, "paused" shown over a player that never played, and pausing by closing the queue instead of
+  unloading it.
 - **VQ-1.18** [ME] The embed is opened with a made-up referrer, `https://io.github.bgalazka186.zentral/`. Risks: every
   load tells YouTube that this is a Zentral user, and an embed refusal (error 153 class) would follow if the provider
   ever validates the referrer domain. Move the value to a pref `video.queue.referrer` (default = today's value). Add to

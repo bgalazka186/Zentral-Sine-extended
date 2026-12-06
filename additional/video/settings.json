@@ -2610,6 +2610,12 @@
       "label": "Remember the queue between sessions (URLs and titles only, never positions)",
       "type": "checkbox",
       "defaultValue": false
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.single_window_playback",
+      "label": "Only one window plays at a time (the others keep their queue)",
+      "type": "checkbox",
+      "defaultValue": true
     }
   ],
   "settings": {
@@ -3069,6 +3075,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_remember": {
+      "category": "video-playback",
+      "section": "Playback & captions",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.single_window_playback": {
       "category": "video-playback",
       "section": "Playback & captions",
       "owner": "video"
