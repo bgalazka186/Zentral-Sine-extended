@@ -7126,6 +7126,17 @@
         // once a second, so the card is re-asserting the same attributes 36 times a minute.
         // Every attribute write on this path now goes through one helper that writes only a
         // CHANGE. A boolean becomes "true"/"false"; null/undefined means "remove it".
+        // 16.14 (owner: "poor performence when embeded big picture is on screen"): the card's paint function runs on
+        // EVERY poll of the embed's clock, and six of its writes replaced a text node with the same string on every one
+        // of those ticks. `setText` writes only when the string differs; a textContent write is not free even when the
+        // value is identical, because it destroys and recreates the text node.
+        function setText(node, value) {
+          if (!node) return false;
+          const wanted = value === null || value === undefined ? '' : String(value);
+          if (node.textContent === wanted) return false;
+          node.textContent = wanted;
+          return true;
+        }
         function setIfChanged(node, name, value) {
           if (!node) return false;
           const wanted = value === null || value === undefined
@@ -7173,13 +7184,15 @@
           try {
             for (const edge of ui.edges || []) setIfChanged(edge, 'aria-disabled', String(!ready));
           } catch (_) {}
-          if (ui.poster.hidden) ui.poster.setAttribute('tabindex','-1');
+          // 16.14: the poster's tabindex is `-1` exactly while the poster is hidden, so it only changes with `ready` --
+          // writing it (and removing it) on every tick was two attribute mutations for a value that did not move.
+          if (ui.poster.hidden) setIfChanged(ui.poster, 'tabindex', '-1');
           else {
-            ui.poster.removeAttribute('tabindex');
-            ui.posterTitle.textContent = entry ? entry.title : '';
-            ui.posterMeta.textContent = status || queuePosition();
+            setIfChanged(ui.poster, 'tabindex', null);
+            setText(ui.posterTitle, entry ? entry.title : '');
+            setText(ui.posterMeta, status || queuePosition());
           }
-          ui.position.textContent = queuePosition();
+          setText(ui.position, queuePosition());
           // VQ-6.12: the next title sits beside the position, in the same line, and says nothing when there is no next.
           try {
             const nextLine = queueNextLine();
@@ -7191,16 +7204,16 @@
           } catch (_) {}
           // The title is shown once per state, never twice at the same time.
           ui.titleEl.hidden = !ready || watchAudioOnly;
-          ui.titleEl.textContent = entry ? entry.title : '';
+          setText(ui.titleEl, entry ? entry.title : '');
           // Re-asserting an identical title every tick is a mutation record for nothing.
           setIfChanged(ui.titleEl, 'title', ui.titleEl.textContent);
-          ui.label.textContent = status || '';
+          setText(ui.label, status || '');
           setFlag(ui.prev, 'disabled', watchIndex <= 0);
           setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
           ui.close.title = t("Close queue");
           // Transport state comes from the embed's own clock.
-          ui.toggle.textContent = watchState.paused ? '▶' : '❙❙';
+          setText(ui.toggle, watchState.paused ? '▶' : '❙❙');
           // The two titles change once per state, not once per tick: `title` is read back by
           // the aria-label write, so setting it unconditionally doubled the cost.
           const playing = !watchState.paused;

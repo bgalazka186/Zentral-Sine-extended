@@ -3227,3 +3227,25 @@ is one instance of that shape. The deliverable for this row is a **checklist app
 `setAttribute`/`className`/`textContent` in the big-card path compared before write; every `setInterval`/`setTimeout`
 chain either tied to a surface that is on screen or explicitly suspended; every fullscreen/elevated state with exactly
 one owner. Runs after 16.13, and its own probe is the feature-cost one already in `tools/console/`.
+
+**16.14, checklist item 1 is applied (this run); the row stays open on the measurement.** The row's own words are that
+"several of the entries above share one shape — a writer that does not compare, a timer that keeps running while its
+surface is hidden, a fullscreen state with two owners". The first item of the checklist is now *applied* to the card's
+one paint function rather than listed: `watchControls()` runs on **every poll of the embed's clock**, i.e. continuously
+while the big picture is on screen, and six of its writes replaced a text node with the same string on every one of
+those ticks (`posterTitle`, `posterMeta`, `position`, `titleEl`, `label`, `toggle`), plus the poster's `tabindex` set and
+removed as a pair each time for a value that only changes with `ready`. `textContent =` is not free even when the string
+is identical: the node is destroyed and recreated. All seven now go through a comparing helper (`setText`, new, beside
+the existing `setIfChanged`/`setFlag`) — the rest of the function already compared, which is what made these an
+oversight rather than a design.
+
+`tests/video-card-noop-writes.test.cjs` is **4 passes** and is the checklist made mechanical: it fails if any
+`textContent =` or direct `setAttribute` in `watchControls` is not compared on its line or the one above it (with an
+explicit allow-list for the helpers that *are* the comparison), so the next writer added in that function has to compare
+too. Red against the old source with the six unguarded writes named.
+
+**Still open for this row:** items 2 and 3 of the checklist (timers tied to an on-screen surface; elevated state with one
+owner) and the measurement. Item 2's two known candidates are `pictureObserver`'s 100 ms settle re-arm on every
+delivery (`ZentralVideoSidebar.js:236-250`) and the preview's paint timer while the queue owns the slot; item 3's known
+case was closed by 16.13/16.12, and the audit is what is left. Neither is guessed at here — the row asked for the probe,
+and `tools/console/probe-feature-cost.js` is the one that answers it.
