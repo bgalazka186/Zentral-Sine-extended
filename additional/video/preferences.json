@@ -444,6 +444,12 @@
     ]
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_remember",
+    "label": "Remember the queue between sessions (URLs and titles only, never positions)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "type": "separator",
     "label": "Appearance & layout · Size & shape"
   },

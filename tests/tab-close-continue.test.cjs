@@ -20,6 +20,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// A window of N characters is a clock: it "covers the code" only until a comment is added above it, and then it fails
+// for a reason that has nothing to do with the rule it checks. These two read a function's BODY, brace-matched.
+function bodyOf(source, name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert.ok(start >= 0, 'the card still defines ' + name);
+  let depth = 0;
+  for (let i = source.indexOf('{', start); i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}' && --depth === 0) return source.slice(start, i + 1);
+  }
+  throw new Error('unbalanced body for ' + name);
+}
+
 const root = path.join(__dirname, '..');
 const card = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
 const sidebar = fs.readFileSync(path.join(root, 'additional/video/controllers/ZentralVideoSidebar.js'), 'utf8');
@@ -87,8 +100,7 @@ function slice(from, to) {
 
 // ---- 4. every path that moves on clears it --------------------------------------------------
 {
-  assert.match(card.slice(card.indexOf('function closeWatch()'), card.indexOf('function closeWatch()') + 500),
-    /clearClosingOffer\(\)/, 'closing the card clears the offer');
+  assert.match(bodyOf(card, 'closeWatch'), /clearClosingOffer\(\)/, 'closing the card clears the offer');
   // The whole `start` method, found by balanced braces: a fixed 900-character window stopped covering it once the
   // method grew (VQ-2.9/2.9b), and a window that silently misses the code it checks is worse than no test.
   const startAt = card.indexOf('start(items) {');

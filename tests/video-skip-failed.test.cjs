@@ -242,8 +242,10 @@ test("VQ-6.5: ＋ reads the clipboard, keeps the links, and reports what it skip
     // `URL` is a host object in Node, so a bare vm context has no global constructor for it -- without it every link
     // reads as "unreadable", which is a fixture error wearing the product's clothes.
     URL,
-    // The insertion path is the queue's own (`watchQueue.add`), so the fixture records what it was offered.
-    queueAddItems: (items) => { scope.added.push(...items); return { added: items.length, skipped: 0 }; },
+    // The insertion path is the queue's own (`watchQueue.add`), so the fixture records what it was offered. It is a
+    // Fake with the REAL name: an earlier version of this fixture invented `queueAddItems`, a function that exists
+    // nowhere, and the paste path called it -- so the test was green about a function the product never had.
+    watchQueue: { add: (items, opts) => { scope.added.push(...items); scope.addedOpts = opts; return { added: items.length, skipped: 0 }; } },
     watchFailed: () => {},
   };
   scope.added = [];
@@ -273,6 +275,8 @@ test("VQ-6.5: ＋ reads the clipboard, keeps the links, and reports what it skip
 
   // A press: what was added is exactly the links, and the notice reports both counts.
   assert.equal(api.queueAddFromClipboard(), 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(scope.addedOpts)), { where: "next" },
+    "and it inserts after the playing entry, through the queue's own add");
   assert.deepEqual(scope.added.map(e => e.url), [
     "https://www.youtube.com/watch?v=aaaaaaaaaaa",
     "https://youtu.be/bbbbbbbbbbb?t=30",
@@ -412,6 +416,98 @@ test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts 
     "a long title truncates in its row instead of growing the list");
 });
 
+test("VQ-6.13: a remembered queue stores only URL, title and the two marks -- never a position", () => {
+  const stored = {};
+  const scope = {
+    Services: { prefs: {
+      getBoolPref: (key, fallback) => String(key).endsWith("queue_remember") ? scope.rememberOn === true : fallback,
+      getStringPref: (key, fallback) => (key in stored ? stored[key] : fallback),
+      setStringPref: (key, value) => { stored[key] = String(value); },
+      // Without this the product's own try/catch swallows a TypeError and the key silently survives -- which is exactly
+      // what a fake must not do: it would hide the bug the test is looking for.
+      clearUserPref: (key) => { delete stored[key]; },
+    } },
+    watchItems: [
+      { url: "https://youtu.be/aaaaaaaaaaa", title: "One", watched: true, startSeconds: 42, position: 900, src: "x" },
+      { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", title: "Two", skipped: true },
+      { title: "no url at all" },
+    ],
+    watchIndex: 1,
+    JSON, Number, String, Object, Array,
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.13: A REMEMBERED QUEUE", "        // VQ-6.8: THE KEYBOARD.") + "\n({ queueRememberSave, queueRememberLoad, queueRememberClear })",
+    scope);
+
+  scope.rememberOn = false;
+  assert.equal(api.queueRememberSave(), false, "off is off: nothing is written");
+  assert.deepEqual(Object.keys(stored), [], "and no key appears");
+
+  scope.rememberOn = true;
+  assert.equal(api.queueRememberSave(), 2, "two entries have a URL; the third cannot be restored and is not stored");
+  const saved = JSON.parse(stored["zen.workspace.zentral.video_preview.queue_saved"]);
+  assert.deepEqual(saved.items, [
+    { url: "https://youtu.be/aaaaaaaaaaa", title: "One", watched: true },
+    { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", title: "Two", skipped: true },
+  ], "only the three fields the item names: no startSeconds, no position, no src");
+  assert.equal("index" in saved, false, "and no play position: the restored queue is a poster, not a resume");
+
+  // Restore: a queue of posters, in the stored order, with the marks it had.
+  // Plain JSON, because objects made inside the vm realm carry that realm's prototypes and deepEqual is strict about it.
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  const loaded = api.queueRememberLoad();
+  assert.deepEqual(plain(loaded), saved.items, "the same entries come back");
+  // A corrupt or foreign value is refused instead of restoring nonsense.
+  stored["zen.workspace.zentral.video_preview.queue_saved"] = "{not json";
+  assert.deepEqual(plain(api.queueRememberLoad()), [], "a corrupt entry restores nothing");
+  stored["zen.workspace.zentral.video_preview.queue_saved"] = JSON.stringify({ items: [{ title: "no url" }, { url: "x" }] });
+  assert.deepEqual(plain(api.queueRememberLoad()), [], "and an entry without a usable URL is not a queue");
+
+  // The ceiling is the item's own number, and it is enforced on SAVE so the pref never grows without bound.
+  assert.ok(String(api).length > 0);
+  scope.watchItems = Array.from({ length: 250 }, (_, i) => ({ url: "https://youtu.be/" + String(i).padStart(11, "0"), title: "T" + i }));
+  api.queueRememberSave();
+  assert.equal(JSON.parse(stored["zen.workspace.zentral.video_preview.queue_saved"]).items.length, 200,
+    "at most two hundred entries are kept");
+
+  // Closing the queue clears it: a remembered queue is not a history.
+  api.queueRememberClear();
+  assert.equal(Object.prototype.hasOwnProperty.call(stored, "zen.workspace.zentral.video_preview.queue_saved"), false,
+    "the key is gone");
+
+  // ---- the wiring, end to end -------------------------------------------------------------------------------------
+  // Writing must ride the ONE render every list change already goes through (the clock poll renders too), so it is
+  // gated on the list being different. Without that it would be a preference write every second.
+  const touch = slice("        let queueRememberSeen = '';", "        // Restoring produces POSTERS");
+  assert.match(touch, /signature === queueRememberSeen/, "an unchanged list is not written again");
+  assert.match(file, /try \{ queueRememberTouch\(\); \} catch \(_\) \{\}\n          if \(!watchCard\) return;/,
+    "and the render remembers BEFORE it decides there is no card");
+  assert.match(file, /function closeWatch\(\) \{\n[\s\S]{0,400}?queueRememberClear\(\)/,
+    "closing the queue forgets it");
+
+  // Restore is a POSTER: the queue comes back without anything playing. `autoplay:false` is that promise, and it is
+  // the same `start` the rest of the tree uses, so the allow-list still has the last word.
+  const restore = slice("        function queueRememberRestore()", "        // VQ-6.8: THE KEYBOARD.");
+  assert.match(restore, /autoplay: false/, "a restored queue does not start playing by itself");
+  assert.match(restore, /if \(!items\.length \|\| watchCard\) return false;/, "and never replaces a queue in use");
+  assert.match(restore, /watchQueue\.start\(items/, "it goes through the queue's own start, not a second path");
+
+  // The preference is a real one: schema (off by default), the settings map, the standalone copy AND its order, and a
+  // translation -- a pref that only exists as a getBoolPref is a pref the owner cannot find.
+  const settings = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/settings.json"), "utf8"));
+  const row = settings.schema.find((r) => r.property === "zen.workspace.zentral.video_preview.queue_remember");
+  assert.ok(row, "the schema row exists");
+  assert.equal(row.defaultValue, false, "and it is OFF until asked for");
+  assert.ok(settings.settings[row.property], "with a settings entry, so it appears on a page");
+  const prefsJson = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/preferences.json"), "utf8"));
+  assert.ok(prefsJson.some((r) => r.property === "zen.workspace.zentral.video_preview.queue_remember"),
+    "the standalone preferences carry it");
+  assert.match(fs.readFileSync(path.join(ROOT, "additional/video/standalone.json"), "utf8"),
+    /video_preview\.queue_remember/, "and the standalone order lists it");
+  const pl = fs.readFileSync(path.join(ROOT, "extension/settings/i18n/pl.json"), "utf8");
+  assert.match(pl, /Pami\u0119taj kolejk\u0119/, "translated");
+});
+
 test("VQ-6.8: the keyboard on the focused card selects, plays, deletes and steps -- and typing wins", () => {
   const scope = {
     watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }],
@@ -430,8 +526,11 @@ test("VQ-6.8: the keyboard on the focused card selects, plays, deletes and steps
 
   // The selection is the entry the next Enter would act on: the reorder pick while editing, else the playing one.
   assert.equal(api.queueKeyboardSelection(), 1, "counting from the playing entry when not reordering");
-  scope.queueView.editing = true; scope.queueView.pick = 2;
+  // The real view keeps the pick as the ENTRY, not its number (setEditing stores `watchItems[watchIndex]`).
+  scope.queueView.editing = true; scope.queueView.pick = scope.watchItems[2];
   assert.equal(api.queueKeyboardSelection(), 2, "and from the pick while reordering");
+  assert.equal(api.queueKeyboardAction("ArrowUp"), "select:1", "the keyboard moves that same pick");
+  assert.equal(scope.queueView.pick, scope.watchItems[1], "as the entry the list shows, not a loose number");
   scope.queueView.editing = false;
 
   // Up / Down move the selection by one, clamped at both ends, without playing anything.

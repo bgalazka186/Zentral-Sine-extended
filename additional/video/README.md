@@ -144,6 +144,13 @@ stacking two undos over one array. Removing an entry **above** the playing one m
 entry keeps playing. Removing the playing entry **stops its player** and the next entry appears as a poster — a delete is
 never a play. Removing the last remaining entry leaves an empty queue with no phantom index.
 
+**Remembering the queue (off unless you ask).** With `video_preview.queue_remember` on, the queue survives a restart as
+POSTERS: the same addresses, titles and ✓/⚠ marks, in the same order, with nothing playing. What is written is exactly
+those three fields — never a watch position, never a resume time — capped at 200 entries. It follows the list through the
+one render every change already goes through, and only writes when the list is actually different, so an idle card writes
+nothing. Closing the queue forgets it: this remembers the queue you were in the middle of, not a history of everything you
+have played.
+
 **The keyboard.** When the card has focus (or the pointer is on its picture): **Space** plays/pauses, **← →** seek ten
 seconds, **↑ ↓** move a selection that is separate from playback, **Enter** plays what is selected, **Delete** removes it,
 **N** / **P** step the queue. The arrows are the point: a key that only moves a highlight must never start a video, and the

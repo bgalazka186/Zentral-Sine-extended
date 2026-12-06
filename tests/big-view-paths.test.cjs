@@ -17,6 +17,19 @@
  *   2. the playlist never opens onto a collapsed card: opening it while the queue owns the
  *      picture must not rely on a surface the queue has hidden.
  */
+// A window of N characters is a clock: it "covers the code" only until a comment is added above it, and then it fails
+// for a reason that has nothing to do with the rule it checks. These two read a function's BODY, brace-matched.
+function bodyOf(source, name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert.ok(start >= 0, 'the card still defines ' + name);
+  let depth = 0;
+  for (let i = source.indexOf('{', start); i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}' && --depth === 0) return source.slice(start, i + 1);
+  }
+  throw new Error('unbalanced body for ' + name);
+}
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -188,8 +201,7 @@ console.log('big-view-paths (' + passed + ' passed)');
   assert.match(yieldBlock, /syncPlaylistSurface\(\)/,
     'the moment the card stops yielding, the panel is re-checked');
   // And the panel is closed before its card is torn down.
-  const closeWatch = card.slice(card.indexOf('function closeWatch()'));
-  assert.match(closeWatch.slice(0, 400), /playQueue\?\.close\(\)/,
+  assert.match(bodyOf(card, 'closeWatch'), /playQueue\?\.close\(\)/,
     'the panel is closed while its host still exists');
   ok('no path can leave the playlist open on a surface that is not showing');
 }

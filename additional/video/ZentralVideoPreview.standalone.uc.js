@@ -12021,6 +12021,9 @@ __zentralShim.register = function (def) {
           watchControls();
         }
         function closeWatch() {
+          // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
+          // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
+          try { queueRememberClear(); } catch (_) {}
           // VQ-6.10/VQ-8.2: a closed queue has no timers, so the sleep timer dies with it.
           try { queueSleepCancel(); } catch (_) {}
           // Order matters: the panel is closed while its host still exists, so nothing is left
@@ -12097,7 +12100,7 @@ __zentralShim.register = function (def) {
             return 0;
           }
           // `where:'next'` is the queue's own insert; `add` reports its own skipped count (its ceiling and duplicates).
-          const result = queueAddItems(urls.map(url => ({ url })), { where: 'next' });
+          const result = watchQueue.add?.(urls.map(url => ({ url })), { where: 'next' });
           const added = Number(result?.added ?? result ?? 0) || 0;
           const total = skipped + (Number(result?.skipped) || 0);
           const said = total ? `${t("Added from the clipboard")}: ${added} · ${t("skipped")}: ${total}`
@@ -12218,6 +12221,94 @@ __zentralShim.register = function (def) {
           }
           return cleared;
         }
+        // VQ-6.13: A REMEMBERED QUEUE (opt-in, off by default). What may be written is decided HERE, once, and it is
+        // the whole privacy story of the feature: URL, title, and the two marks. No watch position (the tree never writes
+        // one to disk), no resume time, no start-seconds, no per-entry src, no index. Restoring therefore produces a
+        // queue of POSTERS -- what was there, not where anyone was in it.
+        const QUEUE_REMEMBER_PREF = 'zen.workspace.zentral.video_preview.queue_remember';
+        const QUEUE_REMEMBER_KEY = 'zen.workspace.zentral.video_preview.queue_saved';
+        const QUEUE_REMEMBER_MAX = 200;
+        function queueRememberOn() {
+          try { return !!Services.prefs.getBoolPref(QUEUE_REMEMBER_PREF, false); } catch (_) { return false; }
+        }
+        function queueRememberSave() {
+          if (!queueRememberOn()) return false;
+          const items = [];
+          for (const entry of watchItems) {
+            const url = String(entry?.url || '').trim();
+            // A remembered entry has to be replayable: no URL, no row.
+            if (!/^https?:\/\//i.test(url)) continue;
+            const row = { url, title: String(entry.title || '') };
+            if (entry.watched === true) row.watched = true;
+            if (entry.skipped === true) row.skipped = true;
+            items.push(row);
+            if (items.length >= QUEUE_REMEMBER_MAX) break;
+          }
+          if (!items.length) { queueRememberClear(); return 0; }
+          try {
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ items }));
+            return items.length;
+          } catch (_) { return 0; }
+        }
+        function queueRememberLoad() {
+          if (!queueRememberOn()) return [];
+          let raw = '';
+          try { raw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, ''); } catch (_) { return []; }
+          if (!raw) return [];
+          let parsed = null;
+          try { parsed = JSON.parse(raw); } catch (_) { return []; }   // a corrupt value restores nothing, not nonsense
+          const items = Array.isArray(parsed?.items) ? parsed.items : [];
+          const clean = [];
+          for (const row of items) {
+            const url = String(row?.url || '').trim();
+            if (!/^https?:\/\//i.test(url)) continue;
+            // Restored in the same shape it was stored: a missing mark is absent, not false, so save and load agree on
+            // one representation instead of two that have to be kept in step.
+            const entry = { url, title: String(row.title || '') };
+            if (row.watched === true) entry.watched = true;
+            if (row.skipped === true) entry.skipped = true;
+            clean.push(entry);
+            if (clean.length >= QUEUE_REMEMBER_MAX) break;
+          }
+          return clean;
+        }
+        function queueRememberClear() {
+          try { Services.prefs.clearUserPref(QUEUE_REMEMBER_KEY); } catch (_) {}
+          return true;
+        }
+        // The saved copy follows the list, and it is written from ONE place -- the render that every list change already
+        // goes through. Doing it at each of the thirteen edits that touch the queue is how one of them ends up missing,
+        // and a remember that some edits write and others do not silently restores a queue that never existed.
+        //
+        // The cost of that choke point would be a preference write per second (the clock poll renders too), so it is
+        // gated on the list being DIFFERENT: one small string per render, no write unless something changed. The same
+        // "nothing unchanged is written" rule the attributes on this card follow.
+        let queueRememberSeen = '';
+        function queueRememberSignature() {
+          let text = '';
+          for (const entry of watchItems) {
+            text += (entry?.url || '') + '\u0000' + String(entry?.title || '') +
+              (entry?.watched ? '\u0001' : '') + (entry?.skipped ? '\u0002' : '') + '\u0003';
+          }
+          return text;
+        }
+        function queueRememberTouch() {
+          const signature = queueRememberSignature();
+          if (signature === queueRememberSeen) return false;
+          queueRememberSeen = signature;
+          if (!watchItems.length) return false;
+          try { return queueRememberSave() !== false; } catch (_) { return false; }
+        }
+        // Restoring produces POSTERS: the same entries, in the same order, with the marks they had, and nothing playing.
+        // `{ autoplay: false }` is the whole of that promise -- and `start` still runs everything through the allow-list,
+        // so a remembered address that stopped being playable is refused here exactly as it would be from a paste.
+        function queueRememberRestore() {
+          const items = queueRememberLoad();
+          if (!items.length || watchCard) return false;   // never replace a queue someone is already watching
+          try {
+            return !!watchQueue.start(items, { autoplay: false, source: { noteTitle: t("Remembered queue") } });
+          } catch (_) { return false; }
+        }
         // VQ-6.8: THE KEYBOARD. Space and the left/right arrows were already the card's (play, seek). These are the keys
         // a list needs: ↑ ↓ move a SELECTION that is separate from playback, Enter plays what is selected, Delete removes
         // it, N and P step the queue. The separation is the point -- ↑ ↓ must never start a video just because they moved
@@ -12228,7 +12319,10 @@ __zentralShim.register = function (def) {
         let queueKeyboardPick = -1;
         function queueKeyboardSelection() {
           if (!watchItems.length) return -1;
-          if (queueView?.editing) return Math.max(0, Math.min(Number(queueView.pick) || 0, watchItems.length - 1));
+          // The reorder pick is an ENTRY (that is what `queueView.setEditing` stores), so it is found, not trusted as a
+          // number. A pick that is no longer in the queue has no selection -- guessing its position would act on a
+          // different video than the one the owner can see.
+          if (queueView?.editing) return watchItems.indexOf(queueView.pick);
           if (queueKeyboardPick >= 0) return Math.min(queueKeyboardPick, watchItems.length - 1);
           return Math.max(0, watchIndex);
         }
@@ -12238,11 +12332,10 @@ __zentralShim.register = function (def) {
             if (at < 0) return null;
             const to = Math.max(0, Math.min(at + (key === 'ArrowUp' ? -1 : 1), watchItems.length - 1));
             if (to === at) return null;         // nothing moved: do not claim the key
-            queueKeyboardPick = to;
-            // Reordering has a selection of its own; the keyboard drives the same one, or the list would show two.
-            if (queueView?.editing) queueView.pick = to;
-            listRevision++;
-            try { watchControls(); } catch (_) {}
+            // Reordering already has a selection, and it is an ENTRY, not a number -- the list shows it, the arrows
+            // move it, and a change to the queue cannot leave it pointing at a neighbour. The keyboard drives that one.
+            if (queueView?.editing) queueView.pick = watchItems[to];
+            else queueKeyboardPick = to;
             return `select:${to}`;
           }
           if (at < 0) return null;
@@ -12259,9 +12352,10 @@ __zentralShim.register = function (def) {
           const [verb, raw] = action.split(':');
           const at = raw == null ? -1 : Number(raw);
           if (verb === 'select') {
-            // Selecting is a VIEW change. It never plays, and in reorder mode it is the same pick the list shows.
-            if (queueView?.editing) { queueView.pick = at; playQueue?.refresh?.(); }
+            // Selecting is a VIEW change: the list is re-rendered to show where the selection is. It never plays.
+            listRevision++;
             watchControls();
+            playQueue?.refresh?.();
             return true;
           }
           if (verb === 'play') return queueJump(at);
@@ -12388,6 +12482,8 @@ __zentralShim.register = function (def) {
         // current entry ends", which the end-of-video path checks before it advances (see queueSleepAllowsAdvance).
         const QUEUE_SLEEP_ORDER = ['off', 'item', 15, 30, 60];
         let queueSleepMode = 'off', queueSleepTimer = null;
+        // VQ-6.13: the one-shot that restores a remembered queue; cleared by destroy so a closing window leaves nothing.
+        let queueRememberTimer = null;
         function queueSleepState() {
           return queueSleepMode;
         }
@@ -14502,6 +14598,8 @@ __zentralShim.register = function (def) {
           return true;
         }
         function watchControls(status = '') {
+          // VQ-6.13: before the early return, so a queue change is remembered even when the card is not on screen yet.
+          try { queueRememberTouch(); } catch (_) {}
           if (!watchCard) return;
           // Mount once. Every later update mutates the same focusable nodes, so a
           // provider report or a queue move never reparents the remote browser.
@@ -15944,6 +16042,7 @@ __zentralShim.register = function (def) {
           compactTabs.removeEventListener("pointerleave", onCompactLeave);
           clearTimeout(compactCheckTimer);
           compactCheckTimer = null;
+          if (queueRememberTimer !== null) { try { clearTimeout(queueRememberTimer); } catch (_) {} queueRememberTimer = null; }
           stop();
           Services.prefs.removeObserver(PREF, onPref);
           Services.prefs.removeObserver(
@@ -16350,6 +16449,15 @@ __zentralShim.register = function (def) {
             restartDiscoveryTimer();
           } catch (_) {}
         }) || null;
+        // VQ-6.13: an opted-in queue comes back as a poster, once, after the window has settled -- `start` asks for the
+        // very same overlay, actor and card a button press does, so doing it during startup would race the shell.
+        if (queueRememberOn()) {
+          queueRememberTimer = setTimeout(() => {
+            queueRememberTimer = null;
+            if (disposed || watchCard) return;          // a queue someone started first wins
+            try { queueRememberRestore(); } catch (_) {}
+          }, 1200);
+        }
         window.addEventListener("unload", destroy, { once: true });
         if (typeof ZentralRuntime?.registerHostUnload === "function")
           ZentralRuntime.registerHostUnload(destroy);

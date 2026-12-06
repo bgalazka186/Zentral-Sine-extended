@@ -967,8 +967,15 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   not "undone" by toggling the controller INTO fullscreen. `tests/video-queue-fullscreen.test.cjs` is 8 passes; red when
   `enlarged` is renamed, when the placement is not dropped, and when the exit ignores which path entered.
 
-- **VQ-6.13** [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
+- **VQ-6.13** [done 2026-12-06] [ME] Pref `video.queue.remember`, default OFF. When on: store only URL, title and watched flags (max 200,
   no positions) and restore them as a poster-state queue at startup. Cleared when the queue closes.
+  **Done** as `zen.workspace.zentral.video_preview.queue_remember` (checkbox, false, translated, in the standalone copy and
+  its order). `queueRememberSave/Load/Clear` decide the whole privacy story in one place: URL, title, `watched`,
+  `skipped` — no position, no resume, no `src`, no index, 200-entry cap. Restore goes through the queue's own `start` with
+  `autoplay:false`, so a remembered address is re-checked by the allow-list; it never replaces a queue already on screen.
+  Saving rides the one render every list change goes through but only when the list is actually different (no write per
+  clock tick); `closeWatch` clears it. `tests/video-skip-failed.test.cjs` 21 passes, red three ways: a `startSeconds`
+  sneaking into the pref, a write on an unchanged render, and a restore that starts playing.
 - **VQ-6.14** [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,
   through a Notes event, and must be undoable through the notes' normal history. If Notes has no safe hook for that,
   write "WON'T DO, no safe hook" in the TODO and keep "Save as new note". See also VQ-12.4.
