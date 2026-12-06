@@ -2849,6 +2849,15 @@ claims to have fixed 14.8, and this entry says so rather than counting the 14.1 
 **Order note:** 14.1 and 14.8 share one writer test (attributes written without a comparison); 14.2–14.3 need more
 passes of the same probe; 14.4–14.5 is a single decision about one source of truth; 14.7 is a line in the header.
 
+**2026-12-06, superseded in part by §16:** the next run of the same probe confirmed this section's central suspicion and
+then made it precise. The suspended `panel-enhancements` and `boost` rows are still **IMPOSSIBLE** (138.5 % and 134.5 % of
+a core under a switch that only destroys a scope, with `applied.suspended: []`), and `video` off is still *more* expensive
+than the baseline, so 14.5's rule stands: those rows are refused, not averaged. What the new run adds is **names**: the
+work that survives suspension is `option` (432/12 s), `@title` (769), `@class` and `@bgalazka-tab-panel-launcher` (456
+each), `@bgalazka-fc-layers` (252) and `@bgalazka-folder-colors` (228). 14.1's own probe answered "not the tile path" for
+that window, but 16.4 shows the tile path *is* unguarded for class and attribute writes and dispatches its wake-up event
+every pass, so 14.1 reopens on the event, not on `dataset`. See §16.1–§16.6 for the writers, in fix order.
+
 ---
 
 ## 15. OFf-chrome plan: the spike first, then small safe steps (owner asked it here, 2026-12-05)
@@ -2887,3 +2896,44 @@ never URLs, titles or note text.
 **Status: not started.** First task when this section becomes current: **T0.1** (baseline into
 `docs/hosted-spike-report.md`), then T0.2/T0.3, then T-S1. Nothing in `docs/PLAN_SEPARATION.md` has been executed yet —
 this entry exists so the plan is in the queue, not so it can be skipped.
+
+---
+
+## 16. The 2026-12-06 audit + feature probe: what the tree confirms, and the order it is fixed in
+
+Owner pasted two things on 2026-12-06 and asked for both to become investigations: an external **bug audit** (claims
+`L1–L6`, `G1/G3`, `B1–B8`, `S1`) and a **27-row × 3-pass feature probe**. His own rule for the batch: the audit *"might be
+misleading"*. So every row below was checked against the tree first. A claim the tree does not support is marked
+**refused**, with the reason, so it cannot come back as a task; a claim the tree does support names the exact line that
+writes, and the test that will count the writes.
+
+**The probe's own shape, before any row:** ~30 % of one core at rest, 13.6 % main thread, **~126 mutations/s**, and every
+single row — including rows whose feature was *suspended* — reports `@class`, `@bgalazka-tab-panel-launcher`,
+`@bgalazka-fc-layers` and `@bgalazka-folder-colors`. A mutation count that does not move when a feature is taken away is
+not that feature's cost. It is a **repeat-write loop** that outlives suspension, which is why this section is ordered by
+*write count*, not by the probe's percentage columns.
+
+| # | the number | what the tree says (verified, not guessed) | fix / next step | red-first test |
+| :-- | :-- | :-- | :-- | :-- |
+| **16.1** | `option` **432** writes / 12 s in `#zs-video-preview-renderer` (36/s, the largest single count) | real. Two writers, both unconditional: `ZentralVideoSidebar.js:1548` `refreshSettingList()` → `renderOptions()` (`:828`) builds a fresh `DocumentFragment` and `replaceChildren`s the list on **every** call, and `ZentralVideoRendering.js:145` `refreshRendererOptions()` assigns `hidden`/`disabled`/`title` on each of the 8 options plus `picker.value`/`picker.title`, `discoveryPicker.value`, `discoveryHelp.hidden`, `-availability` textContent, `sourceCapabilities.title` — with no comparison anywhere | a list is only rebuilt when what it shows changes (key+label signature), and every property write compares first | `tests/video-settings-noop-writes.test.cjs` — the real `refreshRendererOptions()` and the real `renderOptions()` loaded from source, twice, unchanged: the second pass must write **0** and rebuild **0** |
+| **16.2** | `-active-mode`, `-method-help`, `-selected-mode-only` **85 each** | real. The paint `finally` block (`ZentralVideoRendering.js:1172-1181`) calls `deps.refreshPlaybackStatus()` on every pass, and `refreshMethodStatus()` at most every 500 ms; both assign `textContent`/`title`/`checked`/`disabled` and `previewModeNotice.style` unconditionally. A 500 ms gate over a ~10 Hz loop still admits ~10 full rewrites of a multi-line status string per second | same before-write comparison; the gate is a second line of defence, not the fix | extend 16.1's test file with a `refreshPlaybackStatus` pass (it lives in `ZentralVideoSidebar.js:1477`) |
+| **16.3** | `@title` **769** (the largest attribute count) | real, and it is 16.1/16.2 again: `option.title` per option per pass, `picker.title`, `methodHelp`/`active-mode` text, `tile.title` (already guarded at `ZentralCornerPanels.uc.js:956`). No separate writer found | closes with 16.1 + 16.2; if the next probe still shows a large `@title` count, the remaining candidate is `sourceCapabilities.title` in `refreshRendererOptions` (now compared) and the settings shell | 16.1's test asserts **every** property it touches |
+| **16.4** | `@class` **456** and `@bgalazka-tab-panel-launcher` **456**, in every row | real, and unguarded: `syncCornerTiles()` (`ZentralCornerPanels.uc.js:910-912`) calls `iconHost?.classList.add("bgalazka-panel-icon-host")` and `tab.setAttribute("bgalazka-tab-panel-launcher","true")` (and `removeAttribute`) on every pass. Its neighbours *are* guarded (`tile.dataset` `:987-991`, `tile.title` `:956`, `icon.src` `:953`), which is why the partial guard hid this. It also dispatches `zentral-essential-tiles-changed` on every pass (`:991-993`), waking `ZentralPanels.uc.js:3807` | compare `classList.contains` before `add`, and only write/remove the attribute when the state differs; dispatch the event only when a tile actually changed | `tests/corner-tiles-noop-writes.test.cjs` extended: a second pass over one unchanged fixture writes **no** class and **no** attribute, and dispatches **no** event |
+| **16.5** | `@bgalazka-fc-layers` **252**, `@bgalazka-folder-colors` **228**, `@zsg-group`/`@value` (the same family as 14.8) | **not yet localised.** These belong to the folder-colour/group writers, and 14.8's tile-sync paste reported all four at **0** with panels closed — so the writer only runs in the sidebar-expanded state the probe measured | one probe run with the sidebar expanded and a coloured folder visible, naming the writer (same door-counting method as `tools/console/tile-sync-probe.js`) | the probe replay test; no code change until it names a line |
+| **16.6** | `panel-enhancements` off = **138.5 %** of a core / 9 frames > 50 ms / 3464 ms late timer; `boost` off = **134.5 %** / 10 frames / 4403 ms; `video` off = **44.9 %** vs 30 % | **refused as performance data.** Suspending a feature cannot spend 1.35 cores *more* than baseline. `runtime.suspend()` (`loader/ZentralRuntime.js:1309`) only destroys a feature's scope; `panel-enhancements` and `boost` have **no suspend hook** — the row's `state while measured: suspended` is a label on work that never stopped (the same contradiction as §14.5) | not a perf task: the row needs a suspend hook (or must be reported as impossible). Kept open under §14.1/§14.5; the probe already prints `[IMPOSSIBLE …]` for these rows | `tests/feature-probe-snippet.test.cjs` already replays the flagging |
+| **16.7** | Notes pseudo-tab → panel reveal (**the owner's one real adjustment**: *"if notes is in panel and panel is active and open but hidden, clicking on note/reminder pseudo-tab should reveal it"*) | real, and the reason is one early return: `routePseudoTab()` closes the transient tab and calls `openReminderNote(...)` → `showNotes("")`; `showNotes` (`ZentralNotes.uc.js:39045`) returns the existing host **immediately** when `host.isOpen()`, so `openFromNow`'s `panelsHidden()` → `ensurePanelShown()` (the code that already exists for the shortcut path) is never reached. A sheet folded inside an autohidden panel is still `isOpen()` | reveal first, then route: when the panel is hidden and a sheet is already open in it, ask for the reveal (`zentral-notes-request-reveal`, already listened for) before returning the host | `tests/notes-hidden-panel-reveal.test.cjs`: with `bgalazka-hover-panel-hidden` set and a sheet open in the panel bar, a pseudo-tab activation must dispatch exactly one reveal request and end with the panel visible |
+| **16.8** | audit `G1`: the queue card can sit mostly outside the window (only a 60 px bar sliver is guaranteed) | **confirmed by arithmetic on the real code**, and it is the right-hand and bottom edges. `queueBigBounds` (`ZentralVideoPreview.uc.js:5397`) clamps `x` to `xMax = innerWidth - bar.left - minVisibleBar` (`:5414`), i.e. it keeps a **60 px run of the grip bar** on screen, not the card: at `innerWidth 1280`, `w 960`, `x = 1207` — the card spans 1207…2167, so 887 px of it (the whole picture and toolbar) is outside, with 73 px and the bar visible. Vertically `yMax = innerHeight - min(h, max(QUEUE_BIG_KEEP_Y, bar.height + margin))` (`:5418`) keeps 40 px, so the head and card top are what survive. The left and top edges are safe (`xMin` puts the bar's left end at the margin). The owner's original complaint — *"drag area on embedded big pic can get stuck outside of window"* — was fixed for the bar and not for the card | clamp the **card body** to a usable minimum (`min(w, 240) × min(h, 180)`), not the bar run; the bar rule stays as an extra invariant, checked after | `tests/big-view-placement.test.cjs` gains a case: `queueBigBounds` must return a rect whose intersection with the viewport is at least 240×180 for every corner drag, and the existing bar-run assertions must still pass |
+| **16.9** | audit `L1/L2/L3/L5/L6` (layout-driven drag, shadow repaint, per-frame queue resize, timers during drag, unfiltered capture `scroll`) and `B1/B2/B3/B5/B6/B8` | **not verified.** `B4` (`{...KeyboardEvent}` kills peek) is false in the tree; `B8` (dead `.zvp-queue-back`/`.zvp-tools`) is a stale-selector cleanup at most; the rest need a live profile, and the probe numbers they would explain are the ones 16.1–16.4 already explain | measurements only, after 16.1–16.4 land (an unmeasured drag rewrite is how a working drag breaks) | none until a probe names a line |
+
+**Rows refused outright:**
+
+- **`S1`** (blank `about:blank#zn-…` tab selected, content blanked, whole-screen blink). The owner's own correction: clicking a
+  Notes pseudo-tab switches **immediately**, and the blink *"appears randomly, not after clicking a tab"*. The routing code
+  already hands the selection straight back (`leavePlaceholder`, `ZentralNotes.uc.js:37499`), and there is a test for the
+  press/selection/release order (`tests/notes-agenda-click.test.cjs`). Building a click interception for this would be a
+  fix for a symptom the owner does not have. The random blink is an **event-driven** candidate (Boost/Game-Mode parking,
+  a fullscreen toggle, a top-layer entry) and is tracked in §16.9, not here.
+- **`panel-enhancements` / `boost` / `video` percentages** — see 16.6. They are arithmetic on a switch that did not switch.
+
+**Order inside this section:** 16.1 (largest count, two files, one test) → 16.4 (same shape, second writer) → 16.2/16.3
+(the paint loop) → 16.7 (the owner's functional ask) → 16.8 → 16.5/16.9 (probe first). Nothing here changes a preference.
