@@ -6120,6 +6120,70 @@
         // `popover` is set even when `showPopover` is missing or throws: in this window the attribute is what places an
         // element in the top layer, and a browser without the method simply keeps today's fixed-element behaviour --
         // which is why neither branch is treated as a failure.
+        // 16.11 (owner: "big video embeded is only visible when zen sidebar is visible").
+        //
+        // THE TOP LAYER WAS NOT ENOUGH, and this is why. `playWatch()` builds the card with `box.after(watchCard)`,
+        // where `box` is `#zentral-video-preview` inside the Zen sidebar. When the sidebar is collapsed that whole
+        // subtree is `display:none`, and the top layer does not fix that: an element promoted to the top layer whose
+        // ANCESTOR is not rendered is still not rendered. `revert` on opacity/filter/transform answers a dimmed
+        // ancestor, not an unrendered one.
+        //
+        // So the enlarged card is ADOPTED by a host that is a direct child of `<html>` -- the one element in this
+        // document no sidebar rule can reach. The move is deliberate about the two things that make it safe:
+        //   - `adoptNode()` moves the node itself (no clone), so the embedded <browser>, its own document, the lease,
+        //     the MutationObserver and every listener stay on the same nodes. This module deliberately never reparents
+        //     the browser (`watchControls()`'s own comment), and nothing here does: the CARD travels, the browser stays
+        //     inside it.
+        //   - the place it came from is remembered, and leaving the big view puts it back exactly where it was, so the
+        //     small card is still the sidebar's card.
+        // A popover already lives in the top layer, so when the card is one the adoption is skipped entirely: a
+        // top-layer element is not clipped, and moving it would be a DOM write for nothing.
+        let watchCardHome = null;
+        function queueBigHost() {
+          let host = document.getElementById('zentral-video-big-host');
+          if (host) return host;
+          host = document.createElement('div');
+          host.id = 'zentral-video-big-host';
+          // No layout of its own: the card is `position:fixed` with its own z-index, so this element must not be a
+          // containing block, a clip, or a flex parent.
+          host.style.cssText = 'display:contents';
+          (document.documentElement || document.body)?.append(host);
+          return host;
+        }
+        // A card that is ACTUALLY in the top layer needs no adoption. The test is `:popover-open`, not the attribute:
+        // `queueTopLayer()` sets `popover="manual"` even when `showPopover` is missing or refused (that is deliberate --
+        // the attribute alone places an element in Zen), so the attribute says "asked", not "rendered". Using the
+        // attribute here would have skipped the adoption in exactly the case that needs it, and the module's own test
+        // for the fallback path caught that: the card stayed in the hidden sidebar and the report came back.
+        function queueBigCarriesPopover(card) {
+          if (!card || typeof card.matches !== 'function') return false;
+          try { return !!card.matches(':popover-open'); } catch (_) { return false; }
+        }
+        function queueBigAdopt() {
+          const card = watchCard;
+          if (!card || !card.parentNode) return false;
+          if (queueBigCarriesPopover(card)) return false;
+          if (card.parentNode.id === 'zentral-video-big-host') return false;
+          const host = queueBigHost();
+          if (!host || host.contains?.(card)) return false;
+          watchCardHome = { parent: card.parentNode, next: card.nextSibling || null };
+          const moved = typeof host.appendChild === 'function'
+            ? (() => { try { host.appendChild(card); return true; } catch (_) { return false; } })()
+            : false;
+          if (!moved) { watchCardHome = null; return false; }
+          return true;
+        }
+        function queueBigReturn() {
+          const card = watchCard, home = watchCardHome;
+          if (!card || !home) return false;
+          watchCardHome = null;
+          // The sidebar may have rebuilt itself while the card was away: a stale parent means "put it back where the
+          // small card belongs", not "drop it". `box` is the anchor the sidebar mount uses.
+          const parent = home.parent?.isConnected ? home.parent : (box?.parentNode || null);
+          if (!parent) return false;
+          const next = home.next?.isConnected && home.next.parentNode === parent ? home.next : null;
+          try { parent.insertBefore(card, next); return true; } catch (_) { return false; }
+        }
         function queueTopLayer(on) {
           const card = watchCard;
           if (!card) return false;
@@ -6166,6 +6230,9 @@
           // VQ-3b.1: the surface enters the top layer WITH the big view, and leaves with it. Before the geometry code,
           // so the window is measured and placed in the context it will be drawn in.
           setQueueTopLayer(big);
+          // 16.11: and it leaves the sidebar's subtree, which the top layer cannot do for it. Skipped when the card is
+          // already a popover (the top layer is enough there) and undone on every path back down.
+          if (big) { try { queueBigAdopt(); } catch (_) {} } else { try { queueBigReturn(); } catch (_) {} }
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
           if (big) {

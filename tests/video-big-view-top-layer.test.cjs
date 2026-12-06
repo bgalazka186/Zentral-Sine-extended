@@ -40,6 +40,105 @@ function slice(from, to) {
 }
 
 // The card's own top-layer helpers, plus setQueueBig, in one context: the helpers are what setQueueBig calls.
+/* 16.11 (owner: "big video embeded is only visible when zen sidebar is visible"): a DOM where the sidebar can be
+ * HIDDEN, so "the enlarged card is adopted by a host outside it" is an assertion about parents, not about source text.
+ * `display` is a plain property here and `visible()` walks the parent chain the way a renderer would: an element with a
+ * `display:none` ancestor is not rendered, whatever its own attributes say -- which is the whole bug: the top layer
+ * does not rescue a card whose ancestor is not rendered. */
+function documentWorld({ popover = true, sidebarHidden = true } = {}) {
+  const make = (tag, id = "") => ({
+    tagName: tag.toUpperCase(), id, children: [], parentNode: null, isConnected: true, style: { cssText: "" },
+    _display: "",
+    get display() { return this._display; },
+    set display(v) { this._display = String(v); },
+    get nextSibling() {
+      const siblings = this.parentNode?.children || [];
+      const at = siblings.indexOf(this);
+      return at < 0 ? null : siblings[at + 1] || null;
+    },
+    appendChild(child) { child.remove?.(); this.children.push(child); child.parentNode = this; child.isConnected = true; return child; },
+    insertBefore(child, before) {
+      child.remove?.();
+      const at = before ? this.children.indexOf(before) : -1;
+      if (at < 0) this.children.push(child); else this.children.splice(at, 0, child);
+      child.parentNode = this; child.isConnected = true; return child;
+    },
+    append(...nodes) { for (const node of nodes) this.appendChild(node); },
+    remove() {
+      const at = this.parentNode?.children.indexOf(this) ?? -1;
+      if (at >= 0) this.parentNode.children.splice(at, 1);
+      this.parentNode = null; this.isConnected = false; return this;
+    },
+    contains(node) { for (let n = node; n; n = n.parentNode) if (n === this) return true; return false; },
+    get nextSiblingValue() { return this.nextSibling; },
+    // What a renderer would decide: this element and every ancestor must be laid out.
+    visible() { for (let n = this; n; n = n.parentNode) if (n._display === "none") return false; return true; },
+  });
+  const html = make("html");
+  const sidebar = make("div", "navigator-toolbox");
+  sidebar._display = sidebarHidden ? "none" : "";
+  const box = make("div", "zentral-video-preview");
+  const browser = make("browser", "zentral-video-browser");
+  const card = make("section", "zentral-video-watch-queue");
+  const attrs = new Map();
+  Object.assign(card, {
+    attrs,
+    setAttribute(n, v) { attrs.set(n, String(v)); },
+    getAttribute(n) { return attrs.has(n) ? attrs.get(n) : null; },
+    hasAttribute(n) { return attrs.has(n); },
+    toggleAttribute(n, on) { if (on) attrs.set(n, ""); else attrs.delete(n); },
+    removeAttribute(n) { attrs.delete(n); },
+    matches(sel) { return sel === ":popover-open" ? !!this._pop : false; },
+    focus() {},
+    _pop: false,
+    showPopover() { this._pop = true; this.popoverShown = (this.popoverShown || 0) + 1; },
+    hidePopover() { this._pop = false; this.popoverHidden = (this.popoverHidden || 0) + 1; },
+  });
+  html.appendChild(sidebar);
+  sidebar.appendChild(box);
+  box.appendChild(card);
+  card.appendChild(browser);
+  if (!popover) { delete card.showPopover; delete card.hidePopover; }
+
+  const ids = new Map([["navigator-toolbox", sidebar], ["zentral-video-preview", box], ["zentral-video-watch-queue", card]]);
+  const created = [];
+  // A real `getElementById` sees nodes created later too -- the host is created once and found again, so this fixture
+  // has to search rather than answer from a fixed map, or it would report a new host on every call.
+  const walk = (node, id, out) => {
+    for (const child of node.children || []) {
+      if (child.id === id) out.push(child);
+      walk(child, id, out);
+    }
+    return out;
+  };
+  const document = {
+    documentElement: html,
+    body: null,
+    getElementById: (id) => ids.get(id) || walk(html, id, [])[0] || null,
+    createElement: (tag) => {
+      const node = make(tag);
+      created.push(node);
+      return node;
+    },
+  };
+  const warnings = [];
+  const scope = {
+    watchCard: card, box, document,
+    disposed: false,
+    console: { warn: (...a) => warnings.push(a.join(" ")), log() {} },
+    t: (s) => s,
+    watchBrowser: browser,
+    watchControls: () => {},
+    enterBigPreview: () => false,
+    leaveBigPreview: () => false,
+    queueBigRestore() {}, applyQueueBigRect() {}, applyQueueZoom() {},
+    syncBigAvailability() {},
+    playQueue: { close() {} },
+    setTimeout, clearTimeout, JSON, Math, String, Number, Object,
+  };
+  return { card, browser, box, sidebar, html, document, created, warnings, scope };
+}
+
 function world({ popover = true } = {}) {
   const helpers = slice("        // VQ-3b.1", "        function setQueueBig(on) {");
   // Anchored at the next top-level function, not at a comment: a comment added above setQueueBig moved the end once
@@ -78,6 +177,107 @@ function world({ popover = true } = {}) {
     helpers + "\n" + setBig + "\n({ setQueueBig, queueTopLayer, setQueueTopLayer })", scope);
   return { api, card, warnings };
 }
+
+test("16.11 (owner: 'big video embeded is only visible when zen sidebar is visible'): the enlarged card leaves the sidebar's subtree and comes back", () => {
+  // THE BUG, STATED AS A MEASUREMENT. The card is built by `playWatch()` with `box.after(watchCard)` -- inside the Zen
+  // sidebar. Collapse the sidebar and an ancestor is `display:none`; the card is then not rendered, and the top layer
+  // cannot help, because a promoted element whose ancestor is not rendered is still not rendered. So the fix is a
+  // parent, not a property: while the card is big it is adopted by a host that is a direct child of `<html>`.
+  const d = documentWorld({ popover: false, sidebarHidden: true });
+  assert.equal(d.card.visible(), false, "the fixture starts in the owner's state: the sidebar is collapsed");
+  assert.equal(d.card.parentNode, d.box, "and the card is inside it");
+
+  const api = vm.runInNewContext(
+    slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
+      slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
+      "\n({ setQueueBig, queueBigAdopt, queueBigReturn, queueBigHost })",
+    d.scope,
+  );
+  const result = api.setQueueBig(true);
+  assert.equal(result, true, "setQueueBig(true) succeeded");
+  assert.equal(typeof api.queueBigHost, "function");
+  assert.notEqual(d.card.parentNode, d.box, "the card left the sidebar subtree (parent is " + (d.card.parentNode && (d.card.parentNode.id || d.card.parentNode.tagName)) + ")");
+  assert.equal(d.card.parentNode.id, "zentral-video-big-host", "it is in the big-view host");
+  assert.equal(d.card.parentNode.parentNode, d.html, "and that host is a direct child of <html>");
+  assert.equal(d.card.visible(), true, "so the big picture is visible with the sidebar collapsed -- the report");
+  assert.equal(d.browser.parentNode, d.card, "the picture itself was MOVED WITH the card, never cloned or reparented");
+
+  // The small card has to be the sidebar's card again, in the same place: the return remembers the position.
+  assert.equal(api.setQueueBig(false), true);
+  assert.equal(d.card.parentNode, d.box, "leaving the big view puts the card back in the sidebar");
+  assert.equal(d.box.children.includes(d.card), true);
+
+  // The host is created once and reused: a second enlarge must not add a second host to <html>.
+  api.setQueueBig(true);
+  api.setQueueBig(false);
+  api.setQueueBig(true);
+  const hosts = d.html.children.filter((n) => n.id === "zentral-video-big-host");
+  assert.equal(hosts.length, 1, "one host, reused: " + hosts.length);
+
+  // A popover is already in the top layer, so nothing is moved for it -- the adoption is skipped, not doubled up.
+  const pop = documentWorld({ popover: true, sidebarHidden: true });
+  pop.card._pop = true;   // `setQueueBig` calls `showPopover()`, but the guard reads `:popover-open` BEFORE that call
+
+  const popApi = vm.runInNewContext(
+    slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
+      slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
+      "\n({ setQueueBig })",
+    pop.scope,
+  );
+  popApi.setQueueBig(true);
+  assert.equal(pop.card._pop, true, "the fixture is genuinely open as a popover");
+  assert.equal(pop.card.parentNode, pop.box, "a card already in the top layer is not moved: the top layer is not clipped by a parent");
+
+  // The trap this test exists for: `queueTopLayer()` sets `popover="manual"` even when `showPopover` is missing or
+  // refused, so the ATTRIBUTE means "asked", not "rendered". Keying the adoption off it left the card inside the hidden
+  // sidebar in exactly the build that has no popover API -- the report, unchanged. The guard must read `:popover-open`.
+  const asked = documentWorld({ popover: false, sidebarHidden: true });
+  asked.card.setAttribute("popover", "manual");
+  const askedApi = vm.runInNewContext(
+    slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
+      slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
+      "\n({ setQueueBig })",
+    asked.scope,
+  );
+  askedApi.setQueueBig(true);
+  assert.equal(asked.card.parentNode.id, "zentral-video-big-host",
+    "an attribute without an open popover is not the top layer, so the card is still adopted");
+
+  // And a home that vanished while the card was away must not strand it: the fallback is the sidebar anchor.
+  const gone = documentWorld({ popover: false, sidebarHidden: true });
+  const goneApi = vm.runInNewContext(
+    slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
+      slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
+      "\n({ setQueueBig })",
+    gone.scope,
+  );
+  goneApi.setQueueBig(true);
+  gone.box.isConnected = false;
+  goneApi.setQueueBig(false);
+  assert.equal(gone.card.isConnected, true, "the card is never dropped: it comes back to the anchor that exists");
+});
+
+test("16.11: the host has no layout of its own, so the card's own fixed geometry still owns the window", () => {
+  const d = documentWorld({ popover: false, sidebarHidden: true });
+  const api = vm.runInNewContext(
+    slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
+      slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
+      "\n({ setQueueBig })",
+    d.scope,
+  );
+  api.setQueueBig(true);
+  const host = d.card.parentNode;
+  // `display: contents` is the requirement: a block/flex/inline-block host would become the card's containing block and
+  // a clip/flex parent, which is the family of bugs VQ-3b.1 removed. Asserted on the host, not on a stylesheet, because
+  // the host is created in script.
+  assert.match(host.style.cssText, /display:\s*contents/, "the host is display:contents: " + host.style.cssText);
+  assert.doesNotMatch(host.style.cssText, /overflow|transform|filter|opacity|position/, "and it adds no box of its own");
+  // The stylesheet must not hand the big card back to a sidebar rule either: the enlarged card's rules are all keyed on
+  // the card's own attributes, never on an ancestor.
+  const sidebarKeyed = [...css.matchAll(/#zentral-video-watch-queue\[data-enlarged\][^{]*\{([^}]*)\}/g)]
+    .filter((m) => /#navigator-toolbox|#sidebar-box|#vertical-tabs|zen-sidebar/.test(m[0]));
+  assert.deepEqual(sidebarKeyed.map((m) => m[0]), [], "no enlarged-card rule is scoped to a sidebar ancestor");
+});
 
 test("VQ-3b.1: enlarging the card puts its surface in the top layer; leaving takes it out", () => {
   const w = world();

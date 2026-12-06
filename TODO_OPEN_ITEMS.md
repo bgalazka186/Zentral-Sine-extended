@@ -3015,7 +3015,7 @@ reverse bug, and the one the actor comment warns about).
 **Why it goes here and not into VQ-1.20:** VQ-1.20 is provider *error* classification; this is a policy interaction
 with the queue's own advance. It is a video bug in a shipped path, so it runs before 16.8/16.5/16.9.
 
-### 16.11 The big embedded video is only visible while the Zen sidebar is visible (owner report, 2026-12-06)
+### 16.11 The big embedded video is only visible while the Zen sidebar is visible (owner report, 2026-12-06) — DONE
 
 **The owner's words:** *"big video embeded is only visible when zen sidebar is visible"*.
 
@@ -3044,6 +3044,24 @@ VQ-3b.1's own conclusion.
 fixture whose anchor has `display:none` on an ancestor: the enlarged card must be reachable (parent is the document
 root, or a visible anchor), and the small card must still be refused when there is genuinely no sidebar. Red today:
 `mount()` returns early and `deps.box.parentNode` stays null.
+
+**16.11 is done (this run), and the decision was (a).** The card is adopted by a host that is a direct child of `<html>`
+while it is big, and put back where it came from on the way down. Three things made it safe rather than a rewrite:
+`adoptNode()`/`appendChild` moves the **node** (no clone), so the embedded `<browser>`, its own document, the lease, the
+`MutationObserver` and every listener stay on the same objects — the module's own rule that it never reparents the
+*browser* still holds, the CARD travels and the browser travels inside it; the host is `display:contents`, so it adds no
+containing block, clip or flex parent for the fixed card to inherit; and the return remembers the parent and the next
+sibling and falls back to the sidebar anchor if the sidebar was rebuilt while the card was away, so the small card is
+never stranded.
+
+**The trap worth writing down:** the first version skipped adoption when the card "was a popover", testing the
+`popover` ATTRIBUTE. `queueTopLayer()` deliberately sets that attribute even when `showPopover` is missing or throws
+(the attribute alone places an element in Zen), so the attribute means *asked*, not *rendered* — and the guard
+therefore skipped the adoption in exactly the build that needs it. The test caught the card still parented to
+`zentral-video-preview`; the guard now reads `:popover-open`, and the file asserts both directions (an actually-open
+popover is not moved; a bare attribute still is). `tests/video-big-view-top-layer.test.cjs` is **7 passes** with a real
+parent/child DOM whose `visible()` walks the ancestor chain (`display:none` on `#navigator-toolbox` — the owner's state),
+and it is red against the old source with `queueBigAdopt is not defined`.
 
 ---
 
