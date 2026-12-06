@@ -3059,3 +3059,59 @@ feature probe already collects.
 **Test that will settle it:** no code until the probe names the phase. If the CPU is in the parent document, the
 candidate is per-frame resize work in the stage; if it is in the content process, it is the provider's own player
 being zoomed (and the answer is to stop re-fitting during the transition rather than to change the picture).
+
+---
+
+### 16.13 There is no button to leave the embedded big picture's fullscreen (owner report, 2026-12-06)
+
+**The owner's words:** *"cant exit the embeded full screen big picture with a button have to click esc key"*.
+
+**And the tree says why, in two lines that do not meet.** The queue's fullscreen control is created once, by
+`mountQueueBigGrips()` (`ZentralVideoPreview.uc.js:5885-5898`): a `⛶` button inside `.zvp-queue-bigscale`, whose click
+calls `queueFullscreen(!queueFullscreenFrom())`. The fullscreen rule then hides the furniture:
+
+```css
+#zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover) { display: none !important; }
+```
+
+That selector names the grips and the mover, not `.zvp-queue-bigscale` — so the ⛶ is not hidden by the rule. It **is**
+covered: in fullscreen the card is `inset:0; width:100vw; height:100vh` and the stage takes `flex: 1 1 auto`, so the
+picture occupies the whole window and the small toolbar row the ⛶ lives in is either pushed out of the flex column or
+sits under the picture. The button that would leave fullscreen is the first thing fullscreen makes unreachable — the
+exact complaint.
+
+**The fix is small and does not need a decision:** a fullscreen surface must keep one visible, always-on-top exit
+control that is not part of the flex flow that the picture consumes. The card already has the pattern (`queueTopLayer`
+puts it above everything); this is the same idea for a single button. It also has to survive the pointer-capture/drag
+machinery (`queueBigDrag`) and must not re-enter fullscreen when pressed twice.
+
+**Test that will settle it:** `tests/video-queue-fullscreen.test.cjs` already exists — extend it to assert that in the
+fullscreen state the exit control is (a) present, (b) not inside a subtree the fullscreen rule hides, and (c) its click
+calls the same `queueFullscreen(false)` door the Escape key uses (one path, not two).
+
+---
+
+### 16.14 Poor performance with the embedded big picture on screen (owner report, 2026-12-06)
+
+**The owner's words:** *"poor performence when embeded big picture is on screen"*, and then, separately,
+*"other sloppy ai performence issues"*.
+
+**Not merged with 16.12 or with the CPU report at the top of this file, because they measure different states.** 16.12
+is the big picture **in fullscreen**; the report at the top is the single preview's `f` in **audio only**; this is the
+big picture just **being on screen**, at its normal size.
+
+**What the tree already says about that state, and what is still unmeasured.** The big card is an embedded `<browser>`
+inside the chrome document, so every frame it paints is composited under whatever the panel/sidebar/pill CSS does to
+its ancestors (VQ-3b.1's whole reason for the top-layer promotion). Three concrete per-frame candidates are visible
+without a probe: the stage re-sizes the `<browser>` and fits the picture by **zooming the child document** rather than
+by cropping; `pictureObserver` (a `ResizeObserver`, `ZentralVideoSidebar.js:243-250`) re-arms a 100 ms settle timer on
+every delivery; and the preview's paint loop keeps its own `updatePaintTimer` running while the queue owns the slot
+unless it is explicitly suspended. Which of those pays is a measurement, not a reading.
+
+**"Sloppy AI performance issues" is recorded as a report, not as a task with an invented cause.** The honest reading is
+that several of the entries above share one shape — a writer that does not compare, a timer that keeps running while
+its surface is hidden, a fullscreen state with two owners — and each of 16.1, 16.2, 16.4, 16.11, 16.12, 16.13 and 16.14
+is one instance of that shape. The deliverable for this row is a **checklist applied to the video module**: every
+`setAttribute`/`className`/`textContent` in the big-card path compared before write; every `setInterval`/`setTimeout`
+chain either tied to a surface that is on screen or explicitly suspended; every fullscreen/elevated state with exactly
+one owner. Runs after 16.13, and its own probe is the feature-cost one already in `tools/console/`.
