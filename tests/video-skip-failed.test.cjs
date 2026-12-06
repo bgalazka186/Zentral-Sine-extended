@@ -1343,7 +1343,11 @@ test("VQ-1.13: the Notes embed keeps trying with backoff instead of giving up af
   assert.match(body, /notesClockDelay\(attempts\)/, "every miss schedules through the one ladder");
   assert.doesNotMatch(body, /attempts >= 3/, "no attempt count stops the reporter");
   assert.doesNotMatch(body, /if \(\+\+attempts >= 3\) stopped = true/, "and a failed read never ends it");
-  assert.match(body, /return \(\) => \{ stopped = true;/, "releasing the lease is what ends it");
+  // The stopper became a named function when it gained `flush` (VQ-1.32), but the rule the row states is unchanged:
+  // the ONLY thing that sets `stopped` is the release, and the release is what the caller holds.
+  assert.match(body, /const stop = \(\) => \{\s*stopped = true;/, "releasing the lease is what ends it");
+  assert.match(body, /return stop;/, "and the release path is returned, not buried");
+  assert.doesNotMatch(body, /stop\.flush = \(\) => \{[\s\S]{0,120}?stopped = true/, "the flush cannot stop the reporter");
   // At most ONE pending read: a tick that is still waiting must not be joined by another.
   assert.match(body, /if \(pending\) return;/, "a read in flight is not doubled");
   assert.match(body, /pending = true/, "and the flag is set before the read");

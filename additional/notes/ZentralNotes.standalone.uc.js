@@ -32638,13 +32638,16 @@ __zentralShim.register = function (def) {
       // count that gives up, because the cases this used to give up on (a slow start, a pre-roll ad, a minimised
       // window whose clock read is throttled) are ordinary ones, and giving up cost the note its position.
       const delays = NOTES_CLOCK_BACKOFF;
-      const tick = () => {
+      const tick = (final = false) => {
         timer = null;
         if (stopped) return;
         // One read at a time: a slow answer is not a reason to ask again in parallel.
         if (pending) return;
         const arm = () => {
-          if (stopped) return;
+          // VQ-1.32: a FINAL read never arms. `tick(true)` is the release flush, and a flush that scheduled another read
+          // would be a new timer on the way out -- the opposite of what the row asks for. The guard is here, at the only
+          // place a timer is created, because the sync `miss()` below arms before `tick`'s own `final` check can run.
+          if (stopped || final) return;
           timer = window.setTimeout(tick, delays[Math.min(attempts, delays.length - 1)]);
         };
         const miss = () => { attempts += 1; arm(); };
@@ -32654,7 +32657,10 @@ __zentralShim.register = function (def) {
         answer.then((media) => {
           pending = false;
           if (stopped) return;
-          if (!media || !Number.isFinite(media.currentTime)) { miss(); return; }
+          // VQ-1.32: the FINAL read reports and stops there. A finished video still clears its own position (the next
+          // open must start from the beginning), but a final read that answers nothing is not a miss worth retrying --
+          // the lease is on its way out.
+          if (!media || !Number.isFinite(media.currentTime)) { if (!final) miss(); return; }
           attempts = 0;
           // A finished video clears its own position, so the next open starts from the beginning
           // (the same rule the queue's transport uses for its own checkpoints).
@@ -32663,16 +32669,36 @@ __zentralShim.register = function (def) {
             last = seconds;
             try { resume.report(noteId, source, seconds); } catch (_) {}
           }
-          arm();
+          if (!final) arm();
         }, () => {
           pending = false;
           if (stopped) return;
-          miss();
+          if (!final) miss();
         });
       };
       // The first read waits one interval: the embed has just been mounted and has nothing to say yet.
       timer = window.setTimeout(tick, delays[0]);
-      return () => { stopped = true; pending = false; if (timer !== null) window.clearTimeout(timer); timer = null; };
+      // VQ-1.32: THE RELEASE FLUSHES.
+      //
+      // The loop reports on every answer whose second differs from the last, so the stored position is current to within
+      // one interval -- and the interval is what a release threw away: switch note or close the window 4 s after a write
+      // and those seconds were lost, and a watch shorter than the first 5 s delay stored nothing at all.
+      //
+      // So the stopper carries a `flush`: one immediate read through the SAME `tick`, no new timer, best effort. It is on
+      // the stopper rather than beside it because that is the one reference the caller keeps (`resume.arm(stopReporting)`),
+      // so a caller cannot hold the stopper and forget the flush. A read already in flight is not doubled -- it will
+      // report its own answer in a moment, and a second read would report the same second twice.
+      const stop = () => {
+        stopped = true; pending = false;
+        if (timer !== null) window.clearTimeout(timer);
+        timer = null;
+      };
+      stop.flush = () => {
+        if (stopped || pending) return false;
+        try { tick(true); } catch (_) { return false; }
+        return true;
+      };
+      return stop;
     }
     function mountProviderPlayer(card, title, src, provider, watchUrl, env, resume) {
       const fallback = providerLink(provider, watchUrl, env);
@@ -32691,7 +32717,13 @@ __zentralShim.register = function (def) {
       let lease, stopReporting = () => {};
       try {
         lease = window.ZentralMediaPlayer.open({ host: card, owner: "notes", src, title, startSeconds,
-          onRelease: () => { stopReporting(); env.playerSession?.released(card, poster); },
+          onRelease: () => {
+            // VQ-1.32: the last read BEFORE the reporter stops -- a stopped reporter cannot read, and this is the only
+            // moment the position is still knowable. Best effort: a player that has already gone says nothing.
+            try { stopReporting?.flush?.(); } catch (_) {}
+            stopReporting();
+            env.playerSession?.released(card, poster);
+          },
         }, Services);
         poster.remove();
         card.append(fallback);

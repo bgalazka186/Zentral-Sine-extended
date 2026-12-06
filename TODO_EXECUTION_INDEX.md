@@ -71,8 +71,8 @@ press on the card's own frame takes ownership; `c)` losing focus gives it back.
 left of it: the Boost and Notes title-card listeners still run per event. *Needs:* nothing; it is the harness from 1.33
 applied twice more.
 
-**VQ-1.32 — unflushed position on release.** The Notes reporter writes every 5 s and a release can drop the last seconds.
-*Small, self-contained, and it closes a data-loss class.*
+**VQ-1.32 — unflushed position on release.** Done 2026-12-03: `stop.flush()` on the stopper the caller already holds,
+called by `onRelease` before it stops — one read, no new timer. **VQ-1.29** and **VQ-1.20** are what the phase has left.
 
 **VQ-1.31 — `playSiteGroup` silently skips pinned and essential tabs.** Silent, so it reads as "the group is incomplete".
 *Split:* `a)` include them by reading their URL from SessionStore (**VQ-4.7 does the same read — do 4.7 first and reuse
@@ -193,7 +193,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 61 of 138 done, 77 open — 76 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 62 of 138 done, 76 open — 75 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
@@ -201,6 +201,6 @@ on it.
   `- **` or heading — and `tests/todo-execution-index.test.cjs` now performs it and compares the result against these
   numbers, so a wrong count fails a test instead of being repeated in prose. (A line-based parser I wrote first also merged
   nine rows, because `- **VQ-3**` matched the `VQ-3.6` heading's split remainder.)
-- Open by phase: 1 → 6, 3 → 5, 4 → 9, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
+- Open by phase: 1 → 5, 3 → 5, 4 → 9, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
 - **§16: 8 whole + 3 partly** — 16.12's probe half, 16.14's items 2–3, 16.9's `L*`/`B1–B6`. 16.6 refused by the owner.
 - **OW-155 / OW-156 / OW-157: all three delivered**, with OW-155's second half being the Tier 0 paste.

@@ -784,6 +784,24 @@ VQ task below and before any restructure work.
 - **VQ-1.32** [ME] Unflushed position on release. The Notes embed reporter writes a position every 5 s, and a release
   (queue start, close, navigation) drops the last interval. Flush one final read in `onRelease` through the same
   reporter, best effort, no new timer. Test with a fake lease. See also VQ-1.13.
+  [done 2026-12-03] The loss was the whole interval, not a rounding error: switch note or close 4 s after a write and
+  those seconds were gone, and a watch shorter than the first 5 s delay stored nothing at all. `startResumeReporting`
+  now returns a named `stop` carrying `stop.flush()`, and `onRelease` calls `stopReporting?.flush?.()` **before**
+  `stopReporting()` — a stopped reporter cannot read, and release is the last moment the position is knowable.
+  Three things the test forced, each found by a failing check rather than by reading the code:
+  (a) **`arm()` is the guard, not `tick`'s tail.** "No new timer" cannot be checked where I first put it: the sync
+  `miss()` path arms *before* `tick(true)` returns, so a final read on a player that answers nothing scheduled a 5 s
+  retry on the way out. The guard went to the one place a timer is created (`if (stopped || final) return;`).
+  (b) **A final read does not miss.** A retry with no timer would be a dangling counter, so `final` also skips `miss()`;
+  a final read that answers nothing stores nothing and says nothing, which is what "best effort" means.
+  (c) **`flush()` reports "did I try", not "did the player answer".** The read is a promise, so a synchronous `true`
+  cannot mean the player answered. It returns `false` only for a stopped reporter or a read already in flight — in
+  which case it does nothing, because that read will report its own answer and a second would store the same second
+  twice. No logging: a release is not a place to shout.
+  `tests/notes-resume-flush.test.cjs` (6 checks) lifts the reporter into a fake clock; **0 of 6 pass without the
+  change**, 6 of 6 with it. The `video-skip-failed` check that asserted the old `return () => { stopped = true;` shape
+  was updated to the named-stopper rule it was really stating, and gained a check that the flush cannot stop the
+  reporter.
 
 **All three in `tests/media-resume-contract.test.cjs` (6 passes)**, which boots the real loader with a fake clock:
 surface switch resumes at 300; two videos keep two positions; a Twitch VOD resumes with `time=0h8m20s`; a live channel

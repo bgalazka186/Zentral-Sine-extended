@@ -130,7 +130,22 @@ test("B3: remembering off still returns nothing, even with a saved value present
 test("B3: start() honours startIndex, clamped to the list it actually kept", () => {
   // Saving and loading the position is worthless if the one door that re-opens the queue still starts at 0. The slice is
   // the real start() body, driven through the same `{ restored: true }` shape `queueRememberRestore()` passes.
-  const body = source.slice(source.indexOf("          start(items) {"), source.indexOf("          // VQ-2.9: add to the queue you are watching"));
+  // Brace-matched end of `start(items)`, NOT the next comment marker. The marker-based slice was fine until VQ-1.24 added
+  // `noteQueueNotice(...)` to the body: the slice still ran to the same place, but the lifted text now referenced a
+  // helper it had never included, and the test died with `noteQueueNotice is not defined` -- a red test that said
+  // nothing about the position rule it exists to check. A brace match ends at the closing brace of the method itself,
+  // whatever the body grows to.
+  const body = (() => {
+    const at = source.indexOf("          start(items) {");
+    assert.ok(at > 0, "the queue still has a start(items) door");
+    let depth = 0, end = -1;
+    for (let i = source.indexOf("{", at); i < source.length; i += 1) {
+      if (source[i] === "{") depth += 1;
+      else if (source[i] === "}") { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+    }
+    assert.ok(end > at, "and that door has a closing brace");
+    return source.slice(at, end);
+  })();
   const played = [];
   const scope = {
     disposed: false, window: { ZentralMediaPlayer: {} }, watchCard: {}, watchItems: [{}, {}], watchIndex: 0,
@@ -146,10 +161,13 @@ test("B3: start() honours startIndex, clamped to the list it actually kept", () 
     watchHistory: [], queueSource: {}, originNoteId: "", listRevision: 0, queueRemembered: null,
     URL, Math, Number, String, Array, Object,
   };
-  // The slice stops before `add()`, so its last characters are `},` -- the closing brace of the method plus the object
-  // literal's comma. Trimmed to the brace so the lifted text is one function, then exported by name.
-  const fnText = body.replace(/^\s*start\(items\) \{/, "function start(items) {").replace(/\},?\s*$/, "}");
-  const api = vm.runInNewContext(fnText + "\n({ start })", scope);
+  // The body now ends exactly at the method's closing brace, so only the head needs turning into a declaration.
+  const fnText = body.replace(/^\s*start\(items\) \{/, "function start(items) {");
+  // VQ-1.24 put the note's "cannot be played" sentence inside `start()`, so the lifted method needs that helper. It is
+  // lifted from the source rather than stubbed, so the test keeps running real code and a rename breaks it loudly.
+  const notice = functionBody("noteQueueNotice");
+  scope.canonicalMediaKey = (url) => String(url);
+  const api = vm.runInNewContext(notice + "\n" + fnText + "\n({ start })", scope);
   api.start([{ url: "https://youtu.be/aaaaaaaaaaa" }, { url: "https://youtu.be/bbbbbbbbbbb" }],
     { autoplay: false, restored: true, startIndex: 1 });
   assert.deepEqual(played, [1], "the restored position is the one that opens");
