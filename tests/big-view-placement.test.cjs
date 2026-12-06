@@ -215,6 +215,43 @@ let rect = api.queueBigDefaultRect();
   console.log('ok - a window resize is one frame of placement, and it does not restart the picture');
 }
 
+// ---- 2c. 16.12: entering the card's fullscreen is not a resize of a placed window -----------
+// Owner: "big video embeded in fullscreen is verry verry laggy". Three things ran on the one native switch:
+//   1. `queueBigClamp` -> `applyQueueBigRect()`, which re-reads the layout and writes four custom properties that
+//      resize the `<browser>` -- while the card is 100vw/100vh and its own CSS `!important` already owns every one of
+//      those values;
+//   2. `ZentralVideoEnlarge`'s `sizemodechange` listener, whose `windowResize()` sets `data-window-resizing` and, 160 ms
+//      later, calls `apply()` on the CLONE -- a surface that is not on screen when a queue card is what entered
+//      fullscreen (the clone may not even exist);
+//   3. the queue's own CSS-switch path, which is the one that is actually needed.
+// Only (3) should remain. A fullscreen card has no placement to keep: entering remembers the rect and drops
+// `data-big-moved`, and leaving restores it, so any write here is a reflow of the picture mid-transition.
+{
+  const now = card.slice(card.indexOf('function queueBigClampNow()'), card.indexOf('function queueBigClamp()'));
+  assert.ok(now.indexOf('function queueBigClampNow()') >= 0, 'the clamp pass is where this test expects it');
+  assert.match(now, /hasAttribute\('data-enlarged-fullscreen'\)/,
+    'the clamp stands down while the card is fullscreen (16.12)');
+  const standDown = now.slice(now.indexOf("hasAttribute('data-enlarged-fullscreen')"), now.indexOf("hasAttribute('data-enlarged-fullscreen')") + 260);
+  assert.match(standDown, /return false/, 'and it returns without placing anything');
+
+  // The clone's resize listener must know the queue owns the surface. It is mounted with no way to ask today, so the
+  // requirement is that the controller asks: either through `deps` or through the card on screen.
+  const enlarge = fs.readFileSync(path.join(root, 'additional/video/controllers/ZentralVideoEnlarge.js'), 'utf8');
+  const resizeAt = enlarge.indexOf('listen(window, "sizemodechange"');
+  assert.ok(resizeAt > 0, 'the clone listens to the native fullscreen switch');
+  const resize = enlarge.slice(resizeAt, resizeAt + 900);
+  assert.match(resize, /queueOwnsThisSwitch\(\)/,
+    'and asks whether the QUEUE card is the surface that switched, not just whether the clone is open');
+  assert.match(resize, /else if \(opened && !queueOwnsThisSwitch\(\)\) windowResize\(\)/,
+    'skipping its own reflow (and its 160 ms apply()) in that case: ' + resize);
+  const predicate = enlarge.slice(enlarge.indexOf('function queueOwnsThisSwitch()'),
+    enlarge.indexOf('function close()', enlarge.indexOf('function queueOwnsThisSwitch()')));
+  assert.match(predicate, /getElementById\("zentral-video-watch-queue"\)/,
+    'it reads the queue card itself, not a new dependency that could drift from it');
+  assert.match(predicate, /data-enlarged-fullscreen/);
+  console.log('ok - 16.12: the native fullscreen switch is one CSS state, not three reflows');
+}
+
 // ---- 3. the placement is derived, so a resize re-derives it --------------------------------
 {
   const at = card.slice(card.indexOf('function queueBigClampNow()'), card.indexOf('function queueBigClamp()'));

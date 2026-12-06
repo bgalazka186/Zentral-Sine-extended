@@ -3114,6 +3114,26 @@ feature probe already collects.
 candidate is per-frame resize work in the stage; if it is in the content process, it is the provider's own player
 being zoomed (and the answer is to stop re-fitting during the transition rather than to change the picture).
 
+**16.12 is partly done (this run): the honest half, with the probe half still open.** Two reflows on the way into
+fullscreen were provable from the tree without a profile, and both are gone:
+
+1. `queueBigClampNow()` ran on every native resize, including the one that entering fullscreen causes — re-reading the
+   card's layout and writing the four `--zvp-big-*` custom properties that size the `<browser>`, for a card whose
+   fullscreen rule is `100vw/100vh ... !important` and which has already dropped `data-big-moved`. There is nothing to
+   correct there (the placement is kept in `_zvpFsPlacement` and restored on exit), so every one of those writes was a
+   reflow of the picture mid-transition. The pass now stands down while `data-enlarged-fullscreen` is set and resumes on
+   the way out.
+2. `ZentralVideoEnlarge`'s `sizemodechange` listener answered the *queue card's* fullscreen as if it were the clone's:
+   it set `data-window-resizing` and, 160 ms later, called `apply()` — which sizes the clone's own box and asks
+   `onLayout()` for a capture pass — for a surface that was not on screen (and may not exist). It now asks
+   `queueOwnsThisSwitch()`, read from the two cards' own attributes rather than a new dependency that could drift.
+
+**Still open, and it needs the instrument, not another guess:** whether the remaining lag is the parent document or the
+provider's player being re-fitted at fullscreen size. `tools/console/fullscreen-cost.js` is the probe; its three phases
+must be run with the QUEUE card (not the clone) entering fullscreen, and the answer decides between "stop re-fitting
+during the transition" (content process) and "the stage's per-frame resize work" (parent). The row is not marked done
+on the strength of two removals.
+
 ---
 
 ### 16.13 There is no button to leave the embedded big picture's fullscreen (owner report, 2026-12-06) — DONE

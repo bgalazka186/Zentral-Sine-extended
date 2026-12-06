@@ -3046,6 +3046,18 @@ const __zentralEmbeddedLoader = (function () {
           onWindowResize?.(false);
         }, 160);
       }
+      // 16.12: "is the surface that just switched the QUEUE's card, not this clone?". Read from the DOM rather than
+      // from a new dependency: the queue card marks itself `data-enlarged-fullscreen` (VQ-3b.3/16.13), and it is the
+      // only other surface in this window that can put the window into fullscreen.
+      function queueOwnsThisSwitch() {
+        try {
+          if (box?.hasAttribute?.("data-enlarged-fullscreen")) return false;   // the clone itself: it owns the switch
+          return !!document.getElementById("zentral-video-watch-queue")
+            ?.hasAttribute?.("data-enlarged-fullscreen");
+        } catch (_) {
+          return false;
+        }
+      }
       function close() {
         if (!opened) return;
         playerInput?.cancel?.();
@@ -3528,7 +3540,13 @@ const __zentralEmbeddedLoader = (function () {
           listen(window, "resize", windowResize);
           listen(window, "sizemodechange", () => {
             if (fullscreen && !window.fullScreen) exitFullscreen();
-            else if (opened) windowResize();
+            // 16.12 (owner: "big video embeded in fullscreen is verry verry laggy"). The native fullscreen switch is a
+            // `sizemodechange` for the whole window, so this listener fired when the QUEUE's big card went fullscreen
+            // too -- a surface the clone is not: the clone would mark `data-window-resizing` and, 160 ms later, call
+            // `apply()`, which sizes its own box and asks `onLayout()` for a capture pass. That is a second reflow of
+            // the same frame for a picture nobody is looking at, and the queue's card already carries its own
+            // fullscreen rule. The clone only answers when the switch is about the clone.
+            else if (opened && !queueOwnsThisSwitch()) windowResize();
           });
         },
         sync() {
@@ -14012,6 +14030,13 @@ __zentralShim.register = function (def) {
           queueBigClampTick = null;
           const card = watchCard;
           if (!card || !card.hasAttribute('data-enlarged')) return false;
+          // 16.12 (owner: "big video embeded in fullscreen is verry verry laggy"). Entering fullscreen IS a native
+          // resize, so this pass used to run on it -- re-reading the card's layout and writing the four custom properties
+          // that size the <browser>, for a card whose fullscreen CSS is `100vw/100vh` with `!important` and which has
+          // already dropped `data-big-moved`. The placement is not lost while fullscreen lasts (the enter path keeps it
+          // in `_zvpFsPlacement`), so there is nothing here to correct and every write is a reflow of the picture in the
+          // middle of its own transition. The pass resumes on the way out, when the placement is back.
+          if (card.hasAttribute('data-enlarged-fullscreen')) return false;
           // The default placement is a function of the viewport, so a resize re-derives it; a
           // placed one is clamped. Both go through the same pass.
           if (!queueBigRect) { applyQueueBigRect(); return true; }
