@@ -3106,7 +3106,12 @@ sibling of the stage (`order: 0`, so the picture's flex growth cannot cover it),
 head on screen as a quiet 6 px overlay line with one 22 px `⤡` at full strength — not hover-only, which would restate
 the complaint. `queueExitFullscreen()` is the click, i.e. the identical door Escape uses, so there is still one exit
 path; a new `syncQueueFullscreenState()` reads `queueFullscreenFrom()` (no local flag), writes only on change (§16.1's
-rule), and is called from every door that switches the state: the ⛶, `f`, Escape, and leaving the big view.
+rule), and is driven from **one** place — `queueFullscreen()`, the function every door (⛶, `f`, Escape, the head
+button, leaving the big view) ends up in, refreshed only when the call actually changed the state. The first cut wired
+it at each call site instead, and `tests/big-view-paths.test.cjs` caught it as a 766-character gap between
+`event.key === "Escape"` and `setQueueBig(false)` against a 700-character bound (the untouched file measures 722, so 44
+extra characters was all it took to hide a working Escape behind a red test). Wiring it once inside the state machine
+means that bound did not have to move at all.
 `tests/video-queue-fullscreen.test.cjs` is **9 passes** (the 8 that were there plus the new case) and red against the
 old source with *"the exit control is built into the head"*. One existing assertion did its job mid-change: the
 "leaving the big view leaves fullscreen first" order check failed when the new sync call was first inlined onto the same
