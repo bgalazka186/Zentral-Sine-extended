@@ -252,6 +252,14 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 **Other related work:** Keep §4.2–4.4 together as one Little Zen validation pass (capture → JS gate → CSS check). Combine §1.5 experiments with the §1.6 performance probe so a change is judged against the same baseline. Keep unrelated Notes export and translation work separate. After the queue, resume the remaining performance, compatibility, Notes and translation items.
 
 ---------------------------------------------------------------------------------------------------------------------------
+## Read this first: the order the open work is done in
+
+`TODO_EXECUTION_INDEX.md` holds the execution order for everything still open in this file — bugs first, then the rows
+others depend on, then the rows that protect future work, then user experience, with every blocked row naming what
+unblocks it and every `[WAITING FOR TEST RESULT]` paste kept out of the plan. **The rows below are unchanged and keep their
+ids**; that file is an index over them, not a replacement. Its counts are checked against this file by
+`tests/todo-execution-index.test.cjs`.
+
 ## Next up: VQ, video queue: embedded video and playlist hardening (owner request 2026-12-05)
 
 **Status: nothing in this section is implemented.** It is a plan, written by the owner, kept verbatim in order and with
@@ -1092,7 +1100,7 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   shown only while a next entry exists (the last item shows no line at all, not an empty one); CSS truncates it with
   ellipsis so a 160-character title cannot grow the card. `tests/video-skip-failed.test.cjs` covers the three cases
   (next / last / empty) and the CSS, red when the glyph is dropped.
-- **VQ-6.15** [OWNER 2026-12-06] [ME] **The controls row is cluttered.** After VQ-6.1/6.2/6.4/6.5/6.9/6.10/6.11 the second
+- **VQ-6.15** [done 2026-12-06] [OWNER 2026-12-06] [ME] **The controls row is cluttered.** After VQ-6.1/6.2/6.4/6.5/6.9/6.10/6.11 the second
   row holds too many 26 px targets for a 175 px sidebar. The rare ones move behind one **⋯ "more"** button that expands
   them in place (no new card, no popup window): the YouTube-chrome toggle (⚙ "elementy sterujące YouTube"), repeat
   (⟲, "powtarzanie włączone"), copy as URLs (⛓), copy as Markdown (⧉). Everything used while watching stays on the
@@ -1105,7 +1113,7 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   pressed while watching stayed on the bar on purpose (transport, marks, big view, audio, ＋). The bar still never wraps;
   opening the group does, on purpose, one line. `tests/video-skip-failed.test.cjs` is 17 passes; red when the group
   starts open, red when the routing sends the four to the ordinary row.
-- **VQ-6.16** [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
+- **VQ-6.16** [done 2026-12-06] [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
   like the video-preview big picture's fullscreen (VQ-3b.3/3b.4: the same element, the same exit, the same
   `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which
   press reaches which handler, and whether the big card's own fullscreen control is wired at all. Any fix needs a test
