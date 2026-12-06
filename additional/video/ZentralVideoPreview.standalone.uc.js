@@ -3942,19 +3942,39 @@ const __zentralEmbeddedLoader = (function () {
                     : 30000),
         });
       }
+      // A WRITE OF THE VALUE A NODE ALREADY CARRIES IS STILL A MUTATION. `refreshRendererOptions()` runs from
+      // `refreshSettingList()`, which the card, the settings modal and the scheduling controller all call while the
+      // settings window is open — and it used to rewrite all eight options, both pickers and three text blocks on
+      // every call. The owner's 2026-12-06 probe counted 432 `option` writes in 12 s in a resting window (36 a
+      // second) and 769 `@title`, nearly all of them this function re-asserting the same values. Each of those is a
+      // mutation record, a style invalidation and an observer wake-up, so a write must be a CHANGE.
+      function setText(node, value) {
+        const text = String(value ?? "");
+        if (node && node.textContent !== text) node.textContent = text;
+      }
+      function setProp(node, name, value) {
+        if (node && node[name] !== value) node[name] = value;
+      }
       function refreshRendererOptions() {
         const picker = document.getElementById("zs-video-preview-renderer");
         if (picker) {
           for (const option of picker.options) {
             const reason =
               option.value === "auto" ? "" : unavailableReason(option.value);
-            option.hidden = false;
-            option.disabled = !!reason;
-            option.title = reason || "Available for selected source";
+            setProp(option, "hidden", false);
+            setProp(option, "disabled", !!reason);
+            setProp(
+              option,
+              "title",
+              reason || "Available for selected source",
+            );
           }
-          picker.value = deps.rendererChoice();
-          picker.title =
-            unavailableReason(deps.rendererChoice()) || "Preview renderer";
+          setProp(picker, "value", deps.rendererChoice());
+          setProp(
+            picker,
+            "title",
+            unavailableReason(deps.rendererChoice()) || "Preview renderer",
+          );
         }
         const discoveryPicker = document.getElementById(
           "zs-video-preview-discovery",
@@ -3964,35 +3984,39 @@ const __zentralEmbeddedLoader = (function () {
             (option) => option.value === "actor",
           );
           if (actorOption) {
-            actorOption.disabled = false;
-            actorOption.title =
-              "Actor discovery; Automatic tries this after frame discovery";
+            setProp(actorOption, "disabled", false);
+            setProp(
+              actorOption,
+              "title",
+              "Actor discovery; Automatic tries this after frame discovery",
+            );
           }
-          discoveryPicker.value = deps.discoveryChoice();
+          setProp(discoveryPicker, "value", deps.discoveryChoice());
         }
         const discoveryHelp = document.getElementById(
           "zs-video-preview-discovery-help",
         );
         if (discoveryHelp)
-          discoveryHelp.hidden = deps.discoveryChoice() !== "direct";
+          setProp(discoveryHelp, "hidden", deps.discoveryChoice() !== "direct");
         const availability = document.getElementById(
           "zs-video-preview-availability",
         );
         if (availability)
-          availability.textContent = !deps.current
-            ? "Select a video to see usable modes."
-            : deps.RENDER_MODES.map((mode) => {
-                const reason = unavailableReason(mode);
-                return `${mode}: ${reason || "available"}`;
-              }).join("\n");
-        if (deps.sourceCapabilities) {
-          const eligible = deps.RENDER_MODES.filter(
-            (mode) => !unavailableReason(mode),
+          setText(
+            availability,
+            !deps.current
+              ? "Select a video to see usable modes."
+              : deps.RENDER_MODES.map((mode) => {
+                  const reason = unavailableReason(mode);
+                  return `${mode}: ${reason || "available"}`;
+                }).join("\n"),
           );
-          deps.sourceCapabilities.title =
-            "Available: " + eligible.map(deps.methodName).join(", ");
-          deps.refreshPlaybackStatus();
-        }
+        // ONE WRITER FOR THE CAPTION'S TOOLTIP, AND IT IS THE STATUS BELOW. This used to write
+        // `"Available: …"` here and then call `refreshPlaybackStatus()`, which writes the status text into the same
+        // property on the same pass — so every pass produced two different titles for one node and the probe saw a
+        // `@title` write that never settled. The available-mode list is already the `-availability` block, in full;
+        // the caption has always ended up showing the status.
+        if (deps.sourceCapabilities) deps.refreshPlaybackStatus();
       }
       function disposePlayer(browser = deps.previewBrowser) {
         if (!browser) {
@@ -6272,9 +6296,25 @@ const __zentralEmbeddedLoader = (function () {
             deps.paint();
           }, 0);
       }
+      // 16.1: rebuilding the list is the expensive half of `refreshSettingList()`. This runs from the card's own
+      // refresh, from every settings tab switch and from the scheduling controller's pause/resume, so the owner's
+      // 2026-12-06 probe saw 432 `option` writes in 12 s with nothing playing. A fresh `DocumentFragment` plus
+      // `replaceChildren` throws away and re-creates every option even when the list says exactly the same thing;
+      // the signature below is what the list would show, so an unchanged scan (a scan returns fresh objects for the
+      // same media) rebuilds nothing. The selection is still re-applied, because it can change without the list.
+      let lastOptionsSignature = "";
       function renderOptions(list) {
         if (!list) return;
         const previous = list.value;
+        const signature = deps.sources
+          .map((source) => deps.sourceKey(source) + "\u0000" + deps.sourceLabel(source))
+          .join("\u0001");
+        if (signature === lastOptionsSignature && list.options?.length) {
+          if (previous && [...list.options].some((option) => option.value === previous))
+            list.value = previous;
+          return;
+        }
+        lastOptionsSignature = signature;
         const fragment = document.createDocumentFragment();
         for (const source of deps.sources) {
           const option = document.createElement("option");
@@ -6875,6 +6915,17 @@ const __zentralEmbeddedLoader = (function () {
           if (source.data.kind === "video") deps.paint();
         }
       }
+      // 16.1/16.2: a write of the value a node already carries is still a mutation — a record, a style invalidation
+      // and an observer wake-up. The paint loop calls these status functions about ten times a second while a
+      // preview is live, and the probe counted 85 writes each of `-active-mode`, `-method-help` and
+      // `-selected-mode-only` in one resting 12 s window. Every write below compares first.
+      function setText(node, value) {
+        const text = String(value ?? "");
+        if (node && node.textContent !== text) node.textContent = text;
+      }
+      function setProp(node, name, value) {
+        if (node && node[name] !== value) node[name] = value;
+      }
       function refreshMethodStatus() {
         if (
           enlarged.isOpen() &&
@@ -6885,7 +6936,8 @@ const __zentralEmbeddedLoader = (function () {
           enlarged.close();
         const node = document.getElementById("zs-video-preview-bridges");
         if (node)
-          node.textContent =
+          setText(
+            node,
             `Build: ${deps.BUILD}\n` +
             Object.entries(deps.methodState)
               .map(([name, result]) => `${name}: ${result}`)
@@ -6919,7 +6971,8 @@ const __zentralEmbeddedLoader = (function () {
                 (report) =>
                   `${report.label}: actor ${report.actor}, frame ${report.frame}, direct ${report.direct}; using ${deps.discoveryLocks.get(report.browser) || "probing"}`,
               )
-              .join("\n");
+              .join("\n"),
+          );
       }
       function refreshPlaybackStatus() {
         if (
@@ -6953,25 +7006,28 @@ const __zentralEmbeddedLoader = (function () {
           status +
           (reason && (fallback || !deps.previewMode) ? " · " + reason : "");
         const node = document.getElementById("zs-video-preview-active-mode");
-        if (node) node.textContent = text;
+        setText(node, text);
         if (deps.sourceCapabilities) {
-          deps.sourceCapabilities.textContent =
-            deps.current?.data.kind === "video" ? text : "";
-          deps.sourceCapabilities.title = text;
+          setText(
+            deps.sourceCapabilities,
+            deps.current?.data.kind === "video" ? text : "",
+          );
+          setProp(deps.sourceCapabilities, "title", text);
         }
         const methodHelp = document.getElementById(
           "zs-video-preview-method-help",
         );
-        if (methodHelp) methodHelp.textContent = deps.methodDescription(choice);
+        setText(methodHelp, deps.methodDescription(choice));
         const force = document.getElementById(
           "zs-video-preview-selected-mode-only",
         );
         if (force) {
-          force.checked = deps.Services.prefs.getBoolPref(
-            deps.STRICT_MODE_PREF,
-            false,
+          setProp(
+            force,
+            "checked",
+            deps.Services.prefs.getBoolPref(deps.STRICT_MODE_PREF, false),
           );
-          force.disabled = choice === "auto";
+          setProp(force, "disabled", choice === "auto");
         }
         if (deps.previewModeNotice) {
           const waiting =
@@ -6979,13 +7035,17 @@ const __zentralEmbeddedLoader = (function () {
             !deps.nativePreviewDeferred() &&
             deps.current?.data.kind === "video" &&
             deps.previewMode !== choice;
-          deps.previewModeNotice.hidden = !waiting;
-          deps.previewModeNotice.style.setProperty(
-            "display",
-            waiting ? "flex" : "none",
-            "important",
-          );
-          deps.previewModeNotice.textContent = text;
+          setProp(deps.previewModeNotice, "hidden", !waiting);
+          const display = waiting ? "flex" : "none";
+          if (
+            deps.previewModeNotice.style.getPropertyValue("display") !== display
+          )
+            deps.previewModeNotice.style.setProperty(
+              "display",
+              display,
+              "important",
+            );
+          setText(deps.previewModeNotice, text);
           if (waiting && deps.canvas) {
             deps.canvas.width = 1;
             deps.canvas.height = 1;

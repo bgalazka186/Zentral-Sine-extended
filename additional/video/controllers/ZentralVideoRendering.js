@@ -142,19 +142,39 @@
                     : 30000),
         });
       }
+      // A WRITE OF THE VALUE A NODE ALREADY CARRIES IS STILL A MUTATION. `refreshRendererOptions()` runs from
+      // `refreshSettingList()`, which the card, the settings modal and the scheduling controller all call while the
+      // settings window is open — and it used to rewrite all eight options, both pickers and three text blocks on
+      // every call. The owner's 2026-12-06 probe counted 432 `option` writes in 12 s in a resting window (36 a
+      // second) and 769 `@title`, nearly all of them this function re-asserting the same values. Each of those is a
+      // mutation record, a style invalidation and an observer wake-up, so a write must be a CHANGE.
+      function setText(node, value) {
+        const text = String(value ?? "");
+        if (node && node.textContent !== text) node.textContent = text;
+      }
+      function setProp(node, name, value) {
+        if (node && node[name] !== value) node[name] = value;
+      }
       function refreshRendererOptions() {
         const picker = document.getElementById("zs-video-preview-renderer");
         if (picker) {
           for (const option of picker.options) {
             const reason =
               option.value === "auto" ? "" : unavailableReason(option.value);
-            option.hidden = false;
-            option.disabled = !!reason;
-            option.title = reason || "Available for selected source";
+            setProp(option, "hidden", false);
+            setProp(option, "disabled", !!reason);
+            setProp(
+              option,
+              "title",
+              reason || "Available for selected source",
+            );
           }
-          picker.value = deps.rendererChoice();
-          picker.title =
-            unavailableReason(deps.rendererChoice()) || "Preview renderer";
+          setProp(picker, "value", deps.rendererChoice());
+          setProp(
+            picker,
+            "title",
+            unavailableReason(deps.rendererChoice()) || "Preview renderer",
+          );
         }
         const discoveryPicker = document.getElementById(
           "zs-video-preview-discovery",
@@ -164,35 +184,39 @@
             (option) => option.value === "actor",
           );
           if (actorOption) {
-            actorOption.disabled = false;
-            actorOption.title =
-              "Actor discovery; Automatic tries this after frame discovery";
+            setProp(actorOption, "disabled", false);
+            setProp(
+              actorOption,
+              "title",
+              "Actor discovery; Automatic tries this after frame discovery",
+            );
           }
-          discoveryPicker.value = deps.discoveryChoice();
+          setProp(discoveryPicker, "value", deps.discoveryChoice());
         }
         const discoveryHelp = document.getElementById(
           "zs-video-preview-discovery-help",
         );
         if (discoveryHelp)
-          discoveryHelp.hidden = deps.discoveryChoice() !== "direct";
+          setProp(discoveryHelp, "hidden", deps.discoveryChoice() !== "direct");
         const availability = document.getElementById(
           "zs-video-preview-availability",
         );
         if (availability)
-          availability.textContent = !deps.current
-            ? "Select a video to see usable modes."
-            : deps.RENDER_MODES.map((mode) => {
-                const reason = unavailableReason(mode);
-                return `${mode}: ${reason || "available"}`;
-              }).join("\n");
-        if (deps.sourceCapabilities) {
-          const eligible = deps.RENDER_MODES.filter(
-            (mode) => !unavailableReason(mode),
+          setText(
+            availability,
+            !deps.current
+              ? "Select a video to see usable modes."
+              : deps.RENDER_MODES.map((mode) => {
+                  const reason = unavailableReason(mode);
+                  return `${mode}: ${reason || "available"}`;
+                }).join("\n"),
           );
-          deps.sourceCapabilities.title =
-            "Available: " + eligible.map(deps.methodName).join(", ");
-          deps.refreshPlaybackStatus();
-        }
+        // ONE WRITER FOR THE CAPTION'S TOOLTIP, AND IT IS THE STATUS BELOW. This used to write
+        // `"Available: …"` here and then call `refreshPlaybackStatus()`, which writes the status text into the same
+        // property on the same pass — so every pass produced two different titles for one node and the probe saw a
+        // `@title` write that never settled. The available-mode list is already the `-availability` block, in full;
+        // the caption has always ended up showing the status.
+        if (deps.sourceCapabilities) deps.refreshPlaybackStatus();
       }
       function disposePlayer(browser = deps.previewBrowser) {
         if (!browser) {

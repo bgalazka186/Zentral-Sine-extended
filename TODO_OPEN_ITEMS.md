@@ -2925,6 +2925,19 @@ not that feature's cost. It is a **repeat-write loop** that outlives suspension,
 | **16.8** | audit `G1`: the queue card can sit mostly outside the window (only a 60 px bar sliver is guaranteed) | **confirmed by arithmetic on the real code**, and it is the right-hand and bottom edges. `queueBigBounds` (`ZentralVideoPreview.uc.js:5397`) clamps `x` to `xMax = innerWidth - bar.left - minVisibleBar` (`:5414`), i.e. it keeps a **60 px run of the grip bar** on screen, not the card: at `innerWidth 1280`, `w 960`, `x = 1207` — the card spans 1207…2167, so 887 px of it (the whole picture and toolbar) is outside, with 73 px and the bar visible. Vertically `yMax = innerHeight - min(h, max(QUEUE_BIG_KEEP_Y, bar.height + margin))` (`:5418`) keeps 40 px, so the head and card top are what survive. The left and top edges are safe (`xMin` puts the bar's left end at the margin). The owner's original complaint — *"drag area on embedded big pic can get stuck outside of window"* — was fixed for the bar and not for the card | clamp the **card body** to a usable minimum (`min(w, 240) × min(h, 180)`), not the bar run; the bar rule stays as an extra invariant, checked after | `tests/big-view-placement.test.cjs` gains a case: `queueBigBounds` must return a rect whose intersection with the viewport is at least 240×180 for every corner drag, and the existing bar-run assertions must still pass |
 | **16.9** | audit `L1/L2/L3/L5/L6` (layout-driven drag, shadow repaint, per-frame queue resize, timers during drag, unfiltered capture `scroll`) and `B1/B2/B3/B5/B6/B8` | **not verified.** `B4` (`{...KeyboardEvent}` kills peek) is false in the tree; `B8` (dead `.zvp-queue-back`/`.zvp-tools`) is a stale-selector cleanup at most; the rest need a live profile, and the probe numbers they would explain are the ones 16.1–16.4 already explain | measurements only, after 16.1–16.4 land (an unmeasured drag rewrite is how a working drag breaks) | none until a probe names a line |
 
+**16.1 + 16.2 are done (this run).** `refreshRendererOptions()` (`ZentralVideoRendering.js:145`) and the two status
+functions (`ZentralVideoSidebar.js` `refreshMethodStatus` / `refreshPlaybackStatus`) now compare before every write
+(`setText`/`setProp`), and `renderOptions()` (`:828`) only rebuilds the source list when the key+label signature it would
+show has changed — a scan returns fresh objects for the same media, which is why the list was rebuilt 36 times a second.
+`tests/video-settings-noop-writes.test.cjs` (5 passes) drives both real modules through the module loader over a
+fixture that counts every property assignment and every `replaceChildren`; red against the old code with the exact 47
+writes the probe was measuring, green now, and a genuine change (one mode becoming unavailable) still lands as two
+writes plus one summary. **One extra writer fell out of it (16.3):** `refreshRendererOptions()` wrote
+`sourceCapabilities.title = "Available: …"` and then called `refreshPlaybackStatus()`, which wrote the status text into
+the *same* property on the same pass. Two different values for one attribute per pass is the single largest `@title`
+source the probe could see, and the probe's own `@title` count could never have settled. The available-mode list is
+already the `-availability` block in full, so the dead write is gone and the status is the only writer.
+
 **Rows refused outright:**
 
 - **`S1`** (blank `about:blank#zn-…` tab selected, content blanked, whole-screen blink). The owner's own correction: clicking a
