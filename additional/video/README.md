@@ -98,6 +98,15 @@ the queue. Closing the queue ends the session; the next queue seeds itself.
 card says so under the slot and offers ↻ **Try again** on the same entry and ↗ **Open the full site** in a new tab. The
 second opens the page the entry came from — the queue, its position and its lease are untouched, so the fallback never
 costs the list.
+
+The card also says **why**, when the embed tells it: the actor reads the player's own error box and reports one of
+`unavailable · age · embedding-disabled · private · region` (or `unknown` when it cannot place the text, which reads as the
+plain "Player did not start" it always was). Only that word crosses the boundary — the embed's sentences are the
+provider's copy, in the provider's language, and every sentence the owner reads is ours and translated. The reason that
+matters for the queue: `unavailable`, `private` and `embedding-disabled` are the provider's final answer for that address,
+so an entry with one of those is skipped as soon as the skip pref is on instead of waiting out the delay written for a slow
+start. A `region` or `age` lock keeps its own sentence and still waits — the first depends on where the owner is, and the
+second is the one case ↗ **Open the full site** actually solves.
 **Clean picture** is the default surface (`controls=0&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3`): YouTube's own
 header and share overlays covered the play button at sidebar width. The gear icon asks for YouTube's own UI instead, and
 enlarges the card first so its gear menu and "next video" are usable. Clicking YouTube's own Next is never obeyed

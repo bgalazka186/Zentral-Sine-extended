@@ -948,6 +948,73 @@ function adShowingIn(doc) {
   return false;
 }
 
+// VQ-1.20: WHY THE EMBED REFUSED, as one of six words.
+//
+// The row said the actor "already returns `providerError`". It did not: no such name existed anywhere in this file, the
+// actor reported what the media ELEMENT was doing and never read the page's failure text, so a refused embed and a slow
+// one both arrived as "no media". This is that answer, built once, here, where the document is.
+//
+// Two rules the row states and this obeys:
+//   - ONLY THE CLASS IS SENT. The embed's sentences are YouTube's copy, rendered in whatever language the embed chose;
+//     borrowing them would put their wording, in their language, into our own i18n. The classifier reads a few stable
+//     anchors and the reply carries one of six words.
+//   - BEST EFFORT. The selectors are YouTube's and will change. When nothing matches the answer is `unknown`, which the
+//     card treats as "a player that did not start" -- exactly what happened before this existed.
+//
+// `null` (not `unknown`) means "there is no error on the page": a working player must never be labelled. The order of the
+// table is the order of the checks, and the FIRST match wins -- a private video's page also says "unavailable", so the
+// more specific class has to come first.
+const PROVIDER_ERROR_CLASSES = ['unavailable', 'age', 'embedding-disabled', 'private', 'region', 'unknown'];
+const PROVIDER_ERROR_SELECTORS = [
+  '.ytp-error-content-wrap-subreason',   // YouTube: the specific reason, when there is one
+  '.ytp-error-content-wrap',             // YouTube: the error box
+  '.ytp-error',                          // YouTube: the box's outer node
+  '.html5-error-overlay',                // YouTube: older markup for the same box
+  '[data-a-target="player-error"]',      // Twitch
+];
+// Matched lowercase, as substrings. `Error 150`/`Error 101` are the stable anchors for the two embedding classes: the
+// player renders them in every language, while its sentences are translated.
+const PROVIDER_ERROR_RULES = [
+  ['embedding-disabled', ['playback on other websites has been disabled', 'embedding disabled',
+    'error 150', 'error 101', 'not authorized to play it in an embedded player']],
+  ['private', ['this video is private', 'private video', 'video has been removed by the uploader',
+    'this video has been removed', 'account associated with this video has been terminated']],
+  ['age', ['sign in to confirm your age', 'age-restricted', 'inappropriate for some users', 'age restricted']],
+  ['region', ['not available in your country', 'not made this video available in your country',
+    'blocked it in your country', 'in your country']],
+  ['unavailable', ['this video is unavailable', 'video unavailable', 'this video is no longer available',
+    'this video does not exist', 'video not found']],
+];
+function providerErrorClass(doc) {
+  if (!doc || typeof doc.querySelector !== 'function') return null;
+  const lines = [];
+  for (const selector of PROVIDER_ERROR_SELECTORS) {
+    try {
+      for (const node of doc.querySelectorAll(selector)) {
+        const text = String(node?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (text) lines.push(text);
+      }
+    } catch (_) {
+      // A selector this document cannot run is not evidence of anything; try the next one.
+    }
+  }
+  if (!lines.length) return null;
+  const haystack = lines.join(' ').toLowerCase();
+  for (const [name, needles] of PROVIDER_ERROR_RULES) {
+    if (needles.some((needle) => haystack.includes(needle))) return name;
+  }
+  // There IS an error box and none of its anchors was recognised: report the uncertainty rather than the text.
+  return 'unknown';
+}
+
+// One false claim is worse than a retry: only these classes are the provider's FINAL answer for this address, so only
+// these may be treated as permanent (the queue's skip may act on them without waiting out a slow embed). A region lock
+// depends on where the owner is and an age lock is solved by the full site, so neither belongs here.
+const PROVIDER_ERROR_PERMANENT = new Set(['embedding-disabled', 'private', 'unavailable']);
+function providerErrorIsPermanent(name) {
+  return PROVIDER_ERROR_PERMANENT.has(String(name || ''));
+}
+
 // VQ-1.28: how long after this actor's own pause/seek a paused-at-the-end element stops counting as
 // finished. Three seconds is the row's number, and it is short on purpose: the owner pauses, looks at
 // the credits, and hits Next themselves -- the queue's job is only to not decide for them in that gap.
@@ -1217,6 +1284,11 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
       // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
       adShowing: adShowingIn(doc),
+      // VQ-1.20: why the embed refused, as one word, or `null` when it does not refuse. Cached for the same reason the
+      // element is: a `State` read happens once a second and the error box does not change between two of them.
+      providerError: (this._providerError ??= { id: 0, value: null }).id === id
+        ? this._providerError.value
+        : (this._providerError = { id, value: providerErrorClass(doc) }).value,
       muted: !!media.muted,
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
@@ -1538,6 +1610,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
 }
 
 export { ZentralVideoBridgeChild as ZentralVideoBridgeV12_4a4f1a02e13063aaChild };
+export { providerErrorClass as providerErrorClassV12_4a4f1a02e13063aa };
 
 // Fresh actor identity for the resolved resource mapping; retain the old export
 // for windows still running the previous copy during a hot reload.

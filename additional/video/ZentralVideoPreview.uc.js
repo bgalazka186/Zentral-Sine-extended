@@ -5857,6 +5857,30 @@
           try { playWatch(watchIndex, seconds); } catch (_) {}
           return seconds;
         }
+        // VQ-1.20: THE PROVIDER'S OWN REASONS, as six words.
+        //
+        // A refused embed and a slow one used to be the same fact here -- `failed:no-media`, "This video cannot play
+        // here" -- so the card could not say whether trying again could possibly help. The actor now places the page's
+        // error in one class (see `providerErrorClass` there) and this is the card's half: which class means what, and
+        // which two are the provider's FINAL answer for this address.
+        //
+        // The card owns every sentence the owner reads, in its own language (`pl.json`), which is why the actor sends a
+        // word and never the page text.
+        const PROVIDER_ERROR_CLASSES = ['unavailable', 'age', 'embedding-disabled', 'private', 'region', 'unknown'];
+        // The classes that are permanent for the ENTRY: nothing the owner can do inside this picture will change them.
+        // A region lock depends on where the owner is, not on the entry, and an age lock is exactly the case the full site
+        // solves -- both keep their own sentence and are not treated as dead.
+        const PROVIDER_ERROR_PERMANENT = new Set(['embedding-disabled', 'private', 'unavailable']);
+        function providerErrorPermanent(name) {
+          return PROVIDER_ERROR_PERMANENT.has(String(name || ''));
+        }
+        // The `failed:` kind for a class. `unknown` deliberately has none: an error box we could not place is reported as
+        // the ordinary "player did not start" it has always been, never as a claim about WHY.
+        function providerErrorKind(name) {
+          const className = String(name || '');
+          if (!PROVIDER_ERROR_CLASSES.includes(className) || className === 'unknown') return null;
+          return 'failed:' + className;
+        }
         function entryState() {
           if (!watchBrowser && !watchLease) return { kind: 'poster', reason: null };
           // VQ-1.26: an ad is not the entry, and every rule below would read it wrong. It is decided first, because a
@@ -5868,6 +5892,11 @@
           // "did not start" means reopen from the beginning, this means reopen at the last time it told us.
           if (watchClockGaveUp(watchClockFailures)) return { kind: 'stalled', reason: 'no-answer' };
           const autoplay = watchAutoplay?.result || null;
+          // VQ-1.20: a class the provider gave us is a better answer than "no media", and it arrives on the same read --
+          // so it is asked first. `unknown` has no kind and falls through to the ordinary reading below, which is what
+          // this card did before the classes existed.
+          const providerKind = providerErrorKind(watchState.providerError);
+          if (providerKind) return { kind: providerKind, reason: String(watchState.providerError) };
           if (autoplay === 'no-media') return { kind: 'failed:no-media', reason: 'no-media' };
           if (autoplay === 'paused-at-start') return { kind: 'paused-at-start', reason: null };
           const duration = Number(watchState.duration);
@@ -5917,6 +5946,13 @@
             case 'failed:no-media': return t("This video cannot play here");
             case 'failed:live-expired': return t("This stream did not start in time");
             case 'failed:unreachable': return t("Player did not start");
+            // VQ-1.20: one sentence per class, because the owner's next move is different for each of them. An
+            // embedding lock is the uploader's choice and no retry changes it; a region lock is the one where opening
+            // the full site is worth trying; an age lock says so and nothing here can satisfy it.
+            case 'failed:embedding-disabled': return t("The owner does not allow this video to be embedded");
+            case 'failed:private': return t("This video is private or has been removed");
+            case 'failed:region': return t("This video is not available in your country");
+            case 'failed:age': return t("This video needs an age check, which this player cannot do");
             case 'stalled': return t("The player is not answering");
             case 'live': return t("Live");
             // VQ-1.26: what the card says while the provider plays an ad over the same element. It is the whole
@@ -6926,6 +6962,9 @@
             // the end of the entry and advance the queue. So the ad is handled here, before all of it, and the card is
             // told the clock is not the video's (`watchState.adShowing`): it shows "Ad" and an indeterminate bar.
             watchState.adShowing = media.adShowing === true;
+            // VQ-1.20: the provider's reason, kept on the state the same way the ad flag is: one field, read by the one
+            // function that decides. `null` means "no error on the page", which is not "unknown".
+            watchState.providerError = typeof media.providerError === 'string' ? media.providerError : null;
             if (watchState.adShowing) {
               watchPollCount += 1;
               watchEnded = false;          // the ad's end is not the item's end; the next real end still advances
@@ -7918,17 +7957,22 @@
           return true;
         }
         function maybeSkipFailed() {
+          const state = entryState();
+          // VQ-1.20: a PERMANENT class is not a slow embed. Waiting out `skip_failed_after` was written for "no media
+          // YET"; the provider has already answered, and the answer will not change while this picture is open. So the
+          // delay is bypassed for those classes and only those -- but the pref still has to be on, because a queue that
+          // moves on its own without being asked is worse than a queue that waits (VQ-5.2's rule).
+          const permanent = providerErrorPermanent(state.reason);
           const seconds = queueSkipFailedSeconds();
           if (!seconds || disposed) return false;
-          const state = entryState();
           if (!entryStateFailed(state)) { watchFailedSkipFor = null; return false; }
           const entry = watchItems[watchIndex];
           if (!entry || entry.skipped === true) return false;
           const now = Date.now();
           // The clock starts at the FIRST read that saw this entry fail, not when it opened: a slow embed must not be
           // counted against the delay. Keyed by the entry object, so a re-open of the same item is a new decision.
-          if (watchFailedSkipFor !== entry) { watchFailedSkipFor = entry; watchFailedSkipAt = now; return false; }
-          if (now - watchFailedSkipAt < seconds * 1000) return false;
+          if (watchFailedSkipFor !== entry) { watchFailedSkipFor = entry; watchFailedSkipAt = now; if (!permanent) return false; }
+          if (!permanent && now - watchFailedSkipAt < seconds * 1000) return false;
           markEntrySkipped(entry);
           const message = entryStateNotice(state) || t("This video cannot play here");
           if (watchItems[watchIndex + 1]) {

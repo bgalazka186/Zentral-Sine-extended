@@ -165,7 +165,17 @@ test("16.10: the wiring -- an advance states that it is one, and playWatch reads
   assert.doesNotMatch(ended, /playWatch\(next\)/, "and no longer a bare playWatch");
   const skipStart = src.indexOf("        function maybeSkipFailed() {");
   assert.ok(skipStart > 0, "maybeSkipFailed exists");
-  const skip = src.slice(skipStart, skipStart + 1400);
+  // The window ends at the function's closing brace, not at a fixed 1400 characters: VQ-1.20 added the permanence
+  // decision to this function and pushed the two assertions below past the old cut, so a test that had always passed
+  // started reading half a function. A brace match follows the function wherever it grows.
+  const skip = (() => {
+    let depth = 0, end = -1;
+    for (let i = src.indexOf("{", skipStart); i < src.length; i += 1) {
+      if (src[i] === "{") depth += 1;
+      else if (src[i] === "}") { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+    }
+    return src.slice(skipStart, end);
+  })();
   // Same rule as the ended branch above: it is still an automatic advance, now through the chain (VQ-1.23).
   assert.match(skip, /queueAdvance(?:Chain|To)\(watchIndex \+ 1\)/, "the failed-entry advance is an advance too");
   assert.match(skip, /queueAdvanceChain\b/, "and it reacts when the entry after a failed one cannot open either");

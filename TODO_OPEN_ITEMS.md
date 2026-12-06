@@ -619,6 +619,25 @@ VQ task below and before any restructure work.
   embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
   sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
   with fake documents for each class and for no error element.
+  [done 2026-12-03] **The row's premise was false and worth recording:** `providerError` did not exist. No such name, no
+  error-element selector and no class table existed anywhere in `ZentralVideoActor.sys.mjs`; the actor reported what the
+  media element was doing and had never read the page's failure text, so a refused embed and a slow one both arrived as
+  "no media". The answer had to be built, and the row's own "test with fake documents" is what made it a pure function.
+  Actor: `providerErrorClass(doc)` over a fixed selector list and a six-class table, FIRST match wins (a private page also
+  says "unavailable"), lowercased substrings, with `Error 150`/`Error 101` as the language-independent anchors for the two
+  embedding classes. `null` means "no error box" and is deliberately NOT `unknown`: a working player must never be
+  labelled. `State` caches it per media id, like the element itself. Card: the same six words, one sentence each in
+  `pl.json`, and the class outranks the generic `no-media` reading in `entryState`.
+  **What the class buys** (the part that keeps it from being a cosmetic label): `unavailable`, `private` and
+  `embedding-disabled` are the provider's FINAL answer for this address, so `maybeSkipFailed` bypasses
+  `skip_failed_after` for them — the delay exists for "no media YET", and waiting it out for an answer that will not
+  change wastes the owner's time. `region` and `age` are deliberately NOT permanent: the first depends on where the owner
+  is, the second is the one case ↗ Open the full site solves. The pref still gates everything, because VQ-5.2's rule (a
+  queue that moves without being asked is worse than one that waits) outranks this row.
+  `tests/video-provider-error-class.test.cjs` (8 checks): the classifier driven with fake documents for every class, a
+  working page, and unplaceable text; the card's table and the actor's held equal; every sentence translated; and the skip
+  rule run for a permanent class, a region lock, and the pref off. **0 of 8 without the change**, and with the bypass
+  removed 7 of 8 — the mutation proof that the permanent-class check is not vacuous.
 - **VQ-1.21** [done 2026-12-06] [ME] A failing clock read is silent forever. `refreshQueueClock` swallows a rejected `State` query, so the
   card shows a stale time with no sign. Count consecutive failures; after 5 show "The player is not answering" with ↻
   (reopen at the last time). Reset the counter on success. Test.
