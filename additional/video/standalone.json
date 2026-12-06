@@ -154,6 +154,7 @@
     "zen.workspace.zentral.video_preview.live_max_minutes",
     "zen.workspace.zentral.video_preview.skip_failed_after",
     "zen.workspace.zentral.video_preview.queue_remember",
+    "zen.workspace.zentral.video_preview.queue_include_pinned",
     "zen.workspace.zentral.video_preview.single_window_playback",
     "zen.workspace.zentral.video_preview.queue_referrer",
     {

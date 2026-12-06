@@ -3775,6 +3775,9 @@
         // in this file passes them and builds a player that loads an error page. They are paths in
         // YouTube's player, not videos. The second gate is `playerURLAllowed` in the loader.
         const YOUTUBE_PLAYER_MODES = new Set(['videoseries', 'live_stream']);
+        // VQ-1.31: whether a site group's pinned/essential members may join the queue it opens. Off by default: pinning is
+        // a deliberate act, and a group press is not an instruction to unpin it.
+        const PREF_QUEUE_INCLUDE_PINNED = 'zen.workspace.zentral.video_preview.queue_include_pinned';
         const isYouTubePlayerMode = id => YOUTUBE_PLAYER_MODES.has(String(id || '').toLowerCase());
         // VQ-1.6: a queue has a ceiling. "Queue unread videos" on a long feed, or a stored note with a thousand lines,
         // would otherwise build a thousand rows and a thousand ticks. Pure, so the number and the notice are testable
@@ -8683,14 +8686,51 @@
         }
         // Kept as the name the rest of the file reads: "is this header one we decorate".
         function youtubeHeader(h) { return !!siteGroupProvider(h); }
+        // VQ-1.31: A PINNED TAB IS PINNED FOR A REASON, SO THE SKIP IS A PREF -- AND A SILENT SKIP IS A LIE.
+        //
+        // `playSiteGroup` skipped `tab.pinned` and `zen-essential` with no word to the owner, so a group whose videos were
+        // all pinned answered "No videos in this group": true of the queue it built, false about the group. Three parts,
+        // one place: the pref that decides (off by default, read live), one decision function the loop asks, and a
+        // sentence that carries the count.
+        function queueIncludePinned() {
+          try { return Services.prefs.getBoolPref(PREF_QUEUE_INCLUDE_PINNED, false) === true; } catch (_) { return false; }
+        }
+        // The whole policy, as one answer: include it, or refuse it for a reason. A member that is both is PINNED -- one
+        // reason, because the owner reads a count and not a taxonomy.
+        function siteGroupMemberDecision(tab, includePinned) {
+          const pinned = !!tab?.pinned;
+          const essential = !!tab?.essential
+            || (typeof tab?.hasAttribute === 'function' && tab.hasAttribute('zen-essential'));
+          if (includePinned) return { include: true, skipped: null };
+          if (pinned) return { include: false, skipped: 'pinned' };
+          if (essential) return { include: false, skipped: 'essential' };
+          return { include: true, skipped: null };
+        }
+        // The sentence. Built here, with the number, because this module's `t()` takes plain text (no `{count}`) -- the
+        // same shape `noteQueueNotice` uses for "N of M cannot be played". Empty when nothing was skipped.
+        function siteGroupSkipNotice(pinned, essential) {
+          const p = Math.max(0, Math.floor(Number(pinned) || 0));
+          const e = Math.max(0, Math.floor(Number(essential) || 0));
+          const total = p + e;
+          if (!total) return '';
+          if (p && !e) return p + (p === 1 ? ' pinned tab skipped' : ' pinned tabs skipped');
+          if (e && !p) return e + (e === 1 ? ' essential tab skipped' : ' essential tabs skipped');
+          const parts = [];
+          if (p) parts.push(p + (p === 1 ? ' pinned' : ' pinned'));
+          if (e) parts.push(e + (e === 1 ? ' essential' : ' essential'));
+          return total + (total === 1 ? ' tab skipped (' : ' tabs skipped (') + parts.join(', ') + ')';
+        }
         // True when every member of this group resolves to a player. Decides the button's title
         // before it is pressed, and keeps "No videos in this group" from being a surprise.
         function siteGroupHasVideos(h) {
           const label=h.getAttribute("data-label");
+          // VQ-1.31: the button's title must promise exactly what the press will do, so this asks the same decision.
+          const includePinned=queueIncludePinned();
           for (const child of h.parentElement.children) {
             const members=child.getAttribute("zsg-split")===label ? child.querySelectorAll("tab[zsg-group]") : [child];
             for (const tab of members) {
-              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
+              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing) continue;
+              if(!siteGroupMemberDecision(tab, includePinned).include) continue;
               const url=siteGroupTabUrl(tab);
               if(url && watchEntry({url, title:cleanTabTitle(tab.label)})) return true;
             }
@@ -8715,11 +8755,20 @@
           }
           if (handoffBusy) return t("Close the current player or queue first");
           const label=h.getAttribute("data-label"), items=[];
+          // VQ-1.31: counted in the SAME pass that builds the queue. A second walk over the tabs could disagree with the
+          // first -- a tab can close between them -- and the owner would be told a number the queue does not match.
+          const includePinned=queueIncludePinned();
+          let skippedPinned=0, skippedEssential=0;
           for (const child of h.parentElement.children) {
             // Only split wrappers explicitly stamped by the external mod can contribute children.
             const members=child.getAttribute("zsg-split")===label ? child.querySelectorAll("tab[zsg-group]") : [child];
             for (const tab of members) {
-              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing || tab.pinned || tab.hasAttribute("zen-essential")) continue;
+              if(tab.localName!=="tab" || tab.getAttribute("zsg-group")!==label || tab.closing) continue;
+              const decision=siteGroupMemberDecision(tab, includePinned);
+              if(!decision.include) {
+                if(decision.skipped==='pinned') skippedPinned++; else skippedEssential++;
+                continue;
+              }
               const url=siteGroupTabUrl(tab);
               const item={url,title:cleanTabTitle(tab.label)};
               // The validator decides, not the host: whatever `watchEntry` can build a player
@@ -8727,7 +8776,19 @@
               if(url && watchEntry(item)) items.push(item);
             }
           }
-          if(!items.length) return t("No videos in this group");
+          const skipNotice=siteGroupSkipNotice(skippedPinned, skippedEssential);
+          // VQ-1.31: the row's bug in one line. An empty queue with a count is NOT "the group has no videos" -- it is a
+          // group whose videos are all pinned, and saying so is the whole point of counting them.
+          if(!items.length) {
+            // One sentence, so the owner is told what was skipped AND where the switch is. The counted half is built
+            // above; this half is a fixed `t()` string, which is what makes it translatable.
+            // No quotation marks in the sentence, deliberately: this file's `t()` strings are double-quoted literals and
+            // the settings-language guard reads them as such, so the setting is named plainly instead of quoted.
+            if(skipNotice) return skipNotice + ' · ' + t("Pinned tabs are skipped: include them in Video settings");
+            return t("No videos in this group");
+          }
+          // A press that queued some and left some behind says both, once.
+          if(skipNotice) try { notifyQueue(skipNotice); } catch (_) {}
           // VQ-4.9 (folded into VQ-4b.3): a queue that is already running must not make this button refuse. The group
           // is APPENDED to it, so nothing that is playing is interrupted; `start` is only for the no-queue case, where
           // it replaces nothing. This is the same owner complaint as the disappearing button, one costume further on.

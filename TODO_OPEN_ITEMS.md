@@ -837,6 +837,31 @@ VQ task below and before any restructure work.
   "N pinned tabs skipped". Pref `video.queue.include_pinned`, default off. [OWNER-PASTE] first: a Browser Console
   snippet that copies how many tabs of each YouTube group are pinned, essential, sleeping and unsupported (counts only,
   no URLs).
+  [done 2026-12-03] All three parts, and the pref took **seven** registrations, not the row's one: `preferences.json`
+  (shipped default), `additional/video/preferences.json` (the form), `additional/video/settings.json` twice (the `schema`
+  row the generator ships AND the `settings` category/section/owner row the consistency check demands),
+  `extension/settings/layout.json` (the order — the build refuses a pref missing from it), `additional/video/standalone.json`
+  (`preferenceOrder` — a second order list, caught by the build), and `pl.json`. Default off, read live, and a build
+  without it reads as off.
+  The code is three small pieces rather than a patch: `queueIncludePinned()` (the pref), `siteGroupMemberDecision(tab,
+  includePinned)` (the whole policy in one answer — a tab that is both pinned and essential reports PINNED, because the
+  owner reads a count and not a taxonomy) and `siteGroupSkipNotice(pinned, essential)` (the sentence, built with the
+  number because this module's `t()` takes plain text and does no `{count}` substitution — the same shape
+  `noteQueueNotice` already uses). The count is taken in the SAME loop that builds the queue: a second walk could
+  disagree with the first if a tab closed between them, and the owner would be told a number the queue does not match.
+  The row's own bug is now one line: an empty queue WITH a count says "N pinned tabs skipped · Pinned tabs are skipped:
+  include them in Video settings" instead of "No videos in this group", and a press that queued some and left some behind
+  says both. `siteGroupHasVideos` asks the same decision, so the button's title promises exactly what the press will do.
+  `tests/video-pinned-skip.test.cjs` (6 checks): the pref's registrations, the decision table driven, the single loop, the
+  empty case, and the sentence for 0/1/N and for pinned+essential together. **1 of 6 without the change.**
+  Two notes for whoever reads this later: the hint sentence carries no quotation marks on purpose (this file's `t()`
+  strings are double-quoted literals and `settings-language` reads them as such, so a quoted setting name reported as an
+  unused Polish entry), and the VQ-4.7 test that recorded "VQ-1.31 will change this line" was updated to record what VQ-4.7
+  still owns (the read is used for every member that passes the decision).
+  **Still open, [OWNER-PASTE]:** the counts. Paste in the Browser Console:
+  `(()=>{const g={};for(const h of document.querySelectorAll("[data-site]")){if(!h.matches("zen-folder, .zen-folder"))continue;let p=0,e=0,s=0,u=0,n=0;for(const t of h.parentElement.querySelectorAll("tab")){if(t.getAttribute("zsg-group")!==h.getAttribute("data-label"))continue;n++;if(t.pinned)p++;else if(t.hasAttribute("zen-essential"))e++;else if(t.hasAttribute("pending")||t.hasAttribute("discarded")||t.hasAttribute("zen-dormant"))s++;else u++;}g[h.getAttribute("data-label")||"(unnamed)"]={tabs:n,pinned:p,essential:e,sleeping:s,awake:u};}copy(JSON.stringify(g,null,1));return "copied"})()`
+  — counts only, no URLs. What it answers: whether the pinned case is common enough on this machine to matter, which is
+  the one thing in this row that a test cannot tell me.
 - **VQ-1.32** [ME] Unflushed position on release. The Notes embed reporter writes a position every 5 s, and a release
   (queue start, close, navigation) drops the last interval. Flush one final read in `onRelease` through the same
   reporter, best effort, no new timer. Test with a fake lease. See also VQ-1.13.

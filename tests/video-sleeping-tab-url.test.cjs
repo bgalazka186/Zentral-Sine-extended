@@ -166,12 +166,12 @@ test('VQ-4.7: the group paths take their URL from that one function, pinned memb
     assert.match(body, /siteGroupTabUrl\(tab\)/, name + ' reads the URL through the one function');
     assert.doesNotMatch(body, /currentURI/, name + ' must not reach into a browser itself');
   }
-  // The pinned guard is a POLICY and belongs to VQ-1.31 (a pref, and a notice saying what was skipped) -- not here. What
-  // this row owns is that the guard can no longer hide a tab whose URL is unreadable, because a sleeping tab's URL IS
-  // readable now. Recording the split here rather than asserting the future: the row that changes the policy is the one
-  // that has to change this line of it.
-  assert.match(play, /tab\.pinned \|\| tab\.hasAttribute\("zen-essential"\)\) continue;/,
-    'VQ-1.31 still owns the pinned policy: the skip is the row, not the URL read');
+  // The pinned guard is a POLICY and belongs to VQ-1.31 (a pref, and a notice saying what was skipped), not here. This
+  // assertion used to record the OLD shape of that line ("VQ-1.31 will change it"); VQ-1.31 has now changed it, so what
+  // this row still owns is the part that must survive that change: the skip decision is a call, not a bare attribute
+  // test, and the URL is read through the one function for every member -- includable or not.
+  assert.match(play, /siteGroupMemberDecision\(tab, includePinned\)/,
+    'the pinned policy is VQ-1.31\'s decision function, and this row\'s read still serves every member that passes it');
 });
 
 test('VQ-4.7: nothing on this path can wake a tab', () => {

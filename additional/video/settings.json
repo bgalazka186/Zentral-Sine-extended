@@ -2599,6 +2599,12 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_include_pinned",
+      "label": "Include pinned and essential tabs when a site group is opened as a queue",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.single_window_playback",
       "label": "Only one window plays at a time (the others keep their queue)",
       "type": "checkbox",
@@ -3079,6 +3085,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_referrer": {
+      "category": "video-playback",
+      "section": "Playback & captions",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_include_pinned": {
       "category": "video-playback",
       "section": "Playback & captions",
       "owner": "video"
