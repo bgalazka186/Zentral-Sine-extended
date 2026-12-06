@@ -1046,6 +1046,22 @@ vanishes with no explanation.
   autoplay blocked, unsupported page) in the notice.
 - **VQ-4.7** [ME] Sleeping or unloaded tabs can be sent without waking them (URL from SessionStore, reuse
   `siteGroupTabUrl`).
+  [done 2026-12-03] The function existed and was the problem: it tried SessionStore behind a MARKER test (`discarded`,
+  `pending`, `discarded` again, `zen-dormant`), and a tab asleep without one of those four -- the pinned case the row is
+  named after, and a tab restored from a previous session -- fell through to `linkedBrowser.currentURI`, which for an
+  unloaded tab throws. So the entry was dropped with no reason, which is exactly how a group full of videos answered "No
+  videos in this group". The read is now the shape Notes had already proved in `pseudoUrlForTab`:
+  `SessionStore.getTabState(tab)` → `JSON.parse` → `entries[state.index - 1].url`, with `__SS_lazyData` and
+  `getLazyTabValue` kept as the cheap/first doors. Live URI still wins when there is one (an awake tab is authoritative;
+  a stored state can predate a navigation), and `about:blank` counts as no live page.
+  What makes it safe rather than merely working: a thrown `currentURI` wakes nothing, and the function uses no `loadURI`,
+  `reload`, `contentWindow` or `messageManager` -- asserted over the whole read path, not just the one function, because
+  "does not wake" is a property of the set. Three fallbacks answer `undefined` rather than a made-up URL: no store, a
+  corrupt state string, and no entry at the index.
+  `tests/video-sleeping-tab-url.test.cjs` (6 checks) drives the real function through fake tabs: a sleeping tab with no
+  markers, a live tab with a stale state, `index: 2` in a two-entry state, every unreadable shape, and a scan of the read
+  path for anything that wakes. **0 of 6 pass without the change.** The pinned POLICY (a pref, and saying how many were
+  skipped) is deliberately left where it is: that is VQ-1.31, and this row removes its excuse, not its decision.
 - **VQ-4.8** [ME] Multi-select: with several tabs selected, the tab menu offers "Add N tabs to queue" in tab order.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".

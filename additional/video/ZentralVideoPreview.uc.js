@@ -8621,13 +8621,46 @@
           const m=/^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]+)/i.exec(raw);
           return m ? m[1].replace(/^[^@]*@/,"").replace(/:\d+$/,"").toLowerCase() : "";
         }
-        // A tab's page as the queue sees it -- live URI, or the lazily stored one for a dormant /
-        // discarded tab (same reading the queue has always done).
+        // A tab's page as the queue sees it -- live URI first, and the STORED one when there is no live URI.
+        //
+        // VQ-4.7: the old version tried SessionStore on ONE path, guarded by a marker test (`discarded`, `pending`, or
+        // `zen-dormant`). A tab that is asleep without carrying one of those -- the pinned case the row is named after, and
+        // a tab restored from a previous session -- fell through to `linkedBrowser.currentURI`, which for an unloaded tab
+        // THROWS or answers nothing, so the entry was dropped with no reason. That is how a group full of videos answered
+        // "No videos in this group".
+        //
+        // The read is `SessionStore.getTabState(tab)` + `entries[index].url`, the shape Notes already uses
+        // (`pseudoUrlForTab`): it reads stored state and never touches the browser, so it cannot wake anything. `state.index`
+        // is 1-based and points at the entry on screen; entries[0] would send a video the owner navigated away from.
+        //
+        // Live first, deliberately: an awake tab is authoritative about where it is, and a stored state can predate a
+        // navigation. Both doors answer `undefined` rather than a made-up URL, so a caller can tell "nothing" from "a page".
         function siteGroupTabUrl(tab) {
-          if(tab.discarded || tab.hasAttribute("pending") || tab.hasAttribute("discarded") || (tab.hasAttribute("zen-dormant") && tab.getAttribute("zen-dormant")!=="false")) {
-            try { return tab.__SS_lazyData?.url || (window.SessionStore || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore).getLazyTabValue(tab,"url"); } catch (_) { return undefined; }
-          }
-          return tab.linkedBrowser?.currentURI?.spec;
+          if (!tab) return undefined;
+          let live;
+          try { live = tab.linkedBrowser?.currentURI?.spec; } catch (_) { live = undefined; }
+          if (live && live !== "about:blank") return live;
+          // The lazy accessor, when this build has the value cached: the cheapest answer and the one the queue used.
+          try {
+            const lazy = tab.__SS_lazyData?.url;
+            if (lazy) return lazy;
+          } catch (_) {}
+          try {
+            const store = window.SessionStore
+              || ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs").SessionStore;
+            if (typeof store?.getTabState === "function") {
+              const state = JSON.parse(store.getTabState(tab) || "{}");
+              const index = Math.max(0, (Number(state.index) || 1) - 1);
+              const url = String(state.entries?.[index]?.url || "");
+              if (url) return url;
+            }
+            // Older builds expose only the lazy accessor; it reads the same stored state.
+            if (typeof store?.getLazyTabValue === "function") {
+              const url = String(store.getLazyTabValue(tab, "url") || "");
+              if (url) return url;
+            }
+          } catch (_) {}
+          return undefined;
         }
         function siteGroupProvider(h) {
           if (!h.matches?.(siteHeader) || !h.parentElement?.matches(siteSection)) return null;

@@ -91,8 +91,10 @@ not — the classifier was built from scratch (pure, over a fake document) and n
 
 ## Tier 2 — the unlockers (rows several others are waiting on)
 
-**VQ-4.7 — sleeping or unloaded tabs can be sent without waking them.** Unlocks VQ-1.31 (pinned tabs), VQ-4.8 (multi-select)
-and VQ-12.7 (follow group). One read, three rows.
+**VQ-4.7 — sleeping or unloaded tabs can be sent without waking them.** Done 2026-12-03: `siteGroupTabUrl` now reads
+`SessionStore.getTabState` + `entries[index].url` (the shape Notes already used) instead of guessing from four marker
+attributes and throwing on an unloaded browser. **VQ-1.31 is now unblocked** — it owns the pinned policy and the count —
+and VQ-4.8 (multi-select) and VQ-12.7 (follow group) have the read they were waiting for.
 
 **VQ-4.1 — pure `whyNoHandoff(source)`.** Unlocks VQ-4.2 (disabled ↪ with its reason), VQ-4.5 (send active tab without
 discovery) and VQ-10.13 (the stress run reads the same code). One pure table, three rows.
@@ -196,7 +198,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 65 of 138 done, 73 open — 72 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 66 of 138 done, 72 open — 71 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
