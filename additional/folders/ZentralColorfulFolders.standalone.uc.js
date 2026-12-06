@@ -2504,7 +2504,19 @@ __zentralShim.register = function (def) {
         oursPriority: "important",
       };
       if (value) {
-        folder.style.setProperty(property, value, "important");
+        // 16.5: a write of the value the element already carries is still a mutation -- it invalidates style for the
+        // folder's subtree and re-enters the MutationObserver that scheduled this pass (see the observer at the bottom
+        // of this file: `childList, subtree, attributes`). The value and the priority are read back before writing, so a
+        // pass over an unchanged folder writes nothing.
+        const current = folder.style.getPropertyValue(property);
+        const currentPriority = folder.style.getPropertyPriority?.(property) || "";
+        // These are CUSTOM properties (`--bgalazka-fc-*`), which the CSSOM stores as a raw token stream and returns
+        // verbatim from `getPropertyValue` -- it does not re-serialise them, so the string that went in is the string
+        // that comes back. (An ordinary property such as `color` would come back normalised, and comparing it this way
+        // would rewrite it forever; that is why this comparison is only made for the custom properties this module owns.)
+        if (current !== value || currentPriority !== "important") {
+          folder.style.setProperty(property, value, "important");
+        }
         previous.ours = value;
         map.set(property, previous);
       } else if (map.has(property)) {
@@ -2552,7 +2564,7 @@ __zentralShim.register = function (def) {
       for (const [property, value] of Object.entries(values))
         rememberAndSet(folder, property, value);
       if (Object.keys(values).length) {
-        folder.setAttribute(MARK, "true");
+        if (folder.getAttribute?.(MARK) !== "true") folder.setAttribute(MARK, "true");
         // Which extra layers have a value; the stylesheet below only draws a layer that is listed here, so a folder
         // without a color keeps Zen's own look.
         const layers = [
@@ -2565,12 +2577,18 @@ __zentralShim.register = function (def) {
           folder.removeAttribute(LINE_HOT_ATTR);
           if (hoveredLineFolder === folder) hoveredLineFolder = null;
         }
-        if (layers) folder.setAttribute(LAYERS_ATTR, layers);
-        else folder.removeAttribute(LAYERS_ATTR);
+        // 16.5: the layer list is the second-busiest attribute in the probe (252 writes in 12 s). Compare it: the list
+        // is derived from the same values as the properties above, so it only differs when they do.
+        if (layers) {
+          if (folder.getAttribute?.(LAYERS_ATTR) !== layers) folder.setAttribute(LAYERS_ATTR, layers);
+        } else if (folder.hasAttribute?.(LAYERS_ATTR)) {
+          folder.removeAttribute(LAYERS_ATTR);
+        }
         painted.add(folder);
       } else {
-        folder.removeAttribute(MARK);
-        folder.removeAttribute(LAYERS_ATTR);
+        // 16.5: same rule in the other direction -- a folder that is already clean is not cleared again on every pass.
+        if (folder.hasAttribute?.(MARK)) folder.removeAttribute(MARK);
+        if (folder.hasAttribute?.(LAYERS_ATTR)) folder.removeAttribute(LAYERS_ATTR);
         painted.delete(folder);
       }
     }
