@@ -428,9 +428,9 @@
   },
   {
     "property": "zen.workspace.zentral.video_preview.queue_remember",
-    "label": "Remember the queue between sessions (URLs and titles only, never positions)",
+    "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
     "type": "checkbox",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "property": "zen.workspace.zentral.video_preview.single_window_playback",

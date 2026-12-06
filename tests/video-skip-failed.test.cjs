@@ -461,18 +461,30 @@ test("VQ-6.13: a remembered queue stores only URL, title and the two marks -- ne
     { url: "https://youtu.be/aaaaaaaaaaa", title: "One", watched: true },
     { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", title: "Two", skipped: true },
   ], "only the three fields the item names: no startSeconds, no position, no src");
-  assert.equal("index" in saved, false, "and no play position: the restored queue is a poster, not a resume");
+  // OW-157 changed what "and no play position" means. The card still opens as a POSTER (`restored: true`), and the rows
+  // still carry no `startSeconds`/`src` -- but the queue now remembers WHICH ITEM the owner was on, because a playlist
+  // that comes back on item 1 is not remembered. The distinction is worth keeping in one sentence: no video position,
+  // yes queue position.
+  assert.equal("index" in saved, true, "the item the owner was on is remembered");
+  assert.equal(typeof saved.index, "number", "as a number, not a title");
+  for (const row of saved.items) {
+    assert.equal("startSeconds" in row, false, "no video position in a row");
+    assert.equal("src" in row, false, "and no player url");
+  }
 
   // Restore: a queue of posters, in the stored order, with the marks it had.
   // Plain JSON, because objects made inside the vm realm carry that realm's prototypes and deepEqual is strict about it.
   const plain = (value) => JSON.parse(JSON.stringify(value));
+  // `queueRememberLoad()` answers `{ items, index }` since OW-157: the pair is what a restore needs, so the entries are
+  // compared and the index is checked separately rather than pretending the shape did not change.
   const loaded = api.queueRememberLoad();
-  assert.deepEqual(plain(loaded), saved.items, "the same entries come back");
+  assert.deepEqual(plain(loaded.items), saved.items, "the same entries come back");
+  assert.equal(loaded.index, saved.index, "and the position that was stored with them");
   // A corrupt or foreign value is refused instead of restoring nonsense.
   stored["zen.workspace.zentral.video_preview.queue_saved"] = "{not json";
-  assert.deepEqual(plain(api.queueRememberLoad()), [], "a corrupt entry restores nothing");
+  assert.deepEqual(plain(api.queueRememberLoad()), { items: [], index: 0 }, "a corrupt entry restores nothing");
   stored["zen.workspace.zentral.video_preview.queue_saved"] = JSON.stringify({ items: [{ title: "no url" }, { url: "x" }] });
-  assert.deepEqual(plain(api.queueRememberLoad()), [], "and an entry without a usable URL is not a queue");
+  assert.deepEqual(plain(api.queueRememberLoad()), { items: [], index: 0 }, "and an entry without a usable URL is not a queue");
 
   // The ceiling is the item's own number, and it is enforced on SAVE so the pref never grows without bound.
   assert.ok(String(api).length > 0);
@@ -508,7 +520,10 @@ test("VQ-6.13: a remembered queue stores only URL, title and the two marks -- ne
   const settings = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/settings.json"), "utf8"));
   const row = settings.schema.find((r) => r.property === "zen.workspace.zentral.video_preview.queue_remember");
   assert.ok(row, "the schema row exists");
-  assert.equal(row.defaultValue, false, "and it is OFF until asked for");
+  // OW-157: ON by default. The owner asked for a remembered playlist by name, so a switch he has to find first would be
+  // the feature not existing. The sentence above still holds -- a restore is a POSTER -- and the label says exactly what
+  // is stored. `check-default-drift` holds this value and the code's fallback together.
+  assert.equal(row.defaultValue, true, "and it is ON, because the owner asked for it");
   assert.ok(settings.settings[row.property], "with a settings entry, so it appears on a page");
   const prefsJson = JSON.parse(fs.readFileSync(path.join(ROOT, "additional/video/preferences.json"), "utf8"));
   assert.ok(prefsJson.some((r) => r.property === "zen.workspace.zentral.video_preview.queue_remember"),

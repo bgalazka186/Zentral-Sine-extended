@@ -12570,15 +12570,28 @@ __zentralShim.register = function (def) {
         const QUEUE_REMEMBER_KEY = 'zen.workspace.zentral.video_preview.queue_saved';
         const QUEUE_REMEMBER_MAX = 200;
         function queueRememberOn() {
-          try { return !!Services.prefs.getBoolPref(QUEUE_REMEMBER_PREF, false); } catch (_) { return false; }
+          // OW-157: the fallback is the schema default, same as every other reader in the tree (`check-default-drift` holds
+          // the two together). The owner asked for a remembered playlist, so `true` -- and a missing pref must behave like
+          // the settings window, never differently.
+          try { return !!Services.prefs.getBoolPref(QUEUE_REMEMBER_PREF, true); } catch (_) { return true; }
         }
+        // OW-157: "make so active playlist is remembered after restart". The list was remembered and the POSITION was
+        // not, so a queue left on look 14 came back on look 1 -- which for a playlist is the same as not being
+        // remembered. The index is saved beside the rows, and it is an index into the SAVED rows (not into `watchItems`),
+        // because the save drops unreadable addresses and those rows are gone by the time anything reads it back.
         function queueRememberSave() {
           if (!queueRememberOn()) return false;
           const items = [];
-          for (const entry of watchItems) {
+          let index = 0;
+          // A plain index loop, because the position has to be mapped from `watchItems[i]` to the row it became: a
+          // dropped row shifts every later one, and `for…of` cannot say which entry it is looking at.
+          for (let i = 0; i < watchItems.length; i += 1) {
+            const entry = watchItems[i];
             const url = String(entry?.url || '').trim();
             // A remembered entry has to be replayable: no URL, no row.
             if (!/^https?:\/\//i.test(url)) continue;
+            // Recorded as the row is pushed, so the two can never disagree about which entry "the current one" was.
+            if (i === watchIndex) index = items.length;
             const row = { url, title: String(entry.title || '') };
             if (entry.watched === true) row.watched = true;
             if (entry.skipped === true) row.skipped = true;
@@ -12587,18 +12600,23 @@ __zentralShim.register = function (def) {
           }
           if (!items.length) { queueRememberClear(); return 0; }
           try {
-            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ items }));
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index, items }));
             return items.length;
           } catch (_) { return 0; }
         }
         function queueRememberLoad() {
-          if (!queueRememberOn()) return [];
+          if (!queueRememberOn()) return { items: [], index: 0 };
           let raw = '';
-          try { raw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, ''); } catch (_) { return []; }
-          if (!raw) return [];
+          const nothing = { items: [], index: 0 };
+          try { raw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, ''); } catch (_) { return nothing; }
+          if (!raw) return nothing;
           let parsed = null;
-          try { parsed = JSON.parse(raw); } catch (_) { return []; }   // a corrupt value restores nothing, not nonsense
+          // A corrupt value restores nothing, not nonsense.
+          try { parsed = JSON.parse(raw); } catch (_) { return nothing; }
           const items = Array.isArray(parsed?.items) ? parsed.items : [];
+          // OW-157: where the owner was. Read before the rows are filtered, then re-clamped against what survived, so a
+          // saved index can never point past the end of the list or at a hole a refusal left behind.
+          const wanted = Number(parsed?.index);
           const clean = [];
           for (const row of items) {
             const url = String(row?.url || '').trim();
@@ -12611,7 +12629,10 @@ __zentralShim.register = function (def) {
             clean.push(entry);
             if (clean.length >= QUEUE_REMEMBER_MAX) break;
           }
-          return clean;
+          const index = Number.isFinite(wanted) && wanted > 0
+            ? Math.min(Math.floor(wanted), Math.max(0, clean.length - 1))
+            : 0;
+          return { items: clean, index: clean.length ? index : 0 };
         }
         function queueRememberClear() {
           try { Services.prefs.clearUserPref(QUEUE_REMEMBER_KEY); } catch (_) {}
@@ -12644,10 +12665,14 @@ __zentralShim.register = function (def) {
         // `{ autoplay: false }` is the whole of that promise -- and `start` still runs everything through the allow-list,
         // so a remembered address that stopped being playable is refused here exactly as it would be from a paste.
         function queueRememberRestore() {
-          const items = queueRememberLoad();
+          const saved = queueRememberLoad();
+          const items = saved.items;
           if (!items.length || watchCard) return false;   // never replace a queue someone is already watching
           try {
-            return !!watchQueue.start(items, { autoplay: false, source: { noteTitle: t("Remembered queue") } });
+            return !!watchQueue.start(items, {
+              autoplay: false, restored: true, startIndex: saved.index,
+              source: { noteTitle: t("Remembered queue") },
+            });
           } catch (_) { return false; }
         }
         // VQ-6.8: THE KEYBOARD. Space and the left/right arrows were already the card's (play, seek). These are the keys
@@ -13776,6 +13801,23 @@ __zentralShim.register = function (def) {
             w, h,
           });
         }
+        // OW-156 (owner: the big view "is really laggy when dragged around and it causes visual glitches on the tab that
+        // is below it, it blinks"). This runs once per animation frame during a drag, and it used to write all five
+        // properties every time -- including the three that size the stage and the remote <browser>. A pure MOVE therefore
+        // asked Gecko to resize an out-of-process browser on every frame, which is the re-composite the owner sees. With
+        // rounding, an unchanged or sub-pixel rect produced byte-identical writes too.
+        //
+        // So the write is guarded, the same rule the card already follows for text and attributes: a custom property is
+        // written only when its VALUE differs. Custom properties are stored verbatim by the CSSOM (no normalisation, the
+        // lesson 16.5 wrote down), so comparing the string we are about to write is exact. The comparison reads our own
+        // style declaration, never computed style: reading layout here would be the reflow this fix removes.
+        function setBigVar(card, name, value) {
+          try {
+            if (card.style.getPropertyValue(name) === value) return false;
+            card.style.setProperty(name, value);
+            return true;
+          } catch (_) { return false; }
+        }
         function applyQueueBigRect() {
           const card = watchCard;
           if (!card || !card.hasAttribute('data-enlarged')) return false;
@@ -13783,15 +13825,15 @@ __zentralShim.register = function (def) {
           // window is placed by its own variables, so the CSS centre-of-screen rule is only a
           // fallback for a build where this code never ran.
           const rect = queueBigRect ? queueBigBounds(queueBigRect) : queueBigDefaultRect();
-          card.style.setProperty('--zvp-big-x', Math.round(rect.x) + 'px');
-          card.style.setProperty('--zvp-big-y', Math.round(rect.y) + 'px');
-          card.style.setProperty('--zvp-big-w', Math.round(rect.w) + 'px');
-          card.style.setProperty('--zvp-big-h', Math.round(rect.h) + 'px');
-          card.setAttribute('data-big-moved', 'true');
+          setBigVar(card, '--zvp-big-x', Math.round(rect.x) + 'px');
+          setBigVar(card, '--zvp-big-y', Math.round(rect.y) + 'px');
+          setBigVar(card, '--zvp-big-w', Math.round(rect.w) + 'px');
+          setBigVar(card, '--zvp-big-h', Math.round(rect.h) + 'px');
+          if (card.getAttribute('data-big-moved') !== 'true') card.setAttribute('data-big-moved', 'true');
           // The stage's maximum was a fixed 46vh/320 px for the sidebar; in the big view it is
           // whatever height is left after the toolbar, which is what makes a resized card
           // actually show a bigger picture instead of the same small one.
-          card.style.setProperty('--zvp-big-stage-h', Math.max(80, Math.round(rect.h - 74)) + 'px');
+          setBigVar(card, '--zvp-big-stage-h', Math.max(80, Math.round(rect.h - 74)) + 'px');
           return true;
         }
         function queueBigZoomBy(delta) {
@@ -16118,7 +16160,12 @@ __zentralShim.register = function (def) {
             // VQ-3.1: the owner's gesture starts playing; only a restore, Game Mode or an explicit `{poster:true}`
             // keeps the poster. Before this, every entry point except the console's `{autoplay:true}` opened on a
             // poster, so a button the owner pressed looked like it had done nothing until a second click.
-            const ok = playWatch(0, startWantsPlayback(arguments[1]) ? undefined : false);
+            // OW-157: a restored queue opens where the owner left it, not on the first entry. Clamped to the list that
+            // actually survived the allow-list above, so a start can never be pointed off the end by its own caller.
+            const wantedStart = Math.floor(Number(arguments[1]?.startIndex));
+            const startAt = Number.isFinite(wantedStart) && wantedStart > 0
+              ? Math.min(wantedStart, watchItems.length - 1) : 0;
+            const ok = playWatch(startAt, startWantsPlayback(arguments[1]) ? undefined : false);
             // VQ-2.4: one sentence, once, and only when a playlist link was actually part of what was queued. A batch
             // from a site group is not a playlist link, so only the first entry's own address is asked.
             if (ok && playlistLinkNote(items[0]?.url) && !items.some(item => item?.url && !playlistLinkNote(item.url)))

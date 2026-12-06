@@ -279,6 +279,58 @@ copied to the clipboard automatically (every paste in `tools/console/` now does 
 inlined, `tests/console-clipboard-prelude.test.cjs`). There are **no** "check in real Zen" items here: the owner tests
 finished work and reports bugs himself.
 
+### OW-155/156/157 — the three the owner reported on 2026-12-02 (top of the queue)
+
+Owner report, verbatim: the queue's embedded video in big-picture mode **still disappears when the sidebar gets hidden**
+(and the preview behaves correctly in that respect); the big-picture window is **laggy when dragged and glitches the tab
+underneath, it blinks**; and **the active playlist should be remembered after a restart**. These three come before every
+VQ task below and before any restructure work.
+
+- **OW-155** [OWNER 2026-12-02] [BUG] **[WAITING FOR TEST RESULT] big-embed-visibility probe** — big-picture embed vanishes
+  when the sidebar hides. **The tree points one way and the owner's inspector run says another, so nothing is changed yet.**
+  What the tree says: the enlarged PREVIEW takes its box out of the sidebar with an atomic `root.moveBefore(box, null)`
+  (`controllers/ZentralVideoEnlarge.js`, the `moveBefore` branch) *before* `showPopover()`, while the QUEUE card adopts
+  itself to `#zentral-video-big-host` only when `queueBigAdopt()` decides it is *not* already a popover
+  (`queueBigCarriesPopover()`), and the `popover` attribute is set in `queueTopLayer()` without checking whether
+  `showPopover()` was accepted. A card that is a DOM child of the hidden sidebar and did not really enter the top layer
+  disappears with its parent — and the owner's inspector shows the card still beside the sidebar card. **The probe will
+  settle it; guessing which of the two is right is how a 16.12-style "fix" lands on the wrong element.**
+  Run it: `tools/console/big-embed-visibility.js` — open the queue, press ⛶, hide the sidebar, paste in the Browser
+  Console; paste a second time **after** revealing the sidebar, so the pair is the diff. It answers: which parent holds the
+  card, which ancestor actually hides it (`display`/`visibility`/`opacity`/`content-visibility`), whether an ancestor clips
+  or is collapsed, what is painted above it, and the same for the preview's enlarged box as the working comparison.
+  Read-only. `tests/big-embed-visibility-probe.test.cjs` (5 passes) proves the probe NAMES a `display:none` ancestor, a
+  collapsed ancestor and a clipping ancestor, and that it never writes.  *Needs: the owner's two pastes.*
+- **OW-156** [OWNER 2026-12-02] [BUG, ME] **Big-picture drag is laggy and blinks the tab underneath.**
+  **[done 2026-12-02]** The tree agreed. `applyQueueBigRect()` runs once per animation frame during a drag (that part was
+  already right) and wrote **five** things every time: `--zvp-big-x/y/w/h` and `--zvp-big-stage-h`. Only x/y change during
+  a move, so every frame of a pure move also rewrote the height of the stage and of the remote `<browser>` — a resize of
+  an out-of-process browser, which is the re-composite the owner sees as the tab below blinking. Rounding made stationary
+  and sub-pixel frames write byte-identical values too. Fixed with `setBigVar(card, name, value)`: the same guarded write
+  the card already uses for text (`setText`) and attributes (`setIfChanged`), applied to custom properties, comparing our
+  own style declaration (never computed style — reading layout here would be the reflow the fix removes). The
+  `data-big-moved` attribute is compared too. `tests/video-big-drag-writes.test.cjs` (4 passes, red first): a pure move
+  writes no size property, a resize writes no position, an unchanged frame writes **nothing**, and the rounding is what
+  makes a sub-pixel wobble a no-op while a whole-pixel move still lands. **One half is still open:** whether the visible
+  lag is *only* these writes cannot be proved from the tree; if it survives, the next suspect is the picture's own paint
+  timer while the queue owns the slot (the same item 16.14 named). That is a measurement, not a guess, so it is not
+  claimed here.
+- **OW-157** [OWNER 2026-12-02] [FEATURE, ME] **Remember the active playlist after a restart.** Owner's chosen scope:
+  **list + current item + position, paused, reopen on demand** — nothing autoplays at startup.
+  **[done 2026-12-02]** The module already remembered the list (VQ-6.13, URLs and titles only) and restored it as a
+  poster; it never remembered **where** the owner was, so a queue left on item 14 came back on item 1. Now `index` is
+  saved beside the rows (an index into the **saved** rows, because unreadable addresses are dropped on the way out), loaded
+  with the same clamping (`{ items, index }`, and a corrupt value is `{ items: [], index: 0 }`), passed to `start` as
+  `startIndex` and clamped there against the list the allow-list actually kept, then opened by `playWatch(startAt, false)`
+  — paused, on the poster, as `restored: true` already promised. `queueRememberLoad()` now answers a pair instead of an
+  array, and the three older tests that pinned the array shape were updated to the new contract rather than loosened.
+  The pref default moved to **on** (schema, generated prefs, code fallback together — `check-default-drift` is green) with
+  the label saying exactly what it stores and what it does not (`never the video's own position`), plus the Polish text.
+  `tests/video-queue-remember-index.test.cjs` (8 passes, red first). **Still open, honestly:** the owner's "reopen on
+  demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
+  video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open
+  a panel at startup.
+
 ### Phase 1. Confirmed bugs (found by reading the code; do first, red test first)
 
 - **VQ-1.1** [ME] `embed/videoseries` and `embed/live_stream` pass the 11-character id check in `watchEntry` and
