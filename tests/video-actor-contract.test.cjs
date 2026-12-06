@@ -116,15 +116,19 @@ console.log(`video-actor-contract (${passed} passed)`);
 // ---- the two owner reports that came from this contract -------------------------------
 // (a) "the next item does not switch": `ended` is a RULE in the actor, not the raw flag.
 {
-  assert.match(actorSrc, /static finished\(media\) \{/, 'the actor owns one definition of "finished"');
-  const body = actorSrc.slice(actorSrc.indexOf('static finished(media)'), actorSrc.indexOf('async preview(data)'));
+  // VQ-1.28 gave the rule a second argument (the moment this actor last paused or seeked, 0 when it never did), so the
+  // signature is no longer bare `media` -- the rule and its one definition are what matter, not the parameter list.
+  assert.match(actorSrc, /static finished\(media, selfActionAt = 0\) \{/, 'the actor owns one definition of "finished"');
+  const body = actorSrc.slice(actorSrc.indexOf('static finished(media'), actorSrc.indexOf('async preview(data)'));
   assert.match(body, /media\.ended\) return true/, 'the element flag still counts');
   assert.match(body, /media\.paused/,
     'and so does a paused element at the very end: a provider embed ends that way');
   // This assertion used to name `ZentralVideoActor`, a class that does not exist in this file,
   // so it was protecting a ReferenceError: every `State` threw inside the child and the queue
   // read duration 0 in the embed. Match the call by shape, then prove the callee is defined.
-  const stateCall = actorSrc.match(/ended:\s*([A-Za-z_$][\w$]*)\.finished\(media\)/);
+  // VQ-1.28: the call now carries the actor's own last-pause/seek stamp as a second argument; the argument list is not
+  // what this guards, the callee is.
+  const stateCall = actorSrc.match(/ended:\s*([A-Za-z_$][\w$]*)\.finished\(media\b/);
   assert.ok(stateCall, 'the State reply uses the finished() rule, so the queue advances on it');
   assert.ok(
     new RegExp(`(?:class|const|let|var|function)\\s+${stateCall[1]}\\b`).test(actorSrc),

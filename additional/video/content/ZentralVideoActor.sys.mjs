@@ -918,6 +918,11 @@ function validMediaRequest(media, args = {}) {
   return true;
 }
 
+// VQ-1.28: how long after this actor's own pause/seek a paused-at-the-end element stops counting as
+// finished. Three seconds is the row's number, and it is short on purpose: the owner pauses, looks at
+// the credits, and hits Next themselves -- the queue's job is only to not decide for them in that gap.
+const FINISHED_QUIET_MS = 3000;
+
 const audioCache = new WeakMap();
 function hasVideoAudioTrack(media, cacheAudio = true) {
   // Track presence is independent of the viewer's mute and volume choices.
@@ -1121,6 +1126,12 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
   // reporting after `ended` (so the queue can advance) and for a hidden/audio-only player
   // (so the bar keeps moving). It registers the element with the same id scheme as list(),
   // which is what lets `Control` act on the id we return.
+  // VQ-1.28: when this actor last paused or seeked, per element. WeakMap, so a detached video
+  // takes its stamp with it and nothing has to be swept.
+  get selfActions() {
+    return (this._selfActions ??= new WeakMap());
+  }
+
   state() {
     const doc = this.document;
     if (!doc) return null;
@@ -1173,7 +1184,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       live: media.duration === Infinity,
       paused: !!media.paused,
-      ended: ZentralVideoBridgeChild.finished(media),
+      ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
       muted: !!media.muted,
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
@@ -1333,13 +1344,28 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
   // returning to a paused element at the very end (YouTube's own overlay), and the flag is
   // gone before the next read; a video paused within the last second of its duration has
   // finished just as surely, and the queue must advance on it.
-  static finished(media) {
+  //
+  // VQ-1.28: that rule cannot stand alone. A deliberate pause at the credits -- or a seek to
+  // the end followed by a pause -- is a paused element inside the same 0.75 s window, and it
+  // was stored as watched and advanced the queue. The difference is not in the element's state
+  // but in WHO stopped it, and the actor knows: every pause/seek it performs comes through
+  // `control()`, so it can stamp the moment. A pause the owner made in the page never gets a
+  // stamp. Hence the second argument: `selfActionAt` is the timestamp of the last pause/seek
+  // THIS actor performed, and the paused-near-the-end rule is not allowed to fire within
+  // FINISHED_QUIET_MS of it. The real `ended` flag is untouched -- a video that truly ends is
+  // finished however it got there.
+  static finished(media, selfActionAt = 0) {
     if (!media) return false;
     if (media.ended) return true;
     const duration = Number(media.duration);
     const now = Number(media.currentTime);
-    return !!media.paused && Number.isFinite(duration) && duration > 0 &&
-      Number.isFinite(now) && now >= duration - 0.75;
+    if (!media.paused || !Number.isFinite(duration) || duration <= 0 ||
+        !Number.isFinite(now) || now < duration - 0.75)
+      return false;
+    // Our own pause or seek put it there: the owner may be reading the credits.
+    if (Number(selfActionAt) > 0 && Date.now() - Number(selfActionAt) < FINISHED_QUIET_MS)
+      return false;
+    return true;
   }
 
   async preview(data) {
@@ -1363,6 +1389,13 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
+    // VQ-1.28: stamp the two verbs that can create "paused at the very end" -- a pause (ours or
+    // the owner's, both arrive here) and any seek. `finished()` then declines to call that a
+    // finished video for FINISHED_QUIET_MS, so a stop at the credits is a stop.
+    if (action === "toggle" || action === "pause" || action === "seek" ||
+        action === "seekRelative" || action === "seekFraction" ||
+        action === "seekTime")
+      this.selfActions.set(media, Date.now());
     switch (action) {
       case "toggle":
         if (!media.paused) { media.pause(); break; }

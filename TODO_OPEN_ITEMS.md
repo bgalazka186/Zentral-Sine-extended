@@ -690,6 +690,15 @@ VQ task below and before any restructure work.
   paused within 0.75 s of the duration. A user pause or a seek to the end followed by a pause advances the queue and
   marks the item watched. Ignore the "paused near the end" rule when the queue itself toggled pause or seeked within the
   last 3 s (track `lastUserActionAt`); keep the real `ended` flag untouched. Test.
+  [done 2026-12-02] Fixed in `content/ZentralVideoActor.sys.mjs`, which is where the rule actually lives — the card only
+  reads the reply's `ended` field, so nothing moved into the sidebar. The distinction cannot come from the element (a pause
+  at 0:59.6 and the provider's own end-of-video pause are the same `paused`/`currentTime`/`duration`); it comes from who
+  stopped it, and the actor knows, because every pause and seek it performs goes through its own `control()`. That call now
+  stamps the moment in a `WeakMap` (`selfActions`), `state()` passes it to `finished(media, selfActionAt)`, and the
+  paused-near-the-end rule declines to fire within `FINISHED_QUIET_MS = 3000` of it. The real `ended` flag is untouched.
+  Tests: `tests/video-finished-pause.test.cjs` (8) runs the shipped rule, lifted out of the actor, against fake elements —
+  red on the old code. `video-actor-contract`'s two assertions on the old bare signature were widened to the rule they
+  guard. (The row's `lastUserActionAt` is the actor's `selfActions` stamp; the card never sees it.)
 - **VQ-1.29** [ME] Every item is a fresh browser, so owner settings reset per item. Volume, mute and rate set on item 1
   are gone on item 2. Keep a queue-level `session = {volume, muted, rate}` captured from the first reads and re-applied
   through the actor after each entry's first media report (a new actor action `setVolume`; `rateRelative` exists). Test
