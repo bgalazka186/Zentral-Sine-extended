@@ -3902,6 +3902,8 @@
             startSeconds: Number(item?.startSeconds) || startSecondsFrom(u.href) };
         }
         function unloadWatch() {
+          // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
+          try { queueDropUnmuteGesture(); } catch (_) {}
           detachTransport();
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
           window.ZentralMediaPlayer?.release(watchLease);
@@ -6534,8 +6536,9 @@
               if (entry && next !== watchIndex) entry.watched = true;
               listRevision++;
               if (next != null) {
-                // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`.
-                playWatch(next);
+                // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`. 16.10: through
+                // `queueAdvanceTo()`, because nothing here was asked for by the owner.
+                queueAdvanceTo(next);
               }
               // The notice IS the message the owner sees: `watchControls(text)` only sets the
               // poster line, which is hidden while a player is up.
@@ -6554,6 +6557,16 @@
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
             // A started-muted picture says so, so the speaker control can unmute on purpose.
             if (typeof media.muted === 'boolean') watchState.muted = media.muted;
+            // 16.10: a QUEUE-OWNED start that had to be muted (the platform refused an audible play because nothing
+            // was asked for) is undone by the owner's first real gesture in the card -- and by nothing else. A
+            // deliberate press never reaches here with the entry marked, so a mute the owner chose stays chosen.
+            // Read from THIS poll's `media`, not from `watchState`: the assignment above is one line old and the paused
+            // one has not run yet, so the state object would still describe the previous read.
+            if (media.muted === true && media.paused === false) {
+              try {
+                if (queueNoteMutedStart(watchItems[watchIndex])) queueArmUnmuteGesture(watchItems[watchIndex]);
+              } catch (_) {}
+            }
             if (typeof media.paused === 'boolean' && media.paused !== watchState.paused) {
               watchState.paused = media.paused;
               schedulePoll();      // a paused player is read less often
@@ -7452,7 +7465,7 @@
           const message = entryStateNotice(state) || t("This video cannot play here");
           if (watchItems[watchIndex + 1]) {
             notifyQueue(message);
-            return playWatch(watchIndex + 1);
+            return queueAdvanceTo(watchIndex + 1);
           }
           // Nothing follows: the row keeps its ⚠ and the owner is told why, once. The queue is not closed behind them.
           notifyQueue(message);
@@ -7494,6 +7507,69 @@
           try { if (Services.prefs.getBoolPref('zen.workspace.zentral.boost.game_mode', false)) return false; } catch (_) {}
           return GESTURE_SOURCES.some(key => typeof opts.source?.[key] === 'string');
         }
+        // 16.10 (owner: "autoplay kinda works on playlist videos but, it turns video in muted state").
+        //
+        // THE POLICY IS FINE; THE ANSWER TO IT WAS NOT. An automatic advance (the end of a video, a failed entry, a
+        // repeat) opens the next player from a timer, so the platform refuses an audible `play()`. The actor's reply to
+        // a refusal is `media.muted = true; play()` -- correct for a button press (the video must start, and ⛔ is right
+        // there), wrong for an advance nothing asked for: the picture starts silent and the owner has no reason to go
+        // looking for a speaker button they never pressed.
+        //
+        // The queue knows which is which, because every advance goes through `playWatch()`. So the entries the QUEUE
+        // started are named, and when such a start had to be muted, the first real gesture inside the card unmutes it --
+        // option (b) of the row: the picture still starts (never a refusal, never a stall), and the sound comes back the
+        // moment the owner touches the thing. The reverse case is explicitly not touched: a DELIBERATE press on a muted
+        // entry leaves the mute alone, because the owner may have muted it on purpose.
+        //
+        // One pair of capture listeners, installed only while such a mark exists, so an ordinary audible advance costs
+        // nothing at all.
+        let queueStartedEntry = null;            // the entry the QUEUE opened (an advance), not the owner
+        let queueAdvancePending = false;         // set by queueAdvanceTo(), read once by playWatch()
+        const queueMutedStarts = new WeakSet();  // the entries whose own start had to be muted
+        let queueUnmuteGesture = null;
+        function queueMarkStarted(entry) { queueStartedEntry = entry || null; }
+        // An automatic advance: the end of a video, a failed entry, a repeat. One wrapper, so "this was not asked for"
+        // is stated where it is true instead of being inferred inside `playWatch()`.
+        function queueAdvanceTo(index) {
+          queueAdvancePending = true;
+          try { return playWatch(index); } finally { queueAdvancePending = false; }
+        }
+        function queueNoteMutedStart(entry) {
+          if (!entry || entry !== queueStartedEntry) return false;
+          queueMutedStarts.add(entry);
+          return true;
+        }
+        function queueStartWasMuted(entry) { return !!entry && queueMutedStarts.has(entry); }
+        function queueDropUnmuteGesture() {
+          const armed = queueUnmuteGesture;
+          if (!armed) return false;
+          queueUnmuteGesture = null;
+          for (const type of armed.types) {
+            try { armed.node.removeEventListener(type, armed.run, true); } catch (_) {}
+          }
+          return true;
+        }
+        // The first real gesture in the card unmutes through the SAME door the speaker button uses (`unmute`), so there
+        // is one unmute path. A gesture is exactly what the autoplay policy was waiting for, which is why this can be
+        // audible at all. Nothing is scheduled and nothing polls: two listeners, and they come off on the first event.
+        function queueArmUnmuteGesture(entry) {
+          const card = watchCard;
+          if (!card || queueUnmuteGesture) return false;
+          if (!queueStartWasMuted(entry)) return false;
+          const run = () => {
+            queueDropUnmuteGesture();
+            if (!watchBrowser || disposed) return;
+            // Still the same entry, still muted: an advance, or a deliberate mute, in the meantime wins.
+            if (watchItems[watchIndex] !== entry || watchState.muted !== true) return;
+            try { queueControl('unmute'); } catch (_) {}
+          };
+          const types = ['pointerdown', 'keydown'];
+          for (const type of types) {
+            try { card.addEventListener(type, run, { capture: true, once: true }); } catch (_) { return false; }
+          }
+          queueUnmuteGesture = { node: card, run, types };
+          return true;
+        }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
           mount();
@@ -7509,7 +7585,14 @@
             watchCard._controls = buildWatchCard(watchCard);
           }
           unloadWatch();
+          queueDropUnmuteGesture();
           watchIndex = index;
+          // 16.10: WHO opened this entry decides whether a muted start may be undone by the next gesture. That answer
+          // lives at the call site, not in a guess here: the two automatic advances go through `queueAdvanceTo()`,
+          // which sets the marker immediately before this call. A press calls `playWatch()` directly and therefore
+          // marks nothing -- which is the point, since a deliberate press on a muted entry must stay as the owner left it.
+          queueMarkStarted(queueAdvancePending ? watchItems[index] : null);
+          queueAdvancePending = false;
           watchEnded = false;          // a new entry is a new video: its end must count
           watchFailedSkipFor = null; watchFailedSkipAt = 0;   // VQ-5.2: and so does its failure
           const entry = watchItems[index];

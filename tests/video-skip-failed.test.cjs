@@ -74,7 +74,12 @@ function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, lengt
   // sits between them, and it is not needed here (the skip rule calls watchFailed, not the announcer).
   const stateBlock = slice("        function queueLiveLimitSeconds() {", "        function announceEntryState() {")
     + slice("        function entryStateFailed(state) {", "        function syncBigAvailability() {");
-  const block = stateBlock + slice("        function queueSkipFailedSeconds() {", "        // VQ-3.1: WHO asked for the video");
+  // 16.10: the failed-entry advance now goes through `queueAdvanceTo()` -- the wrapper that states "nothing asked for
+  // this", which is what lets a muted start be unmuted by the owner's next gesture. The REAL wrapper is lifted too, so
+  // this file still tests that a skip reaches `playWatch`, rather than accepting a stub in its place.
+  const block = stateBlock + slice("        function queueSkipFailedSeconds() {", "        // VQ-3.1: WHO asked for the video")
+    + "\n        let queueAdvancePending = false;\n"
+    + slice("        function queueAdvanceTo(index) {", "        function playWatch(index, startSeconds) {");
   // `entryStateFailed` is defined INSIDE the state block above, before announceEntryState -- confirm the slice has it,
   // because a slice that quietly lost half the vocabulary is how these tests pass vacuously.
   assert.match(stateBlock, /function entryStateFailed\(/, "the state vocabulary is in the slice");
@@ -105,7 +110,7 @@ test("VQ-5.2: before the delay has passed nothing happens, after it the next ent
   assert.equal(early.scope.played, undefined, "still waiting");
   early.scope.advance(1001);
   assert.equal(early.api.maybeSkipFailed(), true, "past 5 s it moves");
-  assert.equal(early.scope.played, 1, "to the next entry, through the same playWatch the end path uses");
+  assert.equal(early.scope.played, 1, "to the next entry, through queueAdvanceTo -> playWatch: the same door the end path uses");
 });
 
 test("VQ-5.2: the skipped entry is marked ⚠ and is NOT watched", () => {

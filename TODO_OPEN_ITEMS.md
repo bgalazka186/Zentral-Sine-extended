@@ -2987,7 +2987,7 @@ be quietly dropped when someone rewrites the card minimum — it went red mid-ch
 **Order inside this section:** 16.1 (largest count, two files, one test) → 16.4 (same shape, second writer) → 16.2/16.3
 (the paint loop) → 16.7 (the owner's functional ask) → 16.8 → 16.5/16.9 (probe first). Nothing here changes a preference.
 
-### 16.10 Autoplay on a queue turns the video MUTED (owner report, 2026-12-06 — next item)
+### 16.10 Autoplay on a queue turns the video MUTED (owner report, 2026-12-06) — DONE
 
 **The owner's words:** *"autoplay kinda works on playlist videos but, it turns video in muted state, that is an issue."*
 
@@ -3024,6 +3024,23 @@ reverse bug, and the one the actor comment warns about).
 
 **Why it goes here and not into VQ-1.20:** VQ-1.20 is provider *error* classification; this is a policy interaction
 with the queue's own advance. It is a video bug in a shipped path, so it runs before 16.8/16.5/16.9.
+
+**16.10 is done (this run), with option (b)** — the owner's second run of this row left no decision to ask for, and (b)
+is the only branch that neither refuses to play nor leaves a silent picture unannounced: (a) stops a queue the owner was
+watching, and (c) is a message the owner already reported not seeing. **The actor is untouched** — the muted retry is
+correct for a press — and so is the preference list. What changed is that the queue now states *which* starts were its
+own: both automatic advances (end of video at `:6539`, failed entry at `:7456`) go through a one-line
+`queueAdvanceTo()`, and `playWatch()` marks the entry only when that advance opened it. A queue-owned start that arrives
+`muted && playing` arms **one** capture pair (`pointerdown`, `keydown`) on the card; the first of either sends
+`queueControl('unmute')` — the same door the speaker button uses — and both listeners come off. A deliberate press
+marks nothing, so a mute the owner chose stays chosen (the row's reverse bug), and `unloadWatch()` drops the pair so no
+listener outlives its entry. Nothing polls and nothing is scheduled: the gesture *is* the trigger.
+
+Two things this row's own wording got wrong, both found by writing the test first: the mute state is not what the poll
+assigns to `watchState` (that assignment is one line old when the arm would run, and `paused` has not been written yet —
+the arm reads this poll's `media`), and `tests/video-skip-failed.test.cjs` had to lift the real `queueAdvanceTo()`
+because a skip that does not reach `playWatch` is a skip that does nothing. `tests/video-autoplay-audio.test.cjs` is
+**6 passes**, red against the old source (`found "// 16.10 (owner:"`), and the baseline is **469/469**.
 
 ### 16.11 The big embedded video is only visible while the Zen sidebar is visible (owner report, 2026-12-06) — DONE
 
