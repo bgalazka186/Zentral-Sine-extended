@@ -4101,6 +4101,58 @@
           }
           return cleared;
         }
+        // VQ-6.8: THE KEYBOARD. Space and the left/right arrows were already the card's (play, seek). These are the keys
+        // a list needs: ↑ ↓ move a SELECTION that is separate from playback, Enter plays what is selected, Delete removes
+        // it, N and P step the queue. The separation is the point -- ↑ ↓ must never start a video just because they moved
+        // a highlight, and the selection must not be the playing entry, or reordering would be impossible by keyboard.
+        //
+        // `queueKeyboardAction` is pure on purpose: the handler that owns the window listener is untestable (it needs the
+        // whole document), and this is the one place the mapping lives, so the mapping is what gets tested.
+        let queueKeyboardPick = -1;
+        function queueKeyboardSelection() {
+          if (!watchItems.length) return -1;
+          if (queueView?.editing) return Math.max(0, Math.min(Number(queueView.pick) || 0, watchItems.length - 1));
+          if (queueKeyboardPick >= 0) return Math.min(queueKeyboardPick, watchItems.length - 1);
+          return Math.max(0, watchIndex);
+        }
+        function queueKeyboardAction(key) {
+          const at = queueKeyboardSelection();
+          if (key === 'ArrowUp' || key === 'ArrowDown') {
+            if (at < 0) return null;
+            const to = Math.max(0, Math.min(at + (key === 'ArrowUp' ? -1 : 1), watchItems.length - 1));
+            if (to === at) return null;         // nothing moved: do not claim the key
+            queueKeyboardPick = to;
+            // Reordering has a selection of its own; the keyboard drives the same one, or the list would show two.
+            if (queueView?.editing) queueView.pick = to;
+            listRevision++;
+            try { watchControls(); } catch (_) {}
+            return `select:${to}`;
+          }
+          if (at < 0) return null;
+          if (key === 'Enter') return `play:${at}`;
+          if (key === 'Delete') return `remove:${at}`;
+          if (key === 'n' || key === 'N') return 'next';
+          if (key === 'p' || key === 'P') return 'previous';
+          return null;
+        }
+        // The handler's half. One switch, so a key that is claimed here is also performed here -- a mapping whose caller
+        // re-implements the cases is how "the key does nothing" bugs happen.
+        function queueRunKeyboardAction(action) {
+          if (!action) return false;
+          const [verb, raw] = action.split(':');
+          const at = raw == null ? -1 : Number(raw);
+          if (verb === 'select') {
+            // Selecting is a VIEW change. It never plays, and in reorder mode it is the same pick the list shows.
+            if (queueView?.editing) { queueView.pick = at; playQueue?.refresh?.(); }
+            watchControls();
+            return true;
+          }
+          if (verb === 'play') return queueJump(at);
+          if (verb === 'remove') return queueRemoveEntry(at);
+          if (verb === 'next') return queueView.next();
+          if (verb === 'previous') return queueView.previous();
+          return false;
+        }
         // VQ-6.7: TITLES LEARNED WHILE PLAYING. A queue built from bare links has no titles: `entryTitle` gives each one
         // a placeholder ("YouTube video 3"). The actor's clock already knows what is playing, and the embed's own state
         // carries the label the media element has, so the placeholder can be replaced by the real title while the video
@@ -4649,7 +4701,17 @@
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
               event.preventDefault(); event.stopPropagation?.();
               queueControl("seekRelative", event.key === "ArrowLeft" ? -10 : 10);
+              return;
             }
+            // VQ-6.8: the list keys. Up/Down/Enter/Delete/N/P, one mapping (`queueKeyboardAction`) and one performer
+            // (`queueRunKeyboardAction`), so the key that is claimed is the key that is performed. A key this rule does
+            // not claim falls through untouched -- swallowing keys the card does not use is how a window stops typing.
+            const action = queueKeyboardAction(event.key);
+            if (!action) return;
+            event.preventDefault(); event.stopPropagation?.();
+            // An arrow held down walks the list; a held Enter must not restart the video four times a second.
+            if (event.repeat && action.startsWith("play:")) return;
+            queueRunKeyboardAction(action);
           };
           window.addEventListener("keydown", onKey, true);
           // The enlarged card can also be closed by Return, double-click or fullscreen exit;

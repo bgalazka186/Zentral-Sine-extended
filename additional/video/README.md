@@ -144,6 +144,12 @@ stacking two undos over one array. Removing an entry **above** the playing one m
 entry keeps playing. Removing the playing entry **stops its player** and the next entry appears as a poster — a delete is
 never a play. Removing the last remaining entry leaves an empty queue with no phantom index.
 
+**The keyboard.** When the card has focus (or the pointer is on its picture): **Space** plays/pauses, **← →** seek ten
+seconds, **↑ ↓** move a selection that is separate from playback, **Enter** plays what is selected, **Delete** removes it,
+**N** / **P** step the queue. The arrows are the point: a key that only moves a highlight must never start a video, and the
+selection is not the playing entry, so reorder-by-keyboard is possible. A clamped edge (first row, ↑) claims nothing and
+lets the key through; a key the card does not use is never swallowed, and a focused text field keeps every key it gets.
+
 **Finding a title.** Above twelve entries the list opens a filter field. It matches anywhere in the title, ignoring case,
 and **folds the accents** — "zazolc" finds "Zażółć", because a Polish title typed without diacritics is what a phone
 keyboard produces. It is a view like the hide-watched toggle, and the two compose: the queue itself is never reordered,

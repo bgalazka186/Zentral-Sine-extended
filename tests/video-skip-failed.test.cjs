@@ -412,6 +412,74 @@ test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts 
     "a long title truncates in its row instead of growing the list");
 });
 
+test("VQ-6.8: the keyboard on the focused card selects, plays, deletes and steps -- and typing wins", () => {
+  const scope = {
+    watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }],
+    watchIndex: 1,
+    listRevision: 0,
+    queueView: { editing: false, pick: 0, jump: (i) => { scope.jumped = i; return true; } },
+    t: (s) => s,
+    watchControls: () => {},
+    playWatch: (i) => { scope.played = i; return true; },
+    queueRemoveEntry: (i) => { scope.removed = i; return true; },
+    queueJump: (i) => { scope.jumped = i; return true; },
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.8: THE KEYBOARD.", "        // VQ-6.7: TITLES LEARNED WHILE PLAYING.") +
+    "\n({ queueKeyboardAction, queueKeyboardSelection })", scope);
+
+  // The selection is the entry the next Enter would act on: the reorder pick while editing, else the playing one.
+  assert.equal(api.queueKeyboardSelection(), 1, "counting from the playing entry when not reordering");
+  scope.queueView.editing = true; scope.queueView.pick = 2;
+  assert.equal(api.queueKeyboardSelection(), 2, "and from the pick while reordering");
+  scope.queueView.editing = false;
+
+  // Up / Down move the selection by one, clamped at both ends, without playing anything.
+  assert.equal(api.queueKeyboardAction("ArrowUp"), "select:0");
+  // The selection MOVED, so down from 0 is 1 -- not the playing entry plus one. The arrows walk the list, they are not
+  // "jump one from the player" twice.
+  assert.equal(api.queueKeyboardAction("ArrowDown"), "select:1");
+  assert.equal(api.queueKeyboardSelection(), 1, "and the selection is where the arrows left it");
+  assert.equal(api.queueKeyboardAction("ArrowDown"), "select:2");
+  assert.equal(api.queueKeyboardSelection(), 2);
+  // A clamped edge is "nothing moved": the key is not claimed, so it does not swallow the press. The pick has to be
+  // reset to that edge first, because it is deliberately sticky between presses.
+  scope.watchIndex = 0;
+  vm.runInNewContext("queueKeyboardPick = 0", scope);
+  assert.equal(api.queueKeyboardAction("ArrowUp"), null, "the first entry's up does nothing and claims nothing");
+  vm.runInNewContext("queueKeyboardPick = -1", scope);
+  scope.watchIndex = 2;
+  assert.equal(api.queueKeyboardAction("ArrowDown"), null, "and the last entry's down stops there and claims nothing");
+  vm.runInNewContext("queueKeyboardPick = -1", scope);
+  scope.watchIndex = 1;
+  assert.equal(scope.played, undefined, "moving the selection never starts playback");
+
+  // Enter plays the selection; N / P step the queue; Delete removes it.
+  assert.equal(api.queueKeyboardAction("Enter"), "play:1");
+  assert.equal(api.queueKeyboardAction("n"), "next");
+  assert.equal(api.queueKeyboardAction("N"), "next", "shift does not change the meaning");
+  assert.equal(api.queueKeyboardAction("p"), "previous");
+  assert.equal(api.queueKeyboardAction("Delete"), "remove:1");
+  assert.equal(api.queueKeyboardAction("Backspace"), null, "Backspace is not Delete: it belongs to whatever is focused");
+
+  // Keys that are not this card's business are refused, so nothing else is swallowed.
+  for (const key of ["a", "1", "Tab", "ArrowLeft", "Escape", "?"]) {
+    assert.equal(api.queueKeyboardAction(key), null, key + " is not a queue key");
+  }
+  // An empty queue has nothing to select or delete.
+  scope.watchItems = [];
+  assert.equal(api.queueKeyboardAction("Enter"), null);
+  assert.equal(api.queueKeyboardAction("Delete"), null);
+  assert.equal(api.queueKeyboardSelection(), -1);
+
+  // The wiring: the action has to reach the card's own key handler, and typing must win over it.
+  const onKey = slice("          const onKey = (event) => {", "          window.addEventListener(\"keydown\", onKey, true);");
+  assert.match(onKey, /queueKeyboardAction\(/, "the card's key handler asks this rule");
+  assert.match(onKey, /if \(!action\) return;/, "a key the rule does not claim falls through untouched");
+  assert.match(onKey, /event\.repeat && action\.startsWith\("play:"\)/, "and a held Enter does not restart the video");
+  assert.match(onKey, /if \(isTyping\(event\.target\)\) return;/, "a text field keeps its keys");
+});
+
 test("VQ-6.7: a title learned while playing replaces the placeholder, and never overwrites a real one", () => {
   const scope = {
     watchItems: [

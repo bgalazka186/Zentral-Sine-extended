@@ -895,7 +895,15 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   Wired into the queue poll BEFORE `watchControls()`, so the row, head and poster all show it on one repaint.
   `tests/video-skip-failed.test.cjs` is 19 passes; red when a real title is overwritten and red when the unchanged guard
   is removed. `video-actor-contract` still 6 (the field is produced by the actor, which is what that guard checks).
-- **VQ-6.8** [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
+- **VQ-6.8** [done 2026-12-06] [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
+  **Done:** `queueKeyboardAction(key)` (pure mapping) + `queueRunKeyboardAction(action)` (one performer), wired into the
+  card's existing `onKey` capture listener after Space and ← →, so one place decides and one place acts. The selection is
+  `queueKeyboardPick`, seeded from the playing entry and owned by the reorder pick while editing — which is why ↑ ↓
+  cannot play anything. A clamped edge returns null and the key falls through; a key the rule does not claim is never
+  swallowed (`if (!action) return;` before preventDefault); a held Enter does not restart the video; `event.repeat` only
+  suppresses the play verb. Backspace is deliberately not Delete. `tests/video-skip-failed.test.cjs` is 20 passes; red
+  when the selection starts one past the player, when a clamped edge claims the key, and when unclaimed keys are
+  swallowed.
   Document in the README. Space stays owned by the card. See also VQ-1.25.
 - **VQ-6.9** [done 2026-12-06] [ME] Repeat modes off / all / one with a single ⟲ icon that cycles. See also VQ-1.16.
   **Done:** `watchRepeat` + `QUEUE_REPEAT_ORDER = ['off','all','one']`, `queueRepeatCycle()`/`queueRepeatNext()`/
