@@ -1221,6 +1221,9 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
       readyState: media.readyState || 0,
+      // VQ-1.29: when this actor last changed this element itself (a pause, a seek, or a settings write). The card uses it
+      // to tell an answer that predates its own write from one that already reflects it -- the same clock `finished()` uses.
+      selfActionAt: this.selfActions.get(media) || 0,
     };
   }
 
@@ -1428,6 +1431,12 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         action === "seekRelative" || action === "seekFraction" ||
         action === "seekTime")
       this.selfActions.set(media, Date.now());
+    // VQ-1.29: a settings write is stamped too, and reported as `selfActionAt`. The card has just written a level into
+    // this element; a `State` read that was already in flight when the write went out still describes the element as it
+    // was, and learning that number would put the provider default back over the level the entry was given. The stamp is
+    // what lets the card tell those two answers apart -- it is the same clock `finished()` already uses for the same
+    // reason, "was this read before or after our own action?".
+    const before = { volume: media.volume, rate: media.playbackRate };
     switch (action) {
       case "toggle":
         if (!media.paused) { media.pause(); break; }
@@ -1455,6 +1464,22 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
           );
           if (value > 0) media.muted = false;
         }
+        break;
+      // VQ-1.29: the absolute setters. A queue is one listening session, and the level the owner set on item 1 has to be
+      // item 2's opening level. The two relative actions above cannot express that: they step from whatever the NEW
+      // element happens to hold, and the element rounds each step, so replaying one "set 0.7" as a stream of small steps
+      // lands somewhere near 0.7 and drifts a little further every entry. One write of the number itself does not.
+      case "setVolume":
+        if (Number.isFinite(value)) {
+          media.volume = Math.max(0, Math.min(1, value));
+          // A positive level is an audible choice, so it clears a mute left by the previous entry -- the same rule
+          // `volumeRelative` follows. A `0` is silent either way and does not get to unmute anything.
+          if (value > 0) media.muted = false;
+        }
+        break;
+      case "setRate":
+        if (Number.isFinite(value))
+          media.playbackRate = Math.max(0.25, Math.min(4, value));
         break;
       case "rateRelative":
         if (Number.isFinite(value))
@@ -1494,6 +1519,11 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       case "seekTime":
         break;
     }
+    // VQ-1.29: ONE stamp for either kind of self-action -- a transport pause/seek (stamped above, where the action is
+    // known) or a settings write that actually moved the element. Reported in ms on the same clock `selfActions` holds,
+    // so a later `State` answer can be compared against it.
+    if (media.volume !== before.volume || media.playbackRate !== before.rate)
+      this.selfActions.set(media, Date.now());
     return {
       paused: media.paused,
       muted: media.muted,
@@ -1502,6 +1532,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       volume: media.volume,
       playbackRate: media.playbackRate,
+      selfActionAt: this.selfActions.get(media) || 0,
     };
   }
 }

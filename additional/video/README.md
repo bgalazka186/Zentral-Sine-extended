@@ -84,6 +84,16 @@ read is the only timer here: one read at a time, once a second while playing, ev
 while the window is in the background, cancelled when the card closes. **Audio only** hides the picture and keeps the
 sound and the lease.
 
+**Volume and speed belong to the queue, not to the entry.** Every entry is a fresh embed that starts at the provider's
+default, so the card keeps one queue-level session (`volume`, `muted`, `rate`) and carries it: the first answer of a queue
+seeds it, a change made on any entry updates it through that entry's own reply, and every later entry has it written into
+its player right after its first media report — once per player, through the actor's absolute `setVolume`/`setRate`, not
+by replaying relative steps. Two details the tests forced: an entry's *opening* answer is the provider default and is never
+learned, and an answer that was already in flight when the card wrote is spent rather than believed (the actor stamps its
+own last action, `selfActionAt`, so the card can tell which read describes the player after the write). A muted element
+keeps the volume the owner chose — the provider writes `0` into it — so one muted item cannot silently mute the rest of
+the queue. Closing the queue ends the session; the next queue seeds itself.
+
 **When the embed refuses to play.** If the player never reports a video, or reports one whose clock never moves, the
 card says so under the slot and offers ↻ **Try again** on the same entry and ↗ **Open the full site** in a new tab. The
 second opens the page the entry came from — the queue, its position and its lease are untouched, so the fallback never

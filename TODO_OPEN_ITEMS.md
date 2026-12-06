@@ -747,6 +747,24 @@ VQ task below and before any restructure work.
   are gone on item 2. Keep a queue-level `session = {volume, muted, rate}` captured from the first reads and re-applied
   through the actor after each entry's first media report (a new actor action `setVolume`; `rateRelative` exists). Test
   with a fake actor: set volume on item 1, advance, the next item receives it. See also VQ-12.6.
+  [done 2026-12-03] The diagnosis was right and the tree was worse than the row said: `State` has always answered `volume`
+  and `playbackRate`, and the card dropped BOTH on the floor, so it never even knew the numbers it was meant to carry
+  across the boundary. Actor: `setVolume` and `setRate` (absolute, clamped), because the two relative steps cannot express
+  "the level it had" — they step from whatever the NEW element holds and the element rounds each step, so a level replayed
+  as steps drifts a little further every entry. Card: one queue-level `queueSettings` (volume/muted/rate) plus the applier,
+  both outside `watchState`/`detachTransport` since every entry rebuilds those. Three rules, each one found by a failing
+  check rather than by reading the code:
+  (a) **An entry's opening answer is the provider default, not the owner.** The first version learned it and overwrote the
+  carried level, so item 2 was "given" 1.0 — `settingsAnswered` marks the entries whose opening answer has been seen.
+  (b) **An answer in flight when we write is not evidence.** A stale 1.0 arrived after `setVolume 0.7` and became item 3's
+  level. The actor now reports `selfActionAt` (one stamp for a transport action or a settings write) and the card spends
+  that answer instead (`settingsSettle`), armed synchronously at write time — arming it in the reply's `.then` was itself a
+  race the test caught.
+  (c) **The player that taught the session is never written back to** (`seededFrom`), and `settingsAnswered` and
+  `settingsApplied` are two sets: folding them into one made the applier refuse item 2 because the learner had marked it.
+  A muted element keeps the owner's volume (the provider writes 0 into it), so one muted item cannot mute the rest.
+  `tests/video-settings-per-item.test.cjs` (11 checks) lifts the real functions and drives two entries; without the applier
+  5 of 11 pass. VQ-12.6 (the wheel and the volume icon) is the UI on top of this and is still open.
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".

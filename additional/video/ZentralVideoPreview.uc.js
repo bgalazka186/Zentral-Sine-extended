@@ -3649,6 +3649,128 @@
         function watchFailed(where, error) {
           console.warn('[Zentral video] watch queue · ' + where, error);
         }
+        // VQ-1.29: THE QUEUE IS ONE LISTENING SESSION.
+        //
+        // Every entry is a fresh <browser>, so the embed that plays item 2 starts at the provider's default volume and
+        // rate no matter what the owner did on item 1 -- `watchState` is rebuilt by `playWatch` and `detachTransport`
+        // runs on every release, so nothing the card kept per-entry could survive the boundary. This object is
+        // queue-level on purpose: `start()` is a new session and `closeWatch()` ends one, and nothing else clears it.
+        //
+        //   learned     whether the session has been seeded. A queue that opens onto a picture already at 40 % must carry
+        //               40 % forward, not 100 % -- but a FRESH player always reports the provider default, so the seed is
+        //               taken once and never overwritten by a later entry's opening default.
+        //   seededFrom  the player that taught it. That player already holds these numbers, so they are never written
+        //               back to it.
+        //   volume/muted/rate  the level to carry. `null` means "no opinion": never write one.
+        let queueSettings = { learned: false, volume: null, muted: null, rate: null, seededFrom: null };
+        // Two different questions, two sets -- they were one set at first, and it made the applier refuse item 2 because
+        // the LEARNER had already marked it as answered.
+        //   settingsAnswered  entries whose opening answer has been seen, so that answer is not mistaken for a choice.
+        //   settingsApplied   entries the session has been written into. A poll runs every second, so without this the
+        //                     same two writes would be re-sent until the entry changed, and on the rate a re-send
+        //                     restarts the picture's smooth path.
+        let settingsAnswered = new Set();
+        let settingsApplied = new Set();
+        // The player whose answer is the one to DISCARD. After a write, a read that was already in flight still describes
+        // the element as it was before the write; learning it puts the provider default straight back over the level this
+        // entry was just given. `notBefore` is the moment to believe again: the actor stamps its own last control, so an
+        // answer that arrives after it already reflects the write.
+        let settingsSettle = null;
+        function queueSettingsReset() {
+          queueSettings = { learned: false, volume: null, muted: null, rate: null, seededFrom: null };
+          settingsAnswered = new Set();
+          settingsApplied = new Set();
+          settingsSettle = null;
+        }
+        // Is there a player talking to this card right now? An answer read during a hand-off, or for a player whose lease
+        // has already gone, describes something that is not this queue and must never seed or overwrite the session.
+        function queuePlayerLive() {
+          return !!(watchBrowser && watchLease && watchMedia);
+        }
+        // `State` answers (a clock read). The FIRST live answer of a queue seeds the session; every entry after that was
+        // opened by US, so its first answer is the provider default and only the answers after that -- the owner turning
+        // the volume up, the applier's write landing -- are evidence.
+        function queueSettingsLearn(media) {
+          if (!media || !queuePlayerLive()) return false;
+          if (settingsSettle && media.id === settingsSettle.id) {
+            // Armed with no stamp yet (`notBefore` 0): the write has gone out and the reply has not come back, so this
+            // answer is the one to spend. With a stamp: believe the answer only if the actor's own last action is not
+            // newer than it -- an answer taken before the write carries the old number.
+            if (!settingsSettle.notBefore) { settingsSettle = null; return false; }
+            if (Number(media.selfActionAt) >= settingsSettle.notBefore) settingsSettle = null;
+            else return false;
+          }
+          const volume = Number.isFinite(media.volume) ? Math.max(0, Math.min(1, media.volume)) : null;
+          const rate = Number.isFinite(media.playbackRate) ? media.playbackRate : null;
+          const muted = typeof media.muted === 'boolean' ? media.muted : null;
+          if (!queueSettings.learned) {
+            if (volume === null && rate === null) return false;
+            queueSettings = { learned: true, volume, muted, rate, seededFrom: media.id ?? null };
+            settingsAnswered.add(media.id);
+            return true;
+          }
+          const firstOfThisEntry = !settingsAnswered.has(media.id);
+          if (firstOfThisEntry) {
+            // The entry's opening default. It is not the owner's choice, so it is not learned -- but it IS the entry's
+            // first answer, and the applier runs right after this, in the same read.
+            settingsAnswered.add(media.id);
+            return false;
+          }
+          // A muted element still has a volume, and a provider writes 0 into it when its own mute button is used. The
+          // level the owner chose is the level to carry, so a mute updates `muted` and never overwrites `volume` with the
+          // zero the element is holding -- otherwise one muted item would open every later item silent.
+          if (volume !== null && !muted) queueSettings.volume = volume;
+          if (muted !== null) queueSettings.muted = muted;
+          if (rate !== null) queueSettings.rate = rate;
+          // `true` means "this answer was learned": the seed, or an ordinary answer after the entry's opening default.
+          return true;
+        }
+        // A `Control` reply (the owner pressed something). It is a post-action answer by definition, so it is learned
+        // immediately -- that is how a volume change on item 2 becomes item 3's opening level.
+        function queueSettingsLearnReply(reply) {
+          if (!reply) return false;
+          const volume = Number.isFinite(reply.volume) ? Math.max(0, Math.min(1, reply.volume)) : null;
+          const rate = Number.isFinite(reply.playbackRate) ? reply.playbackRate : null;
+          if (volume === null && rate === null) return false;
+          if (volume !== null && reply.muted !== true) queueSettings.volume = volume;
+          if (typeof reply.muted === 'boolean') queueSettings.muted = reply.muted;
+          if (rate !== null) queueSettings.rate = rate;
+          return true;
+        }
+        function queueSettingsWanted() {
+          return queueSettings.learned && (Number.isFinite(queueSettings.volume) || Number.isFinite(queueSettings.rate));
+        }
+        // Best effort, and deliberately silent: an embed that is not ready, or a provider that refuses, must not make the
+        // clock poll throw. `muted` is NOT written here -- the card owns a muted start (16.10), and `setVolume` above 0
+        // clears a mute on its own only when the owner asked for an audible level.
+        function queueSettingsApply(media) {
+          if (!queueSettingsWanted() || !media?.id || !queuePlayerLive()) return false;
+          // One apply per player, and never to the player the numbers came from.
+          if (settingsApplied.has(media.id) || queueSettings.seededFrom === media.id) return false;
+          const hit = queueMedia();
+          if (!hit) return false;
+          settingsApplied.add(media.id);
+          let wrote = false;
+          const send = (action, value) => {
+            try {
+              actorQuery('Control', {
+                id: hit.id, action, value,
+                pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
+              }).then(reply => {
+                if (reply && Number.isFinite(reply.selfActionAt) && settingsSettle?.id === media.id && !settingsSettle.notBefore)
+                  settingsSettle = { id: media.id, notBefore: reply.selfActionAt };
+              });
+              wrote = true;
+            } catch (_) {}
+          };
+          if (Number.isFinite(queueSettings.volume)) send('setVolume', queueSettings.volume);
+          if (Number.isFinite(queueSettings.rate)) send('setRate', queueSettings.rate);
+          if (!wrote) { settingsApplied.delete(media.id); return false; }
+          // Armed HERE, synchronously, and not in the reply's `.then`: the read this guards may be the very next poll, and
+          // a guard that waits for a promise is a guard that can arrive too late.
+          settingsSettle = { id: media.id, notBefore: 0 };
+          return true;
+        }
         // VQ-1.1: YouTube's own player *modes* are 11 characters long, so every `[\w-]{11}` id check
         // in this file passes them and builds a player that loads an error page. They are paths in
         // YouTube's player, not videos. The second gate is `playerURLAllowed` in the loader.
@@ -3962,6 +4084,10 @@
           sleepOffer=null; clearClosingOffer(); unloadWatch();
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
+          // VQ-1.29: a closed queue ends the listening session. The level the owner set belongs to THAT queue -- the next
+          // one seeds itself from its own first answer, so opening a fresh queue does not silently inherit a volume that
+          // was set for a different playlist hours ago.
+          queueSettingsReset();
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
           // The playlist panel and the big queue card belong to this queue only.
@@ -6651,6 +6777,12 @@
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;
             if (typeof data.muted === 'boolean') watchState.muted = data.muted;
+            if (Number.isFinite(data.volume)) watchState.volume = data.volume;
+            if (Number.isFinite(data.playbackRate)) watchState.rate = data.playbackRate;
+            // VQ-1.29: a control reply is the freshest statement of the session there is, so it is learned here too --
+            // this is how "the owner turned it up on item 2" becomes "item 3 opens louder". Only the reply's own numbers,
+            // and only when it has them: a `toggle` reply that omits volume must not erase a known level.
+            try { queueSettingsLearnReply(data); } catch (_) {}
             watchControls();
           }).catch(() => { notifyQueue(t("The player refused that control")); });
           return true;
@@ -6776,6 +6908,16 @@
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            // VQ-1.29: THE OWNER'S SETTINGS FOLLOW THE LISTENING, NOT THE ENTRY.
+            //
+            // This is the first read of this entry (a new player, a new id), which is the moment the row asks for: the
+            // session is applied once the entry has reported, so a fresh <browser> that opened at the provider default
+            // gets the level the owner set on item 1 before anyone hears it drift back. `queueSettingsLearn` comes first:
+            // on the FIRST answer of a queue it is the seed (the owner's own state), and afterwards it is what keeps a
+            // change made on THIS entry available to the next one. Both live before the ad/live early returns below --
+            // an ad-playing or live entry has a volume and a rate like any other, and returning early would quietly
+            // exclude exactly the entries the row was written about.
+            try { queueSettingsLearn(media); queueSettingsApply(media); } catch (_) {}
             // VQ-1.26: WHOSE CLOCK IS THIS?
             //
             // While the provider shows an ad, the element's `currentTime` and `duration` are the AD's. Everything below
@@ -6841,6 +6983,10 @@
             if (Number.isFinite(media.duration)) watchState.duration = Math.max(0, media.duration);
             // A started-muted picture says so, so the speaker control can unmute on purpose.
             if (typeof media.muted === 'boolean') watchState.muted = media.muted;
+            // VQ-1.29: the two numbers the row is about. The actor has always answered them; the card dropped them here,
+            // which is why the session had nothing to carry.
+            if (Number.isFinite(media.volume)) watchState.volume = media.volume;
+            if (Number.isFinite(media.playbackRate)) watchState.rate = media.playbackRate;
             // 16.10: a QUEUE-OWNED start that had to be muted (the platform refused an audible play because nothing
             // was asked for) is undone by the owner's first real gesture in the card -- and by nothing else. A
             // deliberate press never reaches here with the entry marked, so a mute the owner chose stays chosen.
