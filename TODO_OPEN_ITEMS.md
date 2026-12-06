@@ -450,10 +450,17 @@ finished work and reports bugs himself.
   `queueCardDropState`/`queueDropOnCard` in the module, listeners and a hint strip in the card, both adding through
   `watchQueue.add` so a running queue is appended to rather than replaced, and nothing playable means the card does not
   claim the drag at all. `tests/video-skip-failed.test.cjs` (31 passes, red before the source existed).
-- **VQ-1.18** [ME] The embed is opened with a made-up referrer, `https://io.github.bgalazka186.zentral/`. Risks: every
+- **VQ-1.18** [done 2026-12-06] [ME] The embed is opened with a made-up referrer, `https://io.github.bgalazka186.zentral/`. Risks: every
   load tells YouTube that this is a Zentral user, and an embed refusal (error 153 class) would follow if the provider
   ever validates the referrer domain. Move the value to a pref `video.queue.referrer` (default = today's value). Add to
   the README a short "if embeds stop working" paragraph. Test: the pref value is the one passed to `nsIReferrerInfo`.
+  **Done** as `zen.workspace.zentral.video_preview.queue_referrer` (default = the old constant, so nothing changes on
+  upgrade). `queueReferrer(services)` reads it through the player's own `services` (`getStringPref`) on every open,
+  because the loader has no other pref channel and inventing one would be a second source of truth; a value that is
+  not an https URL falls back to the default, since the string goes straight into `nsIReferrerInfo`. Twitch is still
+  given no referrer, and a test now asserts that (an earlier red check proved the Twitch assertion was being shadowed
+  by another one). `tests/managed-player.test.cjs` (10 PASS lines); red three ways: the pref ignored, the referrer on
+  every provider, and the referrer branch removed.
 - **VQ-1.19** [ME] Twitch is opened with `parent=player.twitch.tv` and no referrer. Twitch may enforce the parent against
   the embedding site. Add a provider health flag per session: the first Twitch open that never reports media sets
   `state().providerHealth.twitch = "suspect"`, shows "Twitch refused the embed" with the existing "Open the full site",

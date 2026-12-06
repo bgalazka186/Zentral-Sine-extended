@@ -8102,6 +8102,21 @@ __zentralShim.register = function (def) {
     }
     return false;
   }
+  // VQ-1.18: the embed's referrer. It was a constant written into the path, which meant every load announced a made-up
+  // origin to the provider and nothing could change it without editing code. It is a pref now (default = the value that
+  // works today), read through the player's own `services`, so an embed refusal can be answered by changing one setting
+  // instead of a file. The shape is checked because this string goes straight into `nsIReferrerInfo`: anything that is
+  // not an https origin falls back to the default, and a provider that never got a referrer (Twitch) still gets none.
+  const QUEUE_REFERRER_PREF = 'zen.workspace.zentral.video_preview.queue_referrer';
+  const QUEUE_REFERRER_DEFAULT = 'https://io.github.bgalazka186.zentral/';
+  function queueReferrer(services) {
+    let value = QUEUE_REFERRER_DEFAULT;
+    try {
+      const read = services?.prefs?.getStringPref?.(QUEUE_REFERRER_PREF, QUEUE_REFERRER_DEFAULT);
+      if (typeof read === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(read.trim())) value = read.trim();
+    } catch (_) {}
+    return value;
+  }
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!playerURLAllowed(src)) throw Error('Invalid player URL');
     if (!host || host.isConnected === false) throw Error('Player host disconnected');
@@ -8142,7 +8157,7 @@ __zentralShim.register = function (def) {
       const options = { triggeringPrincipal: services.scriptSecurityManager.createNullPrincipal({}) };
       if (src.startsWith('https://www.youtube-nocookie.com/')) {
         const info = Cc['@mozilla.org/referrer-info;1'].createInstance(Ci.nsIReferrerInfo);
-        info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI('https://io.github.bgalazka186.zentral/'));
+        info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI(queueReferrer(services)));
         options.referrerInfo = info;
       }
       const url = resumeURL(src, startSeconds);

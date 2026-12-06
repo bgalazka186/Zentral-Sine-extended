@@ -198,7 +198,8 @@
     "zen.workspace.zentral.notes.agenda_fold_quiet_end",
     "zen.workspace.zentral.notes.agenda_fold_due_hours",
     "zen.workspace.zentral.notes.park_pseudo_tabs",
-    "zen.workspace.zentral.notes.debug_perf"
+    "zen.workspace.zentral.notes.debug_perf",
+    "zen.workspace.zentral.video_preview.queue_referrer"
   ],
   "externalPrefs": [
     "zen.workspace.bgalazka.open_at_startup",
@@ -239,6 +240,12 @@
       "from": "extension/settings/extension-settings.json",
       "properties": [
         "zen.workspace.zentral.panels.autohide_delay_ms"
+      ]
+    },
+    {
+      "from": "additional/video/settings.json",
+      "properties": [
+        "zen.workspace.zentral.video_preview.queue_referrer"
       ]
     }
   ]

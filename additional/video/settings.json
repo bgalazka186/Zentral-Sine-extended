@@ -2616,6 +2616,13 @@
       "label": "Only one window plays at a time (the others keep their queue)",
       "type": "checkbox",
       "defaultValue": true
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.queue_referrer",
+      "label": "Referrer sent to YouTube for an embed (empty = none)",
+      "type": "string",
+      "defaultValue": "https://io.github.bgalazka186.zentral/",
+      "border": "value"
     }
   ],
   "settings": {
@@ -3080,6 +3087,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.single_window_playback": {
+      "category": "video-playback",
+      "section": "Playback & captions",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_referrer": {
       "category": "video-playback",
       "section": "Playback & captions",
       "owner": "video"

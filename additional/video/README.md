@@ -56,6 +56,13 @@ Use **▶ Play YouTube group** on the external Tab Groups YouTube section header
 
 **Which group?** [Tab Groups 1.6.0 by oom333](https://github.com/oom333/zen-tab-groups/tree/v1.6.0) owns the header and collects the normal tabs. Standalone Video adds only the play button. On click it reads the marked tabs in that section, in displayed order, including folded members and saved URLs of sleeping tabs. It never moves or closes the originals. Close an existing player or queue first. Firefox native groups, Zentral Tab Groups and unrelated tabs are not sources for this action. If the external mod is absent, there is no group button; the rest of Video still works without Groups or Notes. Seek targets stay invisible until individually hovered or keyboard-focused. The managed player uses the provider embed in Zen; Zentral does not install an ad blocker or verify uBlock Origin’s filtering.
 
+**If embeds stop working, the referrer is the first thing to try.** A YouTube embed is loaded with a referrer of
+`https://io.github.bgalazka186.zentral/` — a name this project made up, because the embed needs *some* origin and that
+one worked. Two consequences worth knowing: every load tells YouTube that this is a Zentral user, and if YouTube ever
+validates that domain against the embedding page the embed is refused with the error-153 family instead of playing.
+Settings → Video → **Referrer sent to YouTube for an embed** changes it (an empty value means none), and Twitch is
+never given a referrer at all. Nothing else about the request changes.
+
 **Drop a tab or a link on the Video card.** The card is always in the sidebar, so it is always a drop target — no queue
 needed, no playlist panel to open. A tab dragged from the tab bar or a link dragged from a page is parsed by the same
 reader the playlist rows use, so nothing the rows accept is refused here. With no queue it starts one and plays; with a

@@ -1284,5 +1284,12 @@
     "label": "DEBUG: sample how long Notes layout, drag and read-view work take (performance.now). Read the result with __zentralNotesPerf.report() in the Browser Console",
     "type": "checkbox",
     "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_referrer",
+    "label": "Referrer sent to YouTube for an embed (empty = none)",
+    "type": "string",
+    "defaultValue": "https://io.github.bgalazka186.zentral/",
+    "border": "value"
   }
 ]

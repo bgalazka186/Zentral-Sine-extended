@@ -1519,5 +1519,6 @@
   "Only one window plays at a time (the others keep their queue)": "Tylko jedno okno odtwarza naraz (pozostałe zachowują kolejkę)",
   "Paused: another window started playing": "Wstrzymano: inne okno zaczęło odtwarzać",
   "Reopen at the last time": "Otwórz ponownie od ostatniego miejsca",
-  "Drop to add to the playlist": "Upuść, aby dodać do playlisty"
+  "Drop to add to the playlist": "Upuść, aby dodać do playlisty",
+  "Referrer sent to YouTube for an embed (empty = none)": "Adres odsyłający wysyłany do YouTube przy osadzeniu (puste = brak)"
 }

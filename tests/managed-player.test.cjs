@@ -282,3 +282,75 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   assert.match(srcText, /checkpoint,\n/, 'and the host can reach it');
   console.log('PASS resume positions come from the owning host, not a frame script');
 }
+
+// ---- VQ-1.18: the referrer is a pref, not a constant -----------------------------------
+// The embed used to declare `https://io.github.bgalazka186.zentral/` as its origin, made up on the spot. Two costs:
+// every load tells the provider who is watching, and if the provider ever validates that domain the embed is refused
+// outright (YouTube's error-153 class). The value stays (it is what works today) but it is now the owner's, read live
+// through the player's own `prefs` service, and a typo cannot turn it into something else: a value that is not an
+// https origin falls back to the shipped one, and a value that is set is passed through unchanged.
+{
+  const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
+  const PREF = 'zen.workspace.zentral.video_preview.queue_referrer';
+  const DEFAULT = 'https://io.github.bgalazka186.zentral/';
+  assert.match(playerSrc, new RegExp("const QUEUE_REFERRER_PREF = '" + PREF.replace(/\./g, '\\.') + "'"),
+    'the pref key is the one the settings files register');
+  assert.match(playerSrc, /function queueReferrer\(/, 'the value is decided in one function');
+
+  // Run the real decision, not a copy of it.
+  const at = playerSrc.indexOf('function queueReferrer(');
+  const body = playerSrc.slice(playerSrc.indexOf('const QUEUE_REFERRER_PREF'), playerSrc.indexOf('function open({'));
+  const api = vm.runInNewContext('(function(){' + body + '; return { queueReferrer, QUEUE_REFERRER_DEFAULT };})()', { String, URL });
+  assert.equal(api.QUEUE_REFERRER_DEFAULT, DEFAULT, 'the shipped default is what works today');
+  assert.ok(at > 0, 'the decision is a named function in the player');
+
+  // What the browser is actually given, through the real `open` path.
+  const cases = [];
+  const makeScope = (prefValue) => {
+    const created = { referrer: null };
+    const win = {};
+    const scope = {
+      window: win, console, Object, String, URL,
+      MutationObserver: class { observe() {} disconnect() {} },
+      document: {
+        createXULElement: () => ({
+          setAttribute() {}, remove() {}, addEventListener() {}, removeEventListener() {},
+          loadURI(uri, options) { created.uri = uri; created.referrer = options?.referrerInfo?.uri ?? null; },
+        }),
+      },
+      Cc: { '@mozilla.org/referrer-info;1': { createInstance: () => ({ init(mode, send, uri) { this.uri = uri; created.mode = mode; } }) } },
+      Ci: { nsIReferrerInfo: { ORIGIN: 1 } },
+    };
+    // The player reads the pref through `services` on every open, so this is the live value.
+    const services = {
+      io: { newURI: (s) => String(s) },
+      scriptSecurityManager: { createNullPrincipal: () => ({}) },
+      prefs: { getStringPref: () => { cases.push(prefValue); return prefValue; } },
+    };
+    vm.runInNewContext(playerSrc, scope);
+    return { owner: win.ZentralMediaPlayer, services, created };
+  };
+
+  const shipped = makeScope(null);   // no user value: the service returns its own default
+  const host = { append(b) { b.isConnected = true; }, isConnected: true };
+  const yt = 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1';
+  shipped.owner.open({ host, owner: 'queue', title: 'x', src: yt }, shipped.services);
+  assert.equal(shipped.created.referrer, DEFAULT, 'the passed referrer is the pref value');
+
+  const custom = makeScope('https://example.org/');
+  custom.owner.open({ host, owner: 'queue', title: 'x', src: yt }, custom.services);
+  assert.equal(custom.created.referrer, 'https://example.org/', 'a set pref is passed through unchanged');
+
+  // Twitch never got a referrer and still does not: the pref is about the YouTube embed only.
+  const twitch = makeScope(null);
+  twitch.owner.open({ host, owner: 'queue', title: 'x',
+    src: 'https://player.twitch.tv/?channel=test&parent=player.twitch.tv&autoplay=true' }, twitch.services);
+  // Read the mode the browser was given, not only the URL: a Twitch open must carry NO referrerInfo at all, and
+  // `created.referrer === null` alone would also pass if an empty referrerInfo object had been attached.
+  assert.equal(twitch.created.referrer, null, 'a provider that was given no referrer is still given none');
+  assert.equal(twitch.created.mode, undefined, 'and no referrerInfo object is attached at all');
+  // Which provider gets one is decided by the URL in one place, so a future provider cannot inherit YouTube's.
+  assert.match(playerSrc, /if \(src\.startsWith\('https:\/\/www\.youtube-nocookie\.com\/'\)\) \{[\s\S]{0,400}queueReferrer\(services\)/,
+    'the referrer belongs to the YouTube embed branch');
+  console.log('PASS VQ-1.18: the embed referrer comes from the pref, and Twitch still gets none');
+}

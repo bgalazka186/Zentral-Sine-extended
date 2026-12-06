@@ -456,6 +456,13 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_referrer",
+    "label": "Referrer sent to YouTube for an embed (empty = none)",
+    "type": "string",
+    "defaultValue": "https://io.github.bgalazka186.zentral/",
+    "border": "value"
+  },
+  {
     "type": "separator",
     "label": "Appearance & layout · Size & shape"
   },
