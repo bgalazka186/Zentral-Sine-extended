@@ -134,11 +134,21 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   // still lose the bar with 48x40 px of card on screen, because the bar lives in the head's
   // top-left ("drag area ... can get stuck outside of window").
   assert.match(body, /const bar = queueBigBarSpan\(\)/, 'the bound reads where the bar is');
-  assert.match(body, /const xMin = margin - bar\.left/, 'the bar cannot leave on the left');
+  // 16.8: the bar bound is no longer the only one -- the CARD's own body is bounded too, and the two are combined
+  // (a 960 px card at 1280 px could keep the bar with 73 px of itself showing and 887 px outside). So the left edge is
+  // now the tighter of "bar's left end at the margin" and "the card inside the margin", and the right/bottom edges are
+  // a `Math.min` of the bar rule and the card's visible minimum. Both halves are asserted: the bar rule is still there,
+  // and the card minimum is what the audit row asked for.
+  assert.match(body, /const xMin = Math\.max\(margin - bar\.left, margin\)/, 'the bar cannot leave on the left');
   assert.match(body, /const yMin = margin;/, 'nor above the top');
   assert.match(body, /window\.innerWidth - bar\.left - minVisibleBar/, 'nor past the right with less than a grabbable run of it');
   assert.match(body, /window\.innerHeight - Math\.min\(h, Math\.max\(QUEUE_BIG_KEEP_Y, bar\.height \+ margin\)\)/,
     'nor below the bottom: the bar and a head under it stay inside');
+  assert.match(body, /const keepW = Math\.min\(w, Math\.max\(240, minVisibleBar\)\)/,
+    'the card body keeps a visible minimum, not just the bar (16.8)');
+  assert.match(body, /const keepH = Math\.min\(h, Math\.max\(180, bar\.height \+ margin\)\)/, 'vertically too');
+  assert.match(body, /window\.innerWidth - keepW/, 'and that minimum is combined with the bar rule on the right');
+  assert.match(body, /window\.innerHeight - keepH/, 'and at the bottom');
   // And the bound is applied on the way in, not only while dragging (6j.5).
   assert.match(card, /function queueBigClampNow\(\)/, 'one function re-applies the bound');
   assert.match(card, /queueBigClampTick = window\.requestAnimationFrame\(queueBigClampNow\)/,

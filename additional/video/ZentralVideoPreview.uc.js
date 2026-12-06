@@ -5410,12 +5410,29 @@
           // 50 px, and demanding 60 of it would make the bound unsatisfiable.
           const barRun = Math.max(0, w - bar.left - bar.right);
           const minVisibleBar = Math.min(barRun, 60);
-          const xMin = margin - bar.left;                        // bar's left end at the margin
-          const xMax = window.innerWidth - bar.left - minVisibleBar;
+          // 16.8 (audit G1): keeping the BAR is not keeping the WINDOW. The bar bound alone allowed x = 1207 for a
+          // 960 px card at 1280 px -- 887 px of card, the whole picture and toolbar, outside the viewport with 73 px
+          // and the bar showing. So the CARD's body is bounded too, and the two are combined: each edge takes the
+          // tightest bound, and the bar rule survives as the extra invariant it was always meant to be.
+          //   - at least 240 x 180 of the card is on screen (or its whole width/height, for a card smaller than that);
+          //   - plus the bar's own run, so a grabbable piece can never be the thing traded away.
+          const keepW = Math.min(w, Math.max(240, minVisibleBar));
+          const keepH = Math.min(h, Math.max(180, bar.height + margin));
+          // The tightest of the two, on both edges: the bar's left end at the margin, and the card itself inside the
+          // margin (which is the stricter one for any card that fits -- a 160 px card at x = -9 kept 151 px of itself
+          // and lost 9, and this test counts that too).
+          const xMin = Math.max(margin - bar.left, margin);      // bar's left end at the margin, card inside it
+          const xMax = Math.min(
+            window.innerWidth - bar.left - minVisibleBar,         // the bar covers the layout
+            window.innerWidth - keepW,                           // the card keeps its visible minimum
+          );
           const yMin = margin;                                   // the head never leaves the top
           // The bar (21 px) plus, when the card is taller, a head's worth of card under it, so a
           // card parked at the bottom still shows the row the bar and the scale trio live in.
-          const yMax = window.innerHeight - Math.min(h, Math.max(QUEUE_BIG_KEEP_Y, bar.height + margin));
+          const yMax = Math.min(
+            window.innerHeight - Math.min(h, Math.max(QUEUE_BIG_KEEP_Y, bar.height + margin)),
+            window.innerHeight - keepH,
+          );
           return {
             w, h,
             // Written as a clamp, not as a clamp of a clamp: whatever comes in, what comes out

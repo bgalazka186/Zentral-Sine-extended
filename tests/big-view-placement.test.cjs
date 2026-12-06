@@ -157,6 +157,16 @@ let rect = api.queueBigDefaultRect();
       // And the card itself is not a sliver: at least the run of bar plus its own left margin.
       assert.ok(Math.min(r.x + r.w, width) - Math.max(r.x, 0) >= Math.min(need, run),
         'the card keeps at least the grabbable run on screen: ' + tag);
+      // 16.8 (audit G1: "the queue card can sit mostly outside the window"). The bar rule above keeps a way to
+      // MOVE the window; it says nothing about the window being visible. At 1280 px with a 960 px card the old
+      // bound allowed x = 1207, so 887 px of the card -- the picture and the whole toolbar -- was outside, with
+      // 73 px and the bar showing. The card's own body must keep a usable minimum inside the viewport.
+      const visibleW = Math.min(r.x + r.w, width) - Math.max(r.x, 0);
+      const visibleH = Math.min(r.y + r.h, height) - Math.max(r.y, 0);
+      assert.ok(visibleW >= Math.min(r.w, 240) - 1,
+        'at least min(card width, 240 px) of it is on screen horizontally (' + Math.round(visibleW) + '): ' + tag);
+      assert.ok(visibleH >= Math.min(r.h, 180) - 1,
+        'and at least min(card height, 180 px) vertically (' + Math.round(visibleH) + '): ' + tag);
     }
   }
   ok('the grip bar is inside the window at every extreme the drag can produce');
