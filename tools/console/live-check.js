@@ -467,8 +467,17 @@ var __pasteLog = __zentralAutoClipboard();
     return !dots.length ? {skip:"no panel fault visible"} : dots.every(n=>n.title && n.dataset.state) || "visible dot missing state or tooltip";
   });
   check("text", "visible Video tool labels use the active language", () => {
-    const tools = document.querySelector("#zentral-video-preview .zvp-tools > summary");
-    return !tools || !runtime?.settingsText ? {skip:"Video tools not mounted"} : tools.textContent === runtime.settingsText("Video controls") || "Video tools retained a stale label";
+    // 16.9/B8: this asked for `.zvp-tools > summary`, the labelled text grid the owner asked to remove (VQ-6.15) --
+    // the query could only ever answer "skip", which reads like "nothing to check" instead of "this check is dead".
+    // The card's own visible words are the playlist summary and the poster/position line, so that is what is checked.
+    // The card's summary is `details > summary` with no class of its own (`buildWatchCard`), so the selector is the
+    // structure, not an invented class name.
+    const summary = document.querySelector("#zentral-video-preview details > summary, #zentral-video-preview .zvp-queue-poster-title");
+    if (!summary || !runtime?.settingsText) return {skip:"Video card not mounted"};
+    const text = String(summary.textContent || "").trim();
+    // The summary is a translated word ("Playlist"); a stale one is a word settingsText() no longer produces.
+    if (!text) return "Video card has an empty summary";
+    return text === runtime.settingsText(text) || text === runtime.settingsText("Playlist") || "Video card retained a stale label";
   });
   check("video", "playlist buttons belong only to external Tab Groups headers", () => {
     const buttons=Array.from(document.querySelectorAll(".zvp-site-play"));
@@ -539,10 +548,10 @@ var __pasteLog = __zentralAutoClipboard();
     const missed = [], reached = [];
     for (const el of card.querySelectorAll("button,summary,input[type=range]")) {
       const rect = el.getBoundingClientRect();
-      if (el.disabled || rect.width < 1 || rect.height < 1 || el.closest("details:not([open]) .zvp-tools-grid")) continue;
+      if (el.disabled || rect.width < 1 || rect.height < 1) continue;
       const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
       const hit = document.elementFromPoint(x,y), name = el.getAttribute("aria-label") || el.title || el.textContent;
-      if (el.closest(".zentral-video-preview-sources, .zvp-tools-grid")) {
+      if (el.closest(".zentral-video-preview-sources, .zvp-queue-details")) {
         const list = el.parentNode.getBoundingClientRect(); if (y < list.top || y > list.bottom) continue; // scrollable
       }
       (el.contains(hit) ? reached : missed).push(name.slice(0,70));

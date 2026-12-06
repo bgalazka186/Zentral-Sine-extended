@@ -1522,10 +1522,6 @@
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { gap: 6px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls button { width: 30px; height: 30px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 4; font-size: 12px; }
-#zentral-video-watch-queue .zvp-queue-back {
-  flex: 0 0 auto; margin-left: auto; padding: 2px 7px;
-  font: 600 10px/1.4 system-ui; text-transform: none; letter-spacing: normal;
-}
 #zentral-video-watch-queue[data-enlarged] :is(select, summary) { pointer-events: auto; }
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
@@ -1582,7 +1578,10 @@
 }
 /* Icon-only controls. The text grid that used to live here (`details.zvp-tools`,
    `data-zvp-label`, a 78px minimum per button) is gone by owner request: it doubled
-   the card height and explained nothing that a hover title does not. */
+   the card height and explained nothing that a hover title does not. The MARKUP went
+   with it in VQ-6.15, so the rules that styled it are gone too (16.9/B8) -- a rule for a
+   class nothing builds is a rule nobody can see fail. tests/video-stale-selectors.test.cjs
+   keeps this from coming back. */
 #zentral-video-preview:not([data-enlarged]) .zvp-card-head strong::before {
   content: "▶"; font-size: .8em; margin-inline-end: 5px; color: var(--zen-primary-color,currentColor);
 }
