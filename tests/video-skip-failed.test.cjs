@@ -1278,3 +1278,49 @@ test("VQ-6.8b: typing anywhere in the browser wins over the queue -- including i
   assert.doesNotMatch(file, /if \(isTyping\(event\.target\)\) return;/,
     "and no longer asks the one that cannot see past a shadow host");
 });
+
+test("VQ-1.13: the Notes embed keeps trying with backoff instead of giving up after 15 seconds", () => {
+  // A slow start, a pre-roll ad or a minimised window is a BAD FIRST FEW SECONDS, not a dead player. The old loop
+  // stopped for good after three missed reads -- about fifteen seconds -- so those embeds never saved a position at all.
+  const notes = readNotesSource();
+  const body = (() => {
+    // From the ladder's constant (declared just above the reporter) through the reporter's balanced brace: the function
+    // closes over the constant, so a slice that starts at the function cannot see it.
+    const at = notes.indexOf("    const NOTES_CLOCK_BACKOFF");
+    assert.ok(at > 0, "the reporter's retry ladder is in the Notes source");
+    let depth = 0;
+    for (let i = notes.indexOf("{", notes.indexOf("    function startResumeReporting(")); i < notes.length; i++) {
+      if (notes[i] === "{") depth++;
+      else if (notes[i] === "}" && --depth === 0) return notes.slice(at, i + 1);
+    }
+    throw new Error("unbalanced reporter");
+  })();
+
+  // One ladder, in one place, so the delays are a value a test can read instead of a number buried in three branches.
+  const api = vm.runInNewContext(body + "\n({ NOTES_CLOCK_BACKOFF, notesClockDelay })",
+    { window: {}, Number, Math, Array });
+  assert.deepEqual(Array.from(api.NOTES_CLOCK_BACKOFF), [5000, 10000, 20000, 30000],
+    "5 s, 10 s, 20 s, then every 30 s -- doubling stops at half a minute");
+  assert.equal(api.notesClockDelay(0), 5000, "the first retry is soon: a slow start is the common case");
+  assert.equal(api.notesClockDelay(1), 10000);
+  assert.equal(api.notesClockDelay(2), 20000);
+  assert.equal(api.notesClockDelay(3), 30000);
+  assert.equal(api.notesClockDelay(9), 30000, "and it never gives up: no attempt count ends the loop");
+  assert.equal(api.notesClockDelay(50), 30000, "even after a very long time");
+
+  // The loop must use the ladder and must NOT be able to set `stopped` from a miss: only the release may stop it.
+  assert.match(body, /notesClockDelay\(attempts\)/, "every miss schedules through the one ladder");
+  assert.doesNotMatch(body, /attempts >= 3/, "no attempt count stops the reporter");
+  assert.doesNotMatch(body, /if \(\+\+attempts >= 3\) stopped = true/, "and a failed read never ends it");
+  assert.match(body, /return \(\) => \{ stopped = true;/, "releasing the lease is what ends it");
+  // At most ONE pending read: a tick that is still waiting must not be joined by another.
+  assert.match(body, /if \(pending\) return;/, "a read in flight is not doubled");
+  assert.match(body, /pending = true/, "and the flag is set before the read");
+  assert.match(body, /pending = false/, "and cleared when it answers");
+
+  // The README sentence the item names was true when it was written and is not any more.
+  const readme = fs.readFileSync(path.join(ROOT, "additional/video/README.md"), "utf8");
+  assert.doesNotMatch(readme, /A Notes embed does not report its clock/,
+    "the README no longer says the embed cannot report its clock");
+  assert.match(readme, /A Notes embed reports its own position/, "it says what happens now");
+});

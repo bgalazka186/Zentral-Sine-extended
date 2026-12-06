@@ -124,9 +124,10 @@ const CHAINS = [
   "additional/folders/ZentralColorfulFolders.uc.js::waitUntilClosed",
   "additional/notes/ZentralNotes.uc.js::check",
   "additional/notes/ZentralNotes.uc.js::retryTick",
-  // §10.4: the resume poll of a Notes video. It exists only while a video is mounted in a note, stops
-  // after three unanswered attempts, and the player lease's onRelease (unload, close, sheet teardown)
-  // stops it earlier.
+  // §10.4 / VQ-1.13: the resume poll of a Notes video. It exists only while a video is mounted in a note; its pacing
+  // is a FIXED LIST of retry delays (5 s, 10 s, 20 s, then every 30 s) rather than the old three-strikes stop, so a
+  // slow start or an ad no longer costs the note its position; and the player lease's onRelease (unload, close, sheet
+  // teardown) is what ends it. `notesClockDelay` is covered by `video-skip-failed`.
   "additional/notes/ZentralNotes.uc.js::tick",
   "additional/tabs/startup/ZentralStartup.uc.js::pump",
   "additional/video/ZentralVideoPreview.uc.js::schedulePoll",

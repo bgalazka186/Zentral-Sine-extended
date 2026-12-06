@@ -381,11 +381,18 @@ finished work and reports bugs himself.
   shared 39-address contract table so the two copies cannot drift again. Twitch `/<channel>/videos/<id>` answers
   `bad-id` and a clip answers `clip` (VQ-2.7's vocabulary). `youtu.be/X/` was already accepted by the key — the failing
   shape was `watch/`, which the old parser read as a path it did not recognise.
-- **VQ-1.13** [ME] The Notes embed's resume reporter (`startResumeReporting`, `ZentralNotes.uc.js`, about line 17745)
+- **VQ-1.13** [done 2026-12-06] [ME] The Notes embed's resume reporter (`startResumeReporting`, `ZentralNotes.uc.js`, about line 17745)
   stops for good after 3 failed reads (about 15 s). A slow start, a pre-roll ad or a minimised window means that embed
   never saves its position. Retry with backoff (5 s, 10 s, 20 s, then every 30 s) until the lease is released; at most
   one pending read. Also correct the README sentence "A Notes embed does not report its clock yet", which is no longer
   true. Test. See also VQ-1.32.
+  **Done:** `NOTES_CLOCK_BACKOFF = [5s, 10s, 20s, 30s]` and `notesClockDelay(attempts)` — one ladder, a value a test can
+  read instead of a number buried in three branches, clamped at 30 s so there is no attempt count that ends the loop.
+  Only the lease release stops it. `attempts` resets on any answer, so a player that recovers returns to the fast delay
+  rather than crawling for the rest of the session. At most one read in flight (`pending`), because a slow player would
+  otherwise accumulate promises and then report the same second several times. The README sentence is replaced with what
+  actually happens. `tests/video-skip-failed.test.cjs` 28 passes; red three ways: no ladder (always 5 s), a pending read
+  doubled, and giving up after three misses again.
 - **VQ-1.14** [ME] Every saved playlist note is titled "Watch queue", so many saved queues look identical. Title it from
   the source: group label, source note title, or "Watch queue 2026-12-05 14:30". Offer to rename right after saving.
   Test the title builder.

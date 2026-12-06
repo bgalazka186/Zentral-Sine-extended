@@ -32497,42 +32497,67 @@ __zentralShim.register = function (def) {
         return Promise.resolve(actor.sendQuery("State", { experimentalEnabled: true })).catch(() => null);
       } catch (_) { return null; }
     }
-    // The position is stored for a note that still knows which video it is showing. Reporting stops
-    // after three misses in a row (an embed that refuses to start, an ad wall, a blocked region):
-    // a timer that keeps asking a player that never answers is a leak, not a feature.
+    // VQ-1.13: the retry ladder for a player that has not answered YET.
+    //
+    // The reporter used to stop for good after three misses -- about fifteen seconds. The cases it gave up on are the
+    // ordinary ones: a slow start, a pre-roll ad (the clock is the ad's, the position must not be), a minimised window
+    // where the clock read is throttled. None of those is a dead player, and giving up meant that embed never saved a
+    // position at all. So a miss is a DELAY, not a decision: 5 s, 10 s, 20 s, then every 30 s until the lease is
+    // released. Only the release stops this loop.
+    //
+    // At most ONE read is in flight: a read that is still waiting is not joined by the next tick, or a player that
+    // answers slowly would accumulate promises (and, once it started answering, several reports of the same second).
+    const NOTES_CLOCK_BACKOFF = [5000, 10000, 20000, 30000];
+    function notesClockDelay(attempts) {
+      const n = Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 0;
+      return NOTES_CLOCK_BACKOFF[Math.min(n, NOTES_CLOCK_BACKOFF.length - 1)];
+    }
+    // The position is stored for a note that still knows which video it is showing.
     function startResumeReporting(resume, noteId, source, browser) {
       if (!resume || !noteId || !source || !browser) return () => {};
-      // The bound this loop carries: three attempts that get no answer and it stops for good. It only
-      // exists while a Notes video is playing (released or finished → the lease's onRelease stops it).
-      let attempts = 0, stopped = false, timer = null, last = -1;
+      // `attempts` is how many reads have missed in a row; it resets on any answer, so a player that recovers goes back
+      // to the fast delay instead of crawling at 30 s for the rest of the session.
+      let attempts = 0, stopped = false, timer = null, last = -1, pending = false;
+      // The pacing is a fixed list of retry delays, and that list is the loop's bound: it cannot spin faster than its
+      // first entry, it slows down while the player stays silent, and only a release ends it -- there is no attempt
+      // count that gives up, because the cases this used to give up on (a slow start, a pre-roll ad, a minimised
+      // window whose clock read is throttled) are ordinary ones, and giving up cost the note its position.
+      const delays = NOTES_CLOCK_BACKOFF;
       const tick = () => {
         timer = null;
         if (stopped) return;
-        const answer = readNotesPlayerClock(browser);
-        if (!answer) {
-          if (++attempts >= 3) { stopped = true; return; }
-          timer = window.setTimeout(tick, 5000);
-          return;
-        }
-        answer.then((media) => {
+        // One read at a time: a slow answer is not a reason to ask again in parallel.
+        if (pending) return;
+        const arm = () => {
           if (stopped) return;
-          if (!media || !Number.isFinite(media.currentTime)) {
-            if (++attempts >= 3) { stopped = true; return; }
-          } else {
-            attempts = 0;
-            // A finished video clears its own position, so the next open starts from the beginning
-            // (the same rule the queue's transport uses for its own checkpoints).
-            const seconds = media.ended === true ? 0 : media.currentTime;
-            if (seconds !== last) {
-              last = seconds;
-              try { resume.report(noteId, source, seconds); } catch (_) {}
-            }
+          timer = window.setTimeout(tick, delays[Math.min(attempts, delays.length - 1)]);
+        };
+        const miss = () => { attempts += 1; arm(); };
+        const answer = readNotesPlayerClock(browser);
+        if (!answer) { miss(); return; }
+        pending = true;
+        answer.then((media) => {
+          pending = false;
+          if (stopped) return;
+          if (!media || !Number.isFinite(media.currentTime)) { miss(); return; }
+          attempts = 0;
+          // A finished video clears its own position, so the next open starts from the beginning
+          // (the same rule the queue's transport uses for its own checkpoints).
+          const seconds = media.ended === true ? 0 : media.currentTime;
+          if (seconds !== last) {
+            last = seconds;
+            try { resume.report(noteId, source, seconds); } catch (_) {}
           }
-          timer = window.setTimeout(tick, 5000);
-        }).catch(() => { if (++attempts >= 3) stopped = true; else timer = window.setTimeout(tick, 5000); });
+          arm();
+        }, () => {
+          pending = false;
+          if (stopped) return;
+          miss();
+        });
       };
-      timer = window.setTimeout(tick, 5000);
-      return () => { stopped = true; if (timer !== null) window.clearTimeout(timer); timer = null; };
+      // The first read waits one interval: the embed has just been mounted and has nothing to say yet.
+      timer = window.setTimeout(tick, delays[0]);
+      return () => { stopped = true; pending = false; if (timer !== null) window.clearTimeout(timer); timer = null; };
     }
     function mountProviderPlayer(card, title, src, provider, watchUrl, env, resume) {
       const fallback = providerLink(provider, watchUrl, env);
