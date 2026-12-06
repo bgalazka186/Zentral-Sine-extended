@@ -1083,3 +1083,77 @@ test("VQ-6.14: the two copies of the splice agree on one table of notes (they ca
   const once = a.queueNoteUpdateBody(writer, items);
   assert.match(once, /\[New \\\[live\\\] set\]/, "a bracket in a title is escaped, as `playlistNoteBody` writes it");
 });
+
+test("VQ-6.3: a drop is one move of one entry, and it never starts playback", () => {
+  const scope = {
+    watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }, { title: "d" }],
+    watchIndex: 2,                       // c is playing
+    listRevision: 0,
+    queueUndo: "stale", queueOrderTouched: false,
+    queueView: { editing: false, pick: 0 },
+    watchControls: () => { scope.rendered = (scope.rendered || 0) + 1; },
+    playQueue: { refresh: () => { scope.refreshed = true; } },
+    notifyQueue: (m) => { scope.notice = m; },
+    t: (s) => s,
+    Math, Array, Number, String, Object,
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.3: DRAG TO REORDER.", "        function queueJump(index)") +
+    "\n({ queueDropIndex, queueReorder })", scope);
+
+  // Where a pointer at row `over`'s midpoint lands: above it means "before", below means "after".
+  // With the dragged entry removed first, the row above the drop point and the row below it can be adjacent, and then
+  // both halves mean one place. That is not a bug: it is why the drop is expressed as a slot in the LIST WITHOUT the
+  // entry, which has no off-by-one to get wrong.
+  assert.equal(api.queueDropIndex({ from: 0, over: 2, after: false }), 1, "dragging down onto row 2's top half: slot 1");
+  assert.equal(api.queueDropIndex({ from: 0, over: 2, after: true }), 2, "row 2's bottom half is one place later");
+  assert.equal(api.queueDropIndex({ from: 0, over: 1, after: true }), 1, "and row 1's bottom half is the same place as row 2's top");
+  // The index arithmetic that is easy to get wrong: removing the entry first shifts everything after it down one, so a
+  // downward move onto "after over" is `over`, and an upward move onto "before over" is `over - 1`... expressed here as
+  // "the slot the entry should end up in the list WITHOUT it", which is the only form that has no off-by-one.
+  assert.equal(api.queueDropIndex({ from: 3, over: 1, after: true }), 2, "upward: below row 1 means slot 2");
+  assert.equal(api.queueDropIndex({ from: 3, over: 1, after: false }), 1, "upward: above row 1 means slot 1");
+  assert.equal(api.queueDropIndex({ from: 0, over: 1, after: false }), null,
+    "dropping just above the next row's middle is where it already is: no move, no render");
+  assert.equal(api.queueDropIndex({ from: 2, over: 1, after: true }), null,
+    "and just below the previous row's middle is the same place from the other side");
+  assert.equal(api.queueDropIndex({ from: 1, over: 1, after: false }), null, "onto itself is not a move");
+  assert.equal(api.queueDropIndex({ from: 1, over: 1, after: true }), null, "neither is 'after itself'");
+
+  // The move: the entry lands in the slot, and the PLAYING entry keeps its player and its position in the queue.
+  assert.equal(api.queueReorder(0, 3), true, "a moves to the end");
+  assert.deepEqual(scope.watchItems.map((e) => e.title), ["b", "c", "d", "a"]);
+  assert.equal(scope.watchItems[scope.watchIndex].title, "c", "the playing entry is still c");
+  assert.equal(scope.played, undefined, "and the drop never started playback");
+
+  // A drop that changes nothing is not a move: no undo invalidation, no render, no notice.
+  scope.rendered = 0;
+  assert.equal(api.queueReorder(1, 1), false, "the same slot is refused");
+  assert.equal(scope.rendered, 0, "and nothing was re-rendered for it");
+  // Out of range is refused rather than clamped: a drop below the last row is not "move to the end" by accident.
+  assert.equal(api.queueReorder(0, 9), false, "no such slot");
+  assert.equal(api.queueReorder(-1, 0), false);
+
+  // Reorder mode: the keyboard's and the list's pick follows the entry it was pointing at.
+  scope.queueView.editing = true; scope.queueView.pick = scope.watchItems[0];
+  api.queueReorder(0, 3);
+  assert.equal(scope.queueView.pick, scope.watchItems[3], "the pick still names the same entry after the move");
+
+  // ---- the pointer wiring -----------------------------------------------------------------------------------------
+  // Attached to the CONTAINER, because the rows are rebuilt whenever the list changes and one listener per row would
+  // accumulate a closure per entry ever shown. The drop is computed by `queueDropIndex` + `queueReorder` -- the drag
+  // must not carry a second copy of the arithmetic.
+  const panel = slice("          // VQ-6.3: drag to reorder.", "          ui.removeRows.addEventListener('click'");
+  assert.match(panel, /pointerdown/, "a press on a row can start a drag");
+  assert.match(panel, /pointermove/, "moving it asks which row is under the pointer");
+  assert.match(panel, /setPointerCapture/, "and the pointer is captured, so leaving the row does not end the drag");
+  assert.match(panel, /closest\(.button.\)\) return;/, "the ✕ and ⤒ stay presses, not drags");
+  assert.match(panel, /Math\.abs\(event\.clientY - drag\.y0\) < 4/, "a few pixels of travel, or a sloppy click reorders");
+  assert.match(panel, /queueDropIndex\(\{ from: moved\.from, over: moved\.over, after: moved\.after \}\)/,
+    "the drop is the pure function, not a second calculation");
+  assert.match(panel, /queueReorder\(moved\.from, slot\)/, "and the move is the same one the arrows use");
+  assert.doesNotMatch(panel, /playWatch|queueJump|watchQueue\.start/, "a drag never starts playback");
+  assert.match(panel, /pointercancel/, "a cancelled drag does not move anything");
+  // The row says which entry it is, so a drop does not have to assume the list's selection is the dragged row.
+  assert.match(file, /line\.dataset\.zvpIndex = String\(i\);/, "every row carries its own queue index");
+});

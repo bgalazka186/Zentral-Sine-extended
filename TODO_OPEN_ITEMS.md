@@ -855,8 +855,18 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   carries the hidden count. The list now also paints ⚠ for skipped entries (it had been dropped from the row text).
   `tests/video-skip-failed.test.cjs` is 13 passes; red when the playing row is hidden too, red when only the playing
   entry is cleared, red when the toggle cannot turn the filter back on.
-- **VQ-6.3** [ME] Drag and drop reorder with pointer events. ↑ ↓ stay. A drag never starts playback. The active entry
+- **VQ-6.3** [done 2026-12-06] [ME] Drag and drop reorder with pointer events. ↑ ↓ stay. A drag never starts playback. The active entry
   keeps its player and position (the same invariant as `queueMove`).
+  **Done:** `queueDropIndex({from, over, after})` and `queueReorder(from, slot)` — the drop is expressed as the slot the
+  entry occupies in the list WITHOUT it, which is the only form with no off-by-one (in that list the row above and the
+  row below a drop point can be adjacent, and then both halves mean one place). `queueReorder` tracks the playing entry
+  by IDENTITY and splices it, exactly like `queueMove`/`queuePlayNext`, so a dragged playing entry keeps its player and
+  position; a slot that equals where the row already was is refused before anything is invalidated. Pointer events live
+  on the row CONTAINER (the rows are rebuilt on every list change), `setPointerCapture` keeps a drag alive when the
+  pointer leaves the row, the drop target is found by POINT, buttons are excluded from starting a drag, a 4px threshold
+  keeps a sloppy click from reordering, and `pointercancel` moves nothing. `tests/video-skip-failed.test.cjs` 25 passes,
+  red three ways: a drop that lands where it already was still moving, the player index no longer following its entry,
+  and every ✕ press starting as a drag.
 - **VQ-6.4** [done 2026-12-06] [ME] Per-row "play next" (⤒). Uses `queueAdd`/move. Test.
   **Done:** `queuePlayNext(index)` removes the entry and re-inserts it at `watchIndex + 1`, tracking the playing entry by
   IDENTITY (`watchItems.indexOf(playing)`) rather than by number — the case that matters is an entry from ABOVE the

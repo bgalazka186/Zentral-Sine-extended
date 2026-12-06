@@ -12674,6 +12674,43 @@ __zentralShim.register = function (def) {
           notifyQueue(t("first item"));
           return false;
         }
+        // VQ-6.3: DRAG TO REORDER. ↑ ↓ stay: a drag is the shortcut for what they already do, and a list you can only
+        // drag is a list you cannot use with a keyboard.
+        //
+        // The arithmetic is the part that goes wrong, so it is one pure function. A drop computes the slot the entry
+        // should occupy in the list WITHOUT it, which is the only form with no off-by-one: after removing the entry,
+        // every index past `from` has moved down one, so "below row 1" while dragging upward is slot 2, and "below row
+        // 2" while dragging downward is slot 2 as well -- the same number for the same intention.
+        //
+        // A drop never starts playback, and the playing entry keeps its player: `queueReorder` tracks it by IDENTITY,
+        // exactly like `queueMove` and `queuePlayNext`, because a bare index would move the player onto another video.
+        function queueDropIndex({ from, over, after } = {}) {
+          const count = watchItems.length;
+          if (!(from >= 0 && from < count) || !(over >= 0 && over < count)) return null;
+          if (from === over) return null;                 // onto itself, top or bottom half, is not a move
+          // In the list WITHOUT the dragged entry, `over`'s own slot shifts by one when it sat after `from`.
+          const slot = over - (over > from ? 1 : 0) + (after ? 1 : 0);
+          return slot === from ? null : slot;
+        }
+        function queueReorder(from, slot) {
+          if (!(from >= 0 && from < watchItems.length)) return false;
+          if (!(slot >= 0 && slot < watchItems.length)) return false;
+          if (slot === from) return false;                // the drop changed nothing: no render, no undo invalidation
+          // VQ-2.9b: a hand move makes the order the owner's, and a pending undo no longer describes this queue.
+          queueOrderTouched = true; queueUndo = null;
+          const entry = watchItems[from];
+          const playing = watchItems[watchIndex];
+          watchItems.splice(from, 1);
+          watchItems.splice(slot, 0, entry);
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          // In reorder mode the pick IS the selection the list and the keyboard share, so it follows the entry it was
+          // pointing at rather than staying on a slot that now holds a different video.
+          if (queueView?.editing) queueView.pick = entry;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          return true;
+        }
         function queueJump(index) {
           if (!watchItems[index]) return false;
           queueUndo = null;
@@ -14331,6 +14368,9 @@ __zentralShim.register = function (def) {
                 if (!entry) continue;
                 const line = document.createElement('div');
                 line.className = 'zvp-queue-remove-line';
+                // VQ-6.3: the row carries its own queue index, so a drop knows which entry was dragged without
+                // consulting the list's selection (which the drag has not changed yet).
+                line.dataset.zvpIndex = String(i);
                 const name = document.createElement('span');
                 name.className = 'zvp-queue-remove-title';
                 name.textContent = `${i + 1}. ${entry.title}`;
@@ -14644,6 +14684,68 @@ __zentralShim.register = function (def) {
           up.addEventListener('click',()=>move(-1)); down.addEventListener('click',()=>move(1));
           // VQ-6.1: ONE listener on the container, not one per rebuilt row -- the rows are recreated whenever the list
           // changes, and a listener per row would accumulate a closure for every entry ever shown.
+          // VQ-6.3: drag to reorder. Pointer events, attached to the CONTAINER like the click above, so the rows are
+          // rebuilt as often as the list changes and no closure accumulates per entry.
+          //
+          // `setPointerCapture` on the container is what makes a drag survive the pointer leaving the row (the pointer
+          // is captured, not the row), and the drop target is found by POINT rather than by event target: the row under
+          // the pointer is the question, and after a capture `event.target` is the container.
+          (() => {
+            let drag = null;
+            const rowAt = (x, y) => {
+              const lines = [...(ui.removeRows.querySelectorAll?.('.zvp-queue-remove-line') || [])];
+              for (const line of lines) {
+                const rect = line.getBoundingClientRect?.();
+                if (!rect || y < rect.top || y > rect.bottom) continue;
+                return { line, index: Number(line.dataset.zvpIndex), rect };
+              }
+              return null;
+            };
+            ui.removeRows.addEventListener('pointerdown', (event) => {
+              // Left button, on the row's NAME: the ✕ and ⤒ are presses, not the start of a drag. Without that, every
+              // remove began as a drag of the row it was about to delete.
+              if (event.button !== 0 || event.pointerType === 'touch') return;
+              const line = event.target?.closest?.('.zvp-queue-remove-line');
+              if (!line || event.target.closest('button')) return;
+              const from = Number(line.dataset.zvpIndex);
+              if (!Number.isInteger(from)) return;
+              drag = { from, to: null, active: false, y0: event.clientY };
+              try { ui.removeRows.setPointerCapture?.(event.pointerId); } catch (_) {}
+            });
+            ui.removeRows.addEventListener('pointermove', (event) => {
+              if (!drag) return;
+              // A few pixels of travel before this becomes a drag, or a sloppy click reorders the queue.
+              if (!drag.active && Math.abs(event.clientY - drag.y0) < 4) return;
+              drag.active = true;
+              const hit = rowAt(event.clientX, event.clientY);
+              drag.over = hit ? hit.index : null;
+              drag.after = hit ? event.clientY > hit.rect.top + hit.rect.height / 2 : false;
+              // The dragged row and the row under the pointer say so while it happens; nothing else changes.
+              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) {
+                setFlag(node, 'data-zvp-drag-source', Number(node.dataset.zvpIndex) === drag.from ? 'true' : null);
+                setFlag(node, 'data-zvp-drag-over', hit && node === hit.line && hit.index !== drag.from ? 'true' : null);
+              }
+            });
+            const end = (event, commit) => {
+              if (!drag) return;
+              const moved = drag;
+              drag = null;
+              try { ui.removeRows.releasePointerCapture?.(event.pointerId); } catch (_) {}
+              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) {
+                setFlag(node, 'data-zvp-drag-source', null);
+                setFlag(node, 'data-zvp-drag-over', null);
+              }
+              if (!moved.active || !commit) return;
+              const slot = queueDropIndex({ from: moved.from, over: moved.over, after: moved.after });
+              // A drop that lands nowhere is not a move. `queueReorder` re-renders, tracks the playing entry by
+              // identity and never plays, so the drag has no policy of its own to get wrong.
+              if (slot !== null) queueReorder(moved.from, slot);
+            };
+            ui.removeRows.addEventListener('pointerup', (event) => end(event, true));
+            ui.removeRows.addEventListener('pointercancel', (event) => end(event, false));
+            // Escape abandons a drag in flight: the key handler above returns early while one is running.
+            ui.removeRows.addEventListener('keydown', (event) => { if (event.key === 'Escape') end(event, false); });
+          })();
           ui.removeRows.addEventListener('click', (event) => {
             // One listener for both per-row actions: the container is rebuilt whenever the list changes.
             const button = event.target?.closest?.('button[data-zvp-action]');

@@ -191,6 +191,12 @@ and when the queue is empty. The edit goes through Notes' own save path, so its 
 history like any other edit; there is no separate undo stack. A queue built from a site group has no origin note, so the
 button does not appear at all.
 
+**Drag to reorder.** In the Playlist list, press a row's **name** and drag it up or down; the row under the pointer shows
+where it will land. A drag moves one entry and never starts playback, and the playing entry keeps its player and its
+position — moving it changes its slot, not what is playing. **↑ ↓** still work and do the same thing: a drag is their
+shortcut, not a replacement, because a list you can only drag is a list you cannot use from the keyboard. A drop that
+lands where the row already was is not a move. The **✕** and **⤒** buttons are presses, not the start of a drag.
+
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
 **Playback positions.** The queue reports its player's clock to the managed player (the only thing that can move a

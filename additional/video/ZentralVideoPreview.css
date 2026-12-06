@@ -1240,6 +1240,15 @@
 #zentral-video-watch-queue .zvp-queue-remove-line button { flex: 0 0 auto; width: 20px; height: 20px; padding: 0;
   border: 0; border-radius: 4px; background: transparent; color: inherit; font: 12px/1 system-ui; cursor: pointer; opacity: .7; }
 #zentral-video-watch-queue .zvp-queue-remove-line button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+/* VQ-6.3: the row is the drag handle. `grab` on the row, `grabbing` while it is being dragged, and the two data
+   attributes are the only feedback -- the row itself does NOT follow the pointer, which is why the drop target has to be
+   obvious: the dragged row dims and the row under the pointer draws the insertion line on the edge the drop will use. */
+#zentral-video-watch-queue .zvp-queue-remove-line { cursor: grab; }
+#zentral-video-watch-queue .zvp-queue-remove-line button { cursor: pointer; }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-source] { opacity: .45; cursor: grabbing; }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-over] {
+  box-shadow: inset 0 2px 0 0 color-mix(in srgb, currentColor 55%, transparent);
+}
 
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
