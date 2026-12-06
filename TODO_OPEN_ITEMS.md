@@ -684,6 +684,18 @@ VQ task below and before any restructure work.
   Also: ← → must not seek when the focused control is a slider, list or text field inside the card; let those controls
   keep their own arrows. Test with fake events (no coordinates) for: hover, focus inside, focus on the seek slider,
   typing in a note.
+  [done 2026-12-03] The row's diagnosis was exactly right. `queueOwnsKeys` read `event.clientX`, and a real `keydown`
+  carries none, so the stage-rectangle branch could only ever run for synthetic events; the working routes were focus
+  inside the card and the enlarged view. Fixed with the row's SECOND suggestion, for a reason the first one cannot meet:
+  `stage.matches(':hover')` is false while the pointer is over the picture, because the picture is a `<browser>` and the
+  outer document's hover chain stops at its boundary. So one capture-phase `pointermove` remembers the last client
+  position (`queuePointerAt()`), the rule reads it and compares against the stage rect, and focus and the big view stay as
+  they were. The listener is removed in `playQueueOff` and the position cleared with it. Second half: a new
+  `queueKeyboardTargetBusy(target)` keeps ← → / Space for any control that has its own use for them — every `input`
+  (range, text and number alike), `select`, `textarea`, `contenteditable`, `role=textbox|slider|listbox|spinbutton` — and
+  the handler consults it after ownership and before the key branches. Tests: `tests/video-keyboard-ownership.test.cjs`
+  (9), fake coordinate-less events for hover / focus / big view / outside the stage / every edge / missing stage, plus the
+  gate table; red before the change.
 - **VQ-1.26** [ME] Ads share the player's media element, so the clock reports the ad. While a pre-roll or mid-roll plays,
   `currentTime` and `duration` are the ad's. Effects: a wrong resume checkpoint is stored for the real video, the
   progress bar jumps, and "Player did not start" or the auto-skip timers (VQ-5.2) can fire during an ad. Add a

@@ -4464,6 +4464,10 @@
         // `queueKeyboardAction` is pure on purpose: the handler that owns the window listener is untestable (it needs the
         // whole document), and this is the one place the mapping lives, so the mapping is what gets tested.
         let queueKeyboardPick = -1;
+        // VQ-1.25: the last pointer position seen anywhere in the window, in client coordinates. Null until the owner
+        // has moved the pointer once; the rule treats null as "not over the card", which is the safe answer for a window
+        // opened with the keyboard.
+        let queuePointer = null;
         // VQ-1.17: ONE WINDOW PLAYS. Every window has its own managed player, so two windows could run two queues at
         // once: the same audio twice from two pictures, and no way for the owner to tell which one is "the video".
         //
@@ -5180,20 +5184,53 @@
               return !!node.closest?.("textarea,select,input,[contenteditable],[role=\"textbox\"]");
             } catch (_) { return false; }
           };
-          // The card is in play when the owner is either focused in it or pointing at it.
+          // VQ-1.25: THE CARD IS IN PLAY WHEN THE OWNER IS FOCUSED IN IT, POINTING AT IT, OR IN THE BIG VIEW.
+          //
+          // The middle one never worked. This rule used to read `event.clientX`, and a real `keydown` carries no
+          // coordinates -- `undefined` fell into the "synthetic press" branch, so the stage rectangle was only ever
+          // consulted for events that do not exist outside a test. The comment promised "the pointer on its picture";
+          // what was delivered was "focus inside the card, or the enlarged view".
+          //
+          // `:hover` is not the answer either, and this is the detail that decides the implementation: the picture is a
+          // `<browser>`, so the moment the pointer is over it, the outer document's hover chain stops at the element
+          // boundary and `stage.matches(':hover')` is false while the owner is looking straight at the video. So the
+          // pointer is REMEMBERED -- one capture-phase `pointermove` while the card exists -- and this rule reads the
+          // last position. Coordinates, pointer-events and the rectangle do the work; the key event only asks.
           const queueOwnsKeys = (event) => {
             try {
               const active = document.activeElement;
               if (watchCard.contains(active) || watchCard === active) return true;
+              // The big view is the whole interaction: it does not need a pointer or a focus to own its keys.
+              if (box?.hasAttribute?.("data-enlarged") && watchCard.hasAttribute("data-enlarged")) return true;
               const stage = watchCard.querySelector?.(".zvp-queue-stage");
               if (!stage) return false;
               const rect = stage.getBoundingClientRect?.();
-              const x = event.clientX, y = event.clientY;
-              // A key event without coordinates (a synthetic press) counts if the card has focus.
-              if (!rect || (x == null && y == null)) {
-                return !!(box?.hasAttribute?.("data-enlarged") && watchCard.hasAttribute("data-enlarged"));
-              }
-              return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+              if (!rect) return false;
+              const at = queuePointerAt();
+              if (!at) return false;
+              return at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom;
+            } catch (_) { return false; }
+          };
+          // The remembered pointer, and the one listener that maintains it. Client coordinates are what the stage
+          // rectangle is in, so this is the same space the old (unreachable) branch measured.
+          const queueTrackPointer = (event) => {
+            const x = Number(event?.clientX), y = Number(event?.clientY);
+            if (Number.isFinite(x) && Number.isFinite(y)) queuePointer = { x, y };
+          };
+          window.addEventListener("pointermove", queueTrackPointer, true);
+          // SECOND HALF OF THE SAME RULE: a control inside the card that has its own use for ← → keeps them. A range
+          // input seeks itself, a select walks its options, a listbox is navigated with the arrows and a text field is
+          // being typed in. Claiming those keys from the card is how "the slider jumps to 10 s" bugs happen.
+          const queueKeyboardTargetBusy = (target) => {
+            try {
+              if (!target) return false;
+              if (target.isContentEditable) return true;
+              const tag = String(target.localName || "").toLowerCase();
+              if (tag === "textarea" || tag === "select") return true;
+              if (tag === "input") return true;      // range, text, number: every input has its own arrow/Space meaning
+              return !!target.closest?.(
+                "textarea,select,input,[contenteditable],[contenteditable=\"true\"],[role=\"textbox\"],[role=\"slider\"],[role=\"listbox\"],[role=\"spinbutton\"]",
+              );
             } catch (_) { return false; }
           };
           const onKey = (event) => {
@@ -5231,6 +5268,10 @@
             // Owning a key means the card is what the owner is working with: focus inside
             // it, or the pointer on its picture. Otherwise the key belongs to the window.
             if (!queueOwnsKeys(event)) return;
+            // VQ-1.25: a control with its own arrow/Space meaning keeps it, even inside the card and even with the pointer
+            // on the picture. Checked AFTER ownership (an unrelated key elsewhere is not ours to study) and BEFORE the
+            // branches below (which is the whole point).
+            if (queueKeyboardTargetBusy(event.target)) return;
             if (event.key === " " || event.code === "Space") {
               event.preventDefault(); event.stopPropagation?.();
               // One press, one toggle: the embed never sees this key (it is not focused).
@@ -5258,6 +5299,8 @@
           const onReturn = () => { closeMenu(); };
           window.addEventListener("zentral-video-enlarge-return", onReturn);
           playQueueOff = () => {
+            window.removeEventListener("pointermove", queueTrackPointer, true);
+            queuePointer = null;
             window.removeEventListener("keydown", onKey, true);
             window.removeEventListener("zentral-video-enlarge-return", onReturn);
             box.removeEventListener("zentral-video-escape", onEscapeProbe);
