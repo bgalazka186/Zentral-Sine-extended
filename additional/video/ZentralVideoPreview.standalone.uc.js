@@ -12221,6 +12221,68 @@ __zentralShim.register = function (def) {
           }
           return cleared;
         }
+        // VQ-6.14: UPDATING A NOTE. A queue started from a note can be written back to that note -- but only the block
+        // that was READ. A note is not a database: the owner keeps prose, another list, an example in a fence around
+        // this queue, and an update that rewrote the whole body would destroy all of it. So the edit is a splice of
+        // exactly the numbered lines `playlistNoteEntries` would return, and nothing else in the file moves.
+        //
+        // The block is found by the SAME shapes the notes' reader accepts (`1. [t](url)`, `1)`, `-`, `*`, `+`, a bare
+        // address, `![](url)`), because a note that was hand-edited and still plays must still be updatable. And it is
+        // refused rather than guessed in the two cases where a splice would be a lie: no block at all, and more than
+        // one block -- which of them was read is not knowledge this side has.
+        const QUEUE_NOTE_BLOCK_LINE = /^\s*(?:(?:\d+[.)]|[-*+])\s+)?(?:!?\[(?:(?:\\.|[^\]\\])*)\]\s*\(\s*<?\s*[^\s)<>]+\s*>?(?:\s+"[^"]*")?\s*\)|<[^\s>]+>|[^\s<>()\[\]]+)\s*$/;
+        // A line that is a URL is a queue line; a line that is PROSE with a link inside it is not, and treating it as
+        // one would splice a sentence out of someone's paragraph.
+        const QUEUE_NOTE_HAS_URL = /(?:https?:\/\/|<https?:\/\/|\]\()/;
+        function playlistBlockRange(body) {
+          const text = String(body ?? '');
+          if (!text) return null;
+          const lines = text.split('\n');
+          const blocks = [];
+          let run = null;
+          let offset = 0;
+          let inFence = false;
+          for (const line of lines) {
+            // The reader skips fenced code (a fenced example is not a queue), so this does too: an example in a fence
+            // must not turn a note with one queue into a note with two.
+            if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; if (run) { blocks.push(run); run = null; } }
+            const isEntry = !inFence && QUEUE_NOTE_BLOCK_LINE.test(line) && QUEUE_NOTE_HAS_URL.test(line);
+            if (isEntry) {
+              if (!run) run = { start: offset, end: offset + line.length, count: 0 };
+              run.end = offset + line.length;
+              run.count++;
+            } else if (run) { blocks.push(run); run = null; }
+            offset += line.length + 1;         // the '\n' that was split away
+          }
+          if (run) blocks.push(run);
+          // ONE block, or nothing. Two runs is two lists, and only the owner knows which one the queue came from.
+          return blocks.length === 1 && blocks[0].count ? blocks[0] : null;
+        }
+        // The block in the writer's own shape, renumbered from one. `escapeNoteLabel` is the writer's own escaping:
+        // a title with `[` or `]` has to survive being read back by the very reader that will read it.
+        function queueNoteBlockLines(items) {
+          const escapeNoteLabel = (label) => String(label).replace(/([\\\[\]])/g, '\\$1');
+          const lines = [];
+          let n = 0;
+          for (const item of Array.isArray(items) ? items : []) {
+            const url = String(item?.url || '').trim();
+            if (!url) continue;
+            n += 1;
+            const label = String(item?.title || 'Video').replace(/\s+/g, ' ').trim().slice(0, 160) || 'Video';
+            lines.push(n + '. [' + escapeNoteLabel(label) + '](' + url + ')');
+          }
+          return lines;
+        }
+        function queueNoteUpdateBody(body, items) {
+          // An empty queue would REMOVE the block, and "I removed everything from the queue" is not "delete the
+          // playlist from my note": the update that says nothing is not an update.
+          const replacement = queueNoteBlockLines(items);
+          if (!replacement.length) return null;
+          const range = playlistBlockRange(body);
+          if (!range) return null;
+          const text = String(body);
+          return text.slice(0, range.start) + replacement.join('\n') + text.slice(range.end);
+        }
         // VQ-6.13: A REMEMBERED QUEUE (opt-in, off by default). What may be written is decided HERE, once, and it is
         // the whole privacy story of the feature: URL, title, and the two marks. No watch position (the tree never writes
         // one to disk), no resume time, no start-seconds, no per-entry src, no index. Restoring therefore produces a
@@ -12735,6 +12797,10 @@ __zentralShim.register = function (def) {
         // VQ-1.14: where the queue came from, so its saved note can be named after it. Reset on every new queue; an
         // "add to the running queue" does not change it.
         let queueSource = { group: '', noteTitle: '' };
+        // VQ-6.14: the note this queue was READ from, if it was. Not the title (that is how the saved note is named):
+        // this is the id the write goes back to, and a queue built from a site group has none, which is why the update
+        // is only offered when it does.
+        let originNoteId = '';
         // VQ-1.14: a saved queue is a note, and the note's first line is its name in every list, so ten queues all
         // called "Watch queue" are indistinguishable. The title comes from where the queue came from; only when there
         // is nothing better does it fall back to the moment it was saved, in a sortable form.
@@ -12775,6 +12841,33 @@ __zentralShim.register = function (def) {
           notifyQueue(detail.ok === false ? t("Notes did not take the playlist") : t("Open Notes, then save the playlist"));
           return false;
         }
+        // VQ-6.14: write the queue back to the note it was read from. The note is spliced, not rewritten (the video side
+        // sends its list, the notes side owns the document), and it goes through the notes' own `store.update`, so the
+        // edit lands in the normal save/history path and can be undone the way any other edit can. The reply is read
+        // back from `detail` exactly like the save path's, so a refusal is a sentence and not a silence.
+        function updateQueueNote() {
+          if (!watchItems.length) return false;
+          if (!originNoteId) { notifyQueue(t("This queue did not come from a note")); return false; }
+          const detail = {
+            noteId: originNoteId,
+            items: watchItems.map(entry => ({ url: entry.url || entry.src, title: entry.title })),
+          };
+          try { window.dispatchEvent(new CustomEvent("zentral-notes-update-playlist", { detail })); }
+          catch (error) { watchFailed('could not hand the update to Notes', error); return false; }
+          if (detail.ok) { notifyQueue(t("Note updated")); return true; }
+          // Three different problems, three sentences: the note is gone, the note has no single block (or two), or
+          // Notes is not open. "Nothing happened" for any of them would leave the owner pressing it again.
+          if (detail.reason === 'no-block') notifyQueue(t("The note has no single playlist to replace"));
+          else if (detail.reason === 'missing-note') notifyQueue(t("That note is no longer in Notes"));
+          else if (detail.reason === 'nothing') notifyQueue(t("The queue is empty"));
+          else notifyQueue(t("Open Notes, then update the queue"));
+          return false;
+        }
+        // Only offered where it can work: a queue with an origin note. A button that always says "this did not come
+        // from a note" is a button that only reports its own uselessness.
+        function updateQueueNoteVisible() {
+          return !!originNoteId && watchItems.length > 0;
+        }
         // The Queue owns playback; this is a second view of the same window-local list,
         // mounted only on the enlarged card. Nothing here creates a player or a lease.
         let playQueue = null, playQueueOff = null;
@@ -12812,17 +12905,22 @@ __zentralShim.register = function (def) {
           const shuffle = button("", "⇄", () => queueView.shuffle(), "shuffle");
           const big = button("", "⛶", () => setQueueBig(true), "big");
           const toNote = button("", "✎", () => saveQueueToNote(), "to-note");
+          // VQ-6.14: the write-back. Hidden unless the queue knows the note it was read from -- a queue built from a
+          // site group has nothing to update, and a button that can only report its own uselessness is noise.
+          const updateNote = button("", "⤾", () => updateQueueNote(), "update-note");
+          updateNote.hidden = true;
           const closeQueue = button("", "✕", () => queueView.close(), "close");
           const iconTitles = { prev:t("Previous"), play:t("Play"), next:t("Next"), edit:t("Reorder playlist"),
             earlier:t("Move earlier"), later:t("Move later"), mark:t("Mark watched"),
             shuffle:t("Shuffle upcoming"), big:t("Big queue view"), toNote:t("Save playlist to a note"),
+            updateNote:t("Update the note this queue came from"),
             close:t("Close queue") };
           for (const [key, title] of Object.entries(iconTitles))
-            { const node = { prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, close: closeQueue }[key];
+            { const node = { prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, updateNote, close: closeQueue }[key];
               node.title = title; node.setAttribute("aria-label", title); }
           transport.append(prev, play, next);
           reorder.append(edit, earlier, later, mark, shuffle);
-          queue.append(big, toNote, closeQueue);
+          queue.append(big, toNote, updateNote, closeQueue);
           panel.append(head, list, transport, reorder, queue);
           bar.append(toggle);
           box.append(panel);
@@ -12937,7 +13035,7 @@ __zentralShim.register = function (def) {
             box.removeEventListener("zentral-video-escape", onEscapeProbe);
           };
           playQueue = {
-            ui: { toggle, panel, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, closeQueue, revision: -1, session: -1 },
+            ui: { toggle, panel, position, list, prev, play, next, edit, earlier, later, mark, shuffle, big, toNote, updateNote, closeQueue, revision: -1, session: -1 },
             isOpen: () => !panel.hidden,
             refresh: () => refreshMenu(),
             toggle: () => toggleMenu(),
@@ -13046,6 +13144,10 @@ __zentralShim.register = function (def) {
           setIfChanged(ui.mark, "aria-pressed", String(watched));
           setFlag(ui.shuffle, "disabled", snapshot.length - snapshot.index < 3);
           setFlag(ui.big, "hidden", !snapshot.length);
+          // VQ-6.14: offered only where it can work, and disabled while the queue is empty (an update with nothing to
+          // write is refused outright, so the press must not look available).
+          setFlag(ui.updateNote, "hidden", !updateQueueNoteVisible());
+          setFlag(ui.updateNote, "disabled", !snapshot.length);
           const bigTitle = watchCard?.hasAttribute("data-enlarged") ? t("Back to sidebar") : t("Big queue view");
           if (ui.big.getAttribute("title") !== bigTitle) {
             ui.big.title = bigTitle;
@@ -15143,6 +15245,7 @@ __zentralShim.register = function (def) {
             if (queueUndo && watchCard) notifyQueue(t("Queue replaced · Undo"));
             else if (queueUndo) queueUndo = null;
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
+            originNoteId = String(arguments[1]?.source?.noteId || '');
             const said = queueAddNotice(plan, offered, reasons);
             if (said) notifyQueue(said);
             // VQ-3.1: the owner's gesture starts playing; only a restore, Game Mode or an explicit `{poster:true}`

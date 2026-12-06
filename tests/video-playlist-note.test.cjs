@@ -128,7 +128,8 @@ const items = [
   assert.match(save, /detail\.ok/, "and it reads the reply instead of assuming success");
   assert.match(save, /notifyQueue\(/, "so the owner is told what happened");
   assert.match(video, /Save playlist to a note/, "the row is named");
-  assert.match(video, /queue\.append\(big, toNote, closeQueue\)/, "and it is in the queue panel");
+  // The panel gained VQ-6.14's ⤾ between them; what matters is that the save button is in this row, not the exact tail.
+  assert.match(video, /queue\.append\(big, toNote,/, "and it is in the queue panel");
 
   const listener = notes.slice(notes.indexOf('"zentral-notes-save-playlist", (event)'),
     notes.indexOf("// Link support for the read pane"));

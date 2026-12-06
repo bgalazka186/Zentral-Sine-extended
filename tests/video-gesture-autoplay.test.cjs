@@ -97,7 +97,9 @@ test("every gesture entry point passes a source marker, and the rule reads only 
   // A caller that forgets the marker silently regresses this: the button would go back to showing a poster. These are
   // the four call sites, checked by what they pass rather than by a comment.
   const notes = readNotesSource();
-  assert.match(notes, /const gesture = \{ source: \{ noteTitle: n\.title \|\| "" \} \};/);
+  // VQ-6.14: the same descriptor also carries the note's id, so "Update note" can write back to the right note. The
+  // marker this test is about is `source` itself; the id rides inside it rather than beside it.
+  assert.match(notes, /const gesture = \{ source: \{ noteTitle: n\.title \|\| "", noteId: n\.id \} \};/);
   assert.ok(!/queue\.start\(queued, \{ autoplay: true \}\)/.test(notes), "Notes no longer relies on autoplay");
   assert.match(src, /watchQueue\.start\(result\.items, \{ source: \{ tab: String\(tab\?\.label \|\| "tab"\) \} \}\)/);
   assert.match(src, /watchQueue\.start\(result\.items, \{ source: \{ tab: "address" \} \}\)/);

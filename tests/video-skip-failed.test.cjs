@@ -18,6 +18,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+// The Notes source may live in chunks; reading the single file would miss them (tests/read-notes-source.test.cjs).
+const { readNotesSource } = require("./helpers/read-notes-source.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const file = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.uc.js"), "utf8");
@@ -506,6 +508,11 @@ test("VQ-6.13: a remembered queue stores only URL, title and the two marks -- ne
     /video_preview\.queue_remember/, "and the standalone order lists it");
   const pl = fs.readFileSync(path.join(ROOT, "extension/settings/i18n/pl.json"), "utf8");
   assert.match(pl, /Pami\u0119taj kolejk\u0119/, "translated");
+
+  // The origin has to actually travel: a button that can never appear is not a feature.
+  assert.match(readNotesSource(),
+    /source: \{ noteTitle: n\.title \|\| "", noteId: n\.id \}/,
+    "the notes menu hands its own id to the queue it starts");
 });
 
 test("VQ-6.8: the keyboard on the focused card selects, plays, deletes and steps -- and typing wins", () => {
@@ -921,3 +928,158 @@ test("VQ-5.2: the pref is a real one — schema, defaults, order and translation
   for (const [name, fn] of tests) { await fn(); passed += 1; console.log("ok -", name); }
   console.log("\nvideo-skip-failed (" + passed + " passed)");
 })().catch((error) => { console.error(error); process.exit(1); });
+
+test("VQ-6.14: updating the note replaces ONLY the block that was read, and leaves the rest of the note alone", () => {
+  // A playlist note as the writer makes it: a title, a date, a blank, the numbered block. Around it, everything a
+  // person adds to a note they keep: a heading, prose, a second list, an embed, a fenced example.
+  const original = [
+    "Watch queue",
+    "",
+    "*5 December 2026*",
+    "",
+    "1. [First](https://www.youtube.com/watch?v=aaaaaaaaaaa)",
+    "2. [Second](https://www.youtube.com/watch?v=bbbbbbbbbbb)",
+  ].join("\n");
+  const withAround = [
+    "**Monday plan**",
+    "",
+    "Two talks for the afternoon.",
+    "",
+    original,
+    "",
+    "## After that",
+    "",
+    "An example of the shape, which is not a queue:",
+    "",
+    "```",
+    "1. [Example](https://www.youtube.com/watch?v=eeeeeeeeeee)",
+    "```",
+    "",
+    "And a closing line with a link: see [the talk](https://www.youtube.com/watch?v=ccccccccccc).",
+  ].join("\n");
+
+  const scope = {
+    // Real shape: the reader is the notes' own, replaced by a fake that returns exactly what the block says, so this
+    // test is about the SPLICE and not about re-testing VQ-1.3.
+    playlistNoteEntries: (text) => [...String(text).matchAll(/^(\d+)\. \[([^\]]+)\]\(([^)]+)\)$/gm)]
+      .map((m) => ({ url: m[3], title: m[2] })),
+    canonicalMediaKey: (url) => String(url).replace(/^https:\/\/youtu\.be\//, "https://www.youtube.com/watch?v="),
+    parseMediaEmbed: (url) => ({ label: "x", url }) && (/(youtube\.com\/watch|youtu\.be\/)/.test(url) || /example\.com/.test(url) ? { label: "x" } : null),
+    PLAYLIST_LINE_RE: /^\s*(?:(\d+)[.)]\s+)?!?\[((?:\\.|[^\]\\])*)\]\s*\(\s*<?\s*([^\s)<>]+)\s*>?(?:\s+"[^"]*")?\s*\)\s*$/,
+    String, RegExp, Math, Array, Object, Set, JSON,
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.14: UPDATING A NOTE.", "        // VQ-6.13: A REMEMBERED QUEUE") +
+    "\n({ playlistBlockRange, queueNoteUpdateBody })", scope);
+
+  // A note that is only the queue: the block IS the note below its title.
+  const only = api.playlistBlockRange(original);
+  assert.ok(only, "the block is found in a note that is nothing but a queue");
+  assert.equal(original.slice(only.start, only.end), [
+    "1. [First](https://www.youtube.com/watch?v=aaaaaaaaaaa)",
+    "2. [Second](https://www.youtube.com/watch?v=bbbbbbbbbbb)",
+  ].join("\n"), "and it is exactly the numbered lines, not the title or the date");
+
+  // The same queue inside a bigger note: the block is still only its own lines.
+  const around = api.playlistBlockRange(withAround);
+  assert.ok(around, "found inside a longer note too");
+  assert.equal(withAround.slice(around.start, around.end), only && withAround.slice(around.start, around.end));
+  assert.match(withAround.slice(around.start, around.end), /^1\. \[First\]/, "it starts at line one of the list");
+  assert.match(withAround.slice(around.start, around.end), /bbbbbbbbbbb\)$/, "and ends at its last line");
+
+  // Update: only those characters change. Everything above and below is byte-identical.
+  const updated = api.queueNoteUpdateBody(withAround, [
+    { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "First, renamed" },
+    { url: "https://youtu.be/ddddddddddd", title: "Third" },
+  ]);
+  assert.ok(updated, "an update is produced");
+  assert.ok(updated.startsWith(withAround.slice(0, around.start)), "everything before the block is untouched");
+  assert.ok(updated.endsWith(withAround.slice(around.end)), "and everything after it, including the other list");
+  assert.match(updated, /\*\*Monday plan\*\*/, "the title above survives");
+  assert.match(updated, /And a closing line with a link/, "and the prose below");
+  assert.match(updated, /1\. \[Example\]\(https:\/\/www\.youtube\.com\/watch\?v=eeeeeeeeeee\)/,
+    "and the fenced example, which the reader skips and so does the splice");
+  assert.match(updated, /see \[the talk\]\(https:\/\/www\.youtube\.com\/watch\?v=ccccccccccc\)\./,
+    "and a sentence that merely contains a link");
+  const block = updated.slice(around.start, updated.length - withAround.slice(around.end).length);
+  assert.deepEqual(block.split("\n"), [
+    "1. [First, renamed](https://www.youtube.com/watch?v=aaaaaaaaaaa)",
+    "2. [Third](https://youtu.be/ddddddddddd)",
+  ], "and the block is renumbered from one, in the queue's order");
+
+  // Refusals, because a wrong splice damages someone's note.
+  assert.equal(api.queueNoteUpdateBody("a note with no queue in it", [
+    { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "x" },
+  ]), null, "a note with no block is never edited");
+  assert.equal(api.playlistBlockRange("Two queues\\n" + original + "\\n\\n" + original), null,
+    "two blocks is ambiguous: which one was read is not knowable here");
+  assert.equal(api.queueNoteUpdateBody(withAround, []), null, "an empty queue would delete the block, so it is refused");
+});
+
+test("VQ-6.14: the queue knows which note it was read from, and the update is one Notes event", () => {
+  // The origin is recorded by `start` and cleared by a queue that came from anywhere else.
+  assert.match(file, /originNoteId = String\(arguments\[1\]\?\.source\?\.noteId \|\| ''\)/,
+    "the source note is remembered when the queue is started from one");
+  assert.match(file, /function start\w*\([^)]*\)[\s\S]{0,60}?/, "the start path exists");
+  // The press is one custom event with the answer read back, exactly like saving.
+  const press = slice("        function updateQueueNote() {", "        // The Queue owns playback;");
+  assert.match(press, /zentral-notes-update-playlist/, "the update is a Notes event, not a direct store call");
+  assert.match(press, /originNoteId/, "and it names the note it read");
+  assert.match(press, /detail\.ok/, "the answer is read back like the save path's");
+  // Only offered when there is an origin: a queue built from a group has no note to update.
+  // The button looks available exactly when the write can happen, and is off while the queue is empty.
+  assert.match(file, /setFlag\(ui\.updateNote, "hidden", !updateQueueNoteVisible\(\)\)/,
+    "the button appears only when there is an origin note");
+  assert.match(file, /setFlag\(ui\.updateNote, "disabled", !snapshot\.length\)/,
+    "and is disabled while the queue is empty");
+  // Notes side: the same `store.update` the history/restore path uses, so the edit is snapshotted and undoable.
+  const notes = readNotesSource();
+  const handler = notes.slice(notes.indexOf('listen(window, "zentral-notes-update-playlist"'),
+    notes.indexOf('listen(window, "zentral-notes-update-playlist"') + 2200);
+  assert.ok(handler.length > 200, "the Notes sheet listens for the update");
+  assert.match(handler, /store\.update\([^)]*"playlist-update"\)/, "and writes through store.update with its own source");
+  assert.match(handler, /queueNoteUpdateBody\(note\.body/, "splicing only the block the reader would find");
+  // The version that makes it undoable is not written here: `store.update` marks the note dirty, and the normal flush
+  // calls `snapHistory` before writing. That is the point -- one definition of "the previous version", the notes' own.
+  assert.match(notes, /function flushDirtyNow\(\)[\s\S]{0,1200}?await snapHistory\(note, snapshot\)/,
+    "the normal save path snapshots a version, which is where this edit's undo comes from");
+});
+
+test("VQ-6.14: the two copies of the splice agree on one table of notes (they cannot import each other)", () => {
+  const notes = readNotesSource();
+  const videoCopy = slice("        const QUEUE_NOTE_BLOCK_LINE =", "        // VQ-6.13: A REMEMBERED QUEUE");
+  const notesCopy = notes.slice(notes.indexOf("    const QUEUE_NOTE_BLOCK_LINE ="),
+    notes.indexOf("    // The reverse: the entries of a playlist note"));
+  assert.ok(notesCopy.length > 400, "both copies are found");
+  const load = (source) => vm.runInNewContext(
+    source + "\n({ playlistBlockRange, queueNoteBlockLines, queueNoteUpdateBody })",
+    { String, RegExp, Math, Array, Object, JSON });
+  const a = load(videoCopy), b = load(notesCopy);
+
+  // Notes a person actually keeps: the writer's own output, one inside a bigger note, a hand-typed shape, a fenced
+  // example, two lists, and prose that merely mentions a link.
+  const writer = ["Watch queue", "", "*5 December 2026*", "",
+    "1. [First](https://www.youtube.com/watch?v=aaaaaaaaaaa)",
+    "2. [Second](https://www.youtube.com/watch?v=bbbbbbbbbbb)"].join("\n");
+  const cases = [
+    writer,
+    "Intro\n\n" + writer + "\n\nAfter\n",
+    "Notes\n\n- [One](https://youtu.be/aaaaaaaaaaa)\n- [Two](https://www.youtube.com/watch?v=bbbbbbbbbbb)\n",
+    "```\n1. [Example](https://youtu.be/aaaaaaaaaaa)\n```\n\n1. [Real](https://youtu.be/bbbbbbbbbbb)\n",
+    "1. [A](https://youtu.be/aaaaaaaaaaa)\n\ntext\n\n1. [B](https://youtu.be/bbbbbbbbbbb)\n",
+    "See [this](https://youtu.be/aaaaaaaaaaa).\n",
+    "",
+  ];
+  const items = [{ url: "https://youtu.be/ccccccccccc", title: "New [live] set" }];
+  for (const body of cases) {
+    // Plain JSON: each copy runs in its OWN vm realm, and `deepEqual` compares prototypes too.
+    const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
+    assert.deepEqual(plain(a.playlistBlockRange(body)), plain(b.playlistBlockRange(body)),
+      "same block for: " + JSON.stringify(body.slice(0, 40)));
+    assert.equal(a.queueNoteUpdateBody(body, items), b.queueNoteUpdateBody(body, items),
+      "same result for: " + JSON.stringify(body.slice(0, 40)));
+  }
+  // The escaped label round-trips through the reader both copies are written against: a title with brackets survives.
+  const once = a.queueNoteUpdateBody(writer, items);
+  assert.match(once, /\[New \\\[live\\\] set\]/, "a bracket in a title is escaped, as `playlistNoteBody` writes it");
+});

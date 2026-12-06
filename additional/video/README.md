@@ -183,6 +183,14 @@ video does next: with the queue repeating, the end wraps to the first item; with
 replays and is not counted as watched again; off, the queue ends where it ends. The mode belongs to the open queue and is
 not written to disk.
 
+**Writing the queue back to its note.** A queue started from a note (a note's More menu → Play) remembers which note
+that was, and the Playlist panel then offers **Update the note this queue came from**. It replaces only the list block the
+queue was read from — the numbered (or bulleted, or bare) lines it would read back — and leaves the note's title, prose,
+other lists and fenced examples untouched. It refuses rather than guesses when the note has no such block or more than one,
+and when the queue is empty. The edit goes through Notes' own save path, so its previous state is in the note's version
+history like any other edit; there is no separate undo stack. A queue built from a site group has no origin note, so the
+button does not appear at all.
+
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
 **Playback positions.** The queue reports its player's clock to the managed player (the only thing that can move a

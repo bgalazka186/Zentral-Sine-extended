@@ -2977,6 +2977,59 @@
       if (!n) return null;
       return lines.join("\n") + "\n";
     }
+    // VQ-6.14: the splice end of "Update note". A queue read from this note is written back as ONLY the numbered block
+    // the reader would return; everything else in the note -- its title, prose, other lists, fenced examples -- is not
+    // the queue's to rewrite. This is a second copy of the Video side's `playlistBlockRange`/`queueNoteUpdateBody`,
+    // verbatim, for the same reason `canonicalMediaKey` exists twice: a standalone package cannot import the full pack,
+    // and `tests/video-skip-failed.test.cjs` runs one note table through both copies so they cannot drift apart.
+    //
+    // Two refusals rather than guesses: no block, and MORE than one -- which of two lists the queue came from is not
+    // knowledge the writer has, and splicing the wrong one damages a note.
+    const QUEUE_NOTE_BLOCK_LINE = /^\s*(?:(?:\d+[.)]|[-*+])\s+)?(?:!?\[(?:(?:\\.|[^\]\\])*)\]\s*\(\s*<?\s*[^\s)<>]+\s*>?(?:\s+"[^"]*")?\s*\)|<[^\s>]+>|[^\s<>()\[\]]+)\s*$/;
+    const QUEUE_NOTE_HAS_URL = /(?:https?:\/\/|<https?:\/\/|\]\()/;
+    function playlistBlockRange(body) {
+      const text = String(body ?? "");
+      if (!text) return null;
+      const lines = text.split("\n");
+      const blocks = [];
+      let run = null;
+      let offset = 0;
+      let inFence = false;
+      for (const line of lines) {
+        // The reader skips fenced code (a fenced example is not a queue), so this does too.
+        if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; if (run) { blocks.push(run); run = null; } }
+        const isEntry = !inFence && QUEUE_NOTE_BLOCK_LINE.test(line) && QUEUE_NOTE_HAS_URL.test(line);
+        if (isEntry) {
+          if (!run) run = { start: offset, end: offset + line.length, count: 0 };
+          run.end = offset + line.length;
+          run.count++;
+        } else if (run) { blocks.push(run); run = null; }
+        offset += line.length + 1;         // the '\n' that was split away
+      }
+      if (run) blocks.push(run);
+      return blocks.length === 1 && blocks[0].count ? blocks[0] : null;
+    }
+    function queueNoteBlockLines(items) {
+      const escapeNoteLabel = (label) => String(label).replace(/([\\\[\]])/g, "\\$1");
+      const lines = [];
+      let n = 0;
+      for (const item of Array.isArray(items) ? items : []) {
+        const url = String(item?.url || "").trim();
+        if (!url) continue;
+        n += 1;
+        const label = String(item?.title || "Video").replace(/\s+/g, " ").trim().slice(0, 160) || "Video";
+        lines.push(n + ". [" + escapeNoteLabel(label) + "](" + url + ")");
+      }
+      return lines;
+    }
+    function queueNoteUpdateBody(body, items) {
+      const replacement = queueNoteBlockLines(items);
+      if (!replacement.length) return null;   // "I emptied the queue" is not "delete the playlist from my note"
+      const range = playlistBlockRange(body);
+      if (!range) return null;
+      const text = String(body);
+      return text.slice(0, range.start) + replacement.join("\n") + text.slice(range.end);
+    }
     // The reverse: the entries of a playlist note, read back through the same allow-list. Used by
     // "Play this note in Video" so a saved queue is a queue again, in its written order.
     // VQ-1.3: one line, one entry, in every shape a person or this writer produces:
@@ -20590,6 +20643,45 @@
           detail.reason = "write-failed";
         }
       });
+      // VQ-6.14: the Video card updates the queue it read from this note. The seam is the save path's, one topic further
+      // on:   in { noteId, items:[{url,title}] }   out { ok, count?, reason? }
+      //
+      // What may change is decided by `queueNoteUpdateBody`, which splices exactly the numbered block the reader
+      // (`playlistNoteEntries`) would return and leaves every other character of the note alone. That is the whole
+      // safety story: a note is not a database, and the owner's prose, their other lists and their fenced examples are
+      // not the queue's to rewrite.
+      //
+      // The write goes through `store.update(id, body, "playlist-update")` -- the same call the history restore and
+      // every other body edit use -- so it is marked dirty, flushed by the normal save path, and snapshotted by
+      // `snapHistory` on that flush. Undo is therefore the notes' own version history: a version of the note exists
+      // from before the edit, the way it does after any other edit. A second undo stack for one feature would be a
+      // second definition of "previous version".
+      listen(window, "zentral-notes-update-playlist", (event) => {
+        const detail = event?.detail;
+        if (!detail || typeof detail !== "object") return;
+        if (destroyed) { detail.ok = false; detail.reason = "closed"; return; }
+        const note = detail.noteId ? store.get(String(detail.noteId)) : null;
+        if (!note || note.trashed) { detail.ok = false; detail.reason = "missing-note"; return; }
+        const items = Array.isArray(detail.items) ? detail.items : [];
+        if (!items.length) { detail.ok = false; detail.reason = "nothing"; return; }
+        // The reader decides which block is the queue; the splicer refuses when there is not exactly one.
+        const next = queueNoteUpdateBody(note.body, items);
+        if (!next) { detail.ok = false; detail.reason = "no-block"; return; }
+        // Nothing to say is not a successful edit: `store.update` with an identical body is a no-op, and reporting it
+        // as an update would be a sentence about work that did not happen.
+        if (next === note.body) { detail.ok = true; detail.unchanged = true; detail.count = items.length; return; }
+        try {
+          store.update(note.id, next, "playlist-update");
+          detail.ok = true;
+          detail.count = items.length;
+          if (view === "list") scheduleList();
+          flash("Updated " + items.length + " videos in the note");
+        } catch (error) {
+          warn(error);
+          detail.ok = false;
+          detail.reason = "write-failed";
+        }
+      });
       // Link support for the read pane: the sheet adds what it alone knows (the open store) to env.
       const noteInfo = (id) => {
         const t = store.get(id);
@@ -30652,7 +30744,9 @@
           const queued = noteQueueEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
           // VQ-3.1: these ARE the owner's gesture, so the queue must start playing. It says so with `source`, the
           // same descriptor the Video module's own buttons pass — `{poster:true}`, a restore and Game Mode stay posters.
-          const gesture = { source: { noteTitle: n.title || "" } };
+          // VQ-6.14: the note's ID travels with the queue, because "Update note" has to write back to THIS note. The
+          // title alone names the saved copy, not the source: two notes can be called the same thing.
+          const gesture = { source: { noteTitle: n.title || "", noteId: n.id } };
           if (queued.length)
             items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(queued, gesture) });
           if (queued.length > 1)

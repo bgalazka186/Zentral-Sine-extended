@@ -976,9 +976,22 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   Saving rides the one render every list change goes through but only when the list is actually different (no write per
   clock tick); `closeWatch` clears it. `tests/video-skip-failed.test.cjs` 21 passes, red three ways: a `startSeconds`
   sneaking into the pref, a write on an unchanged render, and a restore that starts playing.
-- **VQ-6.14** [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,
+- **VQ-6.14** [done 2026-12-06] [ME] Queue remembers `originNoteId`. "Update note" replaces ONLY the numbered playlist block that was read,
   through a Notes event, and must be undoable through the notes' normal history. If Notes has no safe hook for that,
   write "WON'T DO, no safe hook" in the TODO and keep "Save as new note". See also VQ-12.4.
+  **Done — Notes HAS a safe hook**, so this is not "WON'T DO". The hook is `store.update(id, body, "playlist-update")`:
+  the same call the history restore and every other body edit use, which marks the note dirty, and the normal flush calls
+  `snapHistory` before writing. Undo is therefore the notes' own version history — a second undo stack for one feature
+  would be a second definition of "previous version". The seam is a custom event
+  (`zentral-notes-update-playlist`, reply read back from `detail`) exactly like the save path's.
+  `playlistBlockRange`/`queueNoteUpdateBody` splice ONLY the block `playlistNoteEntries` would return — fenced code
+  skipped, prose that merely contains a link not treated as an entry — and refuse no-block, two-blocks and an empty queue
+  instead of guessing. The copies live on both sides (`ZentralVideoPreview.uc.js` and `ZentralNotes.uc.js`), like
+  `canonicalMediaKey`, because a standalone package cannot import the full pack; one test runs a table of notes through
+  both. Also fixed: the notes menu passed only `noteTitle`, so the origin could never travel — it now passes `noteId`.
+  `tests/video-skip-failed.test.cjs` 24 passes, red four ways: splicing the first of two blocks, rewriting the whole
+  note, the Notes copy drifting on fences, and the button offered with no origin note (plus the missing `noteId`, red on
+  its own).
 
 ### Phase 7. Notes side
 
