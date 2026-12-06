@@ -449,9 +449,17 @@ finished work and reports bugs himself.
   embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
   sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
   with fake documents for each class and for no error element.
-- **VQ-1.21** [ME] A failing clock read is silent forever. `refreshQueueClock` swallows a rejected `State` query, so the
+- **VQ-1.21** [done 2026-12-06] [ME] A failing clock read is silent forever. `refreshQueueClock` swallows a rejected `State` query, so the
   card shows a stale time with no sign. Count consecutive failures; after 5 show "The player is not answering" with ↻
   (reopen at the last time). Reset the counter on success. Test.
+  **Done.** `WATCH_CLOCK_FAILURES = 5`; the count is incremented in the poll's `catch` (only while that browser is still
+  the one on screen) and reset at the top of every answered read, *before* the repaint that reads it — a reset after the
+  repaint leaves the notice up until the next poll. The sentence is its own `entryState()` kind, `stalled`
+  ("The player is not answering"), not `failed:unreachable` ("Player did not start"): the fixes differ. ↻ shares the
+  existing button with a diverged player and the title says which it is; for a stalled one it calls
+  `watchResyncReopen()`, which reopens the same entry at the last whole second the card had — the card cannot invent a
+  position for a player it cannot read. `tests/video-skip-failed.test.cjs` 30 passes; red four ways: threshold of 1, a
+  reopen that forgets the seconds, no increment, and a reset placed after the repaint.
 - **VQ-1.22** [ME] Shuffle cannot be undone. `shuffleUpcoming` overwrites the order of the upcoming items. Keep one level
   of "order before shuffle" and add an undo icon that shows for 30 s or until the next order change. Test that undo
   restores the exact order and that a manual move clears it.

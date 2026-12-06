@@ -197,6 +197,12 @@ order. Addresses go through the same allow-list as a paste, so a duplicate is re
 played here adds nothing and lets the drop fall through to the browser. This is separate from dragging a row: a row drag
 has no payload and moves, a tab or link drag has a payload and inserts. Nothing starts playing.
 
+**A player that stops answering says so.** The clock read used to swallow its failures, so a player that had gone silent
+kept showing the last position it had told us — a stale time on a card that looked live. Five rejected reads in a row (one
+flaky read is not news) and the card says "The player is not answering", with ↻ beside it. That ↻ reopens the same entry
+**at the last second the card knows**, because "stopped answering" is not "did not start": the entry is fine, the
+conversation is not. Any answer clears the count and the notice with it.
+
 **One window plays.** Every window has its own player, so without arbitration two windows can run two queues at once —
 the same audio twice, from two pictures. With `video_preview.single_window_playback` on (the default), starting a queue in
 one window pauses the player in any other that is playing, **keeps its queue** and says so; the list is never cleared,

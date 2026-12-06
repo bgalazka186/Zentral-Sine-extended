@@ -13636,8 +13636,42 @@ __zentralShim.register = function (def) {
             return Number.isFinite(minutes) && minutes > 0 ? minutes * 60 : 0;
           } catch (_) { return 0; }
         }
+        // VQ-1.21: A PLAYER THAT STOPPED ANSWERING. The clock read swallowed its rejections, so a player that had gone
+        // silent showed the LAST time it had answered -- a stale position with nothing on the card to say so. The clock
+        // looked live. A count of consecutive failures is the missing fact, and it is one number with one reader
+        // (`watchClockGaveUp`), so the sentence and the ↻ beside it cannot disagree about whether there is a problem.
+        //
+        // Five reads: one flaky read is not news, but five in a row is about ten seconds of silence at the poll's own
+        // cadence. An answer clears the count, which is also what makes the notice go away -- recovery needs no timer.
+        const WATCH_CLOCK_FAILURES = 5;
+        let watchClockFailures = 0;
+        // The last time this side knows, kept as the reopen point. It is the entry's own last checkpoint, never a guess:
+        // the card cannot invent a position for a player it cannot read.
+        let watchResync = { at: 0, seconds: 0 };
+        function watchClockFailed(count) {
+          return Number(count) >= WATCH_CLOCK_FAILURES;
+        }
+        function watchClockGaveUp(count) {
+          return Number(count) >= WATCH_CLOCK_FAILURES;
+        }
+        function watchClockAnswer(count) {
+          return Number(count) >= WATCH_CLOCK_FAILURES;
+        }
+        // Reopen THIS entry at the last second the card had. `playWatch(index, seconds)` is the same path the card's own
+        // poster press uses, so a reopen cannot invent a second way to start a video.
+        function watchResyncReopen() {
+          if (!watchItems[watchIndex]) return null;
+          const seconds = Math.max(0, Math.floor(Number(watchState?.time) || Number(watchResync.seconds) || 0));
+          watchResync = { at: Date.now(), seconds };
+          try { notifyQueue(null); } catch (_) {}
+          try { playWatch(watchIndex, seconds); } catch (_) {}
+          return seconds;
+        }
         function entryState() {
           if (!watchBrowser && !watchLease) return { kind: 'poster', reason: null };
+          // VQ-1.21: the player stopped answering. Its own kind, because the fix is different from every other failure:
+          // "did not start" means reopen from the beginning, this means reopen at the last time it told us.
+          if (watchClockGaveUp(watchClockFailures)) return { kind: 'stalled', reason: 'no-answer' };
           const autoplay = watchAutoplay?.result || null;
           if (autoplay === 'no-media') return { kind: 'failed:no-media', reason: 'no-media' };
           if (autoplay === 'paused-at-start') return { kind: 'paused-at-start', reason: null };
@@ -13688,6 +13722,7 @@ __zentralShim.register = function (def) {
             case 'failed:no-media': return t("This video cannot play here");
             case 'failed:live-expired': return t("This stream did not start in time");
             case 'failed:unreachable': return t("Player did not start");
+            case 'stalled': return t("The player is not answering");
             case 'live': return t("Live");
             default: return '';
           }
@@ -14442,6 +14477,9 @@ __zentralShim.register = function (def) {
             // block the owner has reported; a ticking clock is fine; both are recorded, only one warns.
             recordAutoplay(media.paused === true && !(Number(media.currentTime) > 0) ? 'paused-at-start' : 'playing',
               media.paused === true && !(Number(media.currentTime) > 0));
+            // VQ-1.21: an answer is an answer, whatever it says about the video. Clearing the count here is also what
+            // takes the notice away -- recovery needs no timer of its own.
+            watchClockFailures = 0;
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
             // Divergence is read from where the browser is now (see watchDiverged). The
             // actor never reports a videoId, and YouTube's in-page Next does not change the
@@ -14499,7 +14537,14 @@ __zentralShim.register = function (def) {
             // before the card is repainted, so a skip repaints the NEW entry's row rather than the dead one's.
             try { if (maybeSkipFailed()) return; } catch (_) {}
             watchControls();
-          }).catch(() => { watchPollBusy = false; });
+          }).catch(() => {
+            watchPollBusy = false;
+            // VQ-1.21: a rejected read is a fact, not a silence. Counted here, at the one place the rejection arrives.
+            if (browser === watchBrowser) {
+              watchClockFailures += 1;
+              try { watchControls(); } catch (_) {}
+            }
+          });
         }
         function attachTransport(lease) {
           detachTransport();
@@ -14767,7 +14812,13 @@ __zentralShim.register = function (def) {
           resync.setAttribute('aria-label', resync.title);
           resync.type = 'button';
           resync.hidden = true;
-          resync.addEventListener('click', () => { notifyQueue(null); playWatch(watchIndex); });
+          resync.addEventListener('click', () => {
+            // VQ-1.21: two problems share the button because both are answered by "put the right video back". A diverged
+            // player starts the entry again; a stalled one starts it again AT THE LAST TIME it reported, which is the
+            // whole reason its reopen is a separate function.
+            if (watchClockGaveUp(watchClockFailures)) { watchResyncReopen(); return; }
+            notifyQueue(null); playWatch(watchIndex);
+          });
           // Keep the node: a querySelector without the class dot silently returns null and
           // every notice would be set on a detached element (it was).
           const noticeText = el('span','zvp-queue-notice-text','');
@@ -15168,7 +15219,9 @@ __zentralShim.register = function (def) {
           setFlag(ui.openSite, 'hidden', !failing);
           // The state is visible on the card itself, so a screenshot says which of the three answers it is.
           setIfChanged(watchCard, 'data-entry-state', state.kind);
-          setFlag(resync, 'hidden', !diverged);
+          // VQ-1.21: the same ↻ fixes a stalled player -- and it is the ONLY control that does, because "did not start"
+          // and "stopped answering" need different reopens (from the beginning vs at the last time).
+          setFlag(resync, 'hidden', !diverged && !watchClockGaveUp(watchClockFailures));
           // The undo is offered with its own sentence, and only while one is pending — a replaced queue OR a removed
           // entry (VQ-6.1). The title says which, because the press does different things.
           const removePending = queueRemovePending();
@@ -15183,6 +15236,7 @@ __zentralShim.register = function (def) {
           if (removePending && !diverged) setIfChanged(ui.undo, 'title', t("Undo the removal"));
           else if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
+          else if (watchClockGaveUp(watchClockFailures)) setIfChanged(resync, 'title', t("Reopen at the last time"));
           setFlag(ui.details, 'hidden', !watchItems.length);
           const editGlyph = ui.editing ? '✓' : '↕';
           if (ui.edit.textContent !== editGlyph) ui.edit.textContent = editGlyph;

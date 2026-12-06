@@ -640,8 +640,10 @@ test("VQ-6.7: a title learned while playing replaces the placeholder, and never 
   const stateBody = actor.slice(actor.indexOf("  state() {"), actor.indexOf("  list({"));
   assert.match(stateBody, /title:/, "the actor's State replies with a title");
   // And the queue's poll must call the rule, or it is a function nobody uses.
+  // The end anchor is the NEXT declared function, not the exact tail of the poll: VQ-1.21 added a failure branch to that
+  // tail, and a slice that names the last two lines fails for a change that has nothing to do with titles.
   const poll = slice("            watchPollCount++;\n            announceEntryState();",
-    "            watchControls();\n          }).catch(() => { watchPollBusy = false; });");
+    "        function attachTransport(lease) {");
   assert.match(poll, /queueLearnTitle\(/, "the poll learns a title while the video plays");
 });
 
@@ -1415,4 +1417,65 @@ test("VQ-1.17: another window starting to play pauses this window's player, and 
   const observer = slice("        const queueOtherWindowObserver = {", "        // VQ-6.8b: TYPING WINS");
   assert.match(observer, /unload: \(\) => unloadWatch\(\)/, "pausing releases the player");
   assert.doesNotMatch(observer, /closeWatch/, "and never closes the queue");
+});
+
+test("VQ-1.21: a player that stops answering is counted, said out loud, and can be reopened at the last time", () => {
+  // The clock read swallowed its rejections, so a player that had stopped answering showed a STALE time with nothing to
+  // say otherwise -- the card looked live while claiming a position from a minute ago.
+  const scope = {
+    watchFailed: (code, detail) => { scope.failed = { code, detail }; },
+    watchCard: null, watchBrowser: {}, watchLease: {},
+    watchResync: { at: 0, seconds: 0 },
+    Math, Number, String, Object, Boolean, Array,
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-1.21: A PLAYER THAT STOPPED ANSWERING", "        function entryState()") +
+    "\n({ watchClockAnswer, watchClockFailed, watchClockGaveUp, watchResyncReopen, WATCH_CLOCK_FAILURES })",
+    Object.assign(scope, {
+      // The state the card already keeps; the counter lives beside it.
+      watchItems: [{ title: "a" }, { title: "b" }, { title: "c" }],
+      watchState: { time: 41.6, duration: 300, paused: false },
+      playWatch: (index, seconds) => { scope.reopened = { index, seconds }; return true; },
+      watchIndex: 2,
+      notifyQueue: (m) => { scope.notice = m; },
+    }));
+
+  assert.equal(api.WATCH_CLOCK_FAILURES, 5, "five reads in a row before the card says anything");
+  for (let i = 1; i < 5; i++) assert.equal(api.watchClockFailed(i), false, "failure " + i + " is still 'wait'");
+  assert.equal(api.watchClockFailed(5), true, "the fifth is the one the owner is told about");
+  assert.equal(api.watchClockFailed(9), true, "and it stays said until an answer comes back");
+  assert.equal(api.watchClockAnswer(4), false, "an answer below the threshold is not a recovery");
+  assert.equal(api.watchClockAnswer(6), true, "an answer AFTER the card gave up is a recovery");
+  assert.equal(api.watchClockAnswer(0), false, "and a quiet player that never failed says nothing");
+
+  // The threshold is a fact about the STATE the card shows, not a second copy: `watchClockGaveUp` is what the notice and
+  // the ↻ both read, so they cannot disagree.
+  assert.equal(api.watchClockGaveUp(4), false);
+  assert.equal(api.watchClockGaveUp(5), true);
+
+  // ↻ reopens at the LAST TIME this side knows, and that time is the entry's own last checkpoint, never a guess.
+  const time = api.watchResyncReopen();
+  assert.deepEqual(JSON.parse(JSON.stringify(scope.reopened)), { index: 2, seconds: 41 },
+    "the ↻ reopens the same entry at the last whole second the card had");
+  assert.equal(time, 41, "and answers with the second it used, so a test can say what it did");
+
+  // The card: the sentence, and the ↻ beside it. A stale clock is not a failure of the ENTRY, so the retry (which starts
+  // the entry again from the beginning) is not the fix and must not appear for this.
+  assert.match(file, /case 'stalled': return t\("The player is not answering"\)/,
+    "the notice is its own state, not 'player did not start'");
+  assert.match(file, /setFlag\(resync, 'hidden', !diverged && !watchClockGaveUp\(watchClockFailures\)\)/,
+    "the ↻ is shown for a stalled player as well as a diverged one");
+  // Behaviour, not a source string: the poll's failure branch increments and its answer branch resets, read from the two
+  // places they happen. A `watchClockFailures = 0` somewhere else in the file would satisfy a regex and change nothing.
+  const poll = slice("        function refreshQueueClock()", "        function attachTransport(lease) {");
+  const failureBranch = poll.slice(poll.indexOf("}).catch(() => {"));
+  assert.match(failureBranch, /watchClockFailures \+= 1;/, "the rejected read counts a failure");
+  assert.match(failureBranch, /if \(browser === watchBrowser\)/, "and only for the browser still on screen");
+  const answerBranch = poll.slice(poll.indexOf("actorQuery('State').then("), poll.indexOf("}).catch(() => {"));
+  assert.match(answerBranch, /watchClockFailures = 0;/, "an answer resets the count");
+  // Order matters: the reset must come before the code that READS the state, or the stalled notice would survive the
+  // very answer that disproves it until the next poll.
+  // The FINAL repaint, not the first one: the no-media branch repaints and returns before the answer is even parsed.
+  assert.ok(answerBranch.indexOf("watchClockFailures = 0;") < answerBranch.lastIndexOf("watchControls();"),
+    "and the reset happens before the repaint that reads it");
 });
