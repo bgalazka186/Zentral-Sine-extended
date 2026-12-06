@@ -200,7 +200,23 @@
           }
 
           if (!this._resizeHandler) {
-            this._resizeHandler = () => this.updatePosition();
+            // ONE REPOSITION PER DRAG, NOT PER EVENT. `updatePosition()` walks the sidebar candidates and writes five
+            // inline properties on the modal (`left`, `right`, `top`, `bottom`, `width`) -- the last of which forces the
+            // layout the next read would wait for. A window drag emits a `resize` per frame, so this ran the whole walk
+            // and the whole write set dozens of times for one gesture, and only the last one mattered.
+            let resizeFrame = null;
+            this._resizeHandler = () => {
+              if (resizeFrame !== null) return;
+              resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = null;
+                if (!this.modal) return;         // closed between the event and the frame
+                this.updatePosition();
+              });
+            };
+            this._cancelResizeFrame = () => {
+              if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
+              resizeFrame = null;
+            };
             window.addEventListener("resize", this._resizeHandler, {
               passive: true,
             });
@@ -224,6 +240,9 @@
             window.removeEventListener("resize", this._resizeHandler);
             this._resizeHandler = null;
           }
+          // A frame armed before the close must not run `updatePosition()` against a modal that is gone.
+          this._cancelResizeFrame?.();
+          this._cancelResizeFrame = null;
         }
 
         /**

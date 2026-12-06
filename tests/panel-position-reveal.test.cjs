@@ -367,16 +367,52 @@ test("a root attribute change outside a reveal places at once and starts a burst
 });
 
 test("a window resize and a size change of the sidebar are never held back", () => {
+  // WHAT THIS GUARDS, exactly: not "synchronously", but "a resize is never deferred until a reveal ends". The window
+  // listener used to call `reposition()` on every event; it now arms ONE frame per drag (a drag emits a resize per
+  // frame, and each one did the full placement), so the placement lands on the next frame instead of inside the event.
+  // That is a coalescing, not a hold: the frame runs at the next paint whether or not the sidebar is being slid.
+  // An assertion of "at once" would pin the per-event work as if it were the point -- it was never the point.
   const w = makeWorld();
   try {
     w.api.startPositionTracking();
     const base = w.snapshot();
     w.fire("resize");
-    assert.equal(w.snapshot().positionPanel, base.positionPanel + 1, "the resize listener places at once");
+    w.step(16);
+    assert.equal(w.snapshot().positionPanel, base.positionPanel + 1, "one frame later, the resize has placed the panel");
+    // A drag is many events: they must collapse into ONE placement, not one per event.
+    const afterOne = w.snapshot();
+    for (let i = 0; i < 20; i += 1) w.fire("resize");
+    w.step(16);
+    assert.equal(w.snapshot().positionPanel, afterOne.positionPanel + 1,
+      "twenty events of one drag place once, not twenty times");
     w.step(400);
     const afterResize = w.snapshot();
     w.deliverResize(w.toolbox);
     assert.equal(w.snapshot().positionPanel, afterResize.positionPanel + 1, "a size change places at once");
+  } finally {
+    w.api.stopPositionTracking();
+  }
+});
+
+test("a window resize DURING a compact reveal still places -- it is not queued behind the slide", () => {
+  // The distinction the routing is built on: a SIDEBAR size change may wait for the reveal to end (the tests above), a
+  // WINDOW resize may not -- the window is the space the panel is placed in, and it changed whatever the sidebar is
+  // doing. Sending the listener through `triggerBurst()` (the obvious one-line change) would have deferred it, so this
+  // is here to stop that change being made later.
+  const w = makeWorld();
+  try {
+    w.api.startPositionTracking();
+    w.setReveal(true);
+    w.fire("transitionstart", { target: w.toolbox, propertyName: "translate" });
+    w.step(16);
+    const base = w.snapshot();
+    w.fire("resize");
+    w.step(16);
+    assert.equal(w.snapshot().positionPanel, base.positionPanel + 1,
+      "the panel is placed for the new viewport while the sidebar is still sliding");
+    w.setReveal(false);
+    w.fire("transitionend", { target: w.toolbox, propertyName: "translate" });
+    w.step(400);
   } finally {
     w.api.stopPositionTracking();
   }

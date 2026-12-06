@@ -735,6 +735,25 @@ VQ task below and before any restructure work.
   that read `tab.label` (`siteGroupHasVideos`, `playSiteGroup`, `handoffEntry`), and `tests/video-tab-title.test.cjs`
   (6 passes) asserts no path keeps the raw label. Three existing harnesses slice those functions in isolation and had
   to carry the new helper — `video-continue-here`, `video-external-site-group`, `video-site-group-providers`.
+- **VQ-1.33** [ME] [done 2026-12-03] Window resize cost, measured per event. Owner: "check for performance on all window
+  resizes in different resizes". A window drag emits one `resize` per frame, so the question is work per event, not the
+  cost of one handler. Surveyed all twelve `window` resize listeners in the tree and held each to "one pass per drag"
+  with `tests/helpers/resize-harness.cjs` (a fake window with a counted rAF and a counted setTimeout, so a 40-event drag
+  can be replayed). **Three were not coalesced:** the floating-panel `apply()` loop (**80 layout passes** for a two-host
+  40-event drag — each pass reads the panel context, `sidebarSafeBounds()`, the notes reserve and the root rect, writes
+  five attributes and up to three custom properties, with a `scrollHeight` forced layout in the middle), Settings'
+  `updatePosition()` (the full sidebar-candidate walk plus five inline writes per event), and PanelPosition's window
+  listener (`reposition()` beside the burst that already runs). All three now arm ONE frame per drag; the resize listener
+  in PanelPosition is deliberately NOT routed through `triggerBurst()`, because that path defers work until a compact
+  reveal ends and a window resize changes the space the panel is placed in — `panel-position-reveal` holds both halves.
+  The other nine already coalesced and are now held by the same file: Video's `queueBigClamp`, the enlarged clone's
+  160 ms settle, Notes' sheet `kick` (one frame + one trailing timer), Notes' `scheduleAllLayout`, the calendar big
+  picture's settle, the menu-close-on-resize, Library's `schedule`, the hover reveal edge, PanelGeometry's edge flush,
+  ZentralPanels' push sync and the widgets' measure. Tests: `tests/resize-per-drag.test.cjs` (8); reverting any one of the
+  three fixes turns it red.
+- **VQ-1.34** [ME] [open] Window resize still does uncoalesced work in two places the harness cannot lift: the Boost
+  widget's `scheduleMount` and the Notes calendar/agenda title cards (`window[act]("resize", …)`, one call per event).
+  Both need the same one-frame guard, and both need a way to be driven without a live window — a spike, not a guess.
 - **VQ-1.31** [ME] `playSiteGroup` silently skips pinned and essential tabs (`tab.pinned`, `zen-essential`). If a group's
   tabs are pinned, the button answers "No videos in this group" with no hint why. Count what was skipped and say it:
   "N pinned tabs skipped". Pref `video.queue.include_pinned`, default off. [OWNER-PASTE] first: a Browser Console

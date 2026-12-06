@@ -1300,10 +1300,32 @@
       lifecycle.listen(document, "zentral-notes-reserve", () => {
         for (const h of hosts.values()) apply(h);
       });
+      // PER DRAG, NOT PER EVENT. A window drag emits a `resize` for every frame it moves, and `apply()` is the expensive
+      // half of this module: it reads the panel context, `sidebarSafeBounds()`, the notes reserve and the root's rect,
+      // then writes five attributes and up to three custom properties -- with a `scrollHeight` read (a forced layout)
+      // between the writes. Running that per host per event was 80 passes for a two-host 40-event drag, and the same is
+      // true of `endGesture(false)` when no gesture is open (it returns at the first line; nothing to coalesce there).
+      //
+      // The rule is the one the rest of the tree already follows: remember that the viewport changed, and do the work
+      // once in the next frame. `schedule()` was already here and already the frame-guarded path to `syncPrimary()` /
+      // `syncSecondary()`; the geometry pass now rides with it, so a drag costs one pass per host and the last size
+      // always wins.
+      let resizePassFrame = null;
       lifecycle.listen(window, "resize", () => {
         endGesture(false);
-        for (const h of hosts.values()) apply(h);
-        schedule();
+        if (resizePassFrame !== null) return;
+        resizePassFrame = lifecycle.requestAnimationFrame(() => {
+          resizePassFrame = null;
+          if (destroyed) return;
+          // Re-clamp every host against the NEW viewport: a panel docked at an edge that moved is the case this exists
+          // for, and it must be applied before the sync below reads `host.liveRect`.
+          for (const h of hosts.values()) apply(h);
+          schedule();
+        });
+      });
+      lifecycle.own(() => {
+        if (resizePassFrame !== null) lifecycle.cancelAnimationFrame?.(resizePassFrame);
+        resizePassFrame = null;
       });
       for (const type of ["zen-workspace-switched", "zen-workspace-changed"])
         lifecycle.listen(window, type, () => {

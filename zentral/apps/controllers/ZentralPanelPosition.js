@@ -361,7 +361,29 @@
             ],
           });
 
-          this._windowResizeListener = reposition;
+          // A WINDOW RESIZE COALESCES -- BUT IT IS NEVER HELD BACK.
+          //
+          // The listener used to call `reposition()` directly, so a drag did the work once per event: the same
+          // `positionPanel()` / `updateVerticalBarBounds()` that the burst beside it already runs. Routing it into
+          // `triggerBurst()` would coalesce it but would also make it obey the reveal hold, and that is wrong for a
+          // reason `tests/panel-position-reveal.test.cjs` states: a compact reveal only SLIDES the sidebar across the
+          // window, so a resize during one still changes the window the panel is placed in. Deferring it would leave the
+          // panel placed for the previous viewport until the slide ended.
+          //
+          // So: one frame, placed from the viewport as it is at that frame, and never a deferred one. The resize events
+          // of a drag collapse into the frame armed by the first of them; the frame is armed again after it runs, so the
+          // final size always gets its own pass.
+          let resizeFrame = null;
+          const onWindowResize = () => {
+            if (resizeFrame !== null) return;
+            resizeFrame = requestAnimationFrame(() => {
+              resizeFrame = null;
+              if (!this._isTrackingPosition) return;
+              reposition();
+            });
+            this._windowResizeFrame = resizeFrame;
+          };
+          this._windowResizeListener = onWindowResize;
           window.addEventListener("resize", this._windowResizeListener, {
             passive: true,
           });
@@ -400,6 +422,10 @@
           if (this._mouseMoveHandler) {
             window.removeEventListener("mousemove", this._mouseMoveHandler);
             this._mouseMoveHandler = null;
+          }
+          if (this._windowResizeFrame != null) {
+            try { cancelAnimationFrame(this._windowResizeFrame); } catch (_) {}
+            this._windowResizeFrame = null;
           }
           if (this._windowResizeListener) {
             window.removeEventListener("resize", this._windowResizeListener);
