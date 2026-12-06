@@ -805,6 +805,20 @@
     "def": 720
   },
   {
+    "key": "zen.workspace.zentral.video_preview.live_max_minutes",
+    "text": "zen.workspace.zentral.video_preview.live_max_minutes_text",
+    "min": 0,
+    "max": 60,
+    "def": 0
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.skip_failed_after",
+    "text": "zen.workspace.zentral.video_preview.skip_failed_after_text",
+    "min": 0,
+    "max": 300,
+    "def": 0
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.width_percent",
     "text": "zen.workspace.zentral.video_preview.width_percent_text",
     "min": 10,

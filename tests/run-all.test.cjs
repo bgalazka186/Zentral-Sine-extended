@@ -30,6 +30,8 @@ test("run-all fails on a failing child and reports TODO tests", () => {
 
     const runner = path.join(__dirname, "run-all.cjs");
     const summaryFile = path.join(fixtureDir, "step-summary.md");
+    // `GITHUB_ACTIONS` is set on purpose here: this fixture asserts that the runner WRITES a summary and an
+    // annotation. It must write them to `summaryFile`, never to the job summary the owner reads.
     const result = spawnSync(process.execPath, [runner], {
       cwd: path.resolve(__dirname, ".."),
       env: { ...process.env, ZENTRAL_TEST_DIR: fixtureDir, GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summaryFile },
@@ -76,9 +78,18 @@ test("run-all stops a test file that never finishes and reports it as a failure"
     // message it was checking for. 1000 ms is the runner's own floor (`Math.max(1000, ...)`), proves exactly the same
     // thing, and halves the wait — the self-test stops being the slowest file in this directory.
     const LIMIT_MS = 1000;
+    // A DELIBERATE FAILURE MUST NOT REACH THE REAL JOB SUMMARY. This spawn inherits the CI environment, so the inner
+    // runner saw `GITHUB_ACTIONS=true` and the real `GITHUB_STEP_SUMMARY`, and appended its fixture's failure to it --
+    // `1 failed · 1/2 test files passed` with a path under /tmp, sitting in the pull request next to the real result.
+    // The fixture is a test of the runner, so its summary goes to the fixture directory.
     const result = spawnSync(process.execPath, [path.join(__dirname, "run-all.cjs")], {
       cwd: path.resolve(__dirname, ".."),
-      env: { ...process.env, ZENTRAL_TEST_DIR: fixtureDir, ZENTRAL_TEST_TIMEOUT_MS: String(LIMIT_MS) },
+      env: {
+        ...process.env,
+        ZENTRAL_TEST_DIR: fixtureDir,
+        ZENTRAL_TEST_TIMEOUT_MS: String(LIMIT_MS),
+        GITHUB_STEP_SUMMARY: path.join(fixtureDir, "step-summary.md"),
+      },
       encoding: "utf8",
       timeout: 60000,
     });
@@ -105,7 +116,7 @@ test("run-all --tz runs calendar and reminder fixtures in the four declared zone
     const runner = path.join(__dirname, "run-all.cjs");
     const result = spawnSync(process.execPath, [runner, "--tz"], {
       cwd: path.resolve(__dirname, ".."),
-      env: { ...process.env, ZENTRAL_TEST_DIR: fixtureDir },
+      env: { ...process.env, ZENTRAL_TEST_DIR: fixtureDir, GITHUB_STEP_SUMMARY: path.join(fixtureDir, "step-summary.md") },
       encoding: "utf8",
       timeout: 30000,
     });
@@ -122,4 +133,18 @@ test("run-all --tz runs calendar and reminder fixtures in the four declared zone
   } finally {
     fs.rmSync(fixtureDir, { recursive: true, force: true });
   }
+});
+
+/* Every fixture spawn above inherits `process.env`, which on CI carries `GITHUB_ACTIONS` and the real
+ * `GITHUB_STEP_SUMMARY`. A fixture that fails on purpose then writes its own failure -- a temp path, a
+ * deliberate "did not finish within 1 s" -- into the job summary that the owner reads as the build result.
+ * The test above for the hang fixture fixed the one case that was visible; this keeps the next fixture honest. */
+test("every fixture spawn in this file redirects the job summary", () => {
+  const self = fs.readFileSync(__filename, "utf8");
+  const body = self.slice(self.indexOf("FIXTURES LIVE OUTSIDE"), self.indexOf('test("every fixture spawn'));
+  const spawns = [...body.matchAll(/spawnSync\(process\.execPath/g)].length;
+  assert.ok(spawns >= 3, "the fixture runs are still here: " + spawns);
+  // Either the literal path, or the `summaryFile` it was built from -- both are inside the fixture directory.
+  const redirected = [...body.matchAll(/GITHUB_STEP_SUMMARY: (path\.join\(fixtureDir|summaryFile)/g)].length;
+  assert.equal(redirected, spawns, "each spawn names its own step summary, not the job's: " + redirected + " of " + spawns);
 });

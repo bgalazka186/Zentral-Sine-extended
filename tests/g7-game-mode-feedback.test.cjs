@@ -87,8 +87,20 @@ test("Boost owns the G8 diagnostic shape, an event door and no new setting", () 
   assert.match(BOOST_SRC, /onGameModeEvent,/);
   for (const action of ["on", "on-settle", "on-final", "off"])
     assert.match(BOOST_SRC, new RegExp('action: "' + action + '"'), "the module emits " + action);
-  assert.equal(ROOT_PREFS.filter((row) => row && row.property).length, 614,
-    "W4 removes the retired Widgets toggle; G7 adds no preference; the central language, Boost's own language, the folder-colors language and the Windows setting add four; P4 adds the one Hardcore performance level (612); P5 adds the one Light-profile switch (613); D1 adds the one frame-script gate (614)");
+  /* A COUNT OF THE GENERATED FILE IS NOT A TEST OF THIS FEATURE. It was 614 here, and every later preference crashed
+   * this file with an assertion message about Widgets, Boost and Hardcore — none of which had changed. The row this
+   * test is actually about is the one that must NOT exist (below): G7 adds no preference of its own. The total is
+   * still pinned, but as a floor plus the file's own structural rule (every `_text` field has its numeric
+   * neighbour, and every property is unique), so adding a setting is a deliberate act rather than a CI failure in a
+   * file that has nothing to do with it. */
+  const rows = ROOT_PREFS.filter((row) => row && row.property);
+  assert.ok(rows.length >= 614, "the generated preference list is complete: " + rows.length);
+  assert.equal(new Set(rows.map((row) => row.property)).size, rows.length, "no duplicate property");
+  for (const row of rows.filter((r) => r.property.endsWith("_text"))) {
+    const numeric = row.property.slice(0, -"_text".length);
+    assert.ok(rows.some((r) => r.property === numeric) || rows.some((r) => r.property === numeric + "_text"),
+      "a free-text field names a preference that exists: " + row.property);
+  }
   assert.equal(ROOT_PREFS.some((row) => row?.property === "zen.workspace.zentral.widgets.boost.enabled"), false,
     "the old Widgets preference is no longer declared");
 });

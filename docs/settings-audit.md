@@ -5,8 +5,8 @@ deleted, renamed or edited**. Every row is a place to open and check.
 
 | | count |
 | :-- | --: |
-| owner schema rows | 614 |
-| preferences read by code | 280 |
+| owner schema rows | 619 |
+| preferences read by code | 287 |
 | A: read, owned by no schema, not declared external | 27 |
 | B: schema row with no evidence of a read (open each one) | 0 |
 | B (dynamic): leaf name appears, so the key is built at runtime | 100 |
@@ -40,7 +40,7 @@ or it is a leftover read. **Do not add them until the owner approves each.**
 | `zen.view.sidebar-on-right` | orphan | other | zentral/apps/controllers/ZentralPanelPosition.js:78 |
 | `zen.view.sidebar-right` | orphan | other | zentral/apps/controllers/ZentralPanelPosition.js:77 |
 | `zen.view.window.scheme` | orphan | other | additional/theme/ZentralThemeService.js:28<br>additional/theme/ZentralThemeService.js:64 |
-| `zen.workspace.apps.sidebar.apps` | orphan | getPref / other | extension/panels/ZentralPanels.uc.js:1042<br>extension/panels/ZentralPanels.uc.js:3377<br>extension/panels/ZentralPanels.uc.js:3574<br>extension/panels/browsers/ZentralBrowserIntegrations.uc.js:144 |
+| `zen.workspace.apps.sidebar.apps` | orphan | getPref / other | extension/panels/ZentralPanels.uc.js:1042<br>extension/panels/ZentralPanels.uc.js:3381<br>extension/panels/ZentralPanels.uc.js:3578<br>extension/panels/browsers/ZentralBrowserIntegrations.uc.js:144 |
 | `zen.workspace.bgalazka.addon_foreground_active` | orphan | other | extension/settings/controllers/ZentralBackup.js:347 |
 | `zen.workspace.bgalazka.linked_triple_pairs` | orphan | other | extension/panels/corner-tiles/ZentralCornerPanels.uc.js:384<br>extension/settings/controllers/ZentralBackup.js:344 |
 | `zen.workspace.bgalazka.mobile_ua_apps` | orphan | other | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:2590<br>extension/panels/floating/ZentralPanelEnhancements.js:1324<br>extension/settings/controllers/ZentralBackup.js:343 |
@@ -123,7 +123,7 @@ Listed so the counts add up and so nobody re-reports them as dead. Example:
 | `zen.workspace.zentral.hybrid.pill_layout` | extension/panels/floating/settings.json | leaf quoted in extension/panels/floating/ZentralPanelEnhancements.js |
 | `zen.workspace.zentral.hybrid.position_scope` | extension/panels/floating/settings.json | leaf quoted in extension/panels/floating/ZentralPanelEnhancements.js |
 | `zen.workspace.zentral.library.custom_background.color` | additional/library/settings.json | leaf quoted in additional/folders/ZentralColorfulFolders.uc.js<br>leaf quoted in additional/library/ZentralLibraryResize.uc.js<br>leaf quoted in additional/notes/ZentralNotes.uc.js |
-| `zen.workspace.zentral.library.custom_background.opacity` | additional/library/settings.json | leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in extension/panels/geometry/ZentralPanelGeometry.uc.js<br>leaf quoted in tools/audit-pending-placeholder-css.cjs |
+| `zen.workspace.zentral.library.custom_background.opacity` | additional/library/settings.json | leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in additional/video/ZentralVideoPreview.uc.js<br>leaf quoted in extension/panels/geometry/ZentralPanelGeometry.uc.js |
 | `zen.workspace.zentral.modules.apps.enabled` | loader/settings.json | leaf quoted in additional/folders/ZentralColorfulFolders.uc.js<br>leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in additional/notes/calendar/ZentralNotesCalendar.js |
 | `zen.workspace.zentral.modules.browser-integrations.enabled` | loader/settings.json | leaf quoted in additional/folders/ZentralColorfulFolders.uc.js<br>leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in additional/notes/calendar/ZentralNotesCalendar.js |
 | `zen.workspace.zentral.modules.colorful-folders.enabled` | loader/settings.json | leaf quoted in additional/folders/ZentralColorfulFolders.uc.js<br>leaf quoted in additional/notes/ZentralNotes.uc.js<br>leaf quoted in additional/notes/calendar/ZentralNotesCalendar.js |

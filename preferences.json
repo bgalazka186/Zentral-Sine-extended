@@ -4276,6 +4276,39 @@
     "defaultValue": ""
   },
   {
+    "property": "zen.workspace.zentral.video_preview.live_max_minutes_text",
+    "label": "Stop waiting for a stream that never starts (minutes; 0 = wait forever) [0 to 60 min]",
+    "type": "string",
+    "defaultValue": "0",
+    "placeholder": "0"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",
+    "label": "Skip a video that cannot play after (seconds; 0 = never) [0 to 300 s]",
+    "type": "string",
+    "defaultValue": "0",
+    "placeholder": "0"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_remember",
+    "label": "Remember the queue between sessions (URLs and titles only, never positions)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.single_window_playback",
+    "label": "Only one window plays at a time (the others keep their queue)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_referrer",
+    "label": "Referrer sent to YouTube for an embed (empty = none)",
+    "type": "string",
+    "defaultValue": "https://io.github.bgalazka186.zentral/",
+    "border": "value"
+  },
+  {
     "type": "text",
     "label": "**Appearance & layout · Size & shape**",
     "size": "16px"
