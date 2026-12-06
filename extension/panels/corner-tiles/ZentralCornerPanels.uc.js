@@ -841,6 +841,9 @@
           root?.hasAttribute("open") && !root.hasAttribute("closing")
             ? ctx.getActiveAppBrowser()?._bgalazkaAppId
             : null;
+        // 16.4: whether this pass wrote anything at all. The change event at the end is a wake-up for the panel
+        // coordinator, so a pass that changed nothing must not send one.
+        let tilesChanged = false;
         for (const tab of targets) {
           let record = essentialTabRecords.get(tab);
           if (!record) {
@@ -906,10 +909,23 @@
             record.iconHost?.classList.remove("bgalazka-panel-icon-host");
             record.iconHost = iconHost;
           }
-          iconHost?.classList.add("bgalazka-panel-icon-host");
-          if (!essential)
+          // 16.4: the two writes below ran on EVERY pass — the probe counted 456 of
+          // `bgalazka-tab-panel-launcher` in a resting 12 s window, every one of them the value the attribute
+          // already carried. A write of the same value is still an attribute mutation (style invalidation, an
+          // observer wake-up, a record), so both compare first. `classList` is compared for the same reason: it
+          // invalidates style for the stack even when the token is already there.
+          if (iconHost && !iconHost.classList.contains("bgalazka-panel-icon-host")) {
+            iconHost.classList.add("bgalazka-panel-icon-host");
+            tilesChanged = true;
+          }
+          const launcher = tab.getAttribute("bgalazka-tab-panel-launcher");
+          if (!essential && launcher !== "true") {
             tab.setAttribute("bgalazka-tab-panel-launcher", "true");
-          else tab.removeAttribute("bgalazka-tab-panel-launcher");
+            tilesChanged = true;
+          } else if (essential && launcher !== null) {
+            tab.removeAttribute("bgalazka-tab-panel-launcher");
+            tilesChanged = true;
+          }
           // Essential themes can tint the tab stack. Keep its panel button on
           // the tab itself so only the tab's own filter (such as Arc unload
           // grayscale) reaches it, not a stack-specific color treatment.
@@ -941,6 +957,7 @@
             host.appendChild(tile);
             record.tile = tile;
             isolateTile(tile);
+            tilesChanged = true;
           }
           record.app.title = tab.label || record.app.url;
           record.app.icon =
@@ -948,10 +965,16 @@
             tab.getAttribute("image") ||
             `page-icon:${record.app.url}`;
           const tile = record.tile;
-          tile.classList.toggle("bgalazka-tab-icon-panel", !essential);
+          const iconPanel = !essential;
+          if (tile.classList.contains("bgalazka-tab-icon-panel") !== iconPanel) {
+            tile.classList.toggle("bgalazka-tab-icon-panel", iconPanel);
+            tilesChanged = true;
+          }
           const icon = tile.querySelector("img");
-          if (icon.getAttribute("src") !== record.app.icon)
+          if (icon.getAttribute("src") !== record.app.icon) {
             icon.setAttribute("src", record.app.icon);
+            tilesChanged = true;
+          }
           const tabLoaded =
             !tab.hasAttribute("pending") &&
             (!tab.hasAttribute("zen-dormant") ||
@@ -965,6 +988,7 @@
           if (tile.title !== title) {
             tile.title = title;
             tile.setAttribute("aria-label", title);
+            tilesChanged = true;
           }
           // Writing the value an attribute already carries is still a mutation:
           // it invalidates style and wakes the observers watching the tile. A
@@ -982,15 +1006,21 @@
             tabLoaded: tabLoaded ? "true" : "false",
           };
           for (const key of ["active", "loaded", "tabLoaded"])
-            if (tile.dataset[key] !== summary[key])
+            if (tile.dataset[key] !== summary[key]) {
               tile.dataset[key] = summary[key];
+              tilesChanged = true;
+            }
           syncEssentialBadge(record, panelBrowser);
         }
         pruneIsolationTiles();
         ctx.syncAppPanelBrowserActivity?.();
-        window.dispatchEvent(
-          new CustomEvent("zentral-essential-tiles-changed"),
-        );
+        // 16.4: this event wakes `ZentralPanels.uc.js` (`retryPanelTask("startup-panel")`), and it used to fire on
+        // every pass even when no tile had changed — a sync that changed nothing still scheduled panel work. Only a
+        // pass that actually wrote something announces itself.
+        if (tilesChanged)
+          window.dispatchEvent(
+            new CustomEvent("zentral-essential-tiles-changed"),
+          );
       } finally {
         isSyncingTiles = false;
       }

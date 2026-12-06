@@ -107,7 +107,9 @@ function harness({ essential = true, running = true } = {}) {
   const window = {
     gZenWorkspaces: { allStoredTabs: [tab], activeWorkspace: "w1" },
     gBrowser: { tabs: [tab], selectedTab: null },
-    dispatchEvent: () => {},
+    // Every dispatch is recorded: 16.4 is about a wake-up that fired on every pass.
+    __emitted: [],
+    dispatchEvent(event) { window.__emitted.push(event.type); },
     addEventListener: () => {},
     removeEventListener: () => {},
     Zentral: { Core: { getPref: () => true }, Apps: { closeApp: () => {}, extractBadgeFromTitle: null, updateAppBadge: null } },
@@ -186,7 +188,7 @@ function twoPasses(options) {
   const firstPass = h.writes.slice(0, afterFirst);
   fn();
   const secondPass = h.writes.slice(afterFirst);
-  return { first: afterFirst, secondPass: secondPass.length, writes: firstPass, allWrites: h.writes };
+  return { first: afterFirst, secondPass: secondPass.length, writes: firstPass, allWrites: h.writes, emitted: h.sandbox.window.__emitted };
 }
 
 test("a second sync with nothing changed writes nothing", () => {
@@ -214,12 +216,42 @@ test("a tile whose values are already correct is the case the fix must make free
 
 test("the three dataset writers compare before writing, and `title` still does too", () => {
   const body = functionBody();
-  // One guarded loop over the three names, instead of three unguarded assignments.
-  assert.match(body, /if \(tile\.dataset\[key\] !== summary\[key\]\)\s*\n\s*tile\.dataset\[key\] = summary\[key\];/);
+  // One guarded loop over the three names, instead of three unguarded assignments. The guard is what this asserts;
+  // the body of the `if` gained a `tilesChanged` flag in 16.4, so the pattern stops at the assignment.
+  // The braces are optional here on purpose: this asserts the GUARD, not where a flag sits inside it.
+  assert.match(body, /if \(tile\.dataset\[key\] !== summary\[key\]\)\s*\{?\s*\n?\s*tile\.dataset\[key\] = summary\[key\];/);
   for (const bare of [/\btile\.dataset\.active =\s*\n/, /\btile\.dataset\.loaded = /, /\btile\.dataset\.tabLoaded = /])
     assert.doesNotMatch(body, bare, "an unguarded write came back: " + String(bare));
   // And the contrast that makes it a bug rather than a style: three lines above, `title` IS compared.
   assert.match(body, /if \(tile\.title !== title\)/);
+});
+
+// ---- 16.4: the two writers the probe named, and the wake-up event ----------------
+test("the launcher attribute is written only when its value differs (16.4)", () => {
+  const body = functionBody();
+  assert.match(body, /const launcher = tab\.getAttribute\("bgalazka-tab-panel-launcher"\);/,
+    "the attribute is read before it is written");
+  assert.match(body, /if \(!essential && launcher !== "true"\)/);
+  assert.match(body, /else if \(essential && launcher !== null\)/);
+  // The unguarded pair cannot come back.
+  assert.doesNotMatch(body, /if \(!essential\)\s*\n\s*tab\.setAttribute\("bgalazka-tab-panel-launcher"/,
+    "the unconditional setAttribute is gone");
+});
+
+test("the icon-host class token is compared before it is added (16.4)", () => {
+  const body = functionBody();
+  assert.match(body, /if \(iconHost && !iconHost\.classList\.contains\("bgalazka-panel-icon-host"\)\)/);
+  assert.doesNotMatch(body, /\n\s*iconHost\?\.classList\.add\("bgalazka-panel-icon-host"\);\n\s*if \(!essential\)/,
+    "the unconditional classList.add is gone");
+});
+
+test("a pass that changed nothing announces nothing, and a real change still does (16.4)", () => {
+  const { emitted } = twoPasses();
+  assert.equal(emitted.length, 1, "two identical passes produce one change event, not two: " + emitted.length);
+  // Both passes ran; only the first wrote, so only the first may announce. The event is what
+  // `ZentralPanels.uc.js:3807` answers with `retryPanelTask("startup-panel")`.
+  const body = functionBody();
+  assert.match(body, /if \(tilesChanged\)\s*\n\s*window\.dispatchEvent\(\s*\n\s*new CustomEvent\("zentral-essential-tiles-changed"\),/);
 });
 
 console.log(`\ncorner-tiles-noop-writes (${passed} passed)`);
