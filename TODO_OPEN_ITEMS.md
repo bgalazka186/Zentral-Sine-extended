@@ -886,7 +886,15 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   queue. `tests/video-skip-failed.test.cjs` is 18 passes; red without the fold, red when the text filter is not applied,
   red when the box ignores the twelve-item rule. pl.json: "Filter titles". NOTE: this file must not contain the word the
   guard test rejects for inline translation — the fold's comment names the diacritics, not the language.
-- **VQ-6.7** [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
+- **VQ-6.7** [done 2026-12-06] [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
+  **Done:** the actor's `state()` now REPLIES with a `title` (media `aria-label` / `title` / nearest labelled ancestor /
+  document title, same order `list()` uses, a bare site name refused, 160 chars). `queueLearnTitle(index, title)` replaces
+  only a placeholder (`/^(YouTube video|YouTube|Twitch channel|Twitch video)\b/`), trims and collapses whitespace, never
+  overwrites a real title, refuses a bare site name and short junk, and returns false without a repaint when nothing
+  changed — the unchanged case that actually reaches it is an embed repeating its own placeholder text on every poll.
+  Wired into the queue poll BEFORE `watchControls()`, so the row, head and poster all show it on one repaint.
+  `tests/video-skip-failed.test.cjs` is 19 passes; red when a real title is overwritten and red when the unchanged guard
+  is removed. `video-actor-contract` still 6 (the field is produced by the actor, which is what that guard checks).
 - **VQ-6.8** [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
   Document in the README. Space stays owned by the card. See also VQ-1.25.
 - **VQ-6.9** [done 2026-12-06] [ME] Repeat modes off / all / one with a single ⟲ icon that cycles. See also VQ-1.16.

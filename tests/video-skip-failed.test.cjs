@@ -412,6 +412,64 @@ test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts 
     "a long title truncates in its row instead of growing the list");
 });
 
+test("VQ-6.7: a title learned while playing replaces the placeholder, and never overwrites a real one", () => {
+  const scope = {
+    watchItems: [
+      { title: "YouTube video 1", placeholder: true },
+      { title: "Hand written title" },
+      { title: "YouTube video 3", placeholder: true },
+    ],
+    watchIndex: 0,
+    listRevision: 0,
+    watchCard: { querySelector: () => null },
+    t: (s) => s,
+    watchControls: () => {},
+    explainEntry: () => ({ ok: true, reason: null, detail: "", key: "k" }),
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.7: TITLES LEARNED WHILE PLAYING.", "        // VQ-6.6: THE TITLE FILTER.") +
+    "\n({ queueLearnTitle, queueIsPlaceholderTitle })", scope);
+
+  assert.equal(api.queueIsPlaceholderTitle("YouTube video 1"), true);
+  assert.equal(api.queueIsPlaceholderTitle("YouTube video"), true, "the bare placeholder counts too");
+  assert.equal(api.queueIsPlaceholderTitle("Twitch channel"), true);
+  assert.equal(api.queueIsPlaceholderTitle("Hand written title"), false);
+  assert.equal(api.queueIsPlaceholderTitle(""), false, "an empty title is not a placeholder to fill");
+
+  // A real title replaces a placeholder.
+  assert.equal(api.queueLearnTitle(0, "  Actual   Video Title  "), true);
+  assert.equal(scope.watchItems[0].title, "Actual Video Title", "trimmed and spaced like every other title");
+  assert.equal(scope.watchItems[0].placeholder, false);
+  assert.ok(Number(vm.runInNewContext("listRevision", scope)) > 0, "and the list is repainted");
+
+  // Re-learning the SAME text is not a change. The case that reaches this guard is a placeholder-shaped title, because
+  // the placeholder test above already refuses everything else -- and that is exactly what an embed repeating its own
+  // label looks like on every poll. Without the guard: one repaint, four times a minute, for nothing.
+  const revision = Number(vm.runInNewContext("listRevision", scope));
+  assert.equal(api.queueLearnTitle(0, "Actual Video Title"), false, "a real title is not a placeholder to fill");
+  assert.equal(api.queueLearnTitle(2, "YouTube video 3"), false, "the same placeholder text is not a change");
+  assert.equal(Number(vm.runInNewContext("listRevision", scope)), revision, "so nothing is repainted");
+
+  // A title the owner already has is not overwritten.
+  assert.equal(api.queueLearnTitle(1, "Something Else"), false);
+  assert.equal(scope.watchItems[1].title, "Hand written title", "a real title survives");
+
+  // Nonsense is refused: the actor's label is sometimes the document title of a page shell.
+  assert.equal(api.queueLearnTitle(2, "YouTube"), false, "a bare site name is not a title");
+  assert.equal(api.queueLearnTitle(2, "   "), false);
+  assert.equal(api.queueLearnTitle(9, "x"), false, "no such entry");
+  assert.equal(scope.watchItems[2].title, "YouTube video 3", "the placeholder stays until a real title arrives");
+
+  // The actor must actually REPORT one, or the whole path is dead code.
+  const actor = fs.readFileSync(path.join(ROOT, "additional/video/content/ZentralVideoActor.sys.mjs"), "utf8");
+  const stateBody = actor.slice(actor.indexOf("  state() {"), actor.indexOf("  list({"));
+  assert.match(stateBody, /title:/, "the actor's State replies with a title");
+  // And the queue's poll must call the rule, or it is a function nobody uses.
+  const poll = slice("            watchPollCount++;\n            announceEntryState();",
+    "            watchControls();\n          }).catch(() => { watchPollBusy = false; });");
+  assert.match(poll, /queueLearnTitle\(/, "the poll learns a title while the video plays");
+});
+
 test("VQ-6.6: the title filter is a view, and it cannot reorder or repoint the queue", () => {
   const scope = {
     watchItems: Array.from({ length: 14 }, (_, i) => ({ title: i === 3 ? "Zażółć gęślą jaźń" : "Clip " + (i + 1) })),

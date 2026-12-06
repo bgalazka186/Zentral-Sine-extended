@@ -1153,6 +1153,19 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     return {
       // The id is what `Control` uses; it is the same id list() would hand out.
       id,
+      // VQ-6.7: what this video is called. The same three places `list()` reads, in the same order, so a title learned
+      // from the clock is the title discovery would have offered -- one source for both. A bare site name is the page
+      // shell, so it is not returned as a title at all (the queue then keeps its placeholder).
+      title: (() => {
+        const label =
+          media.getAttribute("aria-label") ||
+          media.getAttribute("title") ||
+          media.closest("[aria-label]")?.getAttribute("aria-label") ||
+          doc.title ||
+          "";
+        const clean = String(label).replace(/\s+/g, " ").trim();
+        return /^(YouTube|Twitch)$/i.test(clean) ? "" : clean.slice(0, 160);
+      })(),
       videoId: "",
       pageMediaKey: pageMediaKey(media),
       currentSrc: media.currentSrc || "",

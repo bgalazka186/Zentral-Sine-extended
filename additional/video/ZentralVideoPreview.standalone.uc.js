@@ -12218,6 +12218,35 @@ __zentralShim.register = function (def) {
           }
           return cleared;
         }
+        // VQ-6.7: TITLES LEARNED WHILE PLAYING. A queue built from bare links has no titles: `entryTitle` gives each one
+        // a placeholder ("YouTube video 3"). The actor's clock already knows what is playing, and the embed's own state
+        // carries the label the media element has, so the placeholder can be replaced by the real title while the video
+        // runs -- once, on the entry that is playing, and only if what is there is a placeholder.
+        //
+        // Three refusals matter as much as the replacement:
+        //   - a real title is never overwritten (the owner may have typed it, or it came from the note);
+        //   - the same title again is not a change, because this runs on a clock-driven poll and a repaint per read would
+        //     be a repaint four times a minute for nothing;
+        //   - a bare site name is refused: "YouTube" is the document title of a page shell, not the name of a video.
+        const QUEUE_PLACEHOLDER_TITLE = /^(YouTube video|YouTube|Twitch channel|Twitch video)\b/;
+        function queueIsPlaceholderTitle(title) {
+          const text = String(title ?? '').trim();
+          return !!text && QUEUE_PLACEHOLDER_TITLE.test(text);
+        }
+        function queueLearnTitle(index, title) {
+          const entry = watchItems[index];
+          if (!entry) return false;
+          const clean = String(title ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+          // "YouTube video 3" is a placeholder; "YouTube" alone is a page shell. Never learn the second.
+          if (!clean || clean.length < 3 || !queueIsPlaceholderTitle(entry.title)) return false;
+          if (/^(YouTube|Twitch)$/i.test(clean)) return false;
+          if (clean === entry.title) return false;
+          entry.title = clean;
+          entry.placeholder = false;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
         // VQ-6.6: THE TITLE FILTER. A queue longer than a dozen entries is a list you scroll, not one you read, so above
         // twelve the list offers a text box. It is a VIEW, like VQ-6.2's hide-watched toggle: it never reorders, never
         // renumbers, never touches what is playing, and every option keeps its real queue index.
@@ -13959,6 +13988,12 @@ __zentralShim.register = function (def) {
             }
             watchPollCount++;
             announceEntryState();
+            // VQ-6.7: the clock reply is also the only place a real title can come from. Learned BEFORE watchControls()
+            // below, so the row, the head and the poster all show it on the same repaint.
+            try {
+              const learned = watchState?.title;
+              if (learned) queueLearnTitle(watchIndex, learned);
+            } catch (_) {}
             // VQ-5.2: the entry is still failing? then the one-shot skip may have come due. After the state is known and
             // before the card is repainted, so a skip repaints the NEW entry's row rather than the dead one's.
             try { if (maybeSkipFailed()) return; } catch (_) {}
