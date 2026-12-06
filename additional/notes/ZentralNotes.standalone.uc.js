@@ -499,8 +499,37 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       node.style.top = Math.max(4, Math.min(tr.top, vh - height - 4)) + "px";
     }
 
+    // VQ-1.34: A DRAG IS ONE PLACEMENT, NOT ONE PER EVENT.
+    //
+    // `position()` is what the modules hand to `window.addEventListener("resize", …)` -- Notes does it for both title
+    // cards -- and one call is two forced layout reads, a `#navigator-toolbox` lookup, a `getBounds()` sidebar walk and
+    // two style writes. A window drag emits one `resize` per frame, so that is dozens of full placements for one gesture,
+    // and the browser is being asked where everything is while it is still moving.
+    //
+    // The frame is the correct unit: the card has to be in the right place before the frame is painted, and running once
+    // per frame is the most a layout can change. So the resize path arms one frame and every later call in that frame is
+    // a no-op -- the same one-frame guard VQ-1.33 put on the three listeners it found.
+    let positionFrame = null;
+    function positionSoon() {
+      if (destroyed || positionFrame !== null) return false;
+      positionFrame = raf(() => {
+        positionFrame = null;
+        if (destroyed) return;
+        position();
+      });
+      return true;
+    }
+    function cancelPositionSoon() {
+      if (positionFrame === null) return false;
+      cancelRaf(positionFrame);
+      positionFrame = null;
+      return true;
+    }
+
     function hide() {
       cancelTimers();
+      // A pending placement belongs to a card that is about to stop being visible.
+      cancelPositionSoon();
       disconnectObserver();
       detachDescription();
       const prevTarget = target;
@@ -688,6 +717,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       scheduleHide,
       cancelTimers,
       position,
+      // VQ-1.34: the coalesced placement, for event listeners. `position` stays public and exact: `show()` needs the card
+      // in place before it is painted, and a caller that wants one placement now is entitled to it.
+      positionSoon,
       retarget,
       over,
       out,
@@ -52047,7 +52079,11 @@ __zentralShim.register = function (def) {
         window[act]("keydown", agendaTitleCard.key, true);
         window[act]("keydown", onAgendaKey, true);
         window[act]("popupshowing", agendaTitleCard.popup, true);
-        window[act]("resize", agendaTitleCard.position, true);
+        // VQ-1.34: a window drag emits one `resize` per frame, and each `position()` call is two forced layout reads,
+        // a `#navigator-toolbox` lookup, a sidebar bounds walk and two style writes -- dozens of full placements for one
+        // gesture. `positionSoon` is the same placement, armed once per frame; the card engine owns the guard, so both
+        // title cards (and every other consumer) get it without knowing.
+        window[act]("resize", agendaTitleCard.positionSoon, true);
         for (const type of ["mousedown", "mousemove", "mouseup", "click", "auxclick", "dragstart", "dragend", "blur"]) window[act](type, onAgendaMouse, true);
         for (const type of ["dragstart", "dragover", "drop"]) window[act](type, onAgendaDrag, true);
         window[act]("TabSelect", onAgendaSelect, true);
@@ -53424,7 +53460,7 @@ __zentralShim.register = function (def) {
         window[act]("focusout", notesHoverCard.blur, true);
         window[act]("keydown", notesHoverCard.key, true);
         window[act]("popupshowing", notesHoverCard.popup, true);
-        window[act]("resize", notesHoverCard.position, true);
+        window[act]("resize", notesHoverCard.positionSoon, true);
         for (const ty of ["mousedown", "click", "mouseup", "auxclick"]) window[act](ty, onZenMouse, true);
         // OW-98: the press, so a native tab menu Zen opened from the button cannot keep our rows to itself. It lives
         // with the rest of the sidebar binding, so turning the feature off removes it with everything else.

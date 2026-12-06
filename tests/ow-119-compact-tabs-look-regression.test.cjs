@@ -41,7 +41,10 @@ const COMPACT_SNAPSHOT = {
   // loader/standalone/ZentralStandaloneShim.js, which every bundle embeds) now also reads the persistent
   // `zen-little-window="true"` marker, because Zen removes `zen-little-window-urlbar-only` when a link loads (OW-152).
   // The module itself is still byte-for-byte unchanged; only the embedded shim moved.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "e6d5c7a00c9c12ff08a55196eb2597456cfee3523af3625d442c874315e83869",
+  // Updated on purpose 2026-12-03: the bundle embeds the shared sidebar-hover-card engine, which gained `positionSoon()`
+  // (VQ-1.34: one coalesced placement per resize frame instead of one per event). The module itself
+  // (ZentralCompactHover.uc.js above) is still byte-for-byte unchanged; only the embedded engine moved.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "a95c07d95fcb20c7840bf2053b9099a649e8a94796fd417f7b008ade93775f8f",
 };
 
 const sha256 = (rel) => {

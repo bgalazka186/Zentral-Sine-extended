@@ -37437,7 +37437,11 @@
         window[act]("keydown", agendaTitleCard.key, true);
         window[act]("keydown", onAgendaKey, true);
         window[act]("popupshowing", agendaTitleCard.popup, true);
-        window[act]("resize", agendaTitleCard.position, true);
+        // VQ-1.34: a window drag emits one `resize` per frame, and each `position()` call is two forced layout reads,
+        // a `#navigator-toolbox` lookup, a sidebar bounds walk and two style writes -- dozens of full placements for one
+        // gesture. `positionSoon` is the same placement, armed once per frame; the card engine owns the guard, so both
+        // title cards (and every other consumer) get it without knowing.
+        window[act]("resize", agendaTitleCard.positionSoon, true);
         for (const type of ["mousedown", "mousemove", "mouseup", "click", "auxclick", "dragstart", "dragend", "blur"]) window[act](type, onAgendaMouse, true);
         for (const type of ["dragstart", "dragover", "drop"]) window[act](type, onAgendaDrag, true);
         window[act]("TabSelect", onAgendaSelect, true);
@@ -38814,7 +38818,7 @@
         window[act]("focusout", notesHoverCard.blur, true);
         window[act]("keydown", notesHoverCard.key, true);
         window[act]("popupshowing", notesHoverCard.popup, true);
-        window[act]("resize", notesHoverCard.position, true);
+        window[act]("resize", notesHoverCard.positionSoon, true);
         for (const ty of ["mousedown", "click", "mouseup", "auxclick"]) window[act](ty, onZenMouse, true);
         // OW-98: the press, so a native tab menu Zen opened from the button cannot keep our rows to itself. It lives
         // with the rest of the sidebar binding, so turning the feature off removes it with everything else.

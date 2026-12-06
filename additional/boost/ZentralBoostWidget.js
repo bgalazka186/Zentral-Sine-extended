@@ -946,7 +946,10 @@ function createSelfCard() {
   });
   ownListenSelf(localAnchor, "mouseenter", () => localHover.show(localAnchor));
   ownListenSelf(localAnchor, "focus", () => localHover.show(localAnchor));
-  ownListenSelf(window, "resize", () => localHover.position());
+  // VQ-1.34: the same per-event placement as Notes' title cards -- one full `position()` per `resize`, which is two
+  // forced layout reads, a `#navigator-toolbox` lookup, a sidebar bounds walk and two style writes. The card engine now
+  // owns the one-frame guard, so the resize path asks for the coalesced placement and a drag costs one.
+  ownListenSelf(window, "resize", () => localHover.positionSoon());
   ownCardCleanup = own(() => {
     for (const release of [...selfListenerReleases].reverse()) {
       try { release(); } catch (_) {}

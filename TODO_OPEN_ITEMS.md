@@ -810,9 +810,28 @@ VQ task below and before any restructure work.
   picture's settle, the menu-close-on-resize, Library's `schedule`, the hover reveal edge, PanelGeometry's edge flush,
   ZentralPanels' push sync and the widgets' measure. Tests: `tests/resize-per-drag.test.cjs` (8); reverting any one of the
   three fixes turns it red.
-- **VQ-1.34** [ME] [open] Window resize still does uncoalesced work in two places the harness cannot lift: the Boost
+- **VQ-1.34** [ME] [done 2026-12-03] Window resize still does uncoalesced work in two places the harness cannot lift: the Boost
   widget's `scheduleMount` and the Notes calendar/agenda title cards (`window[act]("resize", …)`, one call per event).
   Both need the same one-frame guard, and both need a way to be driven without a live window — a spike, not a guess.
+  **Done, and the two halves settled very differently** — which is exactly why the row asked for a spike rather than a
+  patch. `tests/resize-leftovers.test.cjs` (5 checks) drives both through the VQ-1.33 drag harness.
+  (a) **Boost `scheduleMount` was already coalesced.** Not a guess: the guard is `if (disposed || seatTimer !== null)
+  return;` and the work is one 0 ms timer, so forty `resize` + forty `sizemodechange` events arm ONE seat, which a test
+  now proves. The row's "uncoalesced" was an assumption; nothing was changed there.
+  (b) **The cards' `position()` was the real cost, and it is in the ENGINE, not in Notes.** `createSidebarHoverCard`
+  (`loader/ZentralRuntime.js`) hands `position()` to every consumer, and one call is two forced layout reads
+  (`target` and `node` `getBoundingClientRect`), a `#navigator-toolbox` lookup, a `getBounds()` sidebar walk — the walk
+  VQ-1.33 already measured as expensive — and two style writes. Forty events meant forty of those, during a drag, i.e.
+  asking the browser where everything is while it is still moving. The engine now exposes `positionSoon()` (one rAF,
+  later calls in that frame are a no-ops) and `hide()` cancels a pending placement. Measured in the harness: 40 calls →
+  **1 frame**, and that frame does **2 rect reads + 1 bounds walk + 2 style writes** instead of 80/40/80.
+  Three callers moved to it: Notes' agenda title card, Notes' hover card, and the Boost widget's own hover card
+  (`ownListenSelf(window, "resize", …)` in `ZentralBoostWidget.js`, a third instance the row did not know about).
+  `position()` stays public and exact because `show()` must place the card before it is painted; the test pins both doors.
+  Two tree rules bit this work and are recorded: the rebuild changed `ZentralCompactHover.standalone.uc.js` (it embeds the
+  engine), so its byte snapshot was updated **with a dated note**, the file's own precedent for "the module is unchanged,
+  the embedded engine moved"; and reading `ZentralNotes.uc.js` directly broke `read-notes-source`, so the test goes through
+  `readNotesSource()` like every other.
 - **VQ-1.31** [ME] `playSiteGroup` silently skips pinned and essential tabs (`tab.pinned`, `zen-essential`). If a group's
   tabs are pinned, the button answers "No videos in this group" with no hint why. Count what was skipped and say it:
   "N pinned tabs skipped". Pref `video.queue.include_pinned`, default off. [OWNER-PASTE] first: a Browser Console

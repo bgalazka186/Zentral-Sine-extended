@@ -499,8 +499,37 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       node.style.top = Math.max(4, Math.min(tr.top, vh - height - 4)) + "px";
     }
 
+    // VQ-1.34: A DRAG IS ONE PLACEMENT, NOT ONE PER EVENT.
+    //
+    // `position()` is what the modules hand to `window.addEventListener("resize", …)` -- Notes does it for both title
+    // cards -- and one call is two forced layout reads, a `#navigator-toolbox` lookup, a `getBounds()` sidebar walk and
+    // two style writes. A window drag emits one `resize` per frame, so that is dozens of full placements for one gesture,
+    // and the browser is being asked where everything is while it is still moving.
+    //
+    // The frame is the correct unit: the card has to be in the right place before the frame is painted, and running once
+    // per frame is the most a layout can change. So the resize path arms one frame and every later call in that frame is
+    // a no-op -- the same one-frame guard VQ-1.33 put on the three listeners it found.
+    let positionFrame = null;
+    function positionSoon() {
+      if (destroyed || positionFrame !== null) return false;
+      positionFrame = raf(() => {
+        positionFrame = null;
+        if (destroyed) return;
+        position();
+      });
+      return true;
+    }
+    function cancelPositionSoon() {
+      if (positionFrame === null) return false;
+      cancelRaf(positionFrame);
+      positionFrame = null;
+      return true;
+    }
+
     function hide() {
       cancelTimers();
+      // A pending placement belongs to a card that is about to stop being visible.
+      cancelPositionSoon();
       disconnectObserver();
       detachDescription();
       const prevTarget = target;
@@ -688,6 +717,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       scheduleHide,
       cancelTimers,
       position,
+      // VQ-1.34: the coalesced placement, for event listeners. `position` stays public and exact: `show()` needs the card
+      // in place before it is painted, and a caller that wants one placement now is entitled to it.
+      positionSoon,
       retarget,
       over,
       out,
