@@ -1398,6 +1398,28 @@
   background: color-mix(in srgb, currentColor 26%, transparent);
 }
 /* A placed window overrides the centre-of-screen default completely: no transform, no 50 %. */
+/* OW-155: THE ENLARGED CARD REFUSES AN INHERITED `visibility:hidden`.
+   The owner's report: the big-picture embed disappears when the sidebar hides, and the preview behaves. The paste of
+   2026-12-06 shows why -- the card sits inside `#navigator-toolbox`, every ancestor down to the card computes
+   `visibility:hidden`, and it is `popover=true` besides. The top layer changes how an element PAINTS; it does not change
+   what it INHERITS. `visibility` is inherited, and an element that has no value of its own takes its ancestor's.
+   A descendant can override it, which is exactly what the preview already does:
+     #zentral-video-preview#zentral-video-preview[data-enlarged] { … visibility: visible !important; … }
+   The doubled id is deliberate: it outranks Zen's own sidebar rules, and this rule needs to win from `#navigator-toolbox`
+   down, not merely from the sidebar. This is the one-line reason the two surfaces behaved differently for two rounds.
+   NOT a cure for `display:none`: that removes the subtree and no descendant can undo it, which is why the adoption in
+   `queueBigAdopt` stays and is still the answer to a display-hidden ancestor. */
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] {
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+/* The fullscreen state is a descendant of the same toolbox, so it needs the same refusal. It is written separately rather
+   than merged because it also drops the frame, and a future edit to one must not silently drag the other with it. */
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged-fullscreen] {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
 #zentral-video-watch-queue[data-enlarged][data-big-moved] {
   left: var(--zvp-big-x, 8px) !important; top: var(--zvp-big-y, 8px) !important;
   transform: none !important;

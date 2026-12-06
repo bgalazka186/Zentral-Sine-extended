@@ -128,12 +128,12 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 893 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
 | additional/video/ZentralVideoPreview.css | 1111 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
 | additional/video/ZentralVideoPreview.css | 1376 | 9 | `#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head` |
-| additional/video/ZentralVideoPreview.css | 1446 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
-| additional/video/ZentralVideoPreview.css | 1450 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1461 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1492 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
-| additional/video/ZentralVideoPreview.css | 1543 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1588 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1468 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
+| additional/video/ZentralVideoPreview.css | 1472 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
+| additional/video/ZentralVideoPreview.css | 1483 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1514 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
+| additional/video/ZentralVideoPreview.css | 1565 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1610 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
 | extension/appearance/ZentralAppearance.css | 422 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

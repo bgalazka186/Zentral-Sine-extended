@@ -286,21 +286,36 @@ Owner report, verbatim: the queue's embedded video in big-picture mode **still d
 underneath, it blinks**; and **the active playlist should be remembered after a restart**. These three come before every
 VQ task below and before any restructure work.
 
-- **OW-155** [OWNER 2026-12-02] [BUG] **[WAITING FOR TEST RESULT] big-embed-visibility probe** — big-picture embed vanishes
-  when the sidebar hides. **The tree points one way and the owner's inspector run says another, so nothing is changed yet.**
-  What the tree says: the enlarged PREVIEW takes its box out of the sidebar with an atomic `root.moveBefore(box, null)`
-  (`controllers/ZentralVideoEnlarge.js`, the `moveBefore` branch) *before* `showPopover()`, while the QUEUE card adopts
-  itself to `#zentral-video-big-host` only when `queueBigAdopt()` decides it is *not* already a popover
-  (`queueBigCarriesPopover()`), and the `popover` attribute is set in `queueTopLayer()` without checking whether
-  `showPopover()` was accepted. A card that is a DOM child of the hidden sidebar and did not really enter the top layer
-  disappears with its parent — and the owner's inspector shows the card still beside the sidebar card. **The probe will
-  settle it; guessing which of the two is right is how a 16.12-style "fix" lands on the wrong element.**
-  Run it: `tools/console/big-embed-visibility.js` — open the queue, press ⛶, hide the sidebar, paste in the Browser
-  Console; paste a second time **after** revealing the sidebar, so the pair is the diff. It answers: which parent holds the
-  card, which ancestor actually hides it (`display`/`visibility`/`opacity`/`content-visibility`), whether an ancestor clips
-  or is collapsed, what is painted above it, and the same for the preview's enlarged box as the working comparison.
-  Read-only. `tests/big-embed-visibility-probe.test.cjs` (5 passes) proves the probe NAMES a `display:none` ancestor, a
-  collapsed ancestor and a clipping ancestor, and that it never writes.  *Needs: the owner's two pastes.*
+- **OW-155** [OWNER 2026-12-02] [BUG, ME] **Big-picture embed vanishes when the sidebar hides.**
+  **[done 2026-12-02, from the owner's paste]** The paste settled it, and it was not what the inspector suggested. The
+  card was in the top layer and still hidden:
+  `card 755,333 1162×795 · visibility:hidden`, the same `visibility:hidden` on **every ancestor** down from
+  `#navigator-toolbox`, with `RESULT: parent=hbox#TabsToolbar-customization-target · popover=true`. That is the whole
+  diagnosis: **`visibility` is an inherited property, and entering the top layer changes how an element PAINTS, never
+  what it INHERITS.** A popover that is a DOM child of a hidden subtree computes hidden itself and paints nothing,
+  however high it sits. Two defects, one cause each:
+  1. **Adoption was skipped for exactly the case that needed it.** `queueBigAdopt()` returned early when the card was
+     already a popover — "the top layer is enough there" — so a card that really did enter the top layer while still
+     living inside Zen's compact sidebar stayed inside it. The preview never hit this because it does an atomic
+     `moveBefore` **before** `showPopover()`, and `controllers/README.md` already says why: *"`display:none` ancestors
+     require atomic whole-card placement at the document root."* The only question adoption may ask is the card's
+     **parent**; `queueBigCarriesPopover()` is deleted (it had no other caller).
+  2. **The card had no `visibility` rule of its own.** The preview has carried
+     `#zentral-video-preview#zentral-video-preview[data-enlarged] { … visibility: visible !important; … }` all along; the
+     queue card had no equivalent, so it inherited whatever its ancestors said. It now has the same declaration for
+     `[data-enlarged]` and `[data-enlarged-fullscreen]`, with the doubled id for the same reason the preview uses it — it
+     must outrank Zen's own sidebar rules. A descendant CAN override an inherited `visibility`; that is precisely the
+     difference between the two surfaces the owner kept reporting.
+  Both halves are red-tested: `tests/video-big-adopt-popover.test.cjs` (5 passes — popover-and-inside is still adopted,
+  the way back restores the exact place, a refusable `showPopover` is covered, and the source assertion keeps
+  `queueBigCarriesPopover` from coming back) and `tests/video-big-visible-when-sidebar-hides.test.cjs` (4 passes, on the
+  CSS, because the fix IS the CSS). One older test encoded the false premise verbatim — *"a card already in the top layer
+  is not moved: the top layer is not clipped by a parent"* — and was corrected rather than loosened:
+  `tests/video-big-view-top-layer.test.cjs` now asserts the card leaves the sidebar subtree. **Still open, honestly:**
+  whether the *reparent* interrupts a playing embed in a real session is not provable from the tree (plain `appendChild`
+  destroys a `<browser>`'s browsing context unless the atomic path is taken; the card's own `<browser>` has no
+  `connectedMoveCallback`, so the atomic path cannot be used for it). Nothing here claims otherwise — if the picture
+  blinks on entering Big while playing, that is the next row, not this one.
 - **OW-156** [OWNER 2026-12-02] [BUG, ME] **Big-picture drag is laggy and blinks the tab underneath.**
   **[done 2026-12-02]** The tree agreed. `applyQueueBigRect()` runs once per animation frame during a drag (that part was
   already right) and wrote **five** things every time: `--zvp-big-x/y/w/h` and `--zvp-big-stage-h`. Only x/y change during

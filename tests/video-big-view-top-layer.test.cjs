@@ -214,7 +214,12 @@ test("16.11 (owner: 'big video embeded is only visible when zen sidebar is visib
   const hosts = d.html.children.filter((n) => n.id === "zentral-video-big-host");
   assert.equal(hosts.length, 1, "one host, reused: " + hosts.length);
 
-  // A popover is already in the top layer, so nothing is moved for it -- the adoption is skipped, not doubled up.
+  // OW-155 REVERSED THIS CASE, and the owner's paste is why. This used to assert the opposite -- "a card already in the
+  // top layer is not moved: the top layer is not clipped by a parent". The first half of that sentence is true and the
+  // second is not the question: the top layer escapes CLIPPING, but `visibility` is INHERITED, and the paste showed the
+  // card `popover=true` with `visibility:hidden` inherited from `#navigator-toolbox`. So a popover is now moved too, and
+  // the assertion below states the rule that actually protects the picture: the card must not be left inside a subtree
+  // whose ancestors can hide it.
   const pop = documentWorld({ popover: true, sidebarHidden: true });
   pop.card._pop = true;   // `setQueueBig` calls `showPopover()`, but the guard reads `:popover-open` BEFORE that call
 
@@ -226,7 +231,8 @@ test("16.11 (owner: 'big video embeded is only visible when zen sidebar is visib
   );
   popApi.setQueueBig(true);
   assert.equal(pop.card._pop, true, "the fixture is genuinely open as a popover");
-  assert.equal(pop.card.parentNode, pop.box, "a card already in the top layer is not moved: the top layer is not clipped by a parent");
+  assert.notEqual(pop.card.parentNode, pop.box,
+    "a popover living inside the sidebar is still adopted out of it: the top layer escapes clipping, not inheritance");
 
   // The trap this test exists for: `queueTopLayer()` sets `popover="manual"` even when `showPopover` is missing or
   // refused, so the ATTRIBUTE means "asked", not "rendered". Keying the adoption off it left the card inside the hidden

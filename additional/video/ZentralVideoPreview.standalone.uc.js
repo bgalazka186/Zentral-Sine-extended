@@ -14478,19 +14478,25 @@ __zentralShim.register = function (def) {
           (document.documentElement || document.body)?.append(host);
           return host;
         }
-        // A card that is ACTUALLY in the top layer needs no adoption. The test is `:popover-open`, not the attribute:
-        // `queueTopLayer()` sets `popover="manual"` even when `showPopover` is missing or refused (that is deliberate --
-        // the attribute alone places an element in Zen), so the attribute says "asked", not "rendered". Using the
-        // attribute here would have skipped the adoption in exactly the case that needs it, and the module's own test
-        // for the fallback path caught that: the card stayed in the hidden sidebar and the report came back.
-        function queueBigCarriesPopover(card) {
-          if (!card || typeof card.matches !== 'function') return false;
-          try { return !!card.matches(':popover-open'); } catch (_) { return false; }
-        }
+        // A note that survives the OW-155 rewrite, because the same distinction decides the EXIT path: `queueTopLayer()`
+        // sets `popover="manual"` even when `showPopover` is missing or refused (deliberate -- the attribute alone places
+        // an element in Zen), so the attribute says "asked", not "rendered". `:popover-open` is the only honest question
+        // about whether the card is really in the top layer, and `queueTopLayer` asks it before `hidePopover()`.
+        //
+        // It is NOT a question about whether the card may stay inside the sidebar. That was the OW-155 bug: see below.
         function queueBigAdopt() {
           const card = watchCard;
           if (!card || !card.parentNode) return false;
-          if (queueBigCarriesPopover(card)) return false;
+          // OW-155: ADOPTION IS ABOUT INHERITANCE, NOT PAINTING.
+          //
+          // This used to skip when the card was already a popover ("the top layer is enough there"). The owner's paste
+          // of 2026-12-06 proved that premise false: the card was `popover=true` and STILL `visibility:hidden`, because
+          // every ancestor up to `#navigator-toolbox` was hidden and `visibility` is INHERITED. The top layer changes how
+          // an element paints; it does not change who it inherits from. So the one case that needed adoption most -- a
+          // card that really is in the top layer while still living inside Zen's compact sidebar -- was the one skipped.
+          //
+          // The only question is therefore the PARENT. If Big is on, the card leaves the sidebar's subtree, popover or
+          // not; the top layer is a second, independent reason for it to be above everything else.
           if (card.parentNode.id === 'zentral-video-big-host') return false;
           const host = queueBigHost();
           if (!host || host.contains?.(card)) return false;
@@ -14558,8 +14564,9 @@ __zentralShim.register = function (def) {
           // VQ-3b.1: the surface enters the top layer WITH the big view, and leaves with it. Before the geometry code,
           // so the window is measured and placed in the context it will be drawn in.
           setQueueTopLayer(big);
-          // 16.11: and it leaves the sidebar's subtree, which the top layer cannot do for it. Skipped when the card is
-          // already a popover (the top layer is enough there) and undone on every path back down.
+          // 16.11: and it leaves the sidebar's subtree, which the top layer cannot do for it -- OW-155: not even for a
+          // card that IS a popover, because `visibility` is inherited (see `queueBigAdopt`). Undone on every path back
+          // down.
           if (big) { try { queueBigAdopt(); } catch (_) {} } else { try { queueBigReturn(); } catch (_) {} }
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
