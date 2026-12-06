@@ -8410,16 +8410,54 @@
         // A handoff only touches two known, already-loaded top-level documents. Never scan tabs or
         // toggle playback on a cached discovery result: a navigation, ad, seek or user pause wins.
         let handoffBusy = false, handoffMessage = 0;
+        // VQ-4.1: WHY ↪ MAY BE REFUSED, as a code.
+        //
+        // `handoffEntry` answered these eleven branches as one `null`, so a caller could only ever say "no" -- which is
+        // why the button is HIDDEN rather than shown disabled with its reason (VQ-4.2), why "send the active tab" cannot
+        // be offered without a discovery result (VQ-4.5), and why a stress run has to re-derive the rules (VQ-10.13). One
+        // pure table answers all three: the reason is a stable code the callers compare, and the SENTENCE is theirs.
+        //
+        // Pure on purpose -- it reads its argument and nothing else, so the card, the active-tab path and a test can all
+        // ask it. `options` carries the two facts about the CARD that `canContinue` used to read as globals; omitting it
+        // asks only the source question, which is what a per-source check needs.
+        //
+        // Branch order is the order the old chain tested, and it matters for one pair: a refused SOURCE reports its own
+        // reason even when the card is also busy ("paused" is something the owner can act on; "busy" passes on its own).
+        function whyNoHandoff(s, options = null) {
+          if (!s?.tab?.isConnected) return 'tab-gone';
+          if (s.tab.linkedBrowser !== s.browser) return 'browser-changed';
+          if (s.panel) return 'panel';
+          if (s.tab.closing) return 'tab-closing';
+          if (s.data?.kind !== 'video') return 'not-video';
+          if (s.data.paused) return 'paused';
+          if (s.tab.hasAttribute?.('pending')) return 'sleeping';
+          if (s.tab.hasAttribute?.('discarded')) return 'discarded';
+          if (s.tab.muted) return 'tab-muted';
+          if (Number(s.tab.userContextId) > 0
+            || (s.tab.hasAttribute?.('usercontextid') && Number(s.tab.getAttribute('usercontextid')))) return 'container';
+          let url;
+          try { url = s.browser.currentURI?.spec; } catch (_) { return 'no-url'; }
+          if (!url) return 'no-url';
+          if (!watchEntry({ url, title: cleanTabTitle(s.tab.label) })) return 'not-playable';
+          if (!options) return null;
+          // The card's half (`canContinue`'s own conditions, in its own order).
+          if (options.busy) return 'busy';
+          if (options.queueItems) return 'queue-running';
+          if (options.playerHeld) return 'player-held';
+          return null;
+        }
         function handoffEntry(s) {
-          if (!s?.tab?.isConnected || s.tab.linkedBrowser !== s.browser || s.panel || s.tab.closing ||
-              s.data?.kind !== "video" || s.data.paused || s.tab.hasAttribute("pending") ||
-              s.tab.hasAttribute("discarded") || s.tab.muted || Number(s.tab.userContextId) > 0 || s.tab.hasAttribute("usercontextid") && Number(s.tab.getAttribute("usercontextid"))) return null;
+          if (whyNoHandoff(s)) return null;
           const url = s.browser.currentURI?.spec;
           const entry = watchEntry({url,title:cleanTabTitle(s.tab.label)});
           return entry && {entry,url,tab:s.tab,b:s.browser};
         }
         function canContinue(s) {
-          return !handoffBusy && !watchItems.length && !window.ZentralMediaPlayer?.current && !!handoffEntry(s);
+          return !whyNoHandoff(s, {
+            busy: handoffBusy,
+            queueItems: watchItems.length,
+            playerHeld: !!window.ZentralMediaPlayer?.current,
+          });
         }
         // The handoff reads and changes the TARGET TAB through the same registered actor the
         // queue uses. The frame-script probe that used to do this is gone from current Gecko,

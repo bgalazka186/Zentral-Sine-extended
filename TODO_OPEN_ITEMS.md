@@ -1055,6 +1055,22 @@ vanishes with no explanation.
 
 - **VQ-4.1** [ME] Pure `whyNoHandoff(source)` returns a reason code for every branch of `handoffEntry` and `canContinue`.
   Test table, one row per branch.
+  [done 2026-12-03] One function, fifteen codes, and no DOM in it: `whyNoHandoff(s, options = null)` sits immediately
+  before `handoffEntry` and returns `null` or one of `tab-gone`, `browser-changed`, `panel`, `tab-closing`, `not-video`,
+  `paused`, `sleeping`, `discarded`, `tab-muted`, `container`, `no-url`, `not-playable` (the source half, in that order),
+  then `busy`, `queue-running`, `player-held` (the card half, read from `options`). `handoffEntry` is now one line --
+  `if (whyNoHandoff(s)) return null;` -- followed by its unchanged entry build, and `canContinue` is the same call with
+  the card facts passed in: `{busy: handoffBusy, queueItems: watchItems.length, playerHeld:
+  !!window.ZentralMediaPlayer?.current}`. The split matters: without `options` the function is pure and safe to call from
+  a render path, which is exactly what VQ-4.2 needs to put the reason in a `title`. `tests/video-why-no-handoff.test.cjs`
+  is 7 checks -- the happy path, one row per `handoffEntry` branch, `not-playable` told apart from `no-url`, the three card
+  codes, an assert that the vocabulary is exactly these fifteen words, a purity assert (no `document`, `window`,
+  `Services`, `Date.now`, `watchItems`, `handoffBusy`), and a shape assert that `handoffEntry` still returns
+  `{entry, url, tab, b}`, because a refusal table is worthless if the success path changed under it. Lifting the code
+  back out turns **0 of 7** green. Two side effects worth knowing: the existing `tests/tab-close-continue.test.cjs`
+  pinned `canContinue`'s literal text, so it was the failure that proved the refactor reached it -- it now asserts the
+  `options` object and reads the tab rules out of `whyNoHandoff` instead of `handoffEntry`, and its `slice()` marker
+  (`function handoffEntry(`) is no longer a safe end boundary, so that block uses the file's own brace-matched `bodyOf`.
 - **VQ-4.2** [ME] `ZentralVideoSidebar.js` (about lines 893 to 901): when a source exists but is refused, show ↪
   DISABLED with `title` = the reason, instead of `hidden`. Hide only when there is no source at all.
 - **VQ-4.3** [ME] A running queue no longer blocks ↪. It calls `queueAdd(..., {where:'next'})`. Add a second small icon

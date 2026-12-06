@@ -97,8 +97,10 @@ not — the classifier was built from scratch (pure, over a fake document) and n
 attributes and throwing on an unloaded browser. **VQ-1.31 is now unblocked** — it owns the pinned policy and the count —
 and VQ-4.8 (multi-select) and VQ-12.7 (follow group) have the read they were waiting for.
 
-**VQ-4.1 — pure `whyNoHandoff(source)`.** Unlocks VQ-4.2 (disabled ↪ with its reason), VQ-4.5 (send active tab without
-discovery) and VQ-10.13 (the stress run reads the same code). One pure table, three rows.
+**VQ-4.1 — pure `whyNoHandoff(source)`.** Done 2026-12-03: fifteen codes in one pure function, `handoffEntry` reduced to
+a single guard plus its unchanged build, and `canContinue` passing the three card facts in as `options`. **VQ-4.2 is now
+unblocked** -- the reason string a disabled ↪ needs is a return value instead of a `false` -- and VQ-4.5 and VQ-10.13 read
+the same table.
 
 **VQ-4.3 — a running queue no longer blocks ↪.** Unlocks VQ-4.9 (the group button's "add to queue") and VQ-7.1 (the Notes
 link menu's two entries, which call the same thing). **Before VQ-7.1**, or the menu entries have nothing to call.
@@ -199,7 +201,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 67 of 138 done, 71 open — 70 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 68 of 138 done, 70 open — 69 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
@@ -207,6 +209,6 @@ on it.
   `- **` or heading — and `tests/todo-execution-index.test.cjs` now performs it and compares the result against these
   numbers, so a wrong count fails a test instead of being repeated in prose. (A line-based parser I wrote first also merged
   nine rows, because `- **VQ-3**` matched the `VQ-3.6` heading's split remainder.)
-- Open by phase: 1 → 1, 3 → 5, 4 → 9, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
+- Open by phase: 1 → 1, 3 → 5, 4 → 8, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
 - **§16: 8 whole + 3 partly** — 16.12's probe half, 16.14's items 2–3, 16.9's `L*`/`B1–B6`. 16.6 refused by the owner.
 - **OW-155 / OW-156 / OW-157: all three delivered**, with OW-155's second half being the Tier 0 paste.

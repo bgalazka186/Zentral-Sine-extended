@@ -66,15 +66,24 @@ function slice(from, to) {
   assert.match(offer, /if \(!canContinue\(source\)\) return false;/,
     'the offer reuses canContinue, so the rules live in one place');
   const canContinue = slice('function canContinue(s) {', '// The handoff reads and changes');
-  assert.match(canContinue, /!handoffBusy/, 'no second handoff while one is running');
-  assert.match(canContinue, /!watchItems\.length/, 'never over a queue that is already playing');
-  assert.match(canContinue, /!window\.ZentralMediaPlayer\?\.current/, 'never over a live player');
-  assert.match(canContinue, /handoffEntry\(s\)/, 'and only for a source the handoff accepts');
-  // handoffEntry owns the tab conditions; the offer must not restate them.
-  const entry = slice('function handoffEntry(s) {', '// ---- THE TAB CLOSES, THE VIDEO STAYS');
-  for (const rule of ['tab.isConnected', 'paused', 'pending', 'discarded', 'muted', 'userContextId']) {
-    assert.ok(entry.includes(rule), 'handoffEntry still refuses ' + rule);
-    assert.ok(!offer.includes(rule), 'the offer does not restate ' + rule);
+  // VQ-4.1: the three card-side facts are still the gate, and are still the only place they are tested -- but they now
+  // travel as `options` into the ONE pure reason function instead of being `!`-chains here. So the assertion is that each
+  // fact still reaches it, by the name the reason function gives it.
+  assert.match(canContinue, /busy: handoffBusy/, 'no second handoff while one is running');
+  assert.match(canContinue, /queueItems: watchItems\.length/, 'never over a queue that is already playing');
+  assert.match(canContinue, /playerHeld: !!window\.ZentralMediaPlayer\?\.current/, 'never over a live player');
+  assert.match(canContinue, /whyNoHandoff\(s,\s*\{/, 'and only for a source the reason function accepts');
+  // handoffEntry owns the tab conditions; the offer must not restate them. They live in `whyNoHandoff` now, and
+  // `handoffEntry` is its first caller -- so the conditions are read where they are written.
+  // `bodyOf`, not `slice`: the first attempt sliced to `function handoffEntry(`, which is a marker that can now appear
+  // BEFORE the function (this file's own header text mentions it), and the slice then contained the wrong text.
+  const entry = bodyOf(card, 'whyNoHandoff');
+  // The rule names follow the function that now owns them: `whyNoHandoff` reads its argument as `s`, so the conditions are
+  // `s.tab.isConnected`, `s.data.paused`, and so on. The list is the same six; only the receiver changed.
+  for (const [rule, inOffer] of [['tab?.isConnected', 'tab.isConnected'], ['data.paused', 'paused'],
+    ["('pending')", 'pending'], ["('discarded')", 'discarded'], ['tab.muted', 'muted'], ['userContextId', 'userContextId']]) {
+    assert.ok(entry.includes(rule), 'the reason function still refuses ' + rule);
+    assert.ok(!offer.includes(inOffer), 'the offer does not restate ' + inOffer);
   }
   ok('the offer shares the handoff gate instead of copying its rules');
 }
