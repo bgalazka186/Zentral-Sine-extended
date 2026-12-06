@@ -12259,7 +12259,7 @@ __zentralShim.register = function (def) {
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (_) {}
           detachTransport();
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
           window.ZentralMediaPlayer?.release(watchLease);
           watchControls();
         }
@@ -12276,7 +12276,7 @@ __zentralShim.register = function (def) {
           const wasBig = !!watchCard?.hasAttribute('data-enlarged');
           detachTransport(); watchPicture = null; watchNotice = null;
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
           // The playlist panel and the big queue card belong to this queue only.
           playQueue?.close();
           if (wasBig) setQueueBig(false);
@@ -14003,6 +14003,11 @@ __zentralShim.register = function (def) {
         }
         function entryState() {
           if (!watchBrowser && !watchLease) return { kind: 'poster', reason: null };
+          // VQ-1.26: an ad is not the entry, and every rule below would read it wrong. It is decided first, because a
+          // pre-roll is exactly the shape of "paused at the start" (a clock at 0 that is the AD's) and a mid-roll looks
+          // like a stalled or unreachable player. While it is true the card says "Ad" and nothing else: no warning, no
+          // skip timer, no checkpoint, no advance.
+          if (watchState.adShowing === true) return { kind: 'ad', reason: null };
           // VQ-1.21: the player stopped answering. Its own kind, because the fix is different from every other failure:
           // "did not start" means reopen from the beginning, this means reopen at the last time it told us.
           if (watchClockGaveUp(watchClockFailures)) return { kind: 'stalled', reason: 'no-answer' };
@@ -14058,6 +14063,9 @@ __zentralShim.register = function (def) {
             case 'failed:unreachable': return t("Player did not start");
             case 'stalled': return t("The player is not answering");
             case 'live': return t("Live");
+            // VQ-1.26: what the card says while the provider plays an ad over the same element. It is the whole
+            // message: no warning, no retry, no claim about the video's clock.
+            case 'ad': return t("Ad");
             default: return '';
           }
         }
@@ -14831,7 +14839,7 @@ __zentralShim.register = function (def) {
         // stage, the controls sit in a sibling row. Exactly one of poster / browser /
         // owned picture is visible at a time, which is what makes it read as one player.
         let watchPicture = null;
-        let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'' };
+        let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false };
         let watchNotice = null;
         // The provider can navigate itself (YouTube's own Next button, a redirect). The
         // queue never guesses: it reports the divergence and offers one click back.
@@ -15035,6 +15043,22 @@ __zentralShim.register = function (def) {
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            // VQ-1.26: WHOSE CLOCK IS THIS?
+            //
+            // While the provider shows an ad, the element's `currentTime` and `duration` are the AD's. Everything below
+            // would otherwise act on them: store the ad's clock as the real video's resume point, move the progress bar,
+            // call a paused ad a failed start, let VQ-5.2's skip timer count it, and -- worst -- take the ad's `ended` as
+            // the end of the entry and advance the queue. So the ad is handled here, before all of it, and the card is
+            // told the clock is not the video's (`watchState.adShowing`): it shows "Ad" and an indeterminate bar.
+            watchState.adShowing = media.adShowing === true;
+            if (watchState.adShowing) {
+              watchPollCount += 1;
+              watchEnded = false;          // the ad's end is not the item's end; the next real end still advances
+              watchClockFailures = 0;      // the element answered, whatever it answered
+              announceEntryState();        // one console line, and `entryState` says 'ad'
+              watchControls();
+              return;
+            }
             // Divergence is read from where the browser is now (see watchDiverged). The
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
@@ -15784,7 +15808,10 @@ __zentralShim.register = function (def) {
           if (ui.source.textContent !== sourceGlyph) ui.source.textContent = sourceGlyph;
           setFlag(ui.seek, 'disabled', !ready);
           const duration = watchState.duration;
-          if (!ui.scrubbing()) {
+          // VQ-1.26: an ad's duration is the ad's, so a thumb placed by it is a lie about this video. The bar is
+          // indeterminate (a class the stylesheet gives the marching state to) and the clock below shows the ad's time.
+          setFlag(ui.seek, 'data-ad', watchState.adShowing === true);
+          if (!ui.scrubbing() && watchState.adShowing !== true) {
             const value = duration > 0 ? Math.round((watchState.time / duration) * 1000) : 0;
             // The seek bar moves once a second while playing, so this one really does change --
             // but not while paused or before a duration is known, and the value is compared.
@@ -16186,7 +16213,7 @@ __zentralShim.register = function (def) {
           if (!watchCard._controls) watchCard._controls = buildWatchCard(watchCard);
           // Poster first, always. The browser appears only when the owner presses play,
           // so the slot is never a blank embedded page that eats the first click.
-          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title };
+          watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title, adShowing:false };
           watchControls();
           if (startSeconds === false) return true;
           // VQ-2.3: an entry can carry its own "start here" time from the link it came from. The loader gives a stored

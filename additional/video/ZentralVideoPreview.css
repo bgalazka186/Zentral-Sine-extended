@@ -1229,6 +1229,10 @@
 }
 #zentral-video-watch-queue .zvp-queue-seek-row { order: 2; display: flex; align-items: center; gap: 5px; font: 500 10px/1 system-ui; }
 #zentral-video-watch-queue .zvp-queue-seek { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--zen-primary-color,currentColor); }
+/* VQ-1.26: during an ad the thumb has no honest place -- the duration beside it is the ad's, not the video's. The bar
+   stays visible and keeps its shape, so the row does not jump; it just stops claiming a position. */
+#zentral-video-watch-queue .zvp-queue-seek[data-ad="true"] { opacity: .45; }
+#zentral-video-watch-queue .zvp-queue-seek[data-ad="true"]::-moz-range-progress { background: transparent; }
 #zentral-video-watch-queue .zvp-queue-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; opacity: .8; }
 #zentral-video-watch-queue .zvp-queue-notice {
   order: 4; display: flex; align-items: center; gap: 6px; padding: 2px 4px;

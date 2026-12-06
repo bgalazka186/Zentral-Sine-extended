@@ -691,6 +691,17 @@ VQ task below and before any restructure work.
   selector is not found). While `adShowing`: store no checkpoint, show an indeterminate bar, suppress failure warnings
   and timers, never treat `ended` as the item's end. Zentral still does not install an ad blocker (README statement
   unchanged). Test with fake documents: ad on, ad off, selector missing. See also VQ-1.9, VQ-1.10.
+  [done 2026-12-02] Done in the actor and the card, not in a guess. `adShowingIn(doc)` reads four provider markers
+  (`.html5-video-player.ad-showing`, `.html5-video-player.ad-interrupting`, Twitch's `[data-a-target="player-ad-overlay"]`
+  and `.video-ad-overlay`) and answers `false` for a missing document, a document without `querySelector`, or a selector
+  that throws — false NEGATIVE, never false positive, because a false positive would hide a real failure warning. The
+  `State` reply carries `adShowing`. The card's poll sets `watchState.adShowing` and, while it is true, takes an ad branch
+  that returns before the `ended` rule and before the checkpoint: no resume point from the ad's clock, `watchEnded`
+  cleared so the real end still advances, `watchClockFailures` reset (the element did answer), one console line, "Ad"
+  ("Reklama") on the card, and `entryState()` reports `kind: 'ad'` before the stall/paused-at-start/failed rules — a
+  pre-roll is exactly the shape of "paused at the start". The bar is left alone and dimmed via `[data-ad="true"]` instead
+  of placing a thumb by the ad's duration. No ad blocker, no page mutation. Tests: `tests/video-ad-state.test.cjs` (10),
+  fake documents for ad on / ad off / selector missing plus the ordering of the branch; red before the change.
 - **VQ-1.27** [ME] Live streams are not handled in the queue card. The actor already returns `live: true`
   (`duration === Infinity`), but `refreshQueueClock` drops it. Result: a live stream shows a dead seek bar, ±10 s does
   nothing sensible, and a YouTube live (`/live/<id>`) is stored as a resume point (only Twitch `?channel=` is excluded in

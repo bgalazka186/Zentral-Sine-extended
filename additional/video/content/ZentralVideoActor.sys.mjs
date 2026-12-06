@@ -918,6 +918,36 @@ function validMediaRequest(media, args = {}) {
   return true;
 }
 
+// VQ-1.26: IS THE PROVIDER SHOWING AN AD RIGHT NOW?
+//
+// An ad shares the player's own media element, so `currentTime` and `duration` describe the AD while one plays: the
+// resume checkpoint stored for the real video is the ad's clock, the progress bar jumps when the ad ends, and a paused
+// or slow ad looks exactly like a player that failed to start. The actor cannot ask the provider -- there is no API --
+// so this is a best-effort read of the class markers both providers put on their player root, and it says `false` when
+// it finds nothing. That direction is deliberate: a false negative costs a wrong checkpoint (today's behaviour), while a
+// false positive would hide a real failure warning, so the selector set is narrow and every one of them is a class the
+// provider itself uses for its ad overlay.
+//
+// Not an ad blocker, and not a step toward one: nothing here hides, skips or refuses anything. It only tells the card
+// "that clock is not the video's".
+const AD_ROOT_SELECTORS = [
+  ".html5-video-player.ad-showing",        // YouTube: the root while a pre-roll/mid-roll plays
+  ".html5-video-player.ad-interrupting",   // YouTube: the same state during an interrupting ad
+  "[data-a-target=\"player-ad-overlay\"]", // Twitch: the ad overlay node itself
+  ".video-ad-overlay",                     // Twitch: older markup for the same thing
+];
+function adShowingIn(doc) {
+  if (!doc || typeof doc.querySelector !== "function") return false;
+  for (const selector of AD_ROOT_SELECTORS) {
+    try {
+      if (doc.querySelector(selector)) return true;
+    } catch (_) {
+      // A selector this document cannot run is not evidence of an ad; try the next one.
+    }
+  }
+  return false;
+}
+
 // VQ-1.28: how long after this actor's own pause/seek a paused-at-the-end element stops counting as
 // finished. Three seconds is the row's number, and it is short on purpose: the owner pauses, looks at
 // the credits, and hits Next themselves -- the queue's job is only to not decide for them in that gap.
@@ -1185,6 +1215,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       live: media.duration === Infinity,
       paused: !!media.paused,
       ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
+      // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
+      adShowing: adShowingIn(doc),
       muted: !!media.muted,
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
