@@ -2885,7 +2885,12 @@
       const reads = { ...(opts || {}) };
       delete reads.title;
       delete reads.at;
-      const list = playlistNoteEntries(body);
+      // VQ-1.24: the diagnostics are ASKED FOR, never a side effect. A caller that does not want them gets an array
+      // nobody reads; a caller that does (the header menu) is told which lines this note cannot play, and why.
+      // `survivors` is the other half: the keys that DID survive, so the Video card can name the entries it accepted
+      // without re-parsing the note, and the two counts cannot disagree.
+      const refused = reads.diagnostics ? [] : null;
+      const list = playlistNoteEntries(body, refused ? { diagnostics: refused } : {});
       const embeds = noteWatchEntries(body, reads);
       // No early return when one reader is empty: de-duplication (VQ-2.2) lives after the merge and a note that has
       // only list lines still needs it. The merge below is cheap and the position maps are empty in that case.
@@ -2919,13 +2924,17 @@
       placed.sort((a, b) => (a.at - b.at) || (a.seq - b.seq));
       const seen = new Set();
       const out = [];
+      const survivors = [];
       for (const { entry } of placed) {
         // VQ-2.2: one video, one row — the key, not the spelling of the address.
         const key = entry?.url ? canonicalMediaKey(entry.url) || entry.url : "";
         if (!key || seen.has(key)) continue;
         seen.add(key);
+        survivors.push(key);
         out.push(entry);
       }
+      if (reads.diagnostics) out.diagnostics = refused || [];
+      if (reads.diagnostics) out.survivors = survivors;
       return out;
     }
     // 2.3b: a QUEUE into a note. The owner: "also make the playlist into a note". A note is the
@@ -3041,12 +3050,29 @@
     // it and `Foo \[live\] set` reads whole. A hand-typed, unescaped `]` is the one case this cannot have both
     // ways: Markdown itself needs it escaped, and the line `[x](y](url)` is ambiguous — it is refused rather
     // than guessed, because a wrong address in a queue is worse than a missing line.
+    // VQ-1.24: A LINE THIS READER REFUSES IS NOT SILENCE. Every `continue` below is a line that looked like a queue
+    // entry and did not become one: an address the allow-list does not know, or the same address twice. The owner asked
+    // for one bad line in a note to read as "2 of 3 cannot be played: unsupported site", and the reason codes are the SAME
+    // vocabulary the Video card uses (`explainEntry`'s), because a note and a paste must fail in one language.
+    // `opts.diagnostics` collects them; nothing is ever dropped without a code.
+    function playlistLineVerdict(url, seen) {
+      if (!url) return "unreadable";
+      if (!/^https?:\/\//i.test(url) || /[\s\]]/.test(url)) return "unreadable";
+      if (seen.has(url)) return "duplicate";
+      let u;
+      try { u = new URL(url); } catch (_) { return "unreadable"; }
+      if (u.protocol !== "https:" || u.port || u.username || u.password) return "not-https";
+      if (parseMediaEmbed(url)) return "";
+      // The address is well-formed and not media: the card's own word for that is the host that refused it.
+      return "unsupported-host";
+    }
     const PLAYLIST_LINE_RE = /^\s*(?:(?:\d+[.)]|[-*+])\s+)?(?:!?\[((?:\\.|[^\]\\])*)\]\s*\(\s*<?\s*([^\s)<>]+)\s*>?(?:\s+"[^"]*")?\s*\)|<([^\s>]+)>|([^\s<>()\[\]]+))\s*$/;
     function playlistNoteEntries(body, opts = {}) {
       const out = [];
       const seen = new Set();
       let inFence = false;
       let unnamed = 0;
+      const refused = Array.isArray(opts?.diagnostics) ? opts.diagnostics : null;
       for (const line of String(body || "").split(/\r?\n/)) {
         // A fenced code block holds examples, not a queue. `hideFrontMatter` leaves fences alone, so this
         // reader is the one that has to know.
@@ -3058,8 +3084,8 @@
         const url = (m[2] || m[3] || m[4] || "").trim();
         // An address never has whitespace or an unescaped `]` in it. The lazy label stops at the FIRST `](`, so
         // on a line where a `]` precedes the real address boundary this is what tells them apart.
-        if (!url || !/^https?:\/\//i.test(url) || /[\s\]]/.test(url) || seen.has(url)) continue;
-        if (!parseMediaEmbed(url)) continue;
+        const why = playlistLineVerdict(url, seen);
+        if (why) { if (refused) refused.push({ url, reason: why }); continue; }
         seen.add(url);
         // Unescape exactly the three the writer escapes. An unknown escape (`a\b`) is left as written:
         // turning it into `ab` would corrupt a title that never used escaping at all.
@@ -30766,12 +30792,20 @@
         // rows offer the same queue; the labels stay, because they answer different questions ("everything media in
         // this note" and "this note's saved list"). A note whose only content is a list still gets the playlist row.
         if (queue && !n.trashed) {
-          const queued = noteQueueEntries(n.body, { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}) });
+          // VQ-1.24: ask the reader what it refused, so a note with one bad line is a sentence and not a shorter queue.
+          const queued = noteQueueEntries(n.body,
+            { ...(env.readOpts?.() || {}), ...(n.flavor ? { flavor: n.flavor } : {}), diagnostics: true });
           // VQ-3.1: these ARE the owner's gesture, so the queue must start playing. It says so with `source`, the
           // same descriptor the Video module's own buttons pass — `{poster:true}`, a restore and Game Mode stay posters.
           // VQ-6.14: the note's ID travels with the queue, because "Update note" has to write back to THIS note. The
           // title alone names the saved copy, not the source: two notes can be called the same thing.
-          const gesture = { source: { noteTitle: n.title || "", noteId: n.id } };
+          const gesture = {
+            source: { noteTitle: n.title || "", noteId: n.id },
+            // VQ-1.24: what the note could not offer, and which addresses it did. The card uses the second list to
+            // tell "the note had 5 lines and 3 survived" from "the card refused 2 of the 5 it was handed".
+            skippedLines: (queued.diagnostics || []).slice(),
+            offeredKeys: (queued.survivors || []).slice(),
+          };
           if (queued.length)
             items.unshift({ icon: "play", label: "Play embeds in Video", action: () => queue.start(queued, gesture) });
           if (queued.length > 1)

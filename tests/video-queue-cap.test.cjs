@@ -64,7 +64,9 @@ test("the cap is 200, named, and used by start()", () => {
   // VQ-2.9 moved the ceiling into `planQueueAdd` so `start` and `add` share it; `start` still asks the planner, and
   // still shows the sentence, with the number from the constant.
   assert.match(start, /const plan = planQueueAdd\(\[\], accepted, arguments\[1\]\)/, "start() caps the accepted entries");
-  assert.match(start, /const said = queueAddNotice\(plan, offered, reasons\)/, "and says so, once, with the reasons");
+  // VQ-1.24: `start()` folds the note's own skips into the same one notice, so this call is now joined with
+  // `noteQueueNotice`; the rule is still that the sentence is built once, with the reasons, and shown once.
+  assert.match(start, /queueAddNotice\(plan, offered, reasons\)/, "and says so, once, with the reasons");
   assert.equal(cap.queueAddNotice({ skipped: 1, duplicates: 0, capped: 0 }, 5, ["clip"]), "1 of 5 cannot be played: clip",
     "the refusal sentence is built in one place, from the codes");
   assert.equal(cap.queueAddNotice({ skipped: 60, duplicates: 0, capped: 60 }, 260, []),

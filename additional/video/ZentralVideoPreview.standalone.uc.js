@@ -12012,6 +12012,9 @@ __zentralShim.register = function (def) {
           'unsupported-host': 'unsupported site',
           'clip': 'clip',
           'bad-id': 'no video id',
+          // VQ-1.24: the note reader refuses the same address twice; the card's own word for that is "already queued",
+          // and one vocabulary is the point -- a line refused in a note and a line refused in a paste read alike.
+          'duplicate': 'already queued',
         };
         function summariseSkips(skips, offered) {
           const codes = Array.isArray(skips) ? skips.filter(code => typeof code === 'string' && code) : [];
@@ -12034,6 +12037,44 @@ __zentralShim.register = function (def) {
             parts.push(duplicate === 1 ? 'Already queued' : duplicate + ' are already queued');
           }
           return parts.join(' · ');
+        }
+        // VQ-1.24: A NOTE'S QUEUE IS THE ONE PLACE THE OWNER CANNOT SEE THE FILTER WORK.
+        //
+        // `playlistNoteEntries` drops what the note's allow-list refuses, then `start()` runs what is left through the
+        // card's allow-list and its ceiling. Either step can shorten the list, and until now both were silent: the note
+        // menu said "Play this playlist in Video" and a 3-line note played 1 video with nothing said. The note now
+        // reports what IT refused (`skippedLines`) and which addresses it DID offer (`offeredKeys`), so the sentence can
+        // tell the two losses apart:
+        //
+        //   the note refused 2 lines        -> those are the 2, and their reasons are the note's, not ours
+        //   the note offered 3, we kept 1   -> the 2 loss is ours: the card then says so with its own words below
+        //
+        // Counted by address, never by length: the card's accepted keys are the note's own keys (`canonicalMediaKey`),
+        // because VQ-2.2 made one video one row in both readers.
+        function noteQueueNotice(plan, items) {
+          const offered = Array.isArray(items?.offeredKeys) ? items.offeredKeys.filter(Boolean) : null;
+          if (!offered) return '';
+          const refused = Array.isArray(items?.skippedLines) ? items.skippedLines : [];
+          // BOTH sides go through the one key function. The note hands over keys and the card holds entries, and the two
+          // forms are not interchangeable: comparing a full address with a `host+path` key made every entry look lost, and
+          // the first version of this helper said "3 of 5 cannot be played" about a queue that lost nothing. Normalised on
+          // both sides, it does not matter which form either caller passes.
+          const keyOf = (value) => canonicalMediaKey(value) || '';
+          const keptKeys = new Set((plan?.kept || []).map(entry => keyOf(entry.url)).filter(Boolean));
+          // Lines the note itself refused, plus lines it offered that this card would not take (the allow-list it shares
+          // with a paste, or the ceiling). One number, one sentence, and the reasons for the note's half.
+          const ours = offered.filter(value => !keptKeys.has(keyOf(value))).length;
+          const lost = refused.length + ours;
+          if (!lost) return '';
+          const total = lost + keptKeys.size;
+          if (!refused.length) return lost + ' of ' + total + ' cannot be played';
+          const counts = new Map();
+          for (const row of refused) {
+            const code = String(row?.reason || 'unreadable');
+            counts.set(code, (counts.get(code) || 0) + 1);
+          }
+          const words = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => SKIP_WORDS[code] || code);
+          return lost + ' of ' + total + ' cannot be played: ' + words.join(', ');
         }
         // The allow-list and the reasons in one pass: `watchEntry` is what builds a player URL, and asking it twice
         // (once for the entry, once for the reason) would run the same checks twice and could disagree.
@@ -16321,7 +16362,7 @@ __zentralShim.register = function (def) {
             else if (queueUndo) queueUndo = null;
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             originNoteId = String(arguments[1]?.source?.noteId || '');
-            const said = queueAddNotice(plan, offered, reasons);
+            const said = [queueAddNotice(plan, offered, reasons), noteQueueNotice(plan, arguments[1])].filter(Boolean).join(' · ');
             if (said) notifyQueue(said);
             // VQ-3.1: the owner's gesture starts playing; only a restore, Game Mode or an explicit `{poster:true}`
             // keeps the poster. Before this, every entry point except the console's `{autoplay:true}` opened on a

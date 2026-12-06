@@ -665,6 +665,17 @@ VQ task below and before any restructure work.
 - **VQ-1.24** [ME] A saved or restored queue silently loses entries that fail the allow-list. When `playlistNoteEntries`
   or the restore (VQ-6.13) drops a line, the owner must see "N lines skipped" with reason codes, not an unexplained
   shorter queue. Test with a note containing one bad line.
+  [done 2026-12-02] Fixed end to end, with the loss counted in both places it can happen. `playlistNoteEntries` now takes
+  `opts.diagnostics` and pushes `{url, reason}` for every queue-shaped line it refuses (`playlistLineVerdict`), using the
+  card's own reason vocabulary — `unsupported-host`, `not-https`, `unreadable`, `duplicate` ("already queued"). Never a side
+  effect: a caller that does not ask still gets exactly the entries it did. `noteQueueEntries` carries `diagnostics` and
+  `survivors` (the keys that did survive), the note header menu passes both as `skippedLines` / `offeredKeys`, and
+  `watchQueue.start()` prints ONE sentence joined with the batch notice: `"1 of 3 cannot be played: unsupported site"`.
+  The card's own refusals are counted too, so a note cannot lose a line to the ceiling or the card's allow-list invisibly.
+  Tests: `tests/video-note-skip-notice.test.cjs` (10) — red before; it also caught two of my own mistakes (keys compared
+  with raw URLs, which claimed everything was lost; and the duplicate `PLAYLIST_LINE_RE` the lifted reader slice showed).
+  The restore half of the row currently refuses nothing in `queueRememberLoad` (it filters only non-http rows, which its
+  own writer never produces), so there is nothing there to report.
 - **VQ-1.25** [ME] Keyboard ownership never works from the pointer. `queueOwnsKeys` (`ZentralVideoPreview.uc.js`,
   `mountPlayQueue`) decides by `event.clientX/clientY`, but a KeyboardEvent has no coordinates, so that branch always
   falls into the "synthetic press" case and returns true only in the enlarged view. In the sidebar, Space and arrows work

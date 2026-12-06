@@ -99,7 +99,9 @@ test("every gesture entry point passes a source marker, and the rule reads only 
   const notes = readNotesSource();
   // VQ-6.14: the same descriptor also carries the note's id, so "Update note" can write back to the right note. The
   // marker this test is about is `source` itself; the id rides inside it rather than beside it.
-  assert.match(notes, /const gesture = \{ source: \{ noteTitle: n\.title \|\| "", noteId: n\.id \} \};/);
+  // VQ-1.24 gave the descriptor two more fields (the note's refused lines and the addresses it did offer), so the
+  // literal one-line form is gone; what this guards is that `source` is still passed at the note menu, as a gesture.
+  assert.match(notes, /const gesture = \{\s*source: \{ noteTitle: n\.title \|\| "", noteId: n\.id \}/);
   assert.ok(!/queue\.start\(queued, \{ autoplay: true \}\)/.test(notes), "Notes no longer relies on autoplay");
   assert.match(src, /watchQueue\.start\(result\.items, \{ source: \{ tab: String\(tab\?\.label \|\| "tab"\) \} \}\)/);
   assert.match(src, /watchQueue\.start\(result\.items, \{ source: \{ tab: "address" \} \}\)/);
