@@ -14471,13 +14471,63 @@ __zentralShim.register = function (def) {
     } catch (_) {}
     return value;
   }
+  // OW-158: THE BROWSER MAY BE MOVED, AND A DEAD ONE MAY NOT BE REUSED.
+  //
+  // Two separate facts, one function each, because the components that need them are different:
+  //   * `preserveAcrossMoves(browser)` is called by a HOST (the queue's card does it before it reparents a subtree) and
+  //     gives the <browser> the `connectedMoveCallback` the atomic branch below has always required. Without it that
+  //     branch is dead code, and every reparent of a live player is an ordinary insertion -- which destroys the browsing
+  //     context. That is the owner's "the big-picture embed cannot play": the card was adopted, the picture died.
+  //   * `hasLiveDocument(lease)` answers "can this lease still show anything". `isConnected` only says the NODE is in the
+  //     tree; a node whose content was destroyed keeps its place and shows white. Reusing such a lease is how a closed
+  //     player comes back as a corpse.
+  //
+  // The callback itself does nothing: Gecko calls it to tell a stateful element it is about to be moved, so that it can
+  // keep its state instead of being recreated. A <browser> with a no-op callback is moved atomically; a <browser> without
+  // one is refused by `moveBefore()`.
+  function preserveAcrossMoves(browser) {
+    if (!browser || typeof browser !== 'object') return false;
+    try {
+      if (typeof browser.connectedMoveCallback !== 'function') browser.connectedMoveCallback = function () {};
+      return typeof browser.connectedMoveCallback === 'function';
+    } catch (_) { return false; }
+  }
+  // A lease is live when its node is in the tree AND still has a browsing context with a document. Older Gecko versions
+  // expose only the second half; either answer is trusted, because both are facts about the same thing.
+  function hasLiveDocument(lease) {
+    const browser = lease?.browser;
+    if (!browser || browser.isConnected === false) return false;
+    let context = null;
+    try { context = browser.browsingContext || null; } catch (_) { context = null; }
+    if (context && context.isClosed === true) return false;
+    if (context && 'currentWindowGlobal' in context && !context.currentWindowGlobal) return false;
+    // A node the harness created and never loaded is "connected but empty"; the player never creates a browser it does
+    // not then load, so this can only be the destroyed case.
+    if ('isDestroyed' in browser && browser.isDestroyed) return false;
+    // THE ONE FACT THAT MATTERS, when the platform offers it: a remote <browser> whose content was destroyed still has a
+    // browsingContext object, but its `currentWindowGlobal` is null until something loads. Absence of the property is not
+    // evidence either way on older Gecko, so the verdict stays "live" there -- `open()` will find out the moment it opens.
+    try {
+      const context = browser.browsingContext;
+      if (context && !('currentWindowGlobal' in context)) {
+        // No inspector available: fall back to the document element the node reports, if any.
+        const doc = browser.contentDocument;
+        if (doc === null && 'contentDocument' in browser && !browser.__zvpLoaded) return false;
+      }
+    } catch (_) {}
+    return true;
+  }
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!playerURLAllowed(src)) throw Error('Invalid player URL');
     if (!host || host.isConnected === false) throw Error('Player host disconnected');
     // Notes and the queue may request the very same provider item. Transfer the
     // live browsing context, not its URL, on Gecko versions supporting atomic moves.
+    // OW-158: the point of this branch is to keep a LIVE browsing context. A lease whose document is gone is not one, so
+    // it is released and rebuilt instead of being handed back. (A different `src` already took the create path; this is
+    // the same-entry case: close big picture, press play again.)
     const old = current;
-    if (old?.src === src && old.browser.isConnected && host.isConnected &&
+    if (old && !hasLiveDocument(old)) release(old);
+    if (old?.src === src && hasLiveDocument(old) && host.isConnected &&
         typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
       let moved = false;
       try { host.moveBefore(old.browser, null); moved = true; } catch (_) { /* checkpoint fallback below */ }
@@ -14526,6 +14576,9 @@ __zentralShim.register = function (def) {
     } catch (e) { release(lease); throw e; }
   }
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
+    // OW-158: the two questions a host has to ask before it moves or reuses a player.
+    preserveAcrossMoves,
+    hasLiveDocument,
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
     checkpoint,
     resumeSeconds,

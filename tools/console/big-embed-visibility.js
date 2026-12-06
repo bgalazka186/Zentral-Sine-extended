@@ -250,11 +250,17 @@ var __pasteLog = __zentralAutoClipboard();
     const st = styleOf(el);
     const why = hiding(st);
     const r = rectOf(el);
-    const collapsed = !!r && (r.w === 0 || r.h === 0);
+    // `display:contents` HAS no box: it contributes its children to the parent's layout, so a 0×0 rect is correct and
+    // means nothing. The first version of this probe reported `#zentral-video-big-host` as a "collapsed ancestor" on a
+    // perfectly healthy card (owner's paste, 2026-12-06) and would have sent the next reader hunting a bug that is a CSS
+    // keyword. Only a box that has layout can be collapsed.
+    const contents = !!st && st.display === 'contents';
+    const collapsed = !contents && !!r && (r.w === 0 || r.h === 0);
     const clips = !!st && /hidden|clip/.test(st.overflow + ' ' + (st.overflowX || '') + ' ' + (st.overflowY || ''));
     note(short(el) + ' · ' + box(r) +
       ' · ' + (st ? st.display + '/' + st.visibility + '/op' + st.opacity + '/' + (st.contentVisibility || 'visible') : 'no style') +
       (why.length ? '  << ' + why.join(', ') : '') +
+      (contents ? '  (display:contents — no box by design)' : '') +
       (collapsed ? '  << collapsed to zero' : '') +
       (clips ? '  (clips)' : ''));
     if (!firstHider && why.length) firstHider = { el, why };

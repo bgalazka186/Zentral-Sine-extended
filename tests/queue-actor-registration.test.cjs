@@ -151,8 +151,13 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   const clear = card.slice(card.indexOf("function clearQueueBoxSize(browser)")).slice(0, 900);
   assert.match(clear, /removeProperty\(prop\)/, "every size property is removed, not just width");
   assert.match(clear, /'min-height'/, "min/max sizes count too: any inline size is wrong here");
+  // A character window, not a rule: OW-158 added the `preserveAcrossMoves` call right after the lease is taken, which
+  // pushed `applyQueueZoom` past 900 characters and made this assertion red without anything about the zoom changing.
+  // The honest question is "is it applied in `openWatch`, before any return", so the slice is the whole function body up to
+  // the catch, and the assertion is about its presence there.
   const open = card.slice(card.indexOf("const b = watchBrowser = watchLease.browser;"));
-  assert.match(open.slice(0, 900), /applyQueueZoom\(b\)/, "and applies it the moment the embed opens");
+  const openBody = open.slice(0, open.indexOf("} catch (error)"));
+  assert.match(openBody, /applyQueueZoom\(b\)/, "and applies it the moment the embed opens");
   ok("the embed is zoomed out so the provider's own controls are clickable");
 }
 

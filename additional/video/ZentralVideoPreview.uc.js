@@ -6241,9 +6241,24 @@
           const host = queueBigHost();
           if (!host || host.contains?.(card)) return false;
           watchCardHome = { parent: card.parentNode, next: card.nextSibling || null };
-          const moved = typeof host.appendChild === 'function'
-            ? (() => { try { host.appendChild(card); return true; } catch (_) { return false; } })()
-            : false;
+          // OW-158: ATOMIC FIRST. `moveBefore()` keeps every stateful descendant alive -- which is the whole point, because
+          // the stage holds a remote <browser> whose browsing context an ordinary insertion destroys. The preview has
+          // always done exactly this (`controllers/ZentralVideoEnlarge.js`, "Atomic preview move unavailable"); the card
+          // did not, and the owner's report is the difference ("the video preview behaves as it should").
+          // Fallback order: the atomic move, then a plain insertion (a build with no `moveBefore`, where a dead picture is
+          // better than no window at all -- the lease check in the player then rebuilds the entry on the next play).
+          let moved = false;
+          const stageBrowser = card.querySelector?.('.zvp-queue-browser');
+          try { if (stageBrowser) window.ZentralMediaPlayer?.preserveAcrossMoves?.(stageBrowser); } catch (_) {}
+          try {
+            if (typeof card.moveBefore === 'function' && card.parentNode === host) moved = true;
+            else if (typeof host.moveBefore === 'function') { host.moveBefore(card, null); moved = true; }
+          } catch (_) { moved = false; }
+          if (!moved) {
+            moved = typeof host.appendChild === 'function'
+              ? (() => { try { host.appendChild(card); return true; } catch (_) { return false; } })()
+              : false;
+          }
           if (!moved) { watchCardHome = null; return false; }
           return true;
         }
@@ -6257,6 +6272,42 @@
           if (!parent) return false;
           const next = home.next?.isConnected && home.next.parentNode === parent ? home.next : null;
           try { parent.insertBefore(card, next); return true; } catch (_) { return false; }
+        }
+        // OW-159 (owner: "＋ does nothing, like it got bugged in limbo… only the border of one player is visible, and when
+        // it is closed it makes this bugged state"). ADOPTION IS DECIDED BY THE PARENT (OW-155), so the attributes can
+        // describe a window that does not exist: `data-enlarged` while the card is still in the sidebar, or a
+        // `popover="manual"` with no enlargement at all. In that state the card is positioned by the big-view variables,
+        // its stage and grips belong to a window nobody placed, and the first press that lands on the bare frame does
+        // nothing -- which reads as "the button is broken".
+        //
+        // One rule, stated once: THE ATTRIBUTES MAY ONLY DESCRIBE THE DOM THAT EXISTS.
+        //   - enlarged but not a popover          -> the window exists, so give it its top layer back
+        //   - enlarged/popped but not in the host -> it never left the sidebar, so it is not a window: undo both
+        //   - a popover with no enlargement       -> a stray layer over the page: close it
+        // Returns true when it changed anything, so a caller can tell "was already consistent" from "I repaired it".
+        function queueBigNormalize() {
+          const card = watchCard;
+          if (!card) return false;
+          const host = (() => { try { return queueBigHost(); } catch (_) { return null; } })();
+          const adopted = !!host && card.parentNode === host;
+          const enlarged = card.hasAttribute('data-enlarged');
+          const popped = card.getAttribute('popover') === 'manual';
+          let changed = false;
+          if (enlarged && !popped) {
+            // The window is real (it is either in the host or about to be), so the missing half is its top layer.
+            try { queueTopLayer(true); changed = true; } catch (_) {}
+          }
+          if ((enlarged || popped) && !adopted && card.parentNode) {
+            // Not a window at all: it never left the sidebar. Leaving the attributes on is what the owner sees as a frame
+            // that cannot be used, so they go, and the card returns to being the sidebar's card.
+            if (card.hasAttribute('data-enlarged')) { card.removeAttribute('data-enlarged'); changed = true; }
+            if (card.hasAttribute('data-big-moved')) { card.removeAttribute('data-big-moved'); changed = true; }
+            try { queueExitFullscreen(); } catch (_) {}
+            if (popped) { try { queueTopLayer(false); changed = true; } catch (_) {} }
+          } else if (popped && !enlarged && !adopted) {
+            try { queueTopLayer(false); changed = true; } catch (_) {}
+          }
+          return changed;
         }
         function queueTopLayer(on) {
           const card = watchCard;
@@ -6276,6 +6327,9 @@
         function setQueueBig(on) {
           const card = watchCard;
           if (!card || disposed) return false;
+          // OW-159: BEFORE the decision. A stale `data-enlarged` would make every check below answer for a window that is
+          // not there, and the press would do nothing at all.
+          try { queueBigNormalize(); } catch (_) {}
           const big = !!on;
           if (big) {
             // EMBEDDED FIRST. The big view used to be the enlarged clone and nothing else --
@@ -6286,6 +6340,8 @@
             // card enlarges first; the clone path is only for a queue that has no element yet.
             if (!watchBrowser && enterBigPreview()) {
               card.setAttribute('data-enlarged-via-preview','true');
+              // The preview enlarged ITS box; this card is not a window, so it must not keep the attributes of one.
+              try { queueBigNormalize(); } catch (_) {}
               watchControls();
               return true;
             }
@@ -6330,6 +6386,10 @@
           // control on it would look broken. `syncBigAvailability` says so on the button
           // instead, and 6j.3 keeps the panel off a surface that cannot show it.
           syncBigAvailability();
+          // OW-159: AND AFTER. The half-built state between `setQueueTopLayer` and `queueBigReturn` is exactly the window in
+          // which a stray attribute could survive; this pass makes whatever came out of it consistent before the next
+          // press, so no press can walk into it.
+          try { queueBigNormalize(); } catch (_) {}
           try { watchControls(); } catch (_) {}
           return true;
         }
@@ -7768,6 +7828,11 @@
               onRelease() { detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
+            // OW-158: tell the player its browser may be MOVED. The card is adopted into `#zentral-video-big-host` when Big
+            // is on, and adopting a subtree that holds a live <browser> destroys its browsing context unless the move is
+            // atomic -- which `moveBefore()` refuses without this callback. Without this line every Big press replaced the
+            // picture with a dead node, and the queue then reopened the same entry because it had no way to know.
+            try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(b); } catch (_) {}
             // Announced AFTER the lease exists: "this window started playing" must not reach another window before this
             // one actually has a player to pause if the message comes back.
             queuePublishPlayback();

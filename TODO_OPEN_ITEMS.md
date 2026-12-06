@@ -324,6 +324,81 @@ VQ task below and before any restructure work.
   destroys a `<browser>`'s browsing context unless the atomic path is taken; the card's own `<browser>` has no
   `connectedMoveCallback`, so the atomic path cannot be used for it). Nothing here claims otherwise — if the picture
   blinks on entering Big while playing, that is the next row, not this one.
+- **OW-158** [OWNER 2026-12-02] [BUG, ME] **The big-picture embed cannot play the entry it should, and stops working after
+  it is closed.** Owner's words: "it can not play videos, let alone continue watching embedded video from sidebar… it can
+  play but only when I change video to another one… if in embedded big view I watch #2 and close it then in the sidebar the
+  embed has the same problem… it worked when it was first implemented". **Cause, from the tree, not a guess:** the card is
+  adopted out of the sidebar into `#zentral-video-big-host` (an `<html>` child, `display:contents`) whenever Big is on, and
+  adopting a subtree that contains a live `<browser>` DESTROYS that browser's browsing context. `ZentralMediaPlayer.open()`
+  has no reload-on-reconnect: its atomic-move path needs `connectedMoveCallback` on the element being moved, and a plain
+  `<browser>` never has one — the queue card does not create its own and nothing sets it. So the lease's `browser` is dead
+  from the moment of adoption, while `current` still points at it: the video shows nothing, and nothing replaces it because
+  the player does not know it lost its document. Changing to a DIFFERENT entry calls `open()` with a different src, which
+  releases and creates a real browser in the host — which is exactly the owner's "only works if I switch to #2". Closing the
+  card (`watchCard.remove()`) destroys the browser again, and the next `open()` can reuse the dead lease through
+  `open()`'s same-`src` fast path (`old.browser.isConnected` is true: the node is still in the DOM, only its document is
+  gone). *Split:* `a)` the card's own `<browser>` must be marked `connectedMoveCallback` so the atomic path can preserve the
+  live document across adoption (a probe to confirm the first assertion; the fix is written either way because the
+  vulnerable path is real today); `b)` `open()` must never reuse a lease whose document is gone (a dead-document check
+  before the fast path); `c)` the player's observer must report "the document went away" and the queue reopen the SAME
+  entry instead of leaving a blank stage. **Red tests on both halves before either is written.**
+  **[done 2026-12-02, with one honest retraction]** What was built, in the order the evidence arrived:
+  `ZentralMediaPlayer.preserveAcrossMoves(browser)` gives a `<browser>` the `connectedMoveCallback` the atomic branch has
+  always required — the branch was **dead code** for every real browser in the tree, so each reparent was an ordinary
+  insertion and destroyed the content. The queue marks its own browser at the moment the lease exists and again immediately
+  before adoption, and adoption now tries `moveBefore` **first** (the preview's own order) with plain insertion only as the
+  fallback for a build without it. `ZentralMediaPlayer.hasLiveDocument(lease)` answers "can this lease still show anything"
+  (`isConnected` only says the NODE is present), and `open()` releases a lease whose document is gone instead of handing it
+  back — which is the owner's "after I close big picture the sidebar embed has the same problem", caused by the same-`src`
+  reuse path.
+  **Retracted:** an earlier draft of this row claimed `open()` had no same-`src` fast path and that the atomic branch could
+  never run. Both were artefacts of the test harness (`Object.freeze` crossing a vm realm made two leases look different).
+  The branch runs; the reason it never helped is the missing callback, above. Recorded because the wrong version was written
+  down first.
+  `tests/player-dead-document.test.cjs` (4 passes, red first).
+  **[done 2026-12-02, with one honest retraction]** What was built, in the order the evidence arrived:
+  `ZentralMediaPlayer.preserveAcrossMoves(browser)` gives a `<browser>` the `connectedMoveCallback` the atomic branch has
+  always required — the branch was **dead code** for every real browser in the tree, so each reparent was an ordinary
+  insertion and destroyed the content. The queue marks its own browser at the moment the lease exists and again immediately
+  before adoption, and adoption now tries `moveBefore` **first** (the preview's own order) with plain insertion only as the
+  fallback for a build without it. `ZentralMediaPlayer.hasLiveDocument(lease)` answers "can this lease still show anything"
+  (`isConnected` only says the NODE is present), and `open()` releases a lease whose document is gone instead of handing it
+  back — which is the owner's "after I close big picture the sidebar embed has the same problem", caused by the same-`src`
+  reuse path.
+  **Retracted:** an earlier draft of this row claimed `open()` had no same-`src` fast path and that the atomic branch could
+  never run. Both were artefacts of the test harness (`Object.freeze` crossing a vm realm made two leases look different).
+  The branch runs; the reason it never helped is the missing callback, above. Recorded because the wrong version was written
+  down first.
+  `tests/player-dead-document.test.cjs` (4 passes, red first).
+- **OW-159** [OWNER 2026-12-02] [BUG, ME] **＋ does nothing, and two big-picture players interact weirdly.** "sometimes I
+  want to click add youtube to playlist but the button doesn't do anything, like it got bugged in limbo… the two big picture
+  players can interact in a weird way, and it can cause only the border of one player to be visible… that when closed can
+  make this bugged state." *The tree agrees the state can exist:* `queueBigAdopt()` decides by **parent** only (OW-155's
+  fix), so if `data-enlarged` or `popover` is left behind on the card while it is NOT in the host, the next Big press
+  treats it as already adopted, and nothing ever puts it back — `queueBigReturn()` refuses without `watchCardHome`. A card in
+  that state is `popover="manual"` with `data-enlarged` and no host: it paints as a bare frame and swallows presses, which is
+  the owner's "only the border… and the button does not react". *Split:* `a)` `setQueueBig` gains a normalisation pass — the
+  attributes may only describe a state the DOM actually has; `b)` a red test that sets every stale combination and asserts
+  the repair; `c)` the two `open()`-reuse defects from OW-158 are what let one surface "hold" the other, so the two rows
+  are fixed together.
+  **[done 2026-12-02]** `queueBigNormalize()` in the card, with one rule: **the attributes may only describe the DOM that
+  exists.** Enlarged but not a popover → give the window its top layer back. Enlarged or popped but never adopted → undo
+  both, because it is the sidebar's card and not a window (that is the bare frame the owner saw, and the press that landed
+  on it was ＋). A popover with no enlargement → close the stray layer. `setQueueBig` runs it **before** the decision (so a
+  stale `data-enlarged` cannot make every check answer for a window that is not there) and **after** the toggle, including
+  the early `enterBigPreview` return. `tests/video-big-stale-state.test.cjs` (5 passes, red first).
+  **Also fixed, because the owner's paste proved it was lying:** the visibility probe reported `#zentral-video-big-host` as
+  a "collapsed ancestor" on a healthy card — `display:contents` has no box by design. It now says so instead, with a test
+  (`tests/big-embed-visibility-probe.test.cjs`, 6 passes).
+  **[done 2026-12-02]** `queueBigNormalize()` in the card, with one rule: **the attributes may only describe the DOM that
+  exists.** Enlarged but not a popover → give the window its top layer back. Enlarged or popped but never adopted → undo
+  both, because it is the sidebar's card and not a window (that is the bare frame the owner saw, and the press that landed
+  on it was ＋). A popover with no enlargement → close the stray layer. `setQueueBig` runs it **before** the decision (so a
+  stale `data-enlarged` cannot make every check answer for a window that is not there) and **after** the toggle, including
+  the early `enterBigPreview` return. `tests/video-big-stale-state.test.cjs` (5 passes, red first).
+  **Also fixed, because the owner's paste proved it was lying:** the visibility probe reported `#zentral-video-big-host` as
+  a "collapsed ancestor" on a healthy card — `display:contents` has no box by design. It now says so instead, with a test
+  (`tests/big-embed-visibility-probe.test.cjs`, 6 passes).
 - **OW-156** [OWNER 2026-12-02] [BUG, ME] **Big-picture drag is laggy and blinks the tab underneath.**
   **[done 2026-12-02]** The tree agreed. `applyQueueBigRect()` runs once per animation frame during a drag (that part was
   already right) and wrote **five** things every time: `--zvp-big-x/y/w/h` and `--zvp-big-stage-h`. Only x/y change during

@@ -106,6 +106,19 @@ test('a clipping ancestor only counts when the card is outside the clip box', ()
   assert.match(result, /clipped by div#sidebar-box\.zen-sidebar at 0,0 320×900 — the card is OUTSIDE that box/, result);
 });
 
+test('a display:contents ancestor with no box is NOT reported as collapsed', () => {
+  // The owner's paste of 2026-12-06: `div#zentral-video-big-host 0,0 0×0 · contents/visible/op1/visible << collapsed to
+  // zero` -- a healthy card with the host marked as a problem, because `display:contents` has no box by design.
+  const w = world({ cardParent: 'host' });
+  const host = w.card.parentNode;
+  host._style = style({ display: 'contents' });
+  host._rect = { left: 0, top: 0, width: 0, height: 0 };
+  const { result } = rerun(w);
+  assert.match(result, /display:contents — no box by design/, result);
+  assert.ok(!/COLLAPSED ANCESTOR/.test(result), 'and it is not called collapsed: ' + result);
+  assert.match(result, /0 problems/, result);
+});
+
 test('the probe never claims a healthy tree is broken, and never writes anything', () => {
   const { result } = world({ cardParent: 'host' });
   assert.match(result, /no ancestor hides it by display\/visibility\/opacity\/content-visibility/, result);
