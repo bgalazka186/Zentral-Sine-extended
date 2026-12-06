@@ -3005,3 +3005,57 @@ reverse bug, and the one the actor comment warns about).
 
 **Why it goes here and not into VQ-1.20:** VQ-1.20 is provider *error* classification; this is a policy interaction
 with the queue's own advance. It is a video bug in a shipped path, so it runs before 16.8/16.5/16.9.
+
+### 16.11 The big embedded video is only visible while the Zen sidebar is visible (owner report, 2026-12-06)
+
+**The owner's words:** *"big video embeded is only visible when zen sidebar is visible"*.
+
+**The mechanism is a mount rule, not a CSS accident.** The card the queue grows into is created by
+`ZentralVideoSidebar.js:182` `mount()`: it looks for the first **visible** anchor among
+`zen-media-controls-toolbar`, `zen-sidebar-bottom-buttons`, `tabbrowser-tabs`, `vertical-tabs` — where "visible"
+means no ancestor with `display:none` (`:185-201`) — and if none is found it sets
+`diagnostics.anchor = "No visible Zen sidebar anchor found"` and returns **without mounting** (`:202-205`). The card
+itself is placed with `controls.after(deps.box)` (`:663`), i.e. *inside the sidebar's own subtree*, and
+`playWatch()` puts the queue section right after it (`ZentralVideoPreview.uc.js:7380` `box.after(watchCard)`).
+
+So the big view is a child of the sidebar: when the sidebar is collapsed, it is not just unmounted — the enlarged card
+(`data-enlarged`, the queue's `data-big-unplaced`/`[data-enlarged]` geometry, the top-layer promotion in
+`queueTopLayer` at `:6095`) still lives under that parent and inherits its clipping and its `display:none`.
+VQ-3b.1 already learned half of this ("the big card must not wear the chrome's state") and answered it with the
+**top layer**; the top layer fixes `opacity`/`filter`/`transform`/`overflow`, but it does not fix a parent that is
+itself `display:none` — a top-layer element whose ancestor is not rendered is still not rendered.
+
+**What must be decided before code:** either (a) the enlarged card is re-parented to `document.documentElement` while
+it is big and moved back on the way down (it already has a top-layer promotion, so this is the same idea done
+completely), or (b) `mount()` keeps a fallback anchor that exists when the sidebar is collapsed (the tabbox wrapper)
+— which changes where the *small* card lives too, so it is the bigger of the two. (a) is the smaller change and matches
+VQ-3b.1's own conclusion.
+
+**Test that will settle it:** extend `tests/big-view-paths.test.cjs` (or `video-big-view-top-layer.test.cjs`) with a
+fixture whose anchor has `display:none` on an ancestor: the enlarged card must be reachable (parent is the document
+root, or a visible anchor), and the small card must still be refused when there is genuinely no sidebar. Red today:
+`mount()` returns early and `deps.box.parentNode` stays null.
+
+---
+
+### 16.12 The big embedded video in fullscreen is very laggy (owner report, 2026-12-06)
+
+**The owner's words:** *"big video embeded in fullscreen is verry verry laggy"*.
+
+**Related, and not the same as the report at the top of this file.** That one measured a **doubling of CPU** in the
+*single preview's* fullscreen (the `f` key inside the embed, two decode paths alive in audio-only). This one is the
+**queue's big card** going fullscreen — `ZentralVideoEnlarge.js:196-227` sets `window.fullScreen = true` and
+`data-enlarged-fullscreen` on the card, and the queue's own `queueFullscreenFrom()`/Escape order share that state
+machine (VQ-6.16). A laggy *picture* at fullscreen size, rather than a CPU number, points at the resize path instead:
+the queue stage re-sizes the `<browser>` and the picture is fitted by **zooming the child document**
+(`clearQueueBoxSize`/the zoom comment at `:7440`), which re-lays-out the provider's player at every size change; and
+the paint/settle observers (`pictureObserver`, the `data-window-resizing` guard) fire on every transition frame.
+
+**This must be measured, not guessed** — VQ-3b.4's probe (`2026-06-06.5`, `tools/console/fullscreen-cost.js`) is
+exactly the instrument, and its report names the live `<browser>` count, the clone size and the CPU in three phases.
+The queue's big card needs the same three phases with the **queue** fullscreen, and the frames-over-50 ms column the
+feature probe already collects.
+
+**Test that will settle it:** no code until the probe names the phase. If the CPU is in the parent document, the
+candidate is per-frame resize work in the stage; if it is in the content process, it is the provider's own player
+being zoomed (and the answer is to stop re-fitting during the transition rather than to change the picture).
