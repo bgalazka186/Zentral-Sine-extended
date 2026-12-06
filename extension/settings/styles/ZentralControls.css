@@ -218,12 +218,14 @@
   backdrop-filter: none !important;
 }
 
-/* Scoped strictly to the outer tabbox to eliminate the 2x offset */
-#tabbrowser-tabbox {
-  transition:
-    margin-right 0.22s cubic-bezier(0.25, 1, 0.5, 1),
-    margin-left 0.22s cubic-bezier(0.25, 1, 0.5, 1) !important;
-}
+/* Scoped strictly to the outer tabbox to eliminate the 2x offset.
+ *
+ * NO transition here, deliberately. `margin-right` on this element IS the content area's width, so animating it asks
+ * Gecko to re-lay-out and re-paint every page in the window on every frame of the open/hide animation -- and a video
+ * playing behind the panel shows it as low fps (owner report, 2026-12-06). The panel does not need it either: it is
+ * slid by `transform` from ZentralPanelLifecycle, which the compositor runs without touching layout. So the page takes
+ * its new width in one step while the panel slides over the gap; the motion the owner sees is unchanged, the reflow
+ * per frame is gone. Notes' push sheet and Library's layout sheet already do it this way. */
 
 :root[bgalazka-push-page="true"]:not(
     [zentral-insta-peek="true"]

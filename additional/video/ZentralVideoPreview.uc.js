@@ -1849,6 +1849,10 @@
         } = window.ZentralModuleLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
           discoverOnce: () => discoverOnce(),
+          // VQ-6.17: the card's own drop target. Both are the queue's functions, not copies: the sidebar only wires
+          // listeners and paints the strip.
+          queueCardDropState: (event) => queueCardDropState(event),
+          queueDropOnCard: (event) => queueDropOnCard(event),
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
           // The tab-closed offer (6l.1a): the sidebar's one button serves both, and only the
           // offer knows which source to take, so the controller asks instead of deciding.
@@ -4023,6 +4027,38 @@
             if (urls.length) return urls;
           }
           return [];
+        }
+        // VQ-6.17: DROP ON THE CARD. Drop-to-add only existed on a row of the playlist panel, which exists only while a
+        // queue is open AND its panel is expanded -- so before the first queue there was no drop target anywhere, and the
+        // only way in was "Find videos now". The card the owner always has (the controls) now accepts a tab or a link.
+        //
+        // Two functions, both cheap: the state reader is what `dragover` asks to know whether to claim the event, and the
+        // drop does the add. `queueDropPayload` is the same reader the playlist rows use -- one parser, so a drag that the
+        // rows accept cannot be refused here and vice versa.
+        function queueCardDropState(event) {
+          return queueDropPayload(event?.dataTransfer).length ? 'ready' : 'quiet';
+        }
+        // The add goes through `watchQueue.add`, never `start`: with a queue running, a drop must append to it, not
+        // replace the list the owner is watching. With nothing running there is nothing to replace and `add` starts one
+        // -- `playNow` is what makes that the owner's gesture rather than a silent poster.
+        function queueDropOnCard(event) {
+          const urls = queueDropPayload(event?.dataTransfer);
+          if (!urls.length) return false;   // prose is not a queue: the browser keeps the drag
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          let result = null;
+          try { result = watchQueue.add?.(urls.map(url => ({ url })), { playNow: true }); } catch (_) {}
+          const added = Number(result?.added) || 0;
+          if (!added) {
+            // `add` says why in its own words (duplicate, ceiling, unsupported); say nothing twice.
+            try { notifyQueue(t("Nothing in that drop can be played here")); } catch (_) {}
+            return true;
+          }
+          try {
+            const skipped = Number(result?.skipped) || 0;
+            notifyQueue(skipped ? `${t("Added")}: ${added} · ${t("skipped")}: ${skipped}` : `${t("Added")}: ${added}`);
+          } catch (_) {}
+          return true;
         }
         // The insert. Everything goes through the queue's own allow-list (`explainEntry`/`watchEntry`), the same key set
         // the paste uses, so a drop has no second gate and a duplicate cannot arrive by a different road. The count is

@@ -437,6 +437,19 @@ finished work and reports bugs himself.
   `openWatch`, the one place a queue player is created. `tests/video-skip-failed.test.cjs` 29 passes; red three ways: our
   own id pausing us, "paused" shown over a player that never played, and pausing by closing the queue instead of
   unloading it.
+- **VQ-6.18** [done 2026-12-06] [ME] Opening and hiding the panel dropped the fps. `#tabbrowser-tabbox` carried
+  `transition: margin-left/right 0.22s`; that margin IS the content area's width, so every frame of the animation
+  re-laid-out and re-painted every page in the window, twice per gesture (the wrapper and the panel slide together).
+  A video playing behind the panel made it obvious. The transition is gone: the page takes its new width in one step and
+  the panel keeps sliding by `transform` (compositor only), so the motion is the same and the per-frame reflow is not.
+  Notes' push sheet and Library's layout sheet already worked this way. `tests/resize-perf.test.cjs` (7 guards,
+  red with the transition restored).
+- **VQ-6.17** [done 2026-12-06] [ME, owner request] A tab or a link could only be dropped on a playlist row -- which
+  exists only while a queue is open AND its panel is expanded, so before the first queue there was no drop target at
+  all. The Video card (the controls that are always there, "Find videos now" among them) now accepts the drop itself:
+  `queueCardDropState`/`queueDropOnCard` in the module, listeners and a hint strip in the card, both adding through
+  `watchQueue.add` so a running queue is appended to rather than replaced, and nothing playable means the card does not
+  claim the drag at all. `tests/video-skip-failed.test.cjs` (31 passes, red before the source existed).
 - **VQ-1.18** [ME] The embed is opened with a made-up referrer, `https://io.github.bgalazka186.zentral/`. Risks: every
   load tells YouTube that this is a Zentral user, and an embed refusal (error 153 class) would follow if the provider
   ever validates the referrer domain. Move the value to a pref `video.queue.referrer` (default = today's value). Add to

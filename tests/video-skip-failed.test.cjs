@@ -1479,3 +1479,55 @@ test("VQ-1.21: a player that stops answering is counted, said out loud, and can 
   assert.ok(answerBranch.indexOf("watchClockFailures = 0;") < answerBranch.lastIndexOf("watchControls();"),
     "and the reset happens before the repaint that reads it");
 });
+
+test("VQ-6.17: a tab or a link dropped on the Video card itself is added to the playlist", () => {
+  // Dropping only worked on a row of the playlist panel -- which exists only while a queue is open and its panel is
+  // expanded. The card the owner always has (the controls, including "Find videos now") refused the drop, so with no
+  // queue running there was no way in at all. The card gets a strip that speaks drop, and it costs nothing when idle:
+  // listeners only, no timer, no observer, no layout.
+  const scope = {
+    Math, Number, String, Object, Array, JSON, Set, URL,
+    // The strip adds through `watchQueue.add`, which is the queue's own door: the ceiling, the duplicate rule, the
+    // allow-list and the notice stay in one place, and a running queue is appended to rather than restarted.
+    watchQueue: { add: (items, opts) => { scope.added = { items, opts }; return { added: items.length, skipped: 0 }; } },
+    t: (s) => s,
+  };
+  const api = vm.runInNewContext(
+    // The whole drop region, parser included: `queueDropPayload` and the address regex live just above it, and a fake
+    // parser here would let the card accept a drop the playlist rows refuse.
+    slice("        // VQ-6.3b: DROP A TAB OR A LINK", "        // The insert. Everything goes through the queue's own allow-list") +
+    "\n({ queueDropOnCard, queueCardDropState })", scope);
+
+  assert.equal(api.queueCardDropState({ dataTransfer: null }), "quiet", "a drag with no payload is not our business");
+  const dt = (types, data) => ({ types, getData: (type) => data[type] ?? "" });
+  const link = dt(["text/uri-list"], { "text/uri-list": "https://youtu.be/ccccccccccc" });
+  assert.equal(api.queueCardDropState({ dataTransfer: link }), "ready", "a playable drag is welcomed");
+
+  // The drop starts the queue when nothing is running, and appends when something is. Both are `add`, which is what
+  // makes "one place decides" true; `start` here would silently replace a queue the owner is watching.
+  assert.equal(api.queueDropOnCard({ dataTransfer: link, preventDefault() {}, stopPropagation() {} }), true,
+    "a handled drop says so, so the caller knows it claimed the event");
+  assert.equal(scope.added.opts.playNow, true, "with no queue running the drop starts playing");
+  assert.equal(scope.added.items.length, 1);
+  assert.equal(scope.added.items[0].url, "https://youtu.be/ccccccccccc");
+
+  // Prose is not a queue and the browser keeps the drag (a link dragged onto the card would otherwise be swallowed).
+  const prose = dt(["text/plain"], { "text/plain": "just some words" });
+  const event = { dataTransfer: prose, preventDefault() { this.prevented = true; } };
+  assert.equal(api.queueDropOnCard(event), false, "nothing playable: the card does not claim it");
+  assert.notEqual(event.prevented, true, "and does not preventDefault, so the browser's own handling survives");
+
+  // The listeners are attached to the card, once, and only while the card exists. No timer, no observer.
+  const sidebar = fs.readFileSync(path.join(ROOT, "additional/video/controllers/ZentralVideoSidebar.js"), "utf8");
+  // The listeners are on the card itself (`dropCard` is `deps.box`, named once so the handlers and the wiring cannot
+  // drift apart). The pair is asserted together, because a drop with no `dragover` that prevents default never fires.
+  assert.match(sidebar, /const dropCard = deps\.box;/);
+  assert.match(sidebar, /dropCard\.addEventListener\("dragover", onCardDragOver\)/);
+  assert.match(sidebar, /dropCard\.addEventListener\("dragleave", onCardDragLeave\)/);
+  assert.match(sidebar, /dropCard\.addEventListener\("drop", onCardDrop\)/);
+  assert.match(sidebar, /const onCardDragOver = \(event\) => \{[\s\S]*?event\.preventDefault\(\);/, "dragover claims the drag");
+  assert.match(sidebar, /"zentral-video-preview-drop-hint"/, "the strip names itself with a class the CSS can style");
+  assert.doesNotMatch(sidebar.slice(sidebar.indexOf("zentral-video-preview-drop-hint") - 2000,
+    sidebar.indexOf("zentral-video-preview-drop-hint") + 2000), /setInterval|setTimeout\(.*drag/,
+    "showing the strip starts no timer");
+});

@@ -1518,5 +1518,6 @@
   "Nothing in that drop can be played here": "Nic z tego przeciągnięcia nie da się tu odtworzyć",
   "Only one window plays at a time (the others keep their queue)": "Tylko jedno okno odtwarza naraz (pozostałe zachowują kolejkę)",
   "Paused: another window started playing": "Wstrzymano: inne okno zaczęło odtwarzać",
-  "Reopen at the last time": "Otwórz ponownie od ostatniego miejsca"
+  "Reopen at the last time": "Otwórz ponownie od ostatniego miejsca",
+  "Drop to add to the playlist": "Upuść, aby dodać do playlisty"
 }

@@ -211,6 +211,14 @@
           // Restart cheap progress state queries only when controls are shown.
           deps.box.addEventListener("focusin", syncProgressState);
           deps.box.setAttribute("aria-label", "Playing video preview");
+          // VQ-6.17: the drop strip. It exists from the first build (hidden) so a drag over the card has something to
+          // paint, and it is the WHOLE drop target: no separate hit area, no overlay, nothing that has to be measured.
+          // Hidden means `data-drop-target` is absent, so nothing about it costs a paint while idle.
+          const dropHint = document.createElement("div");
+          dropHint.className = "zentral-video-preview-drop-hint";
+          dropHint.setAttribute("role", "status");
+          dropHint.hidden = true;
+          deps.box._dropHint = dropHint;
           deps.picture = document.createElement("div");
           deps.picture.className = "zentral-video-preview-picture";
           deps.canvas = document.createElement("canvas");
@@ -567,6 +575,8 @@
             enlarge.title = t("Enlarge");
             const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
             discover.title = t("Find videos now");
+            if (deps.box?._dropHint && deps.box.hasAttribute("data-drop-target"))
+              deps.box._dropHint.textContent = t("Drop to add to the playlist");
             // Hover text only. No visible label, no data attribute for CSS to print.
             extra.forEach((button, index) => {
               if (!button.title) button.title = titles[index];
@@ -575,6 +585,7 @@
           };
           deps.box._translateTools();
           deps.box.append(
+            dropHint,
             head,
             deps.sourceList,
             deps.sourceCapabilities,
@@ -606,6 +617,45 @@
           deps.box._subsButton = subsButton;
           deps.box._pinButton = pinButton;
           deps.box._compactButton = compactButton;
+        }
+        // VQ-6.17: the card accepts a tab or a link, whatever else it is showing -- no queue, a poster, a playing
+        // video. Listeners only: no timer, no observer, and the hint is an attribute change on the card, so a drag that
+        // passes over costs one attribute write and nothing else.
+        //
+        // `dragover` MUST preventDefault or the drop never fires; "did we claim it" is the queue's own parser, so a
+        // prose drag falls through to the browser instead of vanishing into a handler that would refuse it.
+        const dropCard = deps.box;
+        if (!dropCard._zvpDropWired) {
+          dropCard._zvpDropWired = true;
+          const hint = () => dropCard._dropHint;
+          const show = (on) => {
+            dropCard.toggleAttribute("data-drop-target", on);
+            const node = hint();
+            if (node) node.hidden = !on;
+            if (node) node.textContent = on ? t("Drop to add to the playlist") : "";
+          };
+          const onCardDragOver = (event) => {
+            if (deps.disposed) return;
+            const state = deps.queueCardDropState?.(event) || "quiet";
+            if (state !== "ready") return;
+            event.preventDefault();
+            try { event.dataTransfer.dropEffect = "copy"; } catch (_) {}
+            show(true);
+          };
+          const onCardDragLeave = (event) => {
+            // Only when the pointer really left the card: `dragleave` also fires between the card's own children, and
+            // the related target is the only way to tell. A null related target means "left the window".
+            if (event.relatedTarget && dropCard.contains?.(event.relatedTarget)) return;
+            show(false);
+          };
+          const onCardDrop = (event) => {
+            if (deps.disposed) return;
+            show(false);
+            deps.queueDropOnCard?.(event);
+          };
+          dropCard.addEventListener("dragover", onCardDragOver);
+          dropCard.addEventListener("dragleave", onCardDragLeave);
+          dropCard.addEventListener("drop", onCardDrop);
         }
         const attached =
           deps.box.parentNode !== controls.parentNode ||

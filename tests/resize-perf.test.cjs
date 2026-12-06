@@ -75,3 +75,28 @@ test("notes: timers exist only while armed (hold press, drag frame); no polling 
   assert.match(src, /window\.removeEventListener\("mousedown", onOutsidePress, true\)/, "the outside-press listener is removed on close");
 });
 console.log(`\n${passed} resize performance guards passed`);
+
+test("VQ-6.18: opening and hiding the panel does not animate the content area's size", () => {
+  // The hide/show animation resized the page. `#tabbrowser-tabbox` carried `transition: margin-left/right 0.22s`, and a
+  // margin IS the content area's width here: every frame of that transition re-laid-out and re-painted the whole page,
+  // twice per open/hide (the wrapper and the panel slide together). That is the owner's "poor fps while the web panel
+  // hides", and a video playing behind it makes it obvious.
+  //
+  // The panel itself is unaffected: it is slid by `transform` from ZentralPanelLifecycle, which the compositor runs
+  // without laying anything out. The page now takes its new width in one step, at the same moment the panel starts
+  // moving. That is also what the rest of the tree already does -- Notes' push sheet and Library's layout sheet set the
+  // tabbox geometry with no transition at all -- so this sheet was the odd one out.
+  const controls = read("extension/settings/styles/ZentralControls.css");
+  const animated = [...controls.matchAll(/#tabbrowser-tabbox\s*\{([^}]*)\}/g)]
+    .map((m) => m[1])
+    .filter((body) => /transition\s*:/.test(body));
+  assert.deepEqual(animated, [],
+    "no #tabbrowser-tabbox rule animates anything: a margin transition re-lays-out the page on every frame");
+  // The widths themselves stay -- the page must still make room, just in one step.
+  assert.match(controls, /#tabbrowser-tabbox \{\s*margin-right: var\(--bgalazka-panel-width, 350px\) !important;/,
+    "the pushed width is still applied");
+  // And the panel's own animation is still a transform, so the visual motion did not go away with the reflow.
+  const lifecycle = read("zentral/apps/controllers/ZentralPanelLifecycle.js");
+  assert.match(lifecycle, /style\.transition = `transform \$\{slideMs\}ms \$\{bezier\}`/,
+    "the panel still slides, by transform (compositor only), not by size");
+});

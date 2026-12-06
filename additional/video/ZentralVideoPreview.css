@@ -14,7 +14,8 @@
  *   .zentral-video-preview-picture; .zentral-video-preview-pin; .zentral-video-preview-player;
  *   .zentral-video-preview-resize; .zentral-video-preview-seek; .zentral-video-preview-source;
  *   .zentral-video-preview-sources; .zentral-video-preview-subtitles
- * Attribute selectors used: aria-pressed; aria-selected; data-compact-card; data-native-deferred; data-settings-owner; hidden;
+ * Attribute selectors used: aria-pressed; aria-selected; data-compact-card; data-drop-target; data-native-deferred;
+ *   data-settings-owner; hidden;
  *   title
  *
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
@@ -45,6 +46,35 @@
 #zentral-video-preview[hidden] {
   display: none !important;
 }
+/* VQ-6.17: the card's drop target. The strip is a thin line while a drag is over the card and nothing the rest of
+ * the time -- it is present from the first build (a hidden element costs no paint and no layout that anything reads),
+ * and only `[data-drop-target]` makes it visible, so a drag that merely passes by leaves no trace.
+ *
+ * No `transition` here on purpose: a drag's enter/leave are already at pointer rate, and animating the strip would add
+ * an animation the compositor has to run during the one gesture the owner is judging for smoothness. */
+#zentral-video-preview > .zentral-video-preview-drop-hint {
+  display: none !important;
+  flex: 0 0 auto !important;
+  align-self: stretch !important;
+  box-sizing: border-box !important;
+  min-height: 22px !important;
+  margin: 0 0 4px !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  line-height: 16px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  border: 1px dashed color-mix(in srgb, var(--zen-primary-color, currentColor) 55%, transparent) !important;
+  background: color-mix(in srgb, currentColor 9%, transparent) !important;
+  pointer-events: none !important;
+}
+#zentral-video-preview[data-drop-target] > .zentral-video-preview-drop-hint {
+  display: block !important;
+}
+
 #zentral-video-preview .zentral-video-preview-picture {
   position: relative !important;
   display: flex !important;

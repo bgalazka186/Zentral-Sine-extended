@@ -56,6 +56,13 @@ Use **▶ Play YouTube group** on the external Tab Groups YouTube section header
 
 **Which group?** [Tab Groups 1.6.0 by oom333](https://github.com/oom333/zen-tab-groups/tree/v1.6.0) owns the header and collects the normal tabs. Standalone Video adds only the play button. On click it reads the marked tabs in that section, in displayed order, including folded members and saved URLs of sleeping tabs. It never moves or closes the originals. Close an existing player or queue first. Firefox native groups, Zentral Tab Groups and unrelated tabs are not sources for this action. If the external mod is absent, there is no group button; the rest of Video still works without Groups or Notes. Seek targets stay invisible until individually hovered or keyboard-focused. The managed player uses the provider embed in Zen; Zentral does not install an ad blocker or verify uBlock Origin’s filtering.
 
+**Drop a tab or a link on the Video card.** The card is always in the sidebar, so it is always a drop target — no queue
+needed, no playlist panel to open. A tab dragged from the tab bar or a link dragged from a page is parsed by the same
+reader the playlist rows use, so nothing the rows accept is refused here. With no queue it starts one and plays; with a
+queue it appends and keeps what is playing. Nothing playable means the card does not claim the drop at all, and the
+browser handles the drag as it normally would. The strip that says "Drop to add to the playlist" exists only while a
+drag is over the card (one attribute, no timer, no observer, no animation).
+
 **Missing a playing video?** Click **Find videos now** on the empty Video card, or open **Video controls → Find videos now** if another source is already listed. This checks loaded tabs and panel players once, bypassing cached “no video” results. It leaves sleeping tabs, your pinned source, playlist and automatic scan interval alone.
 
 **Picture controls.** Click the centre to play or pause; the speaker button mutes without pausing. Double-click the centre, or choose **Video controls → Enlarge**, for the large preview. On a VOD the left and right edges skip ten seconds. Indefinite-duration streams show **LIVE** rather than a seek bar.
