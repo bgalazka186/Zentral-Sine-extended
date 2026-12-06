@@ -14204,7 +14204,17 @@ __zentralShim.register = function (def) {
         function queueFullscreenLabel() {
           return queueFullscreenFrom() ? t("Exit fullscreen") : t("Fullscreen");
         }
+        // 16.13: ONE PLACE owns the head control. Every door into fullscreen -- the ⛶, `f`, Escape, the head's own
+        // button, and leaving the big view -- ends up here, so the sync is done once, on the way out of the state
+        // machine, instead of at each call site (where the next door added would forget it). It writes nothing when
+        // nothing changed, so this is not a new writer on a hot path: `queueFullscreen` already returns early for a
+        // request that matches the current state.
         function queueFullscreen(on) {
+          const changed = queueFullscreenSwitch(on);
+          if (changed) { try { syncQueueFullscreenState(); } catch (_) {} }
+          return changed;
+        }
+        function queueFullscreenSwitch(on) {
           const card = watchCard;
           if (!card || disposed) return false;
           const want = !!on;
@@ -14304,6 +14314,26 @@ __zentralShim.register = function (def) {
         function queueExitFullscreen() {
           if (!queueFullscreenFrom()) return false;
           return queueFullscreen(false);
+        }
+        // 16.13: the exit control lives in the head (see where it is built). One function keeps its three states
+        // honest, and it is called from every place the state can change: the toggle, the Escape key, the `f` key and
+        // leaving the big view. The head itself must stay on screen in fullscreen, so it is the one piece of furniture
+        // the fullscreen rule keeps; this control is why. It writes nothing when nothing changed.
+        function syncQueueFullscreenState() {
+          const card = watchCard;
+          if (!card) return false;
+          const control = card.querySelector?.('.zvp-queue-exit-fullscreen');
+          if (!control) return false;
+          const inside = queueFullscreenFrom();
+          if (control.hidden !== !inside) control.hidden = !inside;
+          const label = t("Exit fullscreen");
+          if (inside && control.title !== label) {
+            control.title = label;
+            control.setAttribute("aria-label", label);
+          }
+          const pressed = inside ? "true" : "false";
+          if (control.getAttribute?.("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
+          return true;
         }
         function syncQueueFullscreenButton(button) {
           if (!button) return false;
@@ -14830,7 +14860,18 @@ __zentralShim.register = function (def) {
           const head = el('div','zvp-card-head');
           const titleEl = el('strong','zvp-queue-title'); titleEl.hidden = true;
           const position = el('span','zvp-card-meta');
-          head.append(titleEl, position);
+          // 16.13 (owner: "cant exit the embeded full screen big picture with a button have to click esc key").
+          // In fullscreen the picture takes the whole window, so the ⛶ in the toolbar row is the first thing that
+          // becomes unreachable -- the one control that would leave is the one fullscreen swallows. This is the same
+          // action in the one place fullscreen cannot take away: the head, which sits above the picture (order 0) and
+          // is kept visible by the fullscreen rule. It is built here, hidden until fullscreen, and it calls
+          // `queueExitFullscreen()` -- the very door Escape uses -- so there is still one path out, not two.
+          const exitFullscreen = el('button','zvp-queue-exit-fullscreen','⤡');
+          exitFullscreen.type = 'button';
+          exitFullscreen.hidden = true;
+          exitFullscreen.setAttribute('data-zvp-action','exit-fullscreen');
+          exitFullscreen.addEventListener('click', () => { queueExitFullscreen(); });
+          head.append(titleEl, position, exitFullscreen);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
           // The stage must exist in the card before anything mounts into it: the player

@@ -253,6 +253,61 @@ test("VQ-6.16 (owner: 'Pełny ekran in the big picture does not work'): the card
   assert.match(bigBlock, /queueExitFullscreen/, "leaving the big view leaves fullscreen first (unchanged)");
 });
 
+test("16.13 (owner: 'cant exit the embeded full screen big picture with a button have to click esc key'): the exit control is in the head, always drawn, and uses the Escape door", () => {
+  // WHY. The card has a ⛶ (`.zvp-queue-fullscreen`) in `.zvp-queue-bigscale`, which is positioned `top: 1px; right: 3px`
+  // over the picture. In fullscreen the stage is `flex: 1 1 auto` inside a 100vh card, so it covers the whole column;
+  // the one control that would leave fullscreen is exactly the one fullscreen hides. The owner pressed Escape instead.
+  //
+  // The fix keeps ONE exit path and moves its button out of the picture's column: the exit button lives in the head,
+  // which is a sibling of the stage (order 0) and is kept visible by the fullscreen rule. These assertions are the
+  // three ways that can rot: the button disappears from the head, the head gets hidden in fullscreen, or the button
+  // grows a second exit path that drifts from Escape's.
+  const build = slice("          const head = el('div','zvp-card-head');", "          // The slot: one stage per renderer");
+  assert.match(build, /zvp-queue-exit-fullscreen/, "the exit control is built into the head");
+  assert.match(build, /head\.append\([^)]*exitFullscreen\)/, "and it is appended to the head, not the stage");
+  assert.match(build, /exitFullscreen\.addEventListener\('click',[^;]*queueExitFullscreen\(\)/,
+    "its click calls queueExitFullscreen() -- the same door the Escape key uses, not a second path");
+  assert.match(build, /exitFullscreen\.hidden = true/, "it is hidden until the card is in fullscreen");
+
+  // The head must survive fullscreen, or the control is unreachable again -- that is the whole bug.
+  const headRule = css.match(/#zentral-video-watch-queue\[data-enlarged-fullscreen\]\s+\.zvp-card-head\s*\{([^}]*)\}/);
+  assert.ok(headRule, "the fullscreen state keeps the head on screen");
+  assert.doesNotMatch(headRule[1], /display:\s*none/, "and does not hide it");
+  assert.doesNotMatch(css, /\[data-enlarged-fullscreen\][^{]*\.zvp-card-head[^{]*\{[^}]*display:\s*none/,
+    "no later fullscreen rule hides the head");
+  // Hittable at full strength: an exit that only appears on hover is the complaint restated.
+  const buttonRule = css.match(/#zentral-video-watch-queue \.zvp-queue-exit-fullscreen\s*\{([^}]*)\}/);
+  assert.ok(buttonRule, "the exit control has its own rule");
+  assert.doesNotMatch(buttonRule[1], /opacity:\s*0(?![.\d])/, "it is not invisible until hover");
+  const size = buttonRule[1].match(/width:\s*(\d+)px/);
+  assert.ok(size && Number(size[1]) >= 20, "a finger-sized target, not a 11 px glyph: " + (size && size[1]));
+
+  // One state machine: the head control's visibility, title and aria-pressed come from the card's own attribute, and
+  // the sync writes nothing when nothing changed (the card's own no-op rule, §16.1/16.2).
+  const sync = slice("        function syncQueueFullscreenState() {", "        function syncQueueFullscreenButton(button) {");
+  assert.match(sync, /queueFullscreenFrom\(\)/, "its state is read from the one attribute, not a local flag");
+  assert.match(sync, /querySelector\?\.\('\.zvp-queue-exit-fullscreen'\)/, "it finds the head control by class");
+  assert.doesNotMatch(sync, /setInterval|requestAnimationFrame|addEventListener/,
+    "it is a state read, not another listener or a clock");
+
+  // And it is driven from ONE place: the state machine, not each call site. This is the difference between a button
+  // that follows the state and a button that follows the doors someone remembered to wire. `queueFullscreen()` is where
+  // the ⛶, `f`, Escape, the head's own button and leaving the big view all end up, so the sync is called there, once,
+  // and only when the call actually changed something.
+  const machine = slice("        function queueFullscreen(on) {", "        function queueExitFullscreen() {");
+  assert.match(machine, /queueFullscreenSwitch\(on\)/, "the state machine does the switching");
+  assert.match(machine, /if \(changed\)[^\n]*syncQueueFullscreenState\(\)/,
+    "and the head control is refreshed exactly when the state changed -- once, in one place");
+  // The key handler must NOT carry a second copy of that wiring: Escape and `f` already go through the machine.
+  const onKeyStart = file.indexOf("          const onKey = (event) => {");
+  assert.ok(onKeyStart > 0, "the key handler exists");
+  const onKey = file.slice(onKeyStart, file.indexOf("\n          };", onKeyStart) + 1);
+  assert.doesNotMatch(onKey, /syncQueueFullscreenState\(\)/,
+    "the key handler needs no per-door sync: it calls queueExitFullscreen()/queueFullscreen() like every other door");
+  assert.match(onKey, /queueExitFullscreen\(\)/, "Escape leaves fullscreen through the same door as the button");
+  assert.match(onKey, /queueFullscreen\(!queueFullscreenFrom\(\)\)/, "and so does `f`");
+});
+
 (async () => {
   let passed = 0;
   for (const [name, fn] of tests) { await fn(); passed += 1; console.log("ok -", name); }

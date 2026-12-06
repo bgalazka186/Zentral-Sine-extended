@@ -3071,7 +3071,7 @@ being zoomed (and the answer is to stop re-fitting during the transition rather 
 
 ---
 
-### 16.13 There is no button to leave the embedded big picture's fullscreen (owner report, 2026-12-06)
+### 16.13 There is no button to leave the embedded big picture's fullscreen (owner report, 2026-12-06) — DONE
 
 **The owner's words:** *"cant exit the embeded full screen big picture with a button have to click esc key"*.
 
@@ -3097,6 +3097,21 @@ machinery (`queueBigDrag`) and must not re-enter fullscreen when pressed twice.
 **Test that will settle it:** `tests/video-queue-fullscreen.test.cjs` already exists — extend it to assert that in the
 fullscreen state the exit control is (a) present, (b) not inside a subtree the fullscreen rule hides, and (c) its click
 calls the same `queueFullscreen(false)` door the Escape key uses (one path, not two).
+
+**16.13 is done (this run).** The diagnosis held with one correction worth writing down: the ⛶ is not *hidden* in
+fullscreen — the rule hides only `.zvp-queue-grip`/`.zvp-queue-mover` — it is **covered**, because the stage is
+`flex: 1 1 auto` inside a `100vh` card and `.zvp-queue-bigscale` is positioned over the picture's top-right corner. So
+the fix is not "unhide a button", it is "put the exit control somewhere fullscreen cannot reach": the card head, a
+sibling of the stage (`order: 0`, so the picture's flex growth cannot cover it), and the fullscreen rule now keeps that
+head on screen as a quiet 6 px overlay line with one 22 px `⤡` at full strength — not hover-only, which would restate
+the complaint. `queueExitFullscreen()` is the click, i.e. the identical door Escape uses, so there is still one exit
+path; a new `syncQueueFullscreenState()` reads `queueFullscreenFrom()` (no local flag), writes only on change (§16.1's
+rule), and is called from every door that switches the state: the ⛶, `f`, Escape, and leaving the big view.
+`tests/video-queue-fullscreen.test.cjs` is **9 passes** (the 8 that were there plus the new case) and red against the
+old source with *"the exit control is built into the head"*. One existing assertion did its job mid-change: the
+"leaving the big view leaves fullscreen first" order check failed when the new sync call was first inlined onto the same
+line as `queueExitFullscreen()`, because it anchors on the literal one-line `if (!big) { … }` — the call moved to its
+own line, so the order is unchanged and the assertion passes again without being loosened.
 
 ---
 
