@@ -144,6 +144,12 @@ stacking two undos over one array. Removing an entry **above** the playing one m
 entry keeps playing. Removing the playing entry **stops its player** and the next entry appears as a poster — a delete is
 never a play. Removing the last remaining entry leaves an empty queue with no phantom index.
 
+**Finding a title.** Above twelve entries the list opens a filter field. It matches anywhere in the title, ignoring case,
+and **folds the accents** — "zazolc" finds "Zażółć", because a Polish title typed without diacritics is what a phone
+keyboard produces. It is a view like the hide-watched toggle, and the two compose: the queue itself is never reordered,
+never renumbered, and nothing starts or stops playing because of what you typed. Escape clears the field rather than
+closing the queue.
+
 **Bulk marks.** **✗** clears every ✓ in one press (it hides itself when there is nothing marked, and it says how many it
 cleared). **◎ / ◉** is a view filter: on, it hides the rows that carry a ✓ — but never the entry that is playing — and
 its title says how many it is hiding. The filter never renumbers, reorders or drops entries: it hides rows, so `4.` stays

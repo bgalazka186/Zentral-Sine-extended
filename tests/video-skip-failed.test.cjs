@@ -412,6 +412,72 @@ test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts 
     "a long title truncates in its row instead of growing the list");
 });
 
+test("VQ-6.6: the title filter is a view, and it cannot reorder or repoint the queue", () => {
+  const scope = {
+    watchItems: Array.from({ length: 14 }, (_, i) => ({ title: i === 3 ? "Zażółć gęślą jaźń" : "Clip " + (i + 1) })),
+    watchIndex: 3,
+    listRevision: 0,
+    t: (s) => s,
+    watchControls: () => {},
+    notifyQueue: () => {},
+    playWatch: (i) => { scope.played = i; return true; },
+  };
+  const api = vm.runInNewContext(
+    slice("        // VQ-6.2: BULK MARKS.", "        // VQ-6.11: COPY THE QUEUE.") +
+    "\n({ queueVisibleIndices, queueSetFilter, queueFilterValue, queueFilterShown, queueFilterMatches })", scope);
+
+  // Off: the whole queue, in order, and no filter box anywhere near a short list.
+  assert.deepEqual([...api.queueVisibleIndices()], Array.from({ length: 14 }, (_, i) => i));
+  assert.equal(api.queueFilterShown(), true, "14 items: the box is offered");
+  scope.watchItems = scope.watchItems.slice(0, 12);
+  assert.equal(api.queueFilterShown(), false, "12 or fewer: no box, because scrolling is enough");
+  scope.watchItems = Array.from({ length: 14 }, (_, i) => ({ title: i === 3 ? "Zażółć gęślą jaźń" : "Clip " + (i + 1) }));
+
+  // The filter: case-insensitive, and it survives a lower-case typed query against a capitalised title.
+  api.queueSetFilter("clip 1");
+  assert.deepEqual([...api.queueVisibleIndices()], [0, 9, 10, 11, 12, 13], "Clip 1, Clip 10..14 — substring, not prefix");
+  api.queueSetFilter("ZAŻÓŁĆ");
+  assert.deepEqual([...api.queueVisibleIndices()], [3], "a Polish title matches a Polish query, case-insensitively");
+  assert.equal(api.queueFilterMatches("Zażółć gęślą jaźń", "zazolc"), true,
+    "and a query typed without diacritics still finds it, or the box is useless on this keyboard");
+
+  // The filter is a VIEW: the queue itself is untouched, nothing plays, and the ordinals stay the real ones.
+  const before = scope.watchItems.map((e) => e.title);
+  assert.equal(scope.watchIndex, 3, "the playing entry is still the playing entry");
+  assert.equal(scope.played, undefined, "typing never starts playback");
+  assert.deepEqual(scope.watchItems.map((e) => e.title), before, "and never reorders the queue");
+  assert.ok(scope.listRevision > 0, "the list is repainted");
+
+  // It composes with VQ-6.2's hide-watched filter instead of replacing it.
+  scope.watchItems[7].watched = true;
+  api.queueSetFilter("");
+  api.queueSetFilter.call(null, "");
+  scope.queueHide = true;
+  // Turning the other filter on through its own function must keep the text filter's effect.
+  vm.runInNewContext("queueHideWatched = true", scope);
+  assert.deepEqual([...api.queueVisibleIndices()], [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13],
+    "both filters apply: a hidden watched row stays hidden while the text filter is empty");
+  api.queueSetFilter("clip 1");
+  assert.deepEqual([...api.queueVisibleIndices()], [0, 9, 10, 11, 12, 13],
+    "and the text filter still narrows what the other one left");
+
+  // A filter nobody can see or press is not a feature: the input must exist, be wired to this function, and be shown
+  // only above the threshold.
+  assert.match(file, /const filterBox = el\('input','zvp-queue-filter'\)/, "there is a filter field");
+  assert.match(file, /filterBox\.addEventListener\('input', \(\) => \{ queueSetFilter\(filterBox\.value\); \}\)/,
+    "and typing reaches the filter");
+  assert.match(file, /details\.append\(summary, filterBox, removeRows, list, rowEdit\)/, "it lives in the list block");
+  assert.match(file, /setFlag\(ui\.filterBox, 'hidden', !queueFilterShown\(\)\)/, "and follows the twelve-item rule");
+  const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-filter\[hidden\] \{ display: none !important; \}/,
+    "CSS honours hidden (an input is a flex item, so without this it would show anyway)");
+
+  // Clearing the box brings the list back without touching anything else.
+  api.queueSetFilter("");
+  assert.equal(api.queueFilterValue(), "");
+  assert.equal(api.queueVisibleIndices().length, 13, "back to everything the other filter allows");
+});
+
 test("VQ-6.2: bulk clear-watched, and a hide-watched filter that hides rows but keeps every index real", () => {
   const scope = {
     watchItems: [

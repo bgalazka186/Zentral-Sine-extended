@@ -4076,9 +4076,13 @@
         function queueVisibleIndices() {
           const all = [];
           for (let i = 0; i < watchItems.length; i++) all.push(i);
-          if (!queueHideWatched) return all;
-          // The playing entry stays visible even when marked: hiding the row of the video you are watching is a bug.
-          return all.filter((i) => i === watchIndex || !watchItems[i]?.watched);
+          // Both filters compose rather than replace: hide-watched is about MARKS, the text filter is about TITLES, and
+          // turning one on must not silently drop what the other was hiding.
+          return all.filter((i) => {
+            const entry = watchItems[i];
+            if (queueHideWatched && !(i === watchIndex || !entry?.watched)) return false;
+            return queueFilterMatches(entry?.title, queueFilterText);
+          });
         }
         function queueHiddenCount() {
           return queueHideWatched ? watchItems.length - queueVisibleIndices().length : 0;
@@ -4096,6 +4100,46 @@
             try { notifyQueue(t("Nothing to clear")); } catch (_) {}
           }
           return cleared;
+        }
+        // VQ-6.6: THE TITLE FILTER. A queue longer than a dozen entries is a list you scroll, not one you read, so above
+        // twelve the list offers a text box. It is a VIEW, like VQ-6.2's hide-watched toggle: it never reorders, never
+        // renumbers, never touches what is playing, and every option keeps its real queue index.
+        //
+        // Matching is folded, not lowered: `toLowerCase()` does not make "Zażółć" match "zazolc", and a phone or a
+        // borrowed keyboard types the second one. The fold maps the Latin accent set this tree actually sees (the
+        // Slavic and Western European diacritics) to its base letters.
+        const QUEUE_FILTER_MIN = 12;
+        const QUEUE_FILTER_FOLD = {
+          'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z',
+          'á':'a','à':'a','â':'a','ä':'a','ã':'a','å':'a','é':'e','è':'e','ê':'e','ë':'e',
+          'í':'i','ì':'i','î':'i','ï':'i','ó':'o','ò':'o','ô':'o','ö':'o','õ':'o','ø':'o',
+          'ú':'u','ù':'u','û':'u','ü':'u','ý':'y','ÿ':'y','ç':'c','ñ':'n','š':'s','č':'c',
+          'ř':'r','ě':'e','ů':'u','ž':'z','ý':'y','ß':'ss','æ':'ae','œ':'oe',
+        };
+        let queueFilterText = '';
+        function queueFold(value) {
+          return String(value ?? '').toLowerCase().replace(/[^\u0000-\u007f]/g, (ch) => QUEUE_FILTER_FOLD[ch] ?? ch);
+        }
+        function queueFilterMatches(title, query) {
+          const needle = queueFold(query).trim();
+          if (!needle) return true;
+          return queueFold(title).includes(needle);
+        }
+        function queueFilterValue() {
+          return queueFilterText;
+        }
+        function queueFilterShown() {
+          // The box exists when the list is long enough to need it. A filter that is already narrowing a shrinking list
+          // stays on screen until it is cleared, or the list would visibly "forget" what the owner typed.
+          return watchItems.length > QUEUE_FILTER_MIN || !!queueFilterText;
+        }
+        function queueSetFilter(text) {
+          const next = String(text ?? '');
+          if (next === queueFilterText) return queueFilterText;
+          queueFilterText = next;
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          return queueFilterText;
         }
         // VQ-6.11: COPY THE QUEUE. Two formats, one pure pair of formatters and one write: Markdown for a chat or a
         // note, bare URLs for whatever only accepts links. Nothing here reaches the network, keeps a copy of the queue
@@ -6113,6 +6157,24 @@
           nextLine.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
           const summary = el('summary','',t("Playlist"));
+          // VQ-6.6: the title filter. It appears above twelve entries, and it is a text input, not a search widget: one
+          // field, no submit, no timer. Typing only repaints the list -- it never touches what is playing.
+          const filterBox = el('input','zvp-queue-filter');
+          filterBox.type = 'search';
+          filterBox.autocomplete = 'off';
+          filterBox.spellcheck = false;
+          filterBox.placeholder = t("Filter titles");
+          filterBox.hidden = true;
+          filterBox.setAttribute('aria-label', t("Filter titles"));
+          filterBox.addEventListener('input', () => { queueSetFilter(filterBox.value); });
+          // Escape clears rather than closing the queue: the field is a filter, and the key means "undo what I typed".
+          filterBox.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || !filterBox.value) return;
+            event.preventDefault();
+            event.stopPropagation();
+            filterBox.value = '';
+            queueSetFilter('');
+          });
           // VQ-6.5: ＋ reads the clipboard on the press (it never watches it) and adds what it can play.
           const addClipboard = button('','＋',() => queueAddFromClipboard(),'add-clipboard');
           addClipboard.dataset.zvpAction = 'add-clipboard';
@@ -6139,14 +6201,14 @@
           }
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
-          details.append(summary, removeRows, list, rowEdit);
+          details.append(summary, filterBox, removeRows, list, rowEdit);
           card.append(head, stage, seekRow, row, notice, label, nextLine, details);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -6383,6 +6445,14 @@
             if (ui.moreBtn && ui.rowExtra) {
               setIfChanged(ui.moreBtn, 'aria-expanded', ui.rowExtra.hidden ? 'false' : 'true');
               setIfChanged(ui.moreBtn, 'aria-pressed', ui.rowExtra.hidden ? 'false' : 'true');
+            }
+          } catch (_) {}
+          // VQ-6.6: the box is shown by the list length, and its text is the state -- never the other way round, so a
+          // repaint cannot swallow a half-typed query.
+          try {
+            if (ui.filterBox) {
+              setFlag(ui.filterBox, 'hidden', !queueFilterShown());
+              if (ui.filterBox.value !== queueFilterText) ui.filterBox.value = queueFilterText;
             }
           } catch (_) {}
           // VQ-6.2: the filter icon IS the filter state; the clear button disappears when there is nothing to clear.

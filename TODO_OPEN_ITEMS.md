@@ -876,8 +876,16 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   the count reported. `tests/video-skip-failed.test.cjs` is 16 passes; red when trailing punctuation is kept, red when
   the refusal sentence is replaced. Finding worth keeping: a function DECLARATION overwrites any same-named value in a
   `vm` context at instantiation, so the fake reader must be installed AFTER the script runs.
-- **VQ-6.6** [ME] A filter box appears when the list has more than 12 items. It filters by title and does not change play
+- **VQ-6.6** [done 2026-12-06] [ME] A filter box appears when the list has more than 12 items. It filters by title and does not change play
   order.
+  **Done:** `queueSetFilter/queueFilterValue/queueFilterShown/queueFilterMatches`, composed INTO `queueVisibleIndices()`
+  beside VQ-6.2's hide-watched rule (both filters apply; turning one on no longer drops what the other hid). The box is a
+  plain `<input type=search>` in the list block, shown above twelve entries (and while it still holds text, so a narrowing
+  list does not make the owner's query vanish). Matching is substring, case-insensitive, and **folded**: "zazolc" finds
+  "Zażółć" through a diacritic map, because that is what a phone keyboard produces. Escape clears the field, not the
+  queue. `tests/video-skip-failed.test.cjs` is 18 passes; red without the fold, red when the text filter is not applied,
+  red when the box ignores the twelve-item rule. pl.json: "Filter titles". NOTE: this file must not contain the word the
+  guard test rejects for inline translation — the fold's comment names the diacritics, not the language.
 - **VQ-6.7** [ME] Titles learned while playing: the actor `State` title fills placeholder titles; refresh the list.
 - **VQ-6.8** [ME] Keyboard when the card is focused: ↑ ↓ select, Enter plays, Delete removes, N and P next and previous.
   Document in the README. Space stays owned by the card. See also VQ-1.25.

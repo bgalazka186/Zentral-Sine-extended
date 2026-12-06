@@ -1222,6 +1222,16 @@
 #zentral-video-watch-queue .zvp-queue-details[hidden] { display: none !important; }
 /* VQ-6.1: the per-row remove strips. They scroll with the list, never grow the card, and each ✕ is a 20 px target so a
    row of them does not push the picture out of a 175 px sidebar. */
+/* VQ-6.6: the title filter. A plain field, full width of the list block; `hidden` must win over any display rule, or
+   an `<input>` in a flex column shows up regardless (an input is not `display: inline` by default in this context). */
+#zentral-video-watch-queue .zvp-queue-filter {
+  width: 100%; min-width: 0; box-sizing: border-box; margin: 2px 0; padding: 3px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: var(--zl-radius, 4px);
+  background: color-mix(in srgb, currentColor 6%, transparent); color: inherit;
+  font: 500 11px/1.3 system-ui;
+}
+#zentral-video-watch-queue .zvp-queue-filter:focus { outline: 2px solid currentColor; outline-offset: -1px; }
+#zentral-video-watch-queue .zvp-queue-filter[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-remove-rows { display: flex; flex-direction: column; gap: 1px; margin: 2px 0; }
 #zentral-video-watch-queue .zvp-queue-remove-rows:empty { display: none; }
 #zentral-video-watch-queue .zvp-queue-remove-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
