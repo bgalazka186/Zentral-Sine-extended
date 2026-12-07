@@ -3,7 +3,7 @@
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
 const root = process.env.VQ106_ROOT || path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'tools/console/video-stress.js'), 'utf8');
-const code = source.slice(source.indexOf('(async () => {')).replace('const scenarios = [];', `const scenarios = [{name:'exercise',run:async()=>{
+const code = source.slice(source.indexOf('(async () => {')).replace('const scenarios = parserScenarios();', `const scenarios = [{name:'exercise',run:async()=>{
   const timer = __browser.setTimeout(() => {}, 100); __browser.clearTimeout(timer);
   __browser.setInterval(() => {}, 100); const fired = __browser.setTimeout(function(v) { __seen(this.marker, v); }, 1, 7); __fire(fired); __mutate(); return {state:'pass'}; }}];`);
 (async () => {
@@ -28,7 +28,7 @@ const code = source.slice(source.indexOf('(async () => {')).replace('const scena
   assert.ok(listeners.every(x=>x.disconnected), 'observers disconnect');
   assert.match(report, /window-timer-coverage-since-install/);
   const external = () => 88; context.__external = external;
-  const conflict = source.slice(source.indexOf('(async () => {')).replace('const scenarios = [];', `const scenarios = [{name:'replace',run:async()=>{__browser.setTimeout=__external;return {state:'pass'};}}];`);
+  const conflict = source.slice(source.indexOf('(async () => {')).replace('const scenarios = parserScenarios();', `const scenarios = [{name:'replace',run:async()=>{__browser.setTimeout=__external;return {state:'pass'};}}];`);
   await vm.runInNewContext(conflict, context);
   assert.equal(browser.setTimeout, external, 'cleanup does not overwrite a later timer wrapper');
   assert.match(copies[1], /window-timer-restore-conflict/);

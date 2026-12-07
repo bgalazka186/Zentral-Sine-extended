@@ -10,7 +10,7 @@ async function run(scenarios, clipboard = true) {
   const services = { appinfo: { version: '42.1', OS: 'Linux' }, wm: { getMostRecentWindow: () => w, getEnumerator: () => { let n = 2; return { hasMoreElements: () => n > 0, getNext: () => { n--; return {}; } }; } } };
   const context = { window: {}, Services: services, console: { log: x => prints.push(String(x)) }, setTimeout, clearTimeout, Date, Promise,
     Cc: clipboard ? { '@mozilla.org/widget/clipboardhelper;1': { getService: () => ({ copyString: text => copies.push(text) }) } } : {}, Ci: { nsIClipboardHelper: {} }, __pasteLog: { restore() {} } };
-  await vm.runInNewContext(code.replace('const scenarios = [];', `const scenarios = ${scenarios};`), context);
+  await vm.runInNewContext(code.replace('const scenarios = parserScenarios();', `const scenarios = ${scenarios};`), context);
   return { prints, copies };
 }
 (async () => {
@@ -33,7 +33,7 @@ async function run(scenarios, clipboard = true) {
   const copies = [], base = { log() {}, warn() {}, error() {}, info() {} }, original = base.log;
   const ctx = vm.createContext({ window: {}, console: base, Date, Promise, setTimeout, clearTimeout,
     Cc: { '@mozilla.org/widget/clipboardhelper;1': { getService: () => ({ copyString: x => copies.push(x) }) } }, Ci: { nsIClipboardHelper: {} } });
-  const full = src.replace('const scenarios = [];', `const scenarios = [{ name: 'wait', run: async api => { await api.wait(30); return { state: 'pass' }; } }];`)
+  const full = src.replace('const scenarios = parserScenarios();', `const scenarios = [{ name: 'wait', run: async api => { await api.wait(30); return { state: 'pass' }; } }];`)
     ;
   const first = vm.runInContext(full, ctx); assert.match(await vm.runInContext(full, ctx), /already running/); await first;
   await new Promise(resolve => setTimeout(resolve, 15));

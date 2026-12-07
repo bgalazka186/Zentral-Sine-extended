@@ -3,7 +3,7 @@
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
 const root = process.env.VQ105_ROOT || path.resolve(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'tools/console/video-stress.js'), 'utf8');
-const code = src.slice(src.indexOf('(async () => {')).replace('const scenarios = [];', `const scenarios = [{ name: 'emit', run: async () => {
+const code = src.slice(src.indexOf('(async () => {')).replace('const scenarios = parserScenarios();', `const scenarios = [{ name: 'emit', run: async () => {
   __emit({ sourceName: 'file:///private/zentral/additional/video/test.js', flags: 0, message: 'secret canary' });
   __emit({ sourceName: 'file:///private/zentral/additional/video/test.js', flags: 1, message: '[Zentral video] secret canary' });
   __emit({ sourceName: 'file:///private/other.js', flags: 0, message: 'outside canary' });

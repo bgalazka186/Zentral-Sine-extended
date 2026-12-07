@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const root = process.env.VQ104_ROOT || path.resolve(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'tools/console/video-stress.js'), 'utf8');
 const code = src.slice(src.indexOf('(async () => {')).replace('const PROCESS_SAMPLE_MS = 1000;', 'const PROCESS_SAMPLE_MS = 2;')
-  .replace('const scenarios = [];', "const scenarios = [{name:'example',run:async api=>{await api.wait(20);return {state:'pass'};}}];");
+  .replace('const scenarios = parserScenarios();', "const scenarios = [{name:'example',run:async api=>{await api.wait(20);return {state:'pass'};}}];");
 async function run(available = true, invalid = false) {
   let reads = 0, gc = 0; const output = [], copies = [];
   const context = { window: {}, console: { log: x => output.push(String(x)) }, Date, Promise, setTimeout, clearTimeout,

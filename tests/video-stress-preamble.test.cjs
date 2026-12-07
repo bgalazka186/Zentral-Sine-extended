@@ -8,7 +8,7 @@ const code = src.slice(src.indexOf('(async () => {'))
   .replace('const INTERACTION_WINDOW_MS = 25000;', 'const INTERACTION_WINDOW_MS = 25;')
   .replace('const INTERACTION_POLL_MS = 500;', 'const INTERACTION_POLL_MS = 2;')
   .replace('const ABORT_CHECK_MS = 250;', 'const ABORT_CHECK_MS = 2;')
-  .replace('const scenarios = [];', `const scenarios = [{name:'needs-tab',requiresActiveTab:true,run:async api=>{__calls.push(api.activeTab() === __tab);return {state:'pass'};}}];`);
+  .replace('const scenarios = parserScenarios();', `const scenarios = [{name:'needs-tab',requiresActiveTab:true,run:async api=>{__calls.push(api.activeTab() === __tab);return {state:'pass'};}}];`);
 async function run(kind) {
   const log = [], copies = [], calls = [], tab = {hasAttribute: name => name === 'soundplaying' && kind === 'sound'};
   const other = {}, video = {scannedItems:()=>kind === 'video' ? [{tab,paused:false,url:'https://private.test/',title:'private-title'}] : [{tab:other,paused:false}]};

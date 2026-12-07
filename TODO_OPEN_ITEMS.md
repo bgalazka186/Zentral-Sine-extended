@@ -1693,7 +1693,7 @@ Rules for the whole phase:
   guard (refuse to start twice), LIFO cleanup registry run in `finally` / on abort / on hard stop, watchdog timer, abort
   flag checked by every wait, scenario runner with per-scenario try/catch and timing. A scenario that throws is a FAIL
   with the error's class and message, and the run continues.
-  [done 2026-12-02] `tools/console/video-stress.js` supplies the skeleton, no scenarios yet. Its fake test covers the
+  [done 2026-12-02] `tools/console/video-stress.js` supplies the skeleton; parser scenarios were added later in VQ-10.8. Its fake test covers the
   guard, scenario isolation, wait abort, watchdog and bounded LIFO cleanup (including a hung cleanup). For privacy,
   arbitrary exception messages are withheld; only reviewed `stressReason` text is printed. A scenario must cooperate
   with `api.active()` and `api.wait()` after asynchronous work; JavaScript cannot forcibly cancel an arbitrary promise.
@@ -1710,7 +1710,7 @@ Rules for the whole phase:
   getter, copies directly and prints bounded chunks; unavailable metadata is `unknown`. The inlined prelude is passive
   so unrelated Browser Console text cannot overwrite the report. Scenario labels and reason codes must be authored
   constants, not page data. `video-stress-report` proves formatting, size, clipboard failure and overlapping pastes
-  in fakes only. No actual stress scenarios or Zen measurements exist yet.
+  in fakes only. No live stress scenarios or Zen measurements exist yet.
 - **VQ-10.3** [ME] Interaction preamble, ALL human steps up front, then "HANDS OFF". Print the numbered steps with a
   countdown, for example:
   `[stress] STEP 1 of 2 in 3... 2... 1... NOW: click a normal tab that is playing a YouTube video and leave it focused.
@@ -1759,6 +1759,11 @@ Rules for the whole phase:
   ports, credentials, http, long titles, unicode) and compare to expected reason codes. If the Notes pure functions are
   reachable (the test export object), also run the title round-trip with brackets and backslashes. Otherwise SKIP with
   the reason. See also VQ-1.1 to VQ-2.7.
+  [done 2026-12-02] Four feature-detected pure scenarios exercise the Video parser table and, when exposed, `watchEntry`
+  and Notes title round-trip. Missing functions produce named SKIPs; no test seam is installed or Notes monolith read by
+  the snippet. The shipped Video seam currently exposes the first two parser functions only when a seam existed before
+  module initialization; `watchEntry` is not exported. Tests use the real Video functions in a fake environment and a
+  fake Notes contract. No real Zen parser results or Notes behavior are claimed.
 - **VQ-10.9** [ME] Autoplay chain: start a 3-item queue through the public API with autoplay on. For each item record
   time to first media, whether a manual click was needed (the `autoplay` state from VQ-3.2), time from `ended` to the
   next item's first media, and the number of automatic advances. To avoid waiting for whole videos, seek to

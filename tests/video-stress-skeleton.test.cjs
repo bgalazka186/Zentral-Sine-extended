@@ -8,12 +8,12 @@ assert.match(source, /__zentralStressAbort/, 'abort instruction is present');
 const start = source.indexOf('(async () => {');
 assert.ok(start >= 0, 'one executable async IIFE');
 const code = source.slice(start);
-assert.match(code, /const scenarios = \[\];/, 'unimplemented scenarios are not invented');
+assert.match(code, /const scenarios = parserScenarios\(\);/, 'the only default scenarios are the parser checks');
 function world(scenarios, hardStop = 50) {
   const printed = [], order = [];
   const sandbox = { window: {}, console: { log: (...a) => printed.push(a.join(' ')) },
     setTimeout, clearTimeout, Date, Error, Promise, __pasteLog: { finish() {}, restore() {} }, __order: order };
-  const rewritten = code.replace('const scenarios = [];', `const scenarios = ${scenarios};`)
+  const rewritten = code.replace('const scenarios = parserScenarios();', `const scenarios = ${scenarios};`)
     .replace('const HARD_STOP_MS = 15 * 60 * 1000;', `const HARD_STOP_MS = ${hardStop};`)
     .replace('const ABORT_CHECK_MS = 250;', 'const ABORT_CHECK_MS = 5;')
     .replace('const CLEANUP_LIMIT_MS = 2000;', 'const CLEANUP_LIMIT_MS = 10;');

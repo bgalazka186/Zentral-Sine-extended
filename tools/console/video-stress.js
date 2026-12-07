@@ -523,11 +523,79 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       }
     } catch (_) { if (!stopReason) measurements.push('process-sensor-read-failed'); }
   };
+  // Pure parser fixtures only. They are never loaded or navigated, and only
+  // case numbers, not the fixture URLs or titles, enter the report.
+  const parserScenarios = () => {
+    const fixtures = [
+      ['https://www.youtube.com/embed/videoseries', null, 'bad-id'],
+      ['https://www.youtube.com/embed/live_stream', null, 'bad-id'],
+      ['https://www.youtube.com/watch?list=PLtest', null, 'bad-id'],
+      ['https://www.youtube.com/playlist?list=PLtest', null, 'playlist-url'],
+      ['https://music.youtube.com/watch?v=aaaaaaaaaaa', 'yt:aaaaaaaaaaa', null],
+      ['https://www.youtube.com/shorts/bbbbbbbbbbb', 'yt:bbbbbbbbbbb', null],
+      ['https://www.youtube.com/live/ccccccccccc', 'yt:ccccccccccc', null],
+      ['https://www.youtube.com/clip/UgSample', null, 'clip'],
+      ['https://clips.twitch.tv/SomeSlug_1', 'tw:clip:SomeSlug_1', null],
+      ['https://www.twitch.tv/somestreamer/clip/SomeSlug_1', 'tw:clip:SomeSlug_1', null],
+      ['https://www.twitch.tv/directory', null, 'reserved-path'],
+      ['https://www.youtube.com:8443/watch?v=aaaaaaaaaaa', null, 'not-https'],
+      ['https://user:pass@www.youtube.com/watch?v=aaaaaaaaaaa', null, 'not-https'],
+      ['http://www.youtube.com/watch?v=aaaaaaaaaaa', null, 'not-https'],
+      ['https://www.youtube.com/shorts/ąąąąąąąąąąą', null, 'bad-id'],
+      ['https://example.invalid/watch?v=aaaaaaaaaaa', null, 'unsupported-host'],
+    ];
+    const browser = () => { try { return Services.wm.getMostRecentWindow('navigator:browser'); } catch (_) { return null; } };
+    const seam = () => browser()?.__zentralVideoTestSeam;
+    return [
+      { name: 'parser-explain', run: async () => {
+        const fn = seam()?.explainEntry;
+        if (typeof fn !== 'function') return { state: 'skip', reason: 'missing-explain-entry' };
+        for (let i = 0; i < fixtures.length; i++) {
+          const [url, key, reason] = fixtures[i], result = fn({ url });
+          if (!result || result.ok !== (key !== null) || (key === null ? result.reason !== reason : result.key !== key))
+            return { state: 'fail', reason: 'case-' + (i + 1), severity: 5 };
+        }
+        return { state: 'pass', reason: 'table-passed' };
+      } },
+      { name: 'parser-key', run: async () => {
+        const fn = seam()?.canonicalMediaKey;
+        if (typeof fn !== 'function') return { state: 'skip', reason: 'missing-canonical-media-key' };
+        for (let i = 0; i < fixtures.length; i++) {
+          const [url, key] = fixtures[i];
+          if (fn(url) !== key) return { state: 'fail', reason: 'case-' + (i + 1), severity: 5 };
+        }
+        return { state: 'pass', reason: 'table-passed' };
+      } },
+      { name: 'parser-entry', run: async () => {
+        const fn = seam()?.watchEntry;
+        if (typeof fn !== 'function') return { state: 'skip', reason: 'missing-watch-entry' };
+        for (let i = 0; i < fixtures.length; i++) {
+          const [url, key] = fixtures[i], title = 'ą'.repeat(170), result = fn({ url, title });
+          if (key === null ? result != null : !result || result.title !== title.slice(0, 160))
+            return { state: 'fail', reason: 'case-' + (i + 1), severity: 5 };
+        }
+        return { state: 'pass', reason: 'table-passed' };
+      } },
+      { name: 'notes-title-roundtrip', run: async () => {
+        const core = browser()?.__zentralNotesTestSeam?.core;
+        if (typeof core?.playlistNoteBody !== 'function' || typeof core?.playlistNoteEntries !== 'function')
+          return { state: 'skip', reason: 'missing-notes-title-functions' };
+        const entries = [
+          { url: 'https://youtu.be/aaaaaaaaaaa', title: 'Foo [live] set' },
+          { url: 'https://youtu.be/bbbbbbbbbbb', title: 'a\\b' },
+        ];
+        const result = core.playlistNoteEntries(core.playlistNoteBody(entries, { title: 'test' }));
+        if (!Array.isArray(result) || result.length !== entries.length || result.some((x, i) => x.title !== entries[i].title))
+          return { state: 'fail', reason: 'title-roundtrip', severity: 5 };
+        return { state: 'pass', reason: 'roundtrip-passed' };
+      } },
+    ];
+  };
   // Each later scenario must register cleanup before performing any mutation.
   let accounting = null;
-  const scenarios = [];
+  const scenarios = parserScenarios();
   try {
-    console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
+    console.log('[stress] ' + MODE + ' · parser checks only; live scenarios not implemented');
     check();
     await interactionPreamble();
     if (!stopReason) {
