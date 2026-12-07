@@ -1818,6 +1818,9 @@ Rules for the whole phase:
   120 KB; a canary item title and a canary URL given to the fake queue never appear in the report; no unguarded pref
   write exists (static check); a missing feature gives SKIP with a name and never FAIL; the progress line is printed once
   per scenario.
+  [done 2026-12-02] The dedicated test exercises the current snippet in fake chrome, including a private fake queue
+  canary, missing features, abort/watchdog cleanup, re-entry, bounds and one progress line per scenario. The current
+  snippet writes no prefs. Future scenarios must extend the contract; fake results do not prove Gecko behavior.
 - **VQ-10.19** [ME] Docs: add the snippet to the "Console pastes" part of `additional/video/README.md` (what it does, the
   two interaction steps, how long it takes, what the numbers mean, how to abort, what to send back), and to `docs/` for
   the owner. State that the older `live-video-test.js` and `video-ab.js` remain.

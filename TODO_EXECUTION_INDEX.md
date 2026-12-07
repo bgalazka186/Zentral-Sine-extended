@@ -34,6 +34,8 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   calls `closeWatch()`, which clears the remembered queue pref, while `watchQueue.state()` does not expose the full queue
   for restoration. Do not run destructive matrix states against an owner's queue until a safe ownership and restoration
   strategy is established; raw whole-window timer counts are not evidence of queue timers.
+  Queue-dependent VQ-10.9–VQ-10.14 also wait where they require replacing, starting, closing or otherwise restoring an
+  owner's queue; resume independently when a safe isolated queue and restoration contract are proven.
 - **VQ-10.6 timer verdicts:** window-wide timer wrappers see only timers created after installation and include other
   browser features. They cannot establish which pending timers belong to the queue or count pre-existing timers; do not
   label those raw counts as queue leaks. Need a verified ownership/attribution method and real Zen measurements. Card
@@ -597,6 +599,12 @@ the queue, and starting a queue calls `closeWatch()` which clears the saved queu
 queue for safe restoration. Establish queue ownership and a tested safe restoration strategy before exercising the six
 states or issuing queue-timer verdicts; no owner data or playback has been touched.
 
+**[done 2026-12-02] VQ-10.18 — fake-only snippet contract test.** `video-stress-snippet` checks parsing, size, no chrome
+network/pref writes in the current snippet, LIFO cleanup after throw/abort/watchdog, re-entry refusal, report bounds,
+private fake queue canaries, named feature SKIPs and progress lines. It exercises the current feature set; future
+scenarios must extend this contract. FIFO cleanup in `/tmp` fails the named LIFO assertion. Existing runner, parser,
+report, sensors and clipboard tests are neighbors. No live Zen behavior is proved.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -681,7 +689,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 84 of 139 done, 55 open — 58 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 85 of 139 done, 54 open — 57 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
