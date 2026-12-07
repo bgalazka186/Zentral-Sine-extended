@@ -4335,6 +4335,12 @@
     ]
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_context_menu",
+    "label": "Show queue actions in page and link context menus",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_remember",
     "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
     "type": "checkbox",
