@@ -2610,6 +2610,12 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_copy_short_link",
+      "label": "Copy current-time YouTube links in short form",
+      "type": "checkbox",
+      "defaultValue": true
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.queue_remember",
       "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
       "type": "checkbox",
@@ -3103,6 +3109,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_autoplay_next": {
+      "category": "video-playback",
+      "section": "Playback & captions",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_copy_short_link": {
       "category": "video-playback",
       "section": "Playback & captions",
       "owner": "video"

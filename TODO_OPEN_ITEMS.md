@@ -1855,6 +1855,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   mark the task "dropped: not feasible" so nobody retries it. [OWNER-PASTE] diagnostic snippet that copies the result.
 - **VQ-11.4** [ME] Copy link at the current time: icon copies `https://youtu.be/<id>?t=<s>` or the Twitch VOD `?t=`
   form. Short or long form is a pref.
+  **[done 2026-12-02; proven by fake only]** ◷ in More copies a canonical YouTube or Twitch VOD link using the
+  last observed clock, without changing playback. A default-on setting chooses short YouTube URLs; Twitch uses its
+  VOD form. Unknown/unread clocks, live streams, ads and detected divergence refuse without overwriting clipboard.
+  Provider ad/divergence detection is best-effort. Owner: in Zen test the copy button on a known VOD after seeking,
+  then compare the copied timestamp with the displayed clock; do not share the link or title.
 - **VQ-11.5** [ME] Named lists and Watch later: "Watch later" is a special note whose list is the queue source; ＋ on the
   card or in the menu adds the current entry to it. "Play Watch later" starts it. Recently played (last 50, URL and title
   only, no positions) is opt-in, default off, with a clear button. Reuses the existing playlist-note format; no new

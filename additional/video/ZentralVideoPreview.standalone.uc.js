@@ -13400,6 +13400,30 @@ __zentralShim.register = function (def) {
           } catch (_) {}
           return ok ? count : 0;
         }
+        // VQ-11.4: construct only canonical VOD links; channel/clip and unknown clocks have no safe timestamp.
+        function queueCurrentTimeURL(raw, time, short) {
+          if (!Number.isFinite(time) || time < 0 || !Number.isSafeInteger(Math.floor(time))) return '';
+          const key = canonicalMediaKey(raw), seconds = Math.floor(time);
+          if (key?.startsWith('yt:')) {
+            const id = key.slice(3);
+            return short ? `https://youtu.be/${id}?t=${seconds}` :
+              `https://www.youtube.com/watch?v=${id}&t=${seconds}`;
+          }
+          if (key?.startsWith('tw:v:')) {
+            const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60);
+            return `https://www.twitch.tv/videos/${key.slice(5)}?t=${hours}h${minutes}m${seconds % 60}s`;
+          }
+          return '';
+        }
+        function queueCopyCurrentTime() {
+          let short = true;
+          try { short = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_copy_short_link', true); } catch (_) {}
+          const safeClock = watchBrowser && watchMedia && !watchState.live && !watchState.adShowing && !watchDiverged();
+          const url = safeClock ? queueCurrentTimeURL(watchItems[watchIndex]?.url, watchState.time, short) : '';
+          const ok = !!url && queueCopyToClipboard(url);
+          try { notifyQueue(ok ? t("Copied to the clipboard") : t("Could not copy the current time")); } catch (_) {}
+          return ok;
+        }
         // VQ-6.10: THE SLEEP TIMER. One one-shot timeout, never an interval, and never two at once: each change arms the
         // new deadline and cancels the old id first. `off -> item -> 15 -> 30 -> 60 -> off` is the whole control, because
         // five buttons on a 175 px sidebar would cost more room than the feature is worth. "item" means "stop when the
@@ -15927,7 +15951,7 @@ __zentralShim.register = function (def) {
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls'
+              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time'
                 ? rowExtra : rowMore).append(node);
             return node;
           };
@@ -15959,6 +15983,9 @@ __zentralShim.register = function (def) {
           copyUrls.dataset.zvpAction = 'copy-urls';
           copyUrls.title = t("Copy queue as URLs");
           copyUrls.setAttribute('aria-label', copyUrls.title);
+          const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
+          copyTime.title = t("Copy link at current time");
+          copyTime.setAttribute('aria-label', copyTime.title);
           // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
           // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
           const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');

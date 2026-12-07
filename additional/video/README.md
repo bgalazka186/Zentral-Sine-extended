@@ -55,6 +55,9 @@ Temporary enlarged preview is owned by `controllers/ZentralVideoEnlarge.js`; see
 The Playlist header estimates known total and remaining time. Durations are learned from the player as items play,
 without a network lookup; `partial (? N)` means N entries have no known duration. Live or ad observations are not used.
 Provider ad and navigation detection may miss changes, so these estimates are not guaranteed to identify every item.
+The ◷ control under More copies a YouTube or Twitch VOD link at the last observed playback time. The short YouTube
+link form is on by default and can be changed in Video settings. Live streams, ads, unread clocks and detected player
+divergence are refused; provider detection is best-effort. Copying never changes playback.
 
 Use **▶ Play YouTube group** on the external Tab Groups YouTube section header, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
 
