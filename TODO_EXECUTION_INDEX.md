@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-7.1 Notes link menu:** the Notes-specific link menu, block boundaries and selected-link semantics are in the
+  restricted Notes monolith. Video exposes queue add but cannot establish the menu's inputs or lifecycle. Resume with an
+  allowed public Notes integration contract or revised scope; do not invent an event or scan unrelated document content.
 - **VQ-5.3 live limit:** the existing preference promises to stop waiting for a stream that never starts, whereas this
   row also limits actively playing streams; silently repurposing saved nonzero values can interrupt playback. The actor's
   `live: true`/zero-duration shape is not recognized by `entryState`, and no-media polls do not reach failed-skip logic.

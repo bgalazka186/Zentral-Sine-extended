@@ -1647,6 +1647,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 
 - **VQ-7.1** [ME] Link menu in Notes: next to "Embed video" (`ZentralNotes.uc.js:20464`) add "Add to queue" and "Play
   next". A block with several links gets "Queue all links in this block".
+  [halted] The link menu, its selected-link semantics and block boundaries are in the restricted Notes monolith. Video's
+  queue-add API alone does not supply that integration contract. Resume with an allowed public contract or revised scope;
+  do not invent an event or scan unrelated note content.
 - **VQ-7.2** [ME] The note menu "Play embeds in Video" shows the count, and shows a disabled state with the reason when no
   entry can be played.
   [halted] The menu implementation and its disabled-state contract are in the restricted Notes monolith. Existing tests
