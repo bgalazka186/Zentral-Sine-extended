@@ -147,6 +147,11 @@ const scope = {
   setInterval: () => { throw new Error('the queue must not use a fixed interval'); },
 };
 const timers = { last: 0, map: new Map() };
+function finishAdvanceCountdown() {
+  const pending = [...timers.map.entries()].filter(([, timer]) => timer.ms === 3000);
+  assert.equal(pending.length, 1, 'one three-second advance countdown');
+  const [id, timer] = pending[0]; timers.map.delete(id); timer.fn();
+}
 const q = vm.runInNewContext(
   block + '\n({ watchQueue, watchControls, setCleanPicture, setAudioOnly, buildWatchCard })', scope);
 
@@ -447,9 +452,21 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
 
   // End of a middle item: the queue advances exactly once, even if State keeps saying ended.
   const indexAtEnd = q.watchQueue.state().index;
+  media.ended = true;
+  q.watchQueue.poll?.(); await drain();
+  const cancel = card().querySelector('.zvp-queue-cancel-advance');
+  assert.ok(cancel && !cancel.hidden, 'countdown exposes its cancel icon');
+  assert.equal([...timers.map.values()].filter(timer => timer.ms === 3000).length, 1);
+  cancel.click();
+  assert.equal([...timers.map.values()].filter(timer => timer.ms === 3000).length, 0, 'cancel removes the deadline');
+  assert.equal(q.watchQueue.state().index, indexAtEnd, 'cancel leaves the same entry');
+  media.ended = false;
+  q.watchQueue.startPlaying(indexAtEnd); await drain();
   const startsAtEnd = starts;
   media.ended = true;
   for (let i = 0; i < 4; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().index, indexAtEnd, 'the queue waits for the countdown');
+  finishAdvanceCountdown(); await drain();
   assert.equal(q.watchQueue.state().index, indexAtEnd + 1, 'the queue advances at the end');
   assert.equal(starts, startsAtEnd + 1, 'exactly one new player, not two');
   assert.equal(q.watchQueue.state().playing, true);
@@ -483,6 +500,8 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   media.duration = 300;
   media.currentTime = 299.6;      // the last frame, no `ended` flag
   for (let i = 0; i < 4; i += 1) { q.watchQueue.poll?.(); await drain(); }
+  assert.equal(q.watchQueue.state().index, indexNow, 'the paused-at-end video also waits');
+  finishAdvanceCountdown(); await drain();
   assert.equal(q.watchQueue.state().index, indexNow + 1, 'a video paused at its end advances');
   assert.equal(starts, startsBefore + 2, 'one player for the first item, one for the next');
   // Not at the end: a pause in the middle must never advance.

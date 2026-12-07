@@ -160,8 +160,9 @@ test("16.10: the wiring -- an advance states that it is one, and playWatch reads
   // VQ-1.23 changed the CALL, not the rule: the end-of-video advance must still be an automatic advance (so
   // `queueAdvancePending` marks the entry as auto-opened), but it now goes through `queueAdvanceChain`, which honours
   // `playWatch`'s answer instead of dropping it. Asserting the old literal would pin the bug this row fixes.
-  assert.match(ended, /queueAdvance(?:Chain|To)\(next\)/, "the end-of-video advance is an advance");
-  assert.match(ended, /queueAdvanceChain\b/, "and it goes through the chain that reacts to a failed open");
+  assert.match(ended, /queueAdvanceSchedule\(next\)/, "the end-of-video advance schedules its countdown");
+  const scheduled = slice("        function queueAdvanceSchedule(index) {", "        // An automatic advance:");
+  assert.match(scheduled, /queueAdvanceChain\(/, "after the countdown it goes through the chain that reacts to a failed open");
   assert.doesNotMatch(ended, /playWatch\(next\)/, "and no longer a bare playWatch");
   const skipStart = src.indexOf("        function maybeSkipFailed() {");
   assert.ok(skipStart > 0, "maybeSkipFailed exists");

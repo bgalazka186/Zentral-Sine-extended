@@ -120,6 +120,8 @@ test("VQ-1.23: a throwing open still leaves the depth counter at zero", () => {
 
 test("VQ-1.23: the end-of-video path uses the chain, not the call that dropped its answer", () => {
   const ended = source.slice(source.indexOf("if (media.ended === true && !watchEnded)"), source.indexOf("// Resume position: the queue owns the embed"));
-  assert.match(ended, /queueAdvanceChain\(/, "the ended branch goes through the chain");
+  assert.match(ended, /queueAdvanceSchedule\(next\)/, "the ended branch schedules the countdown");
+  const scheduled = functionBody("queueAdvanceSchedule");
+  assert.match(scheduled, /queueAdvanceChain\(/, "the countdown still goes through the failure chain");
   assert.ok(!/queueAdvanceTo\(next\)/.test(ended), "and not through the bare one-attempt call");
 });

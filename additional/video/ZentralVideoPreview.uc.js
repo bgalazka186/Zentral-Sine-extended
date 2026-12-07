@@ -4130,6 +4130,7 @@
             startSeconds: Number(item?.startSeconds) || startSecondsFrom(u.href) };
         }
         function unloadWatch() {
+          queueAdvanceCancel();
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (error) { watchFailed('unloadWatch: remove unmute gesture', error); }
           detachTransport();
@@ -4138,6 +4139,7 @@
           watchControls();
         }
         function closeWatch() {
+          queueAdvanceCancel();
           // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
           // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
           try { queueRememberClear(); } catch (_) {}
@@ -7166,7 +7168,7 @@
                 // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`. 16.10: through the
                 // advance chain, because nothing here was asked for by the owner -- VQ-1.23: and because its ANSWER is
                 // what decides whether the queue is still able to move.
-                queueAdvanceChain(next);
+                queueAdvanceSchedule(next);
               }
               // The notice IS the message the owner sees: `watchControls(text)` only sets the
               // poster line, which is hidden while a player is up.
@@ -7555,7 +7557,12 @@
             else if (queueRemovePending()) queueUndoRemove();
             else undoQueueStart();
           });
-          notice.append(noticeText, retry, openSite, resync, undo);
+          const cancelAdvance = el('button','zvp-queue-cancel-advance','✕');
+          cancelAdvance.type = 'button'; cancelAdvance.hidden = true;
+          cancelAdvance.title = t("Cancel next video");
+          cancelAdvance.setAttribute('aria-label', cancelAdvance.title);
+          cancelAdvance.addEventListener('click', () => queueAdvanceCancel());
+          notice.append(noticeText, retry, openSite, resync, undo, cancelAdvance);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -7615,7 +7622,7 @@
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
+            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
@@ -7932,7 +7939,10 @@
           const state = entryState();
           const stateText = entryStateNotice(state);
           // A provider navigation is a notice with one fix, not a silent queue edit.
-          const message = diverged ? t("Playing a different video") : (watchNotice || stateText || '');
+          const advanceRemaining = queueAdvanceRemaining();
+          const message = diverged ? t("Playing a different video") :
+            (advanceRemaining ? `${t("Next video in")} ${advanceRemaining} ${t("seconds")}` : (watchNotice || stateText || ''));
+          setFlag(ui.cancelAdvance, 'hidden', !advanceRemaining);
           if (text.textContent !== message) text.textContent = message;
           setFlag(ui.notice, 'hidden', !message);
           // Retry / open-site belong to a failure, not to a provider navigation and not to a video that is merely paused.
@@ -8122,6 +8132,7 @@
           return true;
         }
         function maybeSkipFailed() {
+          if (queueAdvanceTarget) return false; // The owner's countdown/cancel owns the next move.
           const state = entryState();
           // VQ-1.20: a PERMANENT class is not a slow embed. Waiting out `skip_failed_after` was written for "no media
           // YET"; the provider has already answered, and the answer will not change while this picture is open. So the
@@ -8205,6 +8216,41 @@
         const queueMutedStarts = new WeakSet();  // the entries whose own start had to be muted
         let queueUnmuteGesture = null;
         function queueMarkStarted(entry) { queueStartedEntry = entry || null; }
+        // One one-shot deadline; the existing clock paint supplies the countdown text.
+        let queueAdvanceTimer = null, queueAdvanceDeadline = 0, queueAdvanceTarget = null;
+        function queueAdvanceDelaySeconds() {
+          try { return Math.max(0, Math.min(10, Services.prefs.getIntPref('zen.workspace.zentral.video_preview.queue_advance_delay', 3))); }
+          catch (_) { return 3; }
+        }
+        function queueAdvanceRemaining() {
+          return queueAdvanceTarget ? Math.max(1, Math.ceil((queueAdvanceDeadline - Date.now()) / 1000)) : 0;
+        }
+        function queueAdvanceCancel() {
+          const pending = !!queueAdvanceTarget;
+          if (queueAdvanceTimer != null) clearTimeout(queueAdvanceTimer);
+          queueAdvanceTimer = null; queueAdvanceDeadline = 0; queueAdvanceTarget = null;
+          if (pending) watchControls();
+          return pending;
+        }
+        function queueAdvanceSchedule(index) {
+          queueAdvanceCancel();
+          const target = watchItems[index], origin = watchItems[watchIndex], browser = watchBrowser;
+          if (!target || !origin || !browser || !watchCard || disposed) return false;
+          const seconds = queueAdvanceDelaySeconds();
+          if (!seconds) { queueAdvanceChain(index); return true; }
+          const pending = queueAdvanceTarget = { target, origin, browser };
+          queueAdvanceDeadline = Date.now() + seconds * 1000;
+          queueAdvanceTimer = setTimeout(() => {
+            if (queueAdvanceTarget !== pending) return;
+            queueAdvanceTimer = null; queueAdvanceDeadline = 0; queueAdvanceTarget = null;
+            if (disposed || !watchCard || watchBrowser !== pending.browser || watchItems[watchIndex] !== pending.origin) return;
+            const next = watchItems.indexOf(pending.target);
+            if (next >= 0) queueAdvanceChain(next);
+            else watchControls();
+          }, seconds * 1000);
+          watchControls();
+          return true;
+        }
         // An automatic advance: the end of a video, a failed entry, a repeat. One wrapper, so "this was not asked for"
         // is stated where it is true instead of being inferred inside `playWatch()`.
         function queueAdvanceTo(index) {
@@ -8289,6 +8335,7 @@
         }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
+          queueAdvanceCancel();
           mount();
           if (!box?.parentNode) return false;
           if (!watchCard) {
@@ -8351,7 +8398,7 @@
             watchLease = window.ZentralMediaPlayer.open({
               host: watchCard.querySelector('.zvp-queue-stage') || watchCard,
               owner: 'queue', title: entry.title, src, startSeconds,
-              onRelease() { detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
+              onRelease() { queueAdvanceCancel(); detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
             // OW-158: tell the player its browser may be MOVED. The card is adopted into `#zentral-video-big-host` when Big

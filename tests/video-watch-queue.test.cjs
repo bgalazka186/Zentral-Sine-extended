@@ -34,7 +34,7 @@ const actor = { sendQuery(name, data = {}) {
 // One-shot: the embed reports "ended" for exactly one read, like a real document that then
 // navigates to the next entry.
 let endedOnce = false;
-const end = () => { endedOnce = true; q.poll(); };
+const end = () => { endedOnce = true; q.poll(); const i = timers.findIndex(timer => timer.ms === 3000); if (i >= 0) timers.splice(i, 1)[0].fn(); };
 const owner = {
   open(opts) {
     assert.ok(!active); starts++;
@@ -50,7 +50,7 @@ const q = vm.runInNewContext(src.slice(src.indexOf('        let sleepOffer = nul
   { disposed:false, t: text => text, window: { ZentralMediaPlayer: owner }, document, URL, enabled: () => true, mount() {}, Services: {}, box, ACTOR: 'ZentralVideoBridgeTest', Math: Object.assign(Object.create(Math), { random: () => 0 }),
     // VQ-1.22's shuffle offer arms a timer; the fake DOM has no clock, and the test only needs it to not throw. Timers are
     // collected so a future assertion can read them instead of waiting.
-    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; }, clearTimeout: () => {} });
+    setTimeout: (fn, ms) => { const timer = { fn, ms, unref() {} }; timers.push(timer); return timer; }, clearTimeout: timer => { const i = timers.indexOf(timer); if (i >= 0) timers.splice(i, 1); } });
 const items = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'].map((id,i) => ({ title: String(i), url: 'https://youtu.be/'+id }));
 // Poster first (owner decision): the list is live, nothing loads until the click.
 assert.equal(q.start(items), true);

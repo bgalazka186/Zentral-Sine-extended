@@ -30,6 +30,12 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **Fullscreen CPU report / VQ-3b.4:** await the three labelled `tools/console/fullscreen-cost.js` phases with audio-only
+  on and off; no cause or fix is inferred from the incomplete runs.
+- **VQ-4.10:** owner must choose always-create-and-hide strips or tolerate missing strips before changing layout;
+  the unrelated `closeWatch()` remembered-queue deletion is also unresolved and must not be silently changed.
+- **VQ-11.5:** named lists and Watch later require Notes persistence integration; the standing ban on reading the Notes
+  monolith prevents confirming that integration. Do not invent the Notes contract.
 - **AUD-11:** waiting for a playing-queue `tests/console/player-liveness-probe.js` paste before any liveness change.
 - **AUD-08:** waiting for `tests/console/video-idle-timer-probe.js`; the single scheduler remains open and discovery must
   not be removed without a proven silent-media wake path.
@@ -467,6 +473,16 @@ thing left in each.
 **VQ-11.5 — named lists and Watch later.** The biggest unlocker in Phase 11: VQ-12.8 (park video), VQ-11.13 (duplicate
 cleanup) and VQ-12.4 (watched marks that survive) all assume it exists.
 
+**[done 2026-12-02] VQ-3.6 — proven by fake only; live playback result pending.** End-of-item schedules one cancellable
+one-shot (default 3 s, clamped 0–10), while the existing poll updates the notice and the ✕ cancels it. Close, unload and
+new playback cancel; source/entry identity guards reject stale callbacks, and a failed-item skip cannot bypass a pending
+countdown. VQ-8.2 checks poll, sleep and countdown cleanup together; `video-one-slot` exercises the real cancel icon,
+countdown and advancing single player; `video-advance-countdown` tests expiry, cancellation, replacement and 0/10 bounds.
+Restoring direct end-to-chain in `/tmp` fails the named scheduling assertion. A new notice-button append contains only
+new UI controls, never a browser; the AUD-12 inventory was updated. VQ-3.7 (autoplay-next switch) remains open.
+**[WAITING FOR TEST RESULT]** In Zen play a queue VOD to its end, observe the three-second notice and ✕, cancel once,
+then repeat without cancel; report whether exactly one next item starts and playback remains audible.
+
 **VQ-3.6 → VQ-3.7 — the auto-advance countdown and its pref.** 3.6 is the countdown; 3.7 is the switch that turns it off,
 which by definition cannot be written first. (VQ-3.4 and VQ-3.5 are conditional on blocked autoplay still happening — **pastes
 first**, in the waiting section.)
@@ -569,7 +585,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 74 of 139 done, 65 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 75 of 139 done, 64 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

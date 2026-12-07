@@ -812,6 +812,13 @@
     "def": 0
   },
   {
+    "key": "zen.workspace.zentral.video_preview.queue_advance_delay",
+    "text": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
+    "min": 0,
+    "max": 10,
+    "def": 3
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.skip_failed_after",
     "text": "zen.workspace.zentral.video_preview.skip_failed_after_text",
     "min": 0,

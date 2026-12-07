@@ -175,6 +175,7 @@ test('VQ-1.20: a permanent class skips at once, a slow embed still waits, and bo
       entryStateFailed: (state) => String(state.kind).startsWith('failed:'),
       watchItems: [entry, { title: 'y' }],
       watchIndex: 0,
+      queueAdvanceTarget: null,           // no end countdown is pending in this provider-error scenario
       watchFailedSkipFor: entry,          // this entry's failure clock is already running
       watchFailedSkipAt: Date.now() - elapsedMs,
       markEntrySkipped: () => true,

@@ -44,7 +44,7 @@ function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, lengt
     watchPosterWarned: false,
     watchItems: items,
     watchIndex: index,
-    watchFailedSkipFor: null,
+    watchFailedSkipFor: null, queueAdvanceTarget: null,
 
     // A playing fixture must look like a playing video, or `entryState()` (correctly) calls it unreachable: no clock, no
     // duration and a read budget spent is exactly VQ-5.1's stalled case. The object, not a getter: the module assigns
@@ -111,6 +111,14 @@ test("VQ-5.2: before the delay has passed nothing happens, after it the next ent
   early.scope.advance(1001);
   assert.equal(early.api.maybeSkipFailed(), true, "past 5 s it moves");
   assert.equal(early.scope.played, 1, "to the next entry, through queueAdvanceTo -> playWatch: the same door the end path uses");
+});
+
+test("VQ-3.6: pending end countdown cannot be bypassed by failed-entry skip", () => {
+  const w = world({ pref: 1 });
+  w.scope.queueAdvanceTarget = { target: w.items[1] };
+  w.api.maybeSkipFailed(); w.scope.advance(2000);
+  assert.equal(w.api.maybeSkipFailed(), false, 'failure timer cannot jump during countdown');
+  assert.equal(w.scope.played, undefined, 'no automatic opening before countdown');
 });
 
 test("VQ-5.2: the skipped entry is marked ⚠ and is NOT watched", () => {

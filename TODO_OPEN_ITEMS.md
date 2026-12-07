@@ -1098,6 +1098,9 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   the owner asks.**
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
+  [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;
+  one one-shot plus the existing poll, cancelled on close/unload/new playback or ✕. Proven by fake only; real Gecko
+  playback and cancel need owner verification. See the execution index for stale callback and neighbor coverage.
 - **VQ-3.7** [ME] Pref `video.queue.autoplay_next`, default on. Off means the next item shows as a poster.
 - **VQ-3.8** [ME] Background window delay: `pollDelay()` returns 5000 ms when `document.hidden`. Return 1000 ms when
   `duration - time < 8` even if hidden, so the next item is not late. Still one read at a time. Test `pollDelay`.

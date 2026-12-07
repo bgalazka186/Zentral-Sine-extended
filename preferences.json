@@ -4283,6 +4283,13 @@
     "placeholder": "0"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
+    "label": "Delay before playing the next video (seconds; 0 = immediately) [0 to 10 s]",
+    "type": "string",
+    "defaultValue": "3",
+    "placeholder": "3"
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",
     "label": "Skip a video that cannot play after (seconds; 0 = never) [0 to 300 s]",
     "type": "string",

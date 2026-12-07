@@ -228,7 +228,7 @@ const __zentralShim = (function () {
       _observer: observer,
     };
   }
-  const numericItems = [{"key":"zen.workspace.zentral.video_preview.capture_width_px","text":"zen.workspace.zentral.video_preview.capture_width_px_text","min":80,"max":2560,"def":480},{"key":"zen.workspace.zentral.video_preview.capture_rate_tenths","text":"zen.workspace.zentral.video_preview.capture_rate_tenths_text","min":1,"max":600,"def":100},{"key":"zen.workspace.zentral.video_preview.scan_interval_ms","text":"zen.workspace.zentral.video_preview.scan_interval_ms_text","min":0,"max":480000,"def":5000},{"key":"zen.workspace.zentral.video_preview.canvas_stream_width_px","text":"zen.workspace.zentral.video_preview.canvas_stream_width_px_text","min":80,"max":2560,"def":640},{"key":"zen.workspace.zentral.video_preview.canvas_stream_fps","text":"zen.workspace.zentral.video_preview.canvas_stream_fps_text","min":1,"max":90,"def":30},{"key":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px","text":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text","min":6,"max":960,"def":64},{"key":"zen.workspace.zentral.video_preview.enlarged_width","text":"zen.workspace.zentral.video_preview.enlarged_width_text","min":320,"max":3840,"def":1280},{"key":"zen.workspace.zentral.video_preview.enlarged_height","text":"zen.workspace.zentral.video_preview.enlarged_height_text","min":320,"max":3840,"def":720},{"key":"zen.workspace.zentral.video_preview.caption_font_size","text":"zen.workspace.zentral.video_preview.caption_font_size_text","min":5,"max":300,"def":12},{"key":"zen.workspace.zentral.video_preview.caption_max_lines","text":"zen.workspace.zentral.video_preview.caption_max_lines_text","min":1,"max":24,"def":4},{"key":"zen.workspace.zentral.video_preview.caption_poll_ms","text":"zen.workspace.zentral.video_preview.caption_poll_ms_text","min":0,"max":60000,"def":750},{"key":"zen.workspace.zentral.video_preview.live_max_minutes","text":"zen.workspace.zentral.video_preview.live_max_minutes_text","min":0,"max":60,"def":0},{"key":"zen.workspace.zentral.video_preview.skip_failed_after","text":"zen.workspace.zentral.video_preview.skip_failed_after_text","min":0,"max":300,"def":0},{"key":"zen.workspace.zentral.video_preview.width_percent","text":"zen.workspace.zentral.video_preview.width_percent_text","min":10,"max":100,"def":100},{"key":"zen.workspace.zentral.video_preview.height_px","text":"zen.workspace.zentral.video_preview.height_px_text","min":0,"max":4000,"def":0},{"key":"zen.workspace.zentral.video_preview.radius_px","text":"zen.workspace.zentral.video_preview.radius_px_text","min":0,"max":424,"def":0},{"key":"zen.workspace.zentral.video_preview.button_size_px","text":"zen.workspace.zentral.video_preview.button_size_px_text","min":9,"max":432,"def":26},{"key":"zen.workspace.zentral.video_preview.button_radius_px","text":"zen.workspace.zentral.video_preview.button_radius_px_text","min":0,"max":412,"def":4},{"key":"zen.workspace.bgalazka.look.video_opacity","text":"zen.workspace.bgalazka.look.video_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_control_opacity","text":"zen.workspace.bgalazka.look.video_control_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_border","text":"zen.workspace.bgalazka.look.video_border_text","min":0,"max":12,"def":0},{"key":"zen.workspace.bgalazka.look.video_controls_gap","text":"zen.workspace.bgalazka.look.video_controls_gap_text","min":0,"max":400,"def":1},{"key":"zen.workspace.bgalazka.look.video_overlay_opacity","text":"zen.workspace.bgalazka.look.video_overlay_opacity_text","min":0,"max":100,"def":40},{"key":"zen.workspace.bgalazka.look.video_padding","text":"zen.workspace.bgalazka.look.video_padding_text","min":0,"max":60,"def":0},{"key":"zen.workspace.bgalazka.look.video_row_height","text":"zen.workspace.bgalazka.look.video_row_height_text","min":14,"max":80,"def":22}];
+  const numericItems = [{"key":"zen.workspace.zentral.video_preview.capture_width_px","text":"zen.workspace.zentral.video_preview.capture_width_px_text","min":80,"max":2560,"def":480},{"key":"zen.workspace.zentral.video_preview.capture_rate_tenths","text":"zen.workspace.zentral.video_preview.capture_rate_tenths_text","min":1,"max":600,"def":100},{"key":"zen.workspace.zentral.video_preview.scan_interval_ms","text":"zen.workspace.zentral.video_preview.scan_interval_ms_text","min":0,"max":480000,"def":5000},{"key":"zen.workspace.zentral.video_preview.canvas_stream_width_px","text":"zen.workspace.zentral.video_preview.canvas_stream_width_px_text","min":80,"max":2560,"def":640},{"key":"zen.workspace.zentral.video_preview.canvas_stream_fps","text":"zen.workspace.zentral.video_preview.canvas_stream_fps_text","min":1,"max":90,"def":30},{"key":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px","text":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text","min":6,"max":960,"def":64},{"key":"zen.workspace.zentral.video_preview.enlarged_width","text":"zen.workspace.zentral.video_preview.enlarged_width_text","min":320,"max":3840,"def":1280},{"key":"zen.workspace.zentral.video_preview.enlarged_height","text":"zen.workspace.zentral.video_preview.enlarged_height_text","min":320,"max":3840,"def":720},{"key":"zen.workspace.zentral.video_preview.caption_font_size","text":"zen.workspace.zentral.video_preview.caption_font_size_text","min":5,"max":300,"def":12},{"key":"zen.workspace.zentral.video_preview.caption_max_lines","text":"zen.workspace.zentral.video_preview.caption_max_lines_text","min":1,"max":24,"def":4},{"key":"zen.workspace.zentral.video_preview.caption_poll_ms","text":"zen.workspace.zentral.video_preview.caption_poll_ms_text","min":0,"max":60000,"def":750},{"key":"zen.workspace.zentral.video_preview.live_max_minutes","text":"zen.workspace.zentral.video_preview.live_max_minutes_text","min":0,"max":60,"def":0},{"key":"zen.workspace.zentral.video_preview.queue_advance_delay","text":"zen.workspace.zentral.video_preview.queue_advance_delay_text","min":0,"max":10,"def":3},{"key":"zen.workspace.zentral.video_preview.skip_failed_after","text":"zen.workspace.zentral.video_preview.skip_failed_after_text","min":0,"max":300,"def":0},{"key":"zen.workspace.zentral.video_preview.width_percent","text":"zen.workspace.zentral.video_preview.width_percent_text","min":10,"max":100,"def":100},{"key":"zen.workspace.zentral.video_preview.height_px","text":"zen.workspace.zentral.video_preview.height_px_text","min":0,"max":4000,"def":0},{"key":"zen.workspace.zentral.video_preview.radius_px","text":"zen.workspace.zentral.video_preview.radius_px_text","min":0,"max":424,"def":0},{"key":"zen.workspace.zentral.video_preview.button_size_px","text":"zen.workspace.zentral.video_preview.button_size_px_text","min":9,"max":432,"def":26},{"key":"zen.workspace.zentral.video_preview.button_radius_px","text":"zen.workspace.zentral.video_preview.button_radius_px_text","min":0,"max":412,"def":4},{"key":"zen.workspace.bgalazka.look.video_opacity","text":"zen.workspace.bgalazka.look.video_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_control_opacity","text":"zen.workspace.bgalazka.look.video_control_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_border","text":"zen.workspace.bgalazka.look.video_border_text","min":0,"max":12,"def":0},{"key":"zen.workspace.bgalazka.look.video_controls_gap","text":"zen.workspace.bgalazka.look.video_controls_gap_text","min":0,"max":400,"def":1},{"key":"zen.workspace.bgalazka.look.video_overlay_opacity","text":"zen.workspace.bgalazka.look.video_overlay_opacity_text","min":0,"max":100,"def":40},{"key":"zen.workspace.bgalazka.look.video_padding","text":"zen.workspace.bgalazka.look.video_padding_text","min":0,"max":60,"def":0},{"key":"zen.workspace.bgalazka.look.video_row_height","text":"zen.workspace.bgalazka.look.video_row_height_text","min":14,"max":80,"def":22}];
   function nativeSidebarElement() {
       const tabs = window.gBrowser?.tabContainer;
       const candidates = [
@@ -12604,6 +12604,7 @@ __zentralShim.register = function (def) {
             startSeconds: Number(item?.startSeconds) || startSecondsFrom(u.href) };
         }
         function unloadWatch() {
+          queueAdvanceCancel();
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (error) { watchFailed('unloadWatch: remove unmute gesture', error); }
           detachTransport();
@@ -12612,6 +12613,7 @@ __zentralShim.register = function (def) {
           watchControls();
         }
         function closeWatch() {
+          queueAdvanceCancel();
           // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
           // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
           try { queueRememberClear(); } catch (_) {}
@@ -15640,7 +15642,7 @@ __zentralShim.register = function (def) {
                 // `one` re-opens the same entry from its start; a wrap to 0 is the owner's `all`. 16.10: through the
                 // advance chain, because nothing here was asked for by the owner -- VQ-1.23: and because its ANSWER is
                 // what decides whether the queue is still able to move.
-                queueAdvanceChain(next);
+                queueAdvanceSchedule(next);
               }
               // The notice IS the message the owner sees: `watchControls(text)` only sets the
               // poster line, which is hidden while a player is up.
@@ -16029,7 +16031,12 @@ __zentralShim.register = function (def) {
             else if (queueRemovePending()) queueUndoRemove();
             else undoQueueStart();
           });
-          notice.append(noticeText, retry, openSite, resync, undo);
+          const cancelAdvance = el('button','zvp-queue-cancel-advance','✕');
+          cancelAdvance.type = 'button'; cancelAdvance.hidden = true;
+          cancelAdvance.title = t("Cancel next video");
+          cancelAdvance.setAttribute('aria-label', cancelAdvance.title);
+          cancelAdvance.addEventListener('click', () => queueAdvanceCancel());
+          notice.append(noticeText, retry, openSite, resync, undo, cancelAdvance);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -16089,7 +16096,7 @@ __zentralShim.register = function (def) {
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, list, details,
+            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
@@ -16406,7 +16413,10 @@ __zentralShim.register = function (def) {
           const state = entryState();
           const stateText = entryStateNotice(state);
           // A provider navigation is a notice with one fix, not a silent queue edit.
-          const message = diverged ? t("Playing a different video") : (watchNotice || stateText || '');
+          const advanceRemaining = queueAdvanceRemaining();
+          const message = diverged ? t("Playing a different video") :
+            (advanceRemaining ? `${t("Next video in")} ${advanceRemaining} ${t("seconds")}` : (watchNotice || stateText || ''));
+          setFlag(ui.cancelAdvance, 'hidden', !advanceRemaining);
           if (text.textContent !== message) text.textContent = message;
           setFlag(ui.notice, 'hidden', !message);
           // Retry / open-site belong to a failure, not to a provider navigation and not to a video that is merely paused.
@@ -16596,6 +16606,7 @@ __zentralShim.register = function (def) {
           return true;
         }
         function maybeSkipFailed() {
+          if (queueAdvanceTarget) return false; // The owner's countdown/cancel owns the next move.
           const state = entryState();
           // VQ-1.20: a PERMANENT class is not a slow embed. Waiting out `skip_failed_after` was written for "no media
           // YET"; the provider has already answered, and the answer will not change while this picture is open. So the
@@ -16679,6 +16690,41 @@ __zentralShim.register = function (def) {
         const queueMutedStarts = new WeakSet();  // the entries whose own start had to be muted
         let queueUnmuteGesture = null;
         function queueMarkStarted(entry) { queueStartedEntry = entry || null; }
+        // One one-shot deadline; the existing clock paint supplies the countdown text.
+        let queueAdvanceTimer = null, queueAdvanceDeadline = 0, queueAdvanceTarget = null;
+        function queueAdvanceDelaySeconds() {
+          try { return Math.max(0, Math.min(10, Services.prefs.getIntPref('zen.workspace.zentral.video_preview.queue_advance_delay', 3))); }
+          catch (_) { return 3; }
+        }
+        function queueAdvanceRemaining() {
+          return queueAdvanceTarget ? Math.max(1, Math.ceil((queueAdvanceDeadline - Date.now()) / 1000)) : 0;
+        }
+        function queueAdvanceCancel() {
+          const pending = !!queueAdvanceTarget;
+          if (queueAdvanceTimer != null) clearTimeout(queueAdvanceTimer);
+          queueAdvanceTimer = null; queueAdvanceDeadline = 0; queueAdvanceTarget = null;
+          if (pending) watchControls();
+          return pending;
+        }
+        function queueAdvanceSchedule(index) {
+          queueAdvanceCancel();
+          const target = watchItems[index], origin = watchItems[watchIndex], browser = watchBrowser;
+          if (!target || !origin || !browser || !watchCard || disposed) return false;
+          const seconds = queueAdvanceDelaySeconds();
+          if (!seconds) { queueAdvanceChain(index); return true; }
+          const pending = queueAdvanceTarget = { target, origin, browser };
+          queueAdvanceDeadline = Date.now() + seconds * 1000;
+          queueAdvanceTimer = setTimeout(() => {
+            if (queueAdvanceTarget !== pending) return;
+            queueAdvanceTimer = null; queueAdvanceDeadline = 0; queueAdvanceTarget = null;
+            if (disposed || !watchCard || watchBrowser !== pending.browser || watchItems[watchIndex] !== pending.origin) return;
+            const next = watchItems.indexOf(pending.target);
+            if (next >= 0) queueAdvanceChain(next);
+            else watchControls();
+          }, seconds * 1000);
+          watchControls();
+          return true;
+        }
         // An automatic advance: the end of a video, a failed entry, a repeat. One wrapper, so "this was not asked for"
         // is stated where it is true instead of being inferred inside `playWatch()`.
         function queueAdvanceTo(index) {
@@ -16763,6 +16809,7 @@ __zentralShim.register = function (def) {
         }
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
+          queueAdvanceCancel();
           mount();
           if (!box?.parentNode) return false;
           if (!watchCard) {
@@ -16825,7 +16872,7 @@ __zentralShim.register = function (def) {
             watchLease = window.ZentralMediaPlayer.open({
               host: watchCard.querySelector('.zvp-queue-stage') || watchCard,
               owner: 'queue', title: entry.title, src, startSeconds,
-              onRelease() { detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
+              onRelease() { queueAdvanceCancel(); detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
             // OW-158: tell the player its browser may be MOVED. The card is adopted into `#zentral-video-big-host` when Big
