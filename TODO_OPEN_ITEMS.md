@@ -1722,6 +1722,11 @@ Rules for the whole phase:
   Zen's whole tree total. Take samples at baseline, during each scenario and after. Use the median of 3 samples. Force a
   GC before every "after" memory sample (`Cu.forceGC()` or `windowUtils.garbageCollect()` if available). CPU % is
   computed from `cpuTime` deltas over the actual elapsed time.
+  [done 2026-12-02] The stress skeleton samples a recursive process tree at baseline, while each scenario runs, and
+  after; four reads provide three RSS/count/CPU-time samples and three elapsed-time CPU deltas. CPU is omitted if
+  process identities change or counters are missing; short scenarios report an incomplete sample rather than claiming
+  one. After samples attempt GC before each read and name unavailable GC. Tests prove the math and control flow with
+  fake process data only; actual Zen process fields and measurements await a live stress run.
 - **VQ-10.5** [ME] Console sensor: `Services.console.registerListener`. Count and classify (by message class, with no
   content text beyond the error type and file name inside the Zentral tree): every script error from a Zentral file,
   every `[Zentral video]` warning, and every unhandled promise rejection. Unregister in cleanup. Any script error from

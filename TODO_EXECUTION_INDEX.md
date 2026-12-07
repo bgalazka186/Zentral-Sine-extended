@@ -530,6 +530,14 @@ unrelated console text. `video-stress-report` exercises rank, fallback, size, me
 pastes; reversing severity in `/tmp` fails the named ranking assertion. `video-stress-skeleton` and clipboard-prelude
 are neighboring checks. No real Zen report or scenario measurement is claimed.
 
+**[done 2026-12-02] VQ-10.4 — process sensor, fake proof only.** Baseline, per-scenario overlap and after samples
+collect recursive per-type and total process counts, RSS, CPU time and actual-elapsed CPU percentages. Four snapshots
+produce three deltas; unstable identities, missing counters and short scenarios do not fabricate numbers. After reads
+attempt GC each time and report when unavailable. The fake sensor test covers elapsed deltas, medians, missing API,
+missing counters, churn and GC; disabling GC in `/tmp` fails the named assertion. Runner and report fake tests are the
+neighbor checks. **[WAITING FOR TEST RESULT]** Actual Zen field compatibility and measurements require a later live
+stress run, when scenarios exist.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -614,7 +622,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 79 of 139 done, 60 open — 63 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 80 of 139 done, 59 open — 62 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

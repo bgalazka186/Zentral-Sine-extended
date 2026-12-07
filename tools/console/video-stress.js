@@ -164,6 +164,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const HARD_STOP_MS = 15 * 60 * 1000;
   const ABORT_CHECK_MS = 250;
   const CLEANUP_LIMIT_MS = 2000;
+  const PROCESS_SAMPLE_MS = 1000;
   if (window.__zentralStressRunning) { __pasteLog.restore(); return '[stress] already running'; }
   const pasteLog = __pasteLog;
   window.__zentralStressRunning = true;
@@ -252,20 +253,98 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       } finally { if (timer != null) clearTimeout(timer); }
     },
   };
+  // Four snapshots provide three intervals for median CPU%, and three RSS
+  // samples. PIDs are used only to validate deltas; they never enter the report.
+  const sampleProcesses = async (phase, stillRunning = () => true) => {
+    if (typeof ChromeUtils === 'undefined' || typeof ChromeUtils.requestProcInfo !== 'function') {
+      measurements.push('process-sensor-unavailable'); return;
+    }
+    const snapshots = [];
+    const collect = async () => {
+      if (phase === 'after') {
+        try {
+          if (typeof Cu !== 'undefined' && typeof Cu.forceGC === 'function') Cu.forceGC();
+          else {
+            const browser = Services.wm.getMostRecentWindow('navigator:browser');
+            if (typeof browser?.windowUtils?.garbageCollect !== 'function') throw new Error('missing');
+            browser.windowUtils.garbageCollect();
+          }
+        } catch (_) { measurements.push('process-gc-unavailable'); }
+      }
+      const root = await ChromeUtils.requestProcInfo();
+      const at = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+      const groups = new Map();
+      const add = (name, node) => {
+        if (!groups.has(name)) groups.set(name, new Map());
+        if (node.pid == null) throw new Error('missing process identity');
+        const counter = value => value == null || !Number.isFinite(Number(value)) || Number(value) < 0 ? NaN : Number(value);
+        groups.get(name).set(node.pid, { cpu: counter(node.cpuTime), rss: counter(node.memory) });
+      };
+      const visit = node => {
+        const type = typeof node.type === 'string' && /^[a-z0-9-]{1,32}$/i.test(node.type) ? node.type.toLowerCase() : 'unknown';
+        add('total', node); add(type === 'total' ? 'unknown' : type, node);
+        for (const child of node.children || []) visit(child);
+      };
+      visit(root); return { at, groups };
+    };
+    try {
+      for (let i = 0; i < 4; i++) {
+        if (stopReason) return;
+        if (!stillRunning()) { measurements.push(code(phase.slice(0, 60) + '-process-sample-incomplete')); return; }
+        if (i) await api.wait(PROCESS_SAMPLE_MS);
+        if (stopReason) return;
+        if (!stillRunning()) { measurements.push(code(phase.slice(0, 60) + '-process-sample-incomplete')); return; }
+        const snapshot = await Promise.race([collect(), stopped.then(() => null)]);
+        if (!snapshot || stopReason) return;
+        if (!stillRunning()) { measurements.push(code(phase.slice(0, 60) + '-process-sample-incomplete')); return; }
+        snapshots.push(snapshot);
+      }
+      const median = values => { const a = values.filter(Number.isFinite).sort((a,b) => a-b); return a.length === 3 ? a[1] : null; };
+      const names = new Set(snapshots.flatMap(x => [...x.groups.keys()]));
+      for (const name of names) {
+        const groups = snapshots.map(x => x.groups.get(name));
+        if (groups.some(x => !x)) continue;
+        const sum = (group, key) => [...group.values()].reduce((n, p) => n + p[key], 0);
+        const rss = median(groups.slice(1).map(g => sum(g, 'rss')));
+        const cpuTime = median(groups.slice(1).map(g => sum(g, 'cpu')));
+        const count = median(groups.slice(1).map(g => g.size));
+        const cpu = median(groups.slice(1).map((g, i) => {
+          const prev = groups[i], dt = snapshots[i+1].at - snapshots[i].at;
+          if (!(dt > 0) || prev.size !== g.size) return NaN;
+          let delta = 0;
+          for (const [pid, item] of g) {
+            const prior = prev.get(pid), d = item.cpu - prior?.cpu;
+            if (!prior || !Number.isFinite(d) || d < 0) return NaN;
+            delta += d;
+          }
+          return delta / dt / 10000;
+        }));
+        const prefix = phase + '-' + name + '-';
+        if (rss != null) api.measurement(prefix + 'rss-bytes', rss);
+        if (cpuTime != null) api.measurement(prefix + 'cpu-time-ns', cpuTime);
+        if (count != null) api.measurement(prefix + 'process-count', count);
+        if (cpu != null) api.measurement(prefix + 'cpu-percent', cpu);
+      }
+    } catch (_) { if (!stopReason) measurements.push('process-sensor-read-failed'); }
+  };
   // Each later scenario must register cleanup before performing any mutation.
   const scenarios = [];
   try {
     console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
     check();
+    await sampleProcesses('baseline');
     for (const [index, scenario] of scenarios.entries()) {
       if (stopReason) break;
       console.log('[stress] ' + (index + 1) + '/' + scenarios.length + ' ' + code(scenario.name) + '...');
       const at = Date.now();
       try {
-        const outcome = await Promise.race([
-          Promise.resolve().then(() => scenario.run(api)).then(value => ({ kind: 'result', value }), error => ({ kind: 'error', error })),
-          stopped.then(reason => ({ kind: 'stopped', reason })),
-        ]);
+        let scenarioRunning = true;
+        const execution = Promise.resolve().then(() => scenario.run(api)).then(
+          value => ({ kind: 'result', value }), error => ({ kind: 'error', error })
+        ).finally(() => { scenarioRunning = false; });
+        const sampling = sampleProcesses('during-' + code(scenario.name).slice(0, 32), () => scenarioRunning);
+        const outcome = await Promise.race([execution, stopped.then(reason => ({ kind: 'stopped', reason }))]);
+        await sampling;
         if (outcome.kind === 'stopped') break;
         if (outcome.kind === 'error') throw outcome.error;
         const state = outcome.value?.state === 'skip' ? 'SKIP' : outcome.value?.state === 'fail' ? 'FAIL' : 'PASS';
@@ -282,6 +361,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       }
     }
   } finally {
+    if (!stopReason) await sampleProcesses('after');
     stop(stopReason || 'finished');
     if (watchTimer != null) clearTimeout(watchTimer);
     const cleanupDeadline = Date.now() + CLEANUP_LIMIT_MS;
