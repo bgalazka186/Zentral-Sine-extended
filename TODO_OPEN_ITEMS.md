@@ -1119,6 +1119,28 @@ vanishes with no explanation.
   the lifted function now names them -- the real dependency, not a loosened assertion.
 - **VQ-4.4** [ME] Paused and muted originals are allowed. Paused: continue at the saved position. Muted: the embed starts
   muted (carry the state). Tests with fake sources.
+  [done 2026-12-03] Two codes out of the decision, three conditions out of `continueHere`, one new write, and one offer that
+  must NOT be made. `whyNoHandoff` no longer returns `paused` or `tab-muted`: the clock of a paused element reads exactly
+  as well as a playing one's, and a mute is a value to copy, so the refusal was standing in for two requirements that had
+  never been written down. Those moved to where they belong -- the ENTRY carries `paused` and `muted` (`handoffEntry`),
+  and `continueHere` re-reads the mute from the live element at the moment of the transfer so the entry cannot go stale.
+  The three conditions: (1) `orig.paused` no longer rejects the first read; (2) the confirming read accepts a paused
+  original (the ±3 s drift check is skipped for it, because a paused clock cannot drift, and is KEPT for a playing one,
+  where it catches a seek or a provider jump); (3) the pause step is skipped for it -- `pause` on an already-paused
+  element correctly replies `pausedByUs: false`, and that is not a failure. **The one consequence that would have shipped
+  as a broken button:** a paused original must get NO sleep offer (`sleepOffer` is only made `if(!orig.paused)`), because
+  there is nothing left playing to put to sleep and `sleepOriginal`'s own proof would refuse it forever. The mute is the
+  one new write: `queueStartMuteApply(media)` sends the actor's own `mute` action once per ENTRY (`queueMuteApplied` is a
+  WeakSet, because an entry can be played twice and must not be re-muted after the owner unmutes it), on the entry's first
+  answer beside the session-level apply -- a separate function on purpose, since `queueSettingsApply` deliberately does not
+  touch `muted` (16.10 owns the muted-start policy) and this carries the SOURCE's state instead.
+  `tests/video-handoff-paused-muted.test.cjs` (6 checks, **0 of 6** with the two codes put back, **1 of 6** with the sleep
+  offer made unconditionally): real `continueHere` driven through a paused source (accepted, starts at 120 s, nothing
+  paused), a muted one (accepted, and the DESTINATION ends up muted, because the verification compares against it), a
+  playing one (unchanged: paused by us, sleep offer made), plus the two code removals and the entry fields. Three existing
+  tests were corrected where the row changed their subject: `video-why-no-handoff` (two rows became the allowed shapes,
+  and the vocabulary list is now what the function can still answer), `video-handoff-reason` (two sentences are
+  deliberately unreachable now, and the test names them), `tab-close-continue` (four rules in the gate, not six).
 - **VQ-4.5** [ME] "Send active tab" works without discovery: it reads `gBrowser.selectedTab`, builds the entry with
   `watchEntry`, reads the current time from that tab's browser through the actor, then `queueAdd` plus play. It must work
   when the Video card is hidden or the discovery cache is stale. Entry points: the ↪ button, the tab context menu item

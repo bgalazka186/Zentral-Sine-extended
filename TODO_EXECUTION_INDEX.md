@@ -129,10 +129,14 @@ cleanup) and VQ-12.4 (watched marks that survive) all assume it exists.
 which by definition cannot be written first. (VQ-3.4 and VQ-3.5 are conditional on blocked autoplay still happening — **pastes
 first**, in the waiting section.)
 
-**VQ-4.4 / VQ-4.6 — the handoff's two remaining halves.** 4.4 is "a paused or muted original may be sent, continuing at its
-saved position and carrying the mute"; 4.6 is "after the embed is observed advancing, PAUSE the original". Both need
-**VQ-4.1** (the reason table) and **VQ-4.5** (the tab read) to exist first, and 4.6 needs the verification in 4.4 — so
-`4.1 → 4.5 → 4.4 → 4.6`.
+**VQ-4.4 — paused and muted originals are allowed.** Done 2026-12-03: two codes left the reason table, three conditions
+left `continueHere`'s verification, the entry carries `paused`/`muted`, a paused source gets no sleep offer, and the mute
+reaches the embed once per entry. **VQ-4.6 is the only half left** -- and it now has exactly the verification this row
+rewrote, which is what it was waiting for.
+
+**VQ-4.6 — pause the original once the embed is verified advancing.** The verification exists and is now correct for both
+source states (VQ-4.4), so this is the last piece of Phase 4's handoff: it must pause only after the drift check passes,
+and say why when it does not.
 
 **VQ-3.8 — the background poll delay.** `pollDelay()` returns 5000 ms when the document is hidden; it must return 1000 ms
 when the item is within 8 s of its end, or a hidden window advances late. *Needs:* VQ-1.23/VQ-1.28 (the same end-of-item
@@ -218,7 +222,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 71 of 139 done, 68 open — 67 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 72 of 139 done, 67 open — 66 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
@@ -226,6 +230,6 @@ on it.
   `- **` or heading — and `tests/todo-execution-index.test.cjs` now performs it and compares the result against these
   numbers, so a wrong count fails a test instead of being repeated in prose. (A line-based parser I wrote first also merged
   nine rows, because `- **VQ-3**` matched the `VQ-3.6` heading's split remainder.)
-- Open by phase: 1 → 1, 3 → 5, 4 → 6, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
+- Open by phase: 1 → 1, 3 → 5, 4 → 5, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
 - **§16: 8 whole + 3 partly** — 16.12's probe half, 16.14's items 2–3, 16.9's `L*`/`B1–B6`. 16.6 refused by the owner.
 - **OW-155 / OW-156 / OW-157: all three delivered**, with OW-155's second half being the Tier 0 paste.

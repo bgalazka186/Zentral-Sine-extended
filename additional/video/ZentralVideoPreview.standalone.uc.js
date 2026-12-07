@@ -12134,6 +12134,9 @@ __zentralShim.register = function (def) {
         //                     restarts the picture's smooth path.
         let settingsAnswered = new Set();
         let settingsApplied = new Set();
+        // VQ-4.4: the entries whose source was muted and whose mute has already been written to the embed. Per ENTRY,
+        // because an entry can be played twice and must not be re-muted after the owner unmutes it.
+        const queueMuteApplied = new WeakSet();
         // The player whose answer is the one to DISCARD. After a write, a read that was already in flight still describes
         // the element as it was before the write; learning it puts the provider default straight back over the level this
         // entry was just given. `notBefore` is the moment to believe again: the actor stamps its own last control, so an
@@ -12233,6 +12236,33 @@ __zentralShim.register = function (def) {
           // a guard that waits for a promise is a guard that can arrive too late.
           settingsSettle = { id: media.id, notBefore: 0 };
           return true;
+        }
+        // VQ-4.4: THE EMBED OPENS MUTED WHEN THE ORIGINAL WAS.
+        //
+        // The owner's report behind the row: a muted tab was refused by ↪, so "watch this here, silently, the way I had
+        // it" was impossible. The entry now carries `muted` (`handoffEntry`), and this writes it once per entry, on the
+        // entry's first answer, exactly like `queueSettingsApply` writes the session level -- one apply per media id, and
+        // never over a mute the owner sets afterwards (the set is cleared with the entry, not re-applied).
+        //
+        // It is a SEPARATE write from `queueSettingsApply` on purpose: that one carries the listening session's level and
+        // deliberately does not touch `muted` (16.10 owns the muted-start policy). This one carries the SOURCE's state,
+        // which is a different fact with a different owner.
+        function queueStartMuteApply(media) {
+          const entry = watchItems[watchIndex];
+          if (!entry?.muted || !media?.id || !queuePlayerLive()) return false;
+          if (queueMuteApplied.has(entry)) return false;
+          queueMuteApplied.add(entry);
+          try {
+            const hit = queueMedia();
+            if (!hit) { queueMuteApplied.delete(entry); return false; }
+            actorQuery('Control', {
+              id: hit.id, action: 'mute', value: undefined,
+              pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
+            });
+            // The card shows the state it just asked for, so the mute button does not read "unmuted" over a silent embed.
+            watchState.muted = true;
+            return true;
+          } catch (_) { queueMuteApplied.delete(entry); return false; }
         }
         // VQ-1.1: YouTube's own player *modes* are 11 characters long, so every `[\w-]{11}` id check
         // in this file passes them and builds a player that loads an error page. They are paths in
@@ -15422,7 +15452,7 @@ __zentralShim.register = function (def) {
             // change made on THIS entry available to the next one. Both live before the ad/live early returns below --
             // an ad-playing or live entry has a volume and a rate like any other, and returning early would quietly
             // exclude exactly the entries the row was written about.
-            try { queueSettingsLearn(media); queueSettingsApply(media); } catch (_) {}
+            try { queueSettingsLearn(media); queueSettingsApply(media); queueStartMuteApply(media); } catch (_) {}
             // VQ-1.26: WHOSE CLOCK IS THIS?
             //
             // While the provider shows an ad, the element's `currentTime` and `duration` are the AD's. Everything below
@@ -16900,10 +16930,18 @@ __zentralShim.register = function (def) {
           if (s.panel) return 'panel';
           if (s.tab.closing) return 'tab-closing';
           if (s.data?.kind !== 'video') return 'not-video';
-          if (s.data.paused) return 'paused';
+          // VQ-4.4: A PAUSED OR MUTED ORIGINAL IS NOT A REASON TO REFUSE ANY MORE.
+          //
+          // These two codes exist because the handoff used to rely on the original PLAYING: `continueHere` waits for the
+          // destination to advance, compares it against the original's own clock, and pauses the original when it agrees.
+          // None of that needs the original to be playing -- the clock reads at any time, and a muted element simply has
+          // to be copied rather than assumed. So the refusal moves to where the requirement really is: the ENTRY carries
+          // `paused` and `muted`, and `continueHere` starts the embed at the saved position and restores the mute instead
+          // of demanding a silent-but-playing source. Returning the codes here is now impossible, which is why the table
+          // below keeps their sentences: `whyNoHandoffText` must still be able to name them if a caller asks with the
+          // old shape, and the test pins that the vocabulary did not lose a word.
           if (s.tab.hasAttribute?.('pending')) return 'sleeping';
           if (s.tab.hasAttribute?.('discarded')) return 'discarded';
-          if (s.tab.muted) return 'tab-muted';
           if (Number(s.tab.userContextId) > 0
             || (s.tab.hasAttribute?.('usercontextid') && Number(s.tab.getAttribute('usercontextid')))) return 'container';
           let url;
@@ -16921,7 +16959,13 @@ __zentralShim.register = function (def) {
           if (whyNoHandoff(s)) return null;
           const url = s.browser.currentURI?.spec;
           const entry = watchEntry({url,title:cleanTabTitle(s.tab.label)});
-          return entry && {entry,url,tab:s.tab,b:s.browser};
+          if (!entry) return null;
+          // VQ-4.4: the two facts the refusal used to stand in for. `paused` says "start at the saved position and do
+          // not expect it to be advancing"; `muted` says "the embed opens muted". They travel on the ENTRY, so they
+          // survive `handoffAdd` and the tab-menu paths without every caller remembering to pass them.
+          entry.paused = !!s.data?.paused;
+          entry.muted = !!s.tab?.muted;
+          return {entry,url,tab:s.tab,b:s.browser};
         }
         // VQ-4.2: WHAT THE OWNER READS when ↪ is present but refused.
         //
@@ -17065,8 +17109,15 @@ __zentralShim.register = function (def) {
           handoffBusy=true;
           try {
             const orig=await probe(b,'read',{href:url});
-            if(!orig || orig.paused || !Number.isFinite(orig.time) || !valid() ||
+            // VQ-4.4: `orig.paused` used to be a refusal here, and that single condition is why a paused original was
+            // unreachable even after VQ-4.1 gave it a code. It is not a defect: the position is just as readable from a
+            // paused element, and the destination is told to start there. What IS required is a readable clock and a
+            // destination that is not a live stream with no position to carry.
+            if(!orig || !Number.isFinite(orig.time) || !valid() ||
               (!orig.live && !orig.duration) || watchSession!==priorSession || watchItems.length || window.ZentralMediaPlayer.current) return false;
+            // The mute travels with the entry (`handoffEntry` put it there); the verification below compares the
+            // destination against it instead of against "whatever the original happened to be set to".
+            entry.muted = !!orig.muted;
             watchItems=[entry]; session=++watchSession;
             if(!playWatch(0,orig.live?null:orig.time)) return false;
             lease=watchLease; const own=()=>valid() && watchLease===lease && watchSession===session && window.ZentralMediaPlayer.current===lease;
@@ -17083,18 +17134,31 @@ __zentralShim.register = function (def) {
               if(matches && !frame.paused && frame.muted===orig.muted && frame.volume===orig.volume && frame.rate===orig.rate &&
                  prev && prev.epoch===frame.epoch && frame.time>prev.time) {
                 const now=await probe(b,'read',orig);
-                if(!own() || !now || now.paused || now.muted!==orig.muted || now.volume!==orig.volume || now.rate!==orig.rate ||
-                  Math.abs(now.time-orig.time-orig.rate*(Date.now()-start)/1000)>3) return false;
+                // A paused original is expected to STILL be paused: its clock cannot advance, so the drift check is
+                // skipped for it and kept for a playing one, where a seek or a provider jump is what it catches.
+                if(!own() || !now || now.muted!==orig.muted || now.volume!==orig.volume || now.rate!==orig.rate ||
+                  (!orig.paused && now.paused) ||
+                  (!now.paused && Math.abs(now.time-orig.time-orig.rate*(Date.now()-start)/1000)>3)) return false;
                 if(!orig.live && Math.abs(frame.time-now.time)>=3 && !aligned) {
                   aligned=true; await probe(lease.browser,'align',{...frame,align:now.time}); prev=null; continue;
                 }
                 if(orig.live || Math.abs(frame.time-now.time)<3) {
-                  const paused=await probe(b,'pause',now);
-                  if(!paused?.pausedByUs) return false;
+                  // Nothing to pause when the original never started: `pause` on an already-paused element replies
+                  // `pausedByUs: false` (it did not stop it), and "failed to pause" is not a failure here.
+                  const paused=orig.paused
+                    ? { ...now, pausedByUs: false }
+                    : await probe(b,'pause',now);
+                  if(!orig.paused && !paused?.pausedByUs) return false;
                   // Game Mode can exit, or the candidate lease can disappear while the pause IPC is in flight.
                   // Undo only our own pause, on the same document, media URL and unchanged position.
                   if(!own()) { if(tab.isConnected && tab.linkedBrowser===b) await probe(b,'undoPause',paused); return false; }
-                  success=true; sleepOffer={tab,b,url,paused,lease}; watchControls(t("Continued here")); return true;
+                  // VQ-4.4: the sleep offer exists to put a PLAYING original to sleep ("the video you left behind keeps
+                  // making noise"). A paused original is already asleep: nothing plays, nothing is left running, and
+                  // `sleepOriginal` would refuse it anyway (`paused.time` is its baseline and the clock has not moved).
+                  // Offering it would be a button that cannot work.
+                  success=true;
+                  if(!orig.paused) sleepOffer={tab,b,url,paused,lease};
+                  watchControls(t("Continued here")); return true;
                 }
               }
               prev=frame; await new Promise(resolve=>setTimeout(resolve,350));

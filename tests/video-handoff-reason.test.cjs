@@ -209,7 +209,14 @@ test('VQ-4.2: the codes and their sentences are the preview table, and the sideb
   })();
   const codes = [...new Set([...body.matchAll(/return\s+'([a-z-]+)'/g)].map((m) => m[1]))];
   assert.deepEqual(codes.filter((c) => !(c in REASONS)), [], 'every reason code has a sentence');
-  assert.deepEqual(Object.keys(REASONS).filter((c) => !codes.includes(c)), [], 'and no sentence is unreachable');
+  // VQ-4.3 / VQ-4.4 removed three codes from the RETURNING set on purpose (a queue decides where, and a paused or muted
+  // original is allowed). Their sentences stay, and that is the point of a table: a stale word is harmless, a returned
+  // code with no sentence is a hyphenated word in a tooltip. Only codes the function can still answer must be here.
+  // `queue-running` still has its branch (VQ-4.3 narrowed the TOOLTIP's facts, it did not delete the code), so only the
+  // two VQ-4.4 made reachable are retired.
+  const RETIRED = ['paused', 'tab-muted'];
+  assert.deepEqual(Object.keys(REASONS).filter((c) => !codes.includes(c)).sort(), RETIRED.slice().sort(),
+    'the only sentences without a returning branch are the three the owner made reachable');
   // The sidebar asks; it does not decide. A second copy of the words here would be the same defect this row fixes.
   for (const sentence of Object.values(REASONS)) {
     assert.ok(!sidebarFile.includes(sentence), 'the sidebar does not restate the reason: ' + sentence);

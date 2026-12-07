@@ -81,10 +81,10 @@ test('VQ-4.1: one row per branch of handoffEntry', () => {
     ['panel', { panel: { id: 'some-panel' } }],
     ['tab-closing', { closing: true }],
     ['not-video', { data: { kind: 'audio', paused: false } }],
-    ['paused', { data: { kind: 'video', paused: true } }],
+    // VQ-4.4: `paused` and `tab-muted` are NOT rows here any more. They stopped being refusals; the next test drives
+    // them as the ALLOWED shapes they are, and the vocabulary test below still proves their sentences survive.
     ['sleeping', { attributes: { pending: 'true' } }],
     ['discarded', { attributes: { discarded: 'true' } }],
-    ['tab-muted', { muted: true }],
     ['container', { userContextId: 3 }],
   ];
   for (const [code, overrides] of rows) {
@@ -101,6 +101,24 @@ test('VQ-4.1: one row per branch of handoffEntry', () => {
     }
     assert.equal(w.whyNoHandoff(s), code, code + ' is its own reason code');
   }
+});
+
+test('VQ-4.4: a paused or muted original is ALLOWED, and both facts travel on the entry', () => {
+  const w = api();
+  // The two shapes the row is about. Neither is a refusal any more -- the handoff reads the clock from a paused element
+  // just as well, and a muted one only has to be copied.
+  const paused = source();
+  paused.data = { kind: 'video', paused: true };
+  assert.equal(w.whyNoHandoff(paused), null, 'a paused original may be sent');
+  const muted = source({ muted: true });
+  assert.equal(w.whyNoHandoff(muted), null, 'a muted original may be sent');
+  // And the entry carries what the handoff needs to honour them: `continueHere` reads `s.data.paused` / `s.tab.muted`
+  // through `handoffEntry`, so a future branch cannot quietly drop the state between the decision and the embed.
+  const entry = functionBody(preview, 'handoffEntry');
+  assert.match(entry, /entry\.paused = !!s\.data\?\.paused/, 'the paused state is recorded on the entry');
+  assert.match(entry, /entry\.muted = !!s\.tab\?\.muted/, 'and so is the mute');
+  // A silent-but-playing source and a paused one differ; the two fields are not the same field.
+  assert.ok(!/entry\.paused = .*muted/.test(entry), 'pause and mute are not one bit');
 });
 
 test('VQ-4.1: a URL that is not a player is its own reason, and says so', () => {
@@ -124,8 +142,11 @@ test('VQ-4.1: one row per branch of canContinue, and the codes are distinct from
   assert.equal(w.whyNoHandoff(source(), { queueItems: 2 }), 'queue-running');
   assert.equal(w.whyNoHandoff(source(), { playerHeld: {} }), 'player-held');
   // A refused source reports its own reason even when the card is also busy: the source is what the owner is looking at,
-  // and "paused" is actionable while "busy" is a state that passes.
-  assert.equal(w.whyNoHandoff(source({ data: { kind: 'video', paused: true } }), { busy: true }), 'paused');
+  // and a source reason is actionable while "busy" is a state that passes. VQ-4.4 replaced `paused` in this example (it
+  // is allowed now) with `sleeping`, which is still a source problem.
+  const asleep = source();
+  asleep.tab.attributes.pending = 'true';   // a fact about the TAB, not the source: the loop above does the same
+  assert.equal(w.whyNoHandoff(asleep, { busy: true }), 'sleeping');
 });
 
 test('VQ-4.1: the table is the whole vocabulary — every code the module can answer is in it, and no code is invented', () => {
@@ -137,8 +158,12 @@ test('VQ-4.1: the table is the whole vocabulary — every code the module can an
   const codes = [...body.matchAll(/return\s+'([a-z-]+)'/g)].map((m) => m[1]);
   const unique = [...new Set(codes)].sort();
   // Sorted on both sides, because `unique` is sorted: the point of the assertion is the SET, not the source order.
+  // VQ-4.3 and VQ-4.4 each removed a code from the RETURNING set (a queue decides where, and a paused/muted original is
+  // allowed), so this list is what the function can still answer. The other three words stay in NO_HANDOFF_TEXT -- and
+  // the translator test asserts all fifteen are there -- because a sentence that exists but is unreachable is harmless,
+  // while a code returned with no sentence would reach a tooltip as a bare hyphenated word.
   assert.deepEqual(unique, ['browser-changed', 'busy', 'container', 'discarded', 'no-url', 'not-playable', 'not-video',
-    'panel', 'paused', 'player-held', 'queue-running', 'sleeping', 'tab-closing', 'tab-gone', 'tab-muted'],
+    'panel', 'player-held', 'queue-running', 'sleeping', 'tab-closing', 'tab-gone'],
     'the codes are the ones the table drives');
   // Reasons a caller can act on differently, so they must not be folded into one "no": the three the row's unlocks need.
   for (const needed of ['queue-running', 'player-held', 'not-playable']) {
@@ -162,7 +187,10 @@ test('VQ-4.1: handoffEntry keeps its exact answer — a reason where it said nul
   const entry = functionBody(preview, 'handoffEntry');
   assert.match(entry, /if \(whyNoHandoff\(/, 'the old chain of conditions is the reason function\'s job now');
   assert.match(entry, /return null/, 'and it still answers null when there is a reason');
-  assert.match(entry, /entry && \{entry,url,tab:s\.tab,b:s\.browser\}/, 'the success shape is unchanged');
+  // VQ-4.4 added two facts to the ENTRY (paused, muted) and one early return; the object the handoff receives is the
+  // same four fields it always was, which is what a caller depends on.
+  assert.match(entry, /return \{entry,url,tab:s\.tab,b:s\.browser\}/, 'the success shape is unchanged');
+  assert.match(entry, /if \(!entry\) return null;/, 'and a refused entry is still a null, not a partial object');
 });
 
 console.log(`\n${passed} why-no-handoff checks passed`);

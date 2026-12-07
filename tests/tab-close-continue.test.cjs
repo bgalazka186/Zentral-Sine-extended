@@ -88,8 +88,10 @@ function slice(from, to) {
   const entry = bodyOf(card, 'whyNoHandoff');
   // The rule names follow the function that now owns them: `whyNoHandoff` reads its argument as `s`, so the conditions are
   // `s.tab.isConnected`, `s.data.paused`, and so on. The list is the same six; only the receiver changed.
-  for (const [rule, inOffer] of [['tab?.isConnected', 'tab.isConnected'], ['data.paused', 'paused'],
-    ["('pending')", 'pending'], ["('discarded')", 'discarded'], ['tab.muted', 'muted'], ['userContextId', 'userContextId']]) {
+  // VQ-4.4 removed `paused` and `tab-muted` from the reason function: a paused or muted original may be sent now. The
+  // four that remain are the ones that make a source impossible to continue, and they are still only written once.
+  for (const [rule, inOffer] of [['tab?.isConnected', 'tab.isConnected'],
+    ["('pending')", 'pending'], ["('discarded')", 'discarded'], ['userContextId', 'userContextId']]) {
     assert.ok(entry.includes(rule), 'the reason function still refuses ' + rule);
     assert.ok(!offer.includes(inOffer), 'the offer does not restate ' + inOffer);
   }
