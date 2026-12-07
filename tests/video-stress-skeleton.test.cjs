@@ -12,7 +12,7 @@ assert.match(code, /const scenarios = \[\];/, 'unimplemented scenarios are not i
 function world(scenarios, hardStop = 50) {
   const printed = [], order = [];
   const sandbox = { window: {}, console: { log: (...a) => printed.push(a.join(' ')) },
-    setTimeout, clearTimeout, Date, Error, Promise, __pasteLog: { finish() {} }, __order: order };
+    setTimeout, clearTimeout, Date, Error, Promise, __pasteLog: { finish() {}, restore() {} }, __order: order };
   const rewritten = code.replace('const scenarios = [];', `const scenarios = ${scenarios};`)
     .replace('const HARD_STOP_MS = 15 * 60 * 1000;', `const HARD_STOP_MS = ${hardStop};`)
     .replace('const ABORT_CHECK_MS = 250;', 'const ABORT_CHECK_MS = 5;')

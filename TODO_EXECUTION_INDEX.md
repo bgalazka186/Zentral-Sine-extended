@@ -523,6 +523,13 @@ assertion. Untrusted exception messages are withheld for privacy. A scenario mus
 the watchdog cannot cancel arbitrary promises. Existing clipboard-prelude test is the named neighbor. No scenarios or
 live measurements exist yet; VQ-10.2 onward remain open.
 
+**[done 2026-12-02] VQ-10.2 — fake-only report builder.** The stress skeleton reads metadata via public runtime and
+video diagnostics, ranks failures, preserves every section under truncation, copies its bounded report directly and
+prints bounded chunks. It accepts only authored codes and numbers; the clipboard prelude is passive to avoid copying
+unrelated console text. `video-stress-report` exercises rank, fallback, size, metadata, summaries and overlapping
+pastes; reversing severity in `/tmp` fails the named ranking assertion. `video-stress-skeleton` and clipboard-prelude
+are neighboring checks. No real Zen report or scenario measurement is claimed.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -607,7 +614,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 78 of 139 done, 61 open — 64 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 79 of 139 done, 60 open — 63 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

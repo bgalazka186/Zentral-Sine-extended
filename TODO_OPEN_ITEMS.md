@@ -1705,6 +1705,12 @@ Rules for the whole phase:
   case the clipboard fails. Cap the report at 120 KB with a visible "truncated" line. Last lines:
   `STRESS RESULT: n pass, m fail, k skip, p problems` and one machine-readable `ZSTRESS_JSON {...}` line, so two runs can
   be compared later.
+  [done 2026-12-02] The skeleton builds a bounded ASCII report, with severity-ranked problems, scenario results,
+  measurement and interaction sections, final summary and JSON. It reads the video build through the public diagnostics
+  getter, copies directly and prints bounded chunks; unavailable metadata is `unknown`. The inlined prelude is passive
+  so unrelated Browser Console text cannot overwrite the report. Scenario labels and reason codes must be authored
+  constants, not page data. `video-stress-report` proves formatting, size, clipboard failure and overlapping pastes
+  in fakes only. No actual stress scenarios or Zen measurements exist yet.
 - **VQ-10.3** [ME] Interaction preamble, ALL human steps up front, then "HANDS OFF". Print the numbered steps with a
   countdown, for example:
   `[stress] STEP 1 of 2 in 3... 2... 1... NOW: click a normal tab that is playing a YouTube video and leave it focused.
