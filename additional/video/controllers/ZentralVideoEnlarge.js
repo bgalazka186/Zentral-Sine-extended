@@ -24,6 +24,7 @@
       control,
       getSourceKey,
     }) => {
+      function watchFailed(label, error) { console.warn("[Zentral video] " + label, error); }
       const P = "zen.workspace.zentral.video_preview.",
         listeners = [],
         handles = [];
@@ -309,7 +310,7 @@
         applied = null;
         try {
           box.hidePopover();
-        } catch (_) {}
+        } catch (error) { watchFailed('close: hide popover', error); }
         box.removeAttribute("popover");
         box.removeAttribute("data-enlarged");
         box.removeAttribute("data-source-menu");
@@ -365,9 +366,8 @@
         }
         let position = null;
         try {
-          const p = JSON.parse(
-            Services.prefs.getStringPref(P + "enlarged_position", ""),
-          );
+          const saved = Services.prefs.getStringPref(P + "enlarged_position", "");
+          const p = saved ? JSON.parse(saved) : {};
           if (
             Services.prefs.getBoolPref(
               P + "enlarged_remember_position",
@@ -377,7 +377,7 @@
             Number.isFinite(p.y)
           )
             position = p;
-        } catch (_) {}
+        } catch (error) { watchFailed('open: read saved position', error); }
         let w, h;
         try {
           w = Services.prefs.getIntPref(P + "enlarged_width", 1280);
@@ -481,7 +481,7 @@
         // Establish chrome focus before the first press, without shifting the page.
         try {
           box.focus({ preventScroll: true });
-        } catch (_) {}
+        } catch (error) { watchFailed('open: focus card', error); }
       }
       function toggle() {
         opened ? close() : open();

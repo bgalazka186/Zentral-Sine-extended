@@ -179,6 +179,7 @@
         }
         finishResize?.({ cancel: true });
       }
+      function watchFailed(label, error) { console.warn("[Zentral video] " + label, error); }
       function mount() {
         if (deps.disposed || !deps.enabled() || deps.compactPaused) return;
         if (enlarged.isOpen()) return;
@@ -362,7 +363,7 @@
               try {
                 if (grip.hasPointerCapture(pointerId))
                   grip.releasePointerCapture(pointerId);
-              } catch (_) {}
+              } catch (error) { watchFailed('mount: release resize pointer', error); }
               if (e?.cancel || nextHeight === null) return;
               deps.Services.prefs.setIntPref(deps.HEIGHT_PREF, deps.heightPx);
               deps.injectSetting();
@@ -674,7 +675,7 @@
             const state = deps.queueCardDropState?.(event) || "quiet";
             if (state !== "ready") return;
             event.preventDefault();
-            try { event.dataTransfer.dropEffect = "copy"; } catch (_) {}
+            try { event.dataTransfer.dropEffect = "copy"; } catch (error) { watchFailed('mount: set drop effect', error); }
             show(true);
           };
           const onCardDragLeave = (event) => {

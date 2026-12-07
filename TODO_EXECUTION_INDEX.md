@@ -265,6 +265,19 @@ VQ-1.23, VQ-1.28, VQ-3.8 own the end-of-item rule in the same function — all t
 `a)` one read per tick; `b)` a shorter re-arm (`min(delay, 400)`) while the autoplay answer is open. *Acceptance:*
 `tests/video-poll-single-read.test.cjs` — open + 3 ticks ⇒ 4 reads, not 7.
 
+**[done 2026-12-02] AUD-10 — critical catch diagnostics, proven by fake only.** Named queue Big, top-layer, open/unload,
+move-card, preview enlarge open/close, sidebar mount and managed-player open/release paths now report empty catches;
+`preserveAcrossMoves` reports thrown callback preparation too. Independent loader and controller closures use local
+`watchFailed` loggers with Zentral prefixes, rather than an inaccessible queue closure. Existing fallback/cleanup remains:
+`managed-player-move-error-reporting` forces a failed transfer, checks one live browser, preserved VOD checkpoint and
+release; `video-critical-catch-reporting` checks show/hide errors and cleanup. `video-silent-critical-catches` counts
+empty/comment-only catches in the named bodies (including dynamically enumerated `queueBig*` declarations); it is a
+conservative source guard, not a complete JS parser or a sweep of the forbidden Notes monolith. `/tmp` restoration shows
+both named reporting failures, and reintroducing an empty popover catch fails the guard. Neighbor preview/queue Big,
+fullscreen, sidebar remount and managed-player tests pass. Gecko transfer/popover behavior is unproven: paste
+`tests/console/preview-atomic-move.js` with the preview enlarged (sidebar open then hidden), share output and whether
+playback advances.
+
 **AUD-10 — empty `catch (_) {}` on the move, lease and top-layer paths.** [VERIFIED IN CODE] MEDIUM (quality). ~170 empty
 catches hide exactly the failures that become "it crashed" (a refused `moveBefore`, a failed `showPopover`), which is what
 lets AUD-01…04 survive. *Needs:* AGENTS rule B5. *Split:* `a)` the rule and its list of functions; `b)` replace the empty

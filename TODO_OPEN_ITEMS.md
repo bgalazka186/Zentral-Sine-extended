@@ -185,7 +185,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **[done 2026-12-02] AUD-09** One queue clock read per tick; undecided autoplay re-arms within 400 ms. Proven by fake
   only; **[WAITING FOR TEST RESULT]** paste `tests/console/live-video-test.js` with a queue open and report its output,
   autoplay and next-item behavior. Neighbor end-of-item, autoplay and queue timer tests pass; see index.
-- **AUD-10** [ME] Empty `catch (_) {}` on the move, lease and top-layer paths hide the failures that become "it crashed".
+- **[done 2026-12-02] AUD-10** Scoped move, lease and top-layer catch reporting; fake-only cleanup, fallback and
+  counting proofs. **[WAITING FOR TEST RESULT]** Paste `tests/console/preview-atomic-move.js` with enlarged preview,
+  sidebar open then hidden, and report output and whether playback advances. Notes monolith remains excluded; see index.
 - **AUD-11** [ME] `hasLiveDocument` contains three checks that cannot work on Gecko; needs the probe paste first.
 - **AUD-14** [ME] Documentation drift: the checklist lacks the Big exit-direction row after AUD-01…03.
 - **AUD-15** [ME] The monolith: no refactor in this task, only the extraction plan as `AUD-15a…` rows after AUD-01…04.

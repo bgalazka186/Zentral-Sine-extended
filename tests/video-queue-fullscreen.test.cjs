@@ -175,7 +175,7 @@ test("VQ-3b.3: leaving the big view leaves fullscreen first", () => {
   // first, so the assertion is about ORDER inside each branch, not about one index.
   const exitAt = big.indexOf("queueExitFullscreen()");
   assert.ok(exitAt > 0, "setQueueBig exits fullscreen");
-  const beforeToggle = big.indexOf("if (!big) { try { queueExitFullscreen(); } catch (_) {} }");
+  const beforeToggle = big.indexOf("if (!big) { try { queueExitFullscreen(); } catch (error) { watchFailed('setQueueBig: exit fullscreen', error); } }");
   const toggleAt = big.indexOf('card.toggleAttribute("data-enlarged", big)');
   assert.ok(beforeToggle > 0 && toggleAt > beforeToggle, "it exits before the card stops being a big view");
   // The clone branch is the FIRST exit; its marker is cleared a few lines later inside the same branch.

@@ -14447,6 +14447,7 @@ __zentralShim.register = function (def) {
       observedChain.push([n, n.parentNode]); observer.observe(n.parentNode, { childList: true });
     }
   }
+  function watchFailed(label, error) { console.warn("[ZentralMediaPlayer] " + label, error); }
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
@@ -14540,7 +14541,7 @@ __zentralShim.register = function (def) {
     try {
       if (typeof browser.connectedMoveCallback !== 'function') browser.connectedMoveCallback = function () {};
       return typeof browser.connectedMoveCallback === 'function';
-    } catch (_) { return false; }
+    } catch (error) { watchFailed('preserveAcrossMoves: prepare browser', error); return false; }
   }
   // A lease is live when its node is in the tree AND still has a browsing context with a document. Older Gecko versions
   // expose only the second half; either answer is trusted, because both are facts about the same thing.
@@ -14580,7 +14581,7 @@ __zentralShim.register = function (def) {
     if (old?.src === src && hasLiveDocument(old) && host.isConnected &&
         typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
       let moved = false;
-      try { host.moveBefore(old.browser, null); moved = true; } catch (_) { /* checkpoint fallback below */ }
+      try { host.moveBefore(old.browser, null); moved = true; } catch (error) { watchFailed('open: atomic move failed; rebuilding', error); }
       if (moved) {
         const browser = old.browser;
         const lease = Object.freeze({ browser, owner, src, onRelease });

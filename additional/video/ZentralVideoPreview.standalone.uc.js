@@ -2816,6 +2816,7 @@ const __zentralEmbeddedLoader = (function () {
       control,
       getSourceKey,
     }) => {
+      function watchFailed(label, error) { console.warn("[Zentral video] " + label, error); }
       const P = "zen.workspace.zentral.video_preview.",
         listeners = [],
         handles = [];
@@ -3101,7 +3102,7 @@ const __zentralEmbeddedLoader = (function () {
         applied = null;
         try {
           box.hidePopover();
-        } catch (_) {}
+        } catch (error) { watchFailed('close: hide popover', error); }
         box.removeAttribute("popover");
         box.removeAttribute("data-enlarged");
         box.removeAttribute("data-source-menu");
@@ -3157,9 +3158,8 @@ const __zentralEmbeddedLoader = (function () {
         }
         let position = null;
         try {
-          const p = JSON.parse(
-            Services.prefs.getStringPref(P + "enlarged_position", ""),
-          );
+          const saved = Services.prefs.getStringPref(P + "enlarged_position", "");
+          const p = saved ? JSON.parse(saved) : {};
           if (
             Services.prefs.getBoolPref(
               P + "enlarged_remember_position",
@@ -3169,7 +3169,7 @@ const __zentralEmbeddedLoader = (function () {
             Number.isFinite(p.y)
           )
             position = p;
-        } catch (_) {}
+        } catch (error) { watchFailed('open: read saved position', error); }
         let w, h;
         try {
           w = Services.prefs.getIntPref(P + "enlarged_width", 1280);
@@ -3273,7 +3273,7 @@ const __zentralEmbeddedLoader = (function () {
         // Establish chrome focus before the first press, without shifting the page.
         try {
           box.focus({ preventScroll: true });
-        } catch (_) {}
+        } catch (error) { watchFailed('open: focus card', error); }
       }
       function toggle() {
         opened ? close() : open();
@@ -5713,6 +5713,7 @@ const __zentralEmbeddedLoader = (function () {
         }
         finishResize?.({ cancel: true });
       }
+      function watchFailed(label, error) { console.warn("[Zentral video] " + label, error); }
       function mount() {
         if (deps.disposed || !deps.enabled() || deps.compactPaused) return;
         if (enlarged.isOpen()) return;
@@ -5896,7 +5897,7 @@ const __zentralEmbeddedLoader = (function () {
               try {
                 if (grip.hasPointerCapture(pointerId))
                   grip.releasePointerCapture(pointerId);
-              } catch (_) {}
+              } catch (error) { watchFailed('mount: release resize pointer', error); }
               if (e?.cancel || nextHeight === null) return;
               deps.Services.prefs.setIntPref(deps.HEIGHT_PREF, deps.heightPx);
               deps.injectSetting();
@@ -6208,7 +6209,7 @@ const __zentralEmbeddedLoader = (function () {
             const state = deps.queueCardDropState?.(event) || "quiet";
             if (state !== "ready") return;
             event.preventDefault();
-            try { event.dataTransfer.dropEffect = "copy"; } catch (_) {}
+            try { event.dataTransfer.dropEffect = "copy"; } catch (error) { watchFailed('mount: set drop effect', error); }
             show(true);
           };
           const onCardDragLeave = (event) => {
@@ -8277,6 +8278,7 @@ __zentralShim.register = function (def) {
       observedChain.push([n, n.parentNode]); observer.observe(n.parentNode, { childList: true });
     }
   }
+  function watchFailed(label, error) { console.warn("[ZentralMediaPlayer] " + label, error); }
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
@@ -8370,7 +8372,7 @@ __zentralShim.register = function (def) {
     try {
       if (typeof browser.connectedMoveCallback !== 'function') browser.connectedMoveCallback = function () {};
       return typeof browser.connectedMoveCallback === 'function';
-    } catch (_) { return false; }
+    } catch (error) { watchFailed('preserveAcrossMoves: prepare browser', error); return false; }
   }
   // A lease is live when its node is in the tree AND still has a browsing context with a document. Older Gecko versions
   // expose only the second half; either answer is trusted, because both are facts about the same thing.
@@ -8410,7 +8412,7 @@ __zentralShim.register = function (def) {
     if (old?.src === src && hasLiveDocument(old) && host.isConnected &&
         typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
       let moved = false;
-      try { host.moveBefore(old.browser, null); moved = true; } catch (_) { /* checkpoint fallback below */ }
+      try { host.moveBefore(old.browser, null); moved = true; } catch (error) { watchFailed('open: atomic move failed; rebuilding', error); }
       if (moved) {
         const browser = old.browser;
         const lease = Object.freeze({ browser, owner, src, onRelease });
@@ -12603,7 +12605,7 @@ __zentralShim.register = function (def) {
         }
         function unloadWatch() {
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
-          try { queueDropUnmuteGesture(); } catch (_) {}
+          try { queueDropUnmuteGesture(); } catch (error) { watchFailed('unloadWatch: remove unmute gesture', error); }
           detachTransport();
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
           window.ZentralMediaPlayer?.release(watchLease);
@@ -14247,7 +14249,7 @@ __zentralShim.register = function (def) {
               const w = node?.getBoundingClientRect?.().width || 0;
               if (w > 40) return w;
             }
-          } catch (_) {}
+          } catch (error) { watchFailed('queueBigSidebarWidth: read sidebar width', error); }
           return 0;
         }
         function queueBigDefaultRect() {
@@ -14256,7 +14258,7 @@ __zentralShim.register = function (def) {
           try {
             bottomGap = Math.min(240, Math.max(12,
               Services.prefs.getIntPref('zen.workspace.zentral.video_preview.enlarged_bottom_gap_px', 64)));
-          } catch (_) {}
+          } catch (error) { watchFailed('queueBigDefaultRect: read bottom gap pref', error); }
           // Keep clear of the sidebar's bottom buttons, the way the clone does.
           try {
             for (const node of document.querySelectorAll(
@@ -14265,7 +14267,7 @@ __zentralShim.register = function (def) {
               if (r.width > 0 && r.height > 0 && r.top > window.innerHeight * 0.65)
                 bottomGap = Math.max(bottomGap, window.innerHeight - r.top + 8);
             }
-          } catch (_) {}
+          } catch (error) { watchFailed('queueBigDefaultRect: measure bottom controls', error); }
           bottomGap = Math.min(bottomGap, window.innerHeight / 3);
           // The target width: the clip, softly capped by the viewport and never more than
           // "the sidebar's width + the picture" -- a window that leaves the page readable.
@@ -14667,7 +14669,7 @@ __zentralShim.register = function (def) {
           if (!queueBigDrag.moved) {
             if (Math.hypot(dx, dy) < 3) return;
             queueBigDrag.moved = true;
-            try { queueBigDrag.target.setPointerCapture(queueBigDrag.id); } catch (_) {}
+            try { queueBigDrag.target.setPointerCapture(queueBigDrag.id); } catch (error) { watchFailed('queueBigDragMove: capture pointer', error); }
             if (queueBigDrag.edge) watchCard?.setAttribute('data-big-resizing', 'true');
             else watchCard?.setAttribute('data-big-moving', 'true');
           }
@@ -14703,7 +14705,7 @@ __zentralShim.register = function (def) {
           watchCard?.removeAttribute('data-big-moving');
           watchCard?.removeAttribute('data-big-resizing');
           if (!drag.moved) return;
-          try { drag.target.releasePointerCapture(drag.id); } catch (_) {}
+          try { drag.target.releasePointerCapture(drag.id); } catch (error) { watchFailed('queueBigDragEnd: release pointer', error); }
           applyQueueBigRect();
           queueBigSave();
         }
@@ -15099,7 +15101,7 @@ __zentralShim.register = function (def) {
             // AUD-01: the destructive fallback is a defect for a playing picture -- refuse and say so, once.
             watchFailed('big card stayed put: this build cannot move a playing embed atomically');
             try { notifyQueue(t("The big view needs an atomic move, which this build does not have; the player stayed put")); }
-            catch (_) { /* the notice slot may not exist yet during startup */ }
+            catch (error) { watchFailed('moveCardKeepingPlayer: notify atomic move refusal', error); }
             return false;
           }
           try { parent.insertBefore(card, before || null); return true; } catch (error) {
@@ -15139,33 +15141,33 @@ __zentralShim.register = function (def) {
         function queueBigNormalize() {
           const card = watchCard;
           if (!card) return false;
-          const host = (() => { try { return queueBigHost(); } catch (_) { return null; } })();
+          const host = (() => { try { return queueBigHost(); } catch (error) { watchFailed('queueBigNormalize: find host', error); return null; } })();
           const adopted = !!host && card.parentNode === host;
           const enlarged = card.hasAttribute('data-enlarged');
           // AUD-02: `popover="manual"` says the card ASKED for the top layer; `:popover-open` says it is IN it. The
           // normalizer asked the attribute, so a card whose popover had been closed by a move read as "promoted" and
           // the missing half was never restored -- the "paints under something" family. Ask the honest question.
           const asked = card.getAttribute('popover') === 'manual';
-          const opened = asked && (() => { try { return typeof card.matches === 'function' ? card.matches(':popover-open') : true; } catch (_) { return true; } })();
+          const opened = asked && (() => { try { return typeof card.matches === 'function' ? card.matches(':popover-open') : true; } catch (error) { watchFailed('queueBigNormalize: inspect popover', error); return true; } })();
           const popped = asked;
           let changed = false;
           if (enlarged && adopted && asked && !opened) {
             // It is a window and it is meant to be in the top layer, but the move closed the popover: put it back.
-            try { if (typeof card.showPopover === 'function') card.showPopover(); changed = true; } catch (_) {}
+            try { if (typeof card.showPopover === 'function') card.showPopover(); changed = true; } catch (error) { watchFailed('queueBigNormalize: show popover', error); }
           }
           if (enlarged && !popped) {
             // The window is real (it is either in the host or about to be), so the missing half is its top layer.
-            try { queueTopLayer(true); changed = true; } catch (_) {}
+            try { queueTopLayer(true); changed = true; } catch (error) { watchFailed('queueBigNormalize: restore top layer', error); }
           }
           if ((enlarged || popped) && !adopted && card.parentNode) {
             // Not a window at all: it never left the sidebar. Leaving the attributes on is what the owner sees as a frame
             // that cannot be used, so they go, and the card returns to being the sidebar's card.
             if (card.hasAttribute('data-enlarged')) { card.removeAttribute('data-enlarged'); changed = true; }
             if (card.hasAttribute('data-big-moved')) { card.removeAttribute('data-big-moved'); changed = true; }
-            try { queueExitFullscreen(); } catch (_) {}
-            if (popped) { try { queueTopLayer(false); changed = true; } catch (_) {} }
+            try { queueExitFullscreen(); } catch (error) { watchFailed('queueBigNormalize: exit fullscreen', error); }
+            if (popped) { try { queueTopLayer(false); changed = true; } catch (error) { watchFailed('queueBigNormalize: remove top layer', error); } }
           } else if (popped && !enlarged && !adopted) {
-            try { queueTopLayer(false); changed = true; } catch (_) {}
+            try { queueTopLayer(false); changed = true; } catch (error) { watchFailed('queueBigNormalize: remove stray top layer', error); }
           }
           return changed;
         }
@@ -15174,13 +15176,13 @@ __zentralShim.register = function (def) {
           if (!card) return false;
           if (on) {
             if (card.getAttribute("popover") === "manual") return false;
-            try { card.setAttribute("popover", "manual"); } catch (_) { return false; }
-            try { if (typeof card.showPopover === "function" && !card.matches(":popover-open")) card.showPopover(); } catch (_) {}
+            try { card.setAttribute("popover", "manual"); } catch (error) { watchFailed('queueTopLayer: set popover attribute', error); return false; }
+            try { if (typeof card.showPopover === "function" && !card.matches(":popover-open")) card.showPopover(); } catch (error) { watchFailed('queueTopLayer: show popover', error); }
             return true;
           }
           const was = card.hasAttribute("popover");
-          try { if (typeof card.hidePopover === "function" && card.matches(":popover-open")) card.hidePopover(); } catch (_) {}
-          try { card.removeAttribute("popover"); } catch (_) {}
+          try { if (typeof card.hidePopover === "function" && card.matches(":popover-open")) card.hidePopover(); } catch (error) { watchFailed('queueTopLayer: hide popover', error); }
+          try { card.removeAttribute("popover"); } catch (error) { watchFailed('queueTopLayer: remove popover attribute', error); }
           return was;
         }
         function setQueueTopLayer(on) { return queueTopLayer(!!on); }
@@ -15189,7 +15191,7 @@ __zentralShim.register = function (def) {
           if (!card || disposed) return false;
           // OW-159: BEFORE the decision. A stale `data-enlarged` would make every check below answer for a window that is
           // not there, and the press would do nothing at all.
-          try { queueBigNormalize(); } catch (_) {}
+          try { queueBigNormalize(); } catch (error) { watchFailed('setQueueBig: normalize before transition', error); }
           const big = !!on;
           if (big) {
             // EMBEDDED FIRST. The big view used to be the enlarged clone and nothing else --
@@ -15201,13 +15203,13 @@ __zentralShim.register = function (def) {
             if (!watchBrowser && enterBigPreview()) {
               card.setAttribute('data-enlarged-via-preview','true');
               // The preview enlarged ITS box; this card is not a window, so it must not keep the attributes of one.
-              try { queueBigNormalize(); } catch (_) {}
+              try { queueBigNormalize(); } catch (error) { watchFailed('setQueueBig: normalize preview transition', error); }
               watchControls();
               return true;
             }
           } else if (leaveBigPreview() || card.hasAttribute('data-enlarged-via-preview')) {
             // VQ-3b.3: fullscreen belongs to the big view; it cannot outlive it.
-            try { queueExitFullscreen(); } catch (_) {}
+            try { queueExitFullscreen(); } catch (error) { watchFailed('setQueueBig: exit fullscreen for preview', error); }
             card.removeAttribute('data-enlarged-via-preview');
             card.removeAttribute('data-enlarged');
             watchControls();
@@ -15215,7 +15217,7 @@ __zentralShim.register = function (def) {
           }
           // VQ-3b.3: leaving the big view leaves fullscreen FIRST, so the card is never "back in the sidebar" and
           // fullscreen at the same time. Entering leaves it alone.
-          if (!big) { try { queueExitFullscreen(); } catch (_) {} }
+          if (!big) { try { queueExitFullscreen(); } catch (error) { watchFailed('setQueueBig: exit fullscreen', error); } }
           card.toggleAttribute("data-enlarged", big);
           // AUD-02: MOVE FIRST, PROMOTE SECOND.
           //
@@ -15240,7 +15242,7 @@ __zentralShim.register = function (def) {
               try { setQueueTopLayer(true); } catch (error) { watchFailed('big view could not enter the top layer', error); }
               // AUD-02: the attribute says "asked"; `:popover-open` says "rendered". Report the difference once, so a
               // card that is in the host but not in the top layer is a visible failure instead of a mystery z-index.
-              const rendered = (() => { try { return !card.showPopover || card.matches(':popover-open'); } catch (_) { return true; } })();
+              const rendered = (() => { try { return !card.showPopover || card.matches(':popover-open'); } catch (error) { watchFailed('setQueueBig: inspect popover', error); return true; } })();
               if (!rendered) watchFailed('big card is in the host but not in the top layer');
             } else {
               // AUD-04: A FAILED ADOPTION IS A FAILED PRESS. The answer used to be thrown away, so the function carried on
@@ -15250,11 +15252,11 @@ __zentralShim.register = function (def) {
               // geometry and before the panel.
               card.removeAttribute('data-enlarged');
               card.removeAttribute('data-big-moved');
-              try { setQueueTopLayer(false); } catch (_) {}
-              try { queueExitFullscreen(); } catch (_) {}
+              try { setQueueTopLayer(false); } catch (error) { watchFailed('setQueueBig: undo top layer', error); }
+              try { queueExitFullscreen(); } catch (error) { watchFailed('setQueueBig: exit fullscreen after refusal', error); }
               watchFailed('big view could not take the card out of the sidebar');
-              try { notifyQueue(t("The big view could not open: the player stayed in the sidebar")); } catch (_) {}
-              try { watchControls(); } catch (_) {}
+              try { notifyQueue(t("The big view could not open: the player stayed in the sidebar")); } catch (error) { watchFailed('setQueueBig: notify refusal', error); }
+              try { watchControls(); } catch (error) { watchFailed('setQueueBig: refresh controls after refusal', error); }
               return false;
             }
           } else {
@@ -15264,19 +15266,19 @@ __zentralShim.register = function (def) {
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
           if (big) {
-            try { card.focus?.({ preventScroll: true }); } catch (_) {}
+            try { card.focus?.({ preventScroll: true }); } catch (error) { watchFailed('setQueueBig: focus card', error); }
             // A second, different meaning for the big view: it is a window now, so it takes the
             // stored geometry (or the default placement) and the provider's UI is scaled by the
             // one zoom value instead of being pinned at 100 %.
-            try { queueBigRestore(); } catch (_) {}
-            try { applyQueueBigRect(); } catch (_) {}
-            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
+            try { queueBigRestore(); } catch (error) { watchFailed('setQueueBig: restore geometry', error); }
+            try { applyQueueBigRect(); } catch (error) { watchFailed('setQueueBig: apply geometry', error); }
+            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (error) { watchFailed('setQueueBig: zoom embed', error); } }
             // The playlist is a preview surface; with the embed enlarged it would open behind
             // the card, so it is closed here rather than left to look "broken".
             playQueue?.close();
           } else {
-            try { applyQueueBigRect(); } catch (_) {}
-            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (_) {} }
+            try { applyQueueBigRect(); } catch (error) { watchFailed('setQueueBig: apply returned geometry', error); }
+            if (watchBrowser) { try { applyQueueZoom(watchBrowser); } catch (error) { watchFailed('setQueueBig: zoom returned embed', error); } }
           }
           // AUDIO ONLY DRAWS NO PICTURE (its stage is height 0), so enlarging the CARD would
           // open a window with a header, a toolbar and nothing else -- and every playlist
@@ -15286,8 +15288,8 @@ __zentralShim.register = function (def) {
           // OW-159: AND AFTER. The half-built state between `setQueueTopLayer` and `queueBigReturn` is exactly the window in
           // which a stray attribute could survive; this pass makes whatever came out of it consistent before the next
           // press, so no press can walk into it.
-          try { queueBigNormalize(); } catch (_) {}
-          try { watchControls(); } catch (_) {}
+          try { queueBigNormalize(); } catch (error) { watchFailed('setQueueBig: normalize after transition', error); }
+          try { watchControls(); } catch (error) { watchFailed('setQueueBig: refresh controls', error); }
           return true;
         }
 
@@ -16830,7 +16832,7 @@ __zentralShim.register = function (def) {
             // is on, and adopting a subtree that holds a live <browser> destroys its browsing context unless the move is
             // atomic -- which `moveBefore()` refuses without this callback. Without this line every Big press replaced the
             // picture with a dead node, and the queue then reopened the same entry because it had no way to know.
-            try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(b); } catch (_) {}
+            try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(b); } catch (error) { watchFailed('openWatch: prepare browser', error); }
             // Announced AFTER the lease exists: "this window started playing" must not reach another window before this
             // one actually has a player to pause if the message comes back.
             queuePublishPlayback();
@@ -16844,8 +16846,8 @@ __zentralShim.register = function (def) {
             // The embed is a picture, not a form: it must never take focus. Otherwise it
             // swallows every keystroke in the window — Space stops toggling playback, and
             // typing in a panel never reaches the field (owner report).
-            try { b.setAttribute('noactivate','true'); } catch (_) {}
-            try { b.setAttribute('tabindex','-1'); } catch (_) {}
+            try { b.setAttribute('noactivate','true'); } catch (error) { watchFailed('openWatch: set noactivate', error); }
+            try { b.setAttribute('tabindex','-1'); } catch (error) { watchFailed('openWatch: set tabindex', error); }
             // The end-of-video handover is our own poll, not a frame script: the poll
             // notices `ended` the same second the embed does and never installs anything
             // into the provider's document.
