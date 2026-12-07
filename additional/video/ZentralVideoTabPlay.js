@@ -90,6 +90,26 @@ function planTabPlay(tab, { store = null, eligible = () => true } = {}) {
   return { ok: true, items: [{ url, title }], url };
 }
 
+/** VQ-4.8: selected tabs in the browser's tab order, using the one-tab sleeping reader. */
+function planSelectedTabs(browser, contextTab, { store = null, eligible = () => true } = {}) {
+  let tabs, selected;
+  try {
+    tabs = Array.from(browser?.tabs || []);
+    selected = new Set(Array.from(browser?.selectedTabs || []));
+  } catch (_) { return { tabs: [], items: [], selected: 0, skipped: 0 }; }
+  if (!selected.has(contextTab)) return { tabs: [], items: [], selected: 0, skipped: 0 };
+  const ordered = tabs.filter(tab => selected.has(tab));
+  if (ordered.length < 2) return { tabs: [], items: [], selected: 0, skipped: 0 };
+  const items = [];
+  for (const tab of ordered) {
+    try {
+      const plan = planTabPlay(tab, { store, eligible });
+      if (plan.ok) items.push(...plan.items);
+    } catch (_) { /* An unreadable tab is skipped; never wake or navigate it. */ }
+  }
+  return { tabs: ordered, items, selected: ordered.length, skipped: ordered.length - items.length };
+}
+
 /** The same plan for a pasted address, so one function answers both entry points. */
 function planAddressPlay(raw, { eligible = () => true } = {}) {
   const url = String(raw ?? "").trim();
@@ -149,6 +169,7 @@ const api = {
   tabIsSleeping,
   tabPlayUrl,
   planTabPlay,
+  planSelectedTabs,
   planAddressPlay,
   planActiveTabPlay,
   tabPlayMenuItem,

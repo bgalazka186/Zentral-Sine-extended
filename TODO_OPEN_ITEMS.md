@@ -1277,6 +1277,10 @@ vanishes with no explanation.
   path for anything that wakes. **0 of 6 pass without the change.** The pinned POLICY (a pref, and saying how many were
   skipped) is deliberately left where it is: that is VQ-1.31, and this row removes its excuse, not its decision.
 - **VQ-4.8** [ME] Multi-select: with several tabs selected, the tab menu offers "Add N tabs to queue" in tab order.
+  [done 2026-12-02; proven by fake only] The tab context menu offers the selected count, rechecks the selection on
+  command, reads sleeping addresses without waking them, skips unsupported tabs and appends in tab order. An unrestored
+  remembered queue disables implicit replacement. Owner: select mixed playable and unsupported tabs in Zen, right-click
+  a selected tab and check ordering, skips and unchanged playback, including a sleeping tab; report no titles or URLs.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".
 - **VQ-4.10** [BUG, ME] **`mount()` builds the card without the ±10 s strips when a video is already current, and the next

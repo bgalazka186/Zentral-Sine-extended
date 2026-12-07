@@ -7781,6 +7781,26 @@ function planTabPlay(tab, { store = null, eligible = () => true } = {}) {
   return { ok: true, items: [{ url, title }], url };
 }
 
+/** VQ-4.8: selected tabs in the browser's tab order, using the one-tab sleeping reader. */
+function planSelectedTabs(browser, contextTab, { store = null, eligible = () => true } = {}) {
+  let tabs, selected;
+  try {
+    tabs = Array.from(browser?.tabs || []);
+    selected = new Set(Array.from(browser?.selectedTabs || []));
+  } catch (_) { return { tabs: [], items: [], selected: 0, skipped: 0 }; }
+  if (!selected.has(contextTab)) return { tabs: [], items: [], selected: 0, skipped: 0 };
+  const ordered = tabs.filter(tab => selected.has(tab));
+  if (ordered.length < 2) return { tabs: [], items: [], selected: 0, skipped: 0 };
+  const items = [];
+  for (const tab of ordered) {
+    try {
+      const plan = planTabPlay(tab, { store, eligible });
+      if (plan.ok) items.push(...plan.items);
+    } catch (_) { /* An unreadable tab is skipped; never wake or navigate it. */ }
+  }
+  return { tabs: ordered, items, selected: ordered.length, skipped: ordered.length - items.length };
+}
+
 /** The same plan for a pasted address, so one function answers both entry points. */
 function planAddressPlay(raw, { eligible = () => true } = {}) {
   const url = String(raw ?? "").trim();
@@ -7840,6 +7860,7 @@ const api = {
   tabIsSleeping,
   tabPlayUrl,
   planTabPlay,
+  planSelectedTabs,
   planAddressPlay,
   planActiveTabPlay,
   tabPlayMenuItem,
@@ -18700,8 +18721,17 @@ __zentralShim.register = function (def) {
           const send = document.createElement("menuitem");
           send.id = "zentral-video-send-tab";
           send.setAttribute("label", t("Send this tab to the queue"));
-          menu.append(sep, item, send);
-          let planned = null, sendPlanned = null;
+          const multi = document.createElement("menuitem");
+          multi.id = "zentral-video-send-selected-tabs";
+          multi.hidden = true;
+          // AUD-12: four freshly created, empty menu leaves; none contains a browser.
+          menu.append(sep, item, send, multi);
+          let planned = null, sendPlanned = null, multiPlanned = null;
+          const rememberedBlocksMulti = () => {
+            if (watchCard && watchItems.length) return false;
+            try { return !!Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_saved', ''); }
+            catch (_) { return true; }
+          };
           // The row is decided while the menu opens, for the tab the menu was opened on. A tab whose address cannot
           // be read (session data gone, or not a provider page) is grey with the reason as its tooltip.
           const onShowing = (event) => {
@@ -18726,6 +18756,19 @@ __zentralShim.register = function (def) {
             else send.setAttribute("label", t("Send this tab to the queue"));
             if (sendPlan.ok) send.removeAttribute("tooltiptext");
             else send.setAttribute("tooltiptext", t(sendPlan.reason));
+            const batch = tabPlayApi?.planSelectedTabs?.(gBrowser, tab, {
+              store: sessionStore(), eligible: entry => !!watchEntry(entry),
+            });
+            multi.hidden = !batch?.selected;
+            multiPlanned = batch?.selected ? { tab, tabs: batch.tabs } : null;
+            if (!multi.hidden) {
+              multi.setAttribute("label", t("Add %S selected tabs to queue").replace('%S', String(batch.selected)));
+              const blocked = rememberedBlocksMulti();
+              multi.disabled = blocked || !batch.items.length;
+              if (blocked) multi.setAttribute("tooltiptext", t("Restore or clear the remembered queue first"));
+              else if (!batch.items.length) multi.setAttribute("tooltiptext", t("None of the selected tabs can be played"));
+              else multi.removeAttribute("tooltiptext");
+            }
           };
           const onCommand = () => {
             const tab = planned;
@@ -18745,15 +18788,28 @@ __zentralShim.register = function (def) {
             // `sendActiveTab` re-plans from scratch: the menu was read a moment ago, and the card may have changed since.
             sendActiveTab(tab);
           };
+          const onMulti = () => {
+            const plannedBatch = multiPlanned; multiPlanned = null;
+            if (!plannedBatch || rememberedBlocksMulti()) return;
+            const batch = tabPlayApi?.planSelectedTabs?.(gBrowser, plannedBatch.tab, {
+              store: sessionStore(), eligible: entry => !!watchEntry(entry),
+            });
+            if (!batch || batch.tabs.length !== plannedBatch.tabs.length ||
+                batch.tabs.some((tab, index) => tab !== plannedBatch.tabs[index])) return;
+            if (batch.items.length) watchQueue.add(batch.items, { where: 'end' });
+            if (batch.skipped) notifyQueue(t("Some selected tabs cannot be played"));
+          };
           menu.addEventListener("popupshowing", onShowing);
           item.addEventListener("command", onCommand);
           send.addEventListener("command", onSend);
+          multi.addEventListener("command", onMulti);
           return {
             destroy() {
               menu.removeEventListener("popupshowing", onShowing);
               item.removeEventListener("command", onCommand);
               send.removeEventListener("command", onSend);
-              try { item.remove(); send.remove(); sep.remove(); } catch (_) {}
+              multi.removeEventListener("command", onMulti);
+              try { item.remove(); send.remove(); multi.remove(); sep.remove(); } catch (_) {}
             },
           };
         })();
