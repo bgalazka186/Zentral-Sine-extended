@@ -1636,6 +1636,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   next". A block with several links gets "Queue all links in this block".
 - **VQ-7.2** [ME] The note menu "Play embeds in Video" shows the count, and shows a disabled state with the reason when no
   entry can be played.
+  [halted] The menu implementation and its disabled-state contract are in the restricted Notes monolith. Existing tests
+  describe a shared note queue reader, not the complete menu behavior. Resume with an allowed public contract or revised
+  scope; do not invent the menu or claim the existing test proves this row.
 - **VQ-7.3** [ME] `noteWatchEntries` prefers the link label as title over the generic "YouTube video".
 - **VQ-7.4** [ME] Extend `tests/video-playlist-note.test.cjs` with a generated round-trip: random titles with brackets,
   backslashes, pipes, emoji, newlines, 160+ characters. Write, read, compare. See also VQ-1.2, VQ-1.3.
