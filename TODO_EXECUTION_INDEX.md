@@ -321,6 +321,48 @@ fail in `/tmp` when the exit row is removed; neighboring Big transition tests pa
 declared finished (Step B1 fixes it), and `docs/video-audit-checklist.md` lacks the Big exit-direction row after AUD-01…03.
 *Needs:* Step B, AUD-01. *Acceptance:* the checklist gains "play → ⛶ → ⇤ → same time", updated in place.
 
+**[done 2026-12-02] AUD-15 — extraction plan only, no refactor.** The actual monolith still holds interleaved queue,
+transport, Big, UI and site-group functions, all sharing mutable state; no `surfaceOwner` exists because AUD-03 was
+rejected. The rows below are candidates, not claims of independent modules. Before each future move, inventory the exact
+closure reads/writes and dependency cycles, prove the neighbor in both directions, and halt if an unchanged body cannot
+retain its original binding semantics. Keep mutable state single-owned; adapters may expose existing bindings but must
+not duplicate state, timer ownership or business logic. Each row is one future controller and one separate commit. Do not
+execute a row while its required live result is halted; extraction itself cannot manufacture that result.
+
+**AUD-15a — `controllers/ZentralVideoQueueBig.js`.** Candidate scope: `queueBigBarSpan`, `queueBigBounds`,
+`queueBigSidebarRight`, `queueBigSidebarWidth`, `queueBigDefaultRect`, `setBigVar`, `applyQueueBigRect`,
+`queueBigZoomBy`, `queueBigReset`, `queueBigRemembering/Stored/Restore/Save/ClampNow/Clamp/Forget`,
+`queueBigDragStart/Move/End`, `mountQueueBigGrips`, `bindQueueDoubleClick`, `queueFullscreenFrom/Label/Switch`,
+`queueFullscreen`, `queueExitFullscreen`, `syncQueueFullscreenState/Button`, `queueBigHost/Adopt/Return/Normalize`,
+`moveCardKeepingPlayer`, `queueTopLayer`, `setQueueTopLayer`, `setQueueBig`, and their Big geometry/home/gesture state.
+Acceptance: move without changing function bodies, tests green; neighbor preview remount and queue↔sidebar round trip
+must preserve one player and the clock. Keep the move helper shared with sidebar, not a copied implementation.
+
+**AUD-15b — `controllers/ZentralVideoQueueTransport.js`.** Candidate scope: `queueControl`, `sendTransport`, `queueMedia`,
+`queueGlobal`, `ensureQueueActor`, `queueActor`, `actorQuery`, `pollTransport`, `carryUserActivation`, `recordAutoplay`,
+`refreshQueueClock`, `attachTransport`, `pollDelay`, `schedulePoll`, `seekFromBar`, `detachTransport`, and the actor,
+autoplay and poll state. Acceptance: move without changing function bodies, tests green; neighbor end-of-item/failed-skip,
+sleep cancellation and lease handoff remain intact, including the single poll and current-owner protections.
+
+**AUD-15c — `controllers/ZentralVideoQueueList.js`.** Candidate scope: `capQueueEntries`, `planQueueAdd`,
+`acceptQueueItems`, `insertQueueEntries`, `queueRemoveEntry`, `queueUndoRemove`, `queueReorder`, `queueJump`,
+`queueMove`, `pushHistory`, `popHistory`, `shuffleUpcoming`, `queueUndoShuffle`, and their list/undo state; inventory all
+called helpers before moving. Acceptance: move without changing function bodies, tests green; neighbor active-player
+identity, end advancement and persistence must survive reorder/shuffle/undo. No new persistence policy.
+
+**AUD-15d — `controllers/ZentralVideoQueueCard.js`.** Candidate scope: `fillQueueList`, `clock`, `buildWatchCard`,
+`setText`, `setIfChanged`, `setFlag`, `watchControls`, `setCleanPicture`, `setYouTubeControls`, `setAudioOnly`,
+`playWatch`, `openWatch`, `unloadWatch`, `closeWatch`, and card/lease state only after mapping lifecycle callbacks.
+Acceptance: move without changing function bodies, tests green; neighbor preview, Notes lease and playlist panel keep the
+same one-player, close and audio-only behavior. The remembered-queue close policy remains a separate open decision.
+
+**AUD-15e — `controllers/ZentralVideoSiteGroups.js`.** Candidate scope: `siteGroupHost`, `siteGroupTabUrl`,
+`siteGroupProvider`, `youtubeHeader`, `queueIncludePinned`, `siteGroupMemberDecision`, `siteGroupSkipNotice`,
+`siteGroupHasVideos`, `playSiteGroup`, `siteGroupPlayTitle`, `siteGroupEmptyTitle`, `decorateSiteHeader`,
+`forgetSiteSection`, `clearSiteGroups`, `syncSiteGroups` and their observer/decoration state. Acceptance: move without changing function bodies, tests green;
+neighbor unrelated owners' headers, provider URL filtering and queue handoff remain
+unchanged. Preserve one decoration per affected header per batch and teardown listener ownership.
+
 **AUD-15 — the monolith.** [VERIFIED IN CODE] LOW now, HIGH later. `ZentralVideoPreview.uc.js` is 10,040 lines in one
 closure with ~100 shared `let`s, which is why one fix reaches another surface. **No refactor in this task:** after AUD-01…04
 land, write the extraction plan as `AUD-15a…` rows (one controller per row, "move the functions without changing a line").
