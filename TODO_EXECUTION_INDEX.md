@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-7.3 Notes embed labels:** `noteWatchEntries` and its parsed-node label handling are in the restricted Notes
+  monolith. Existing tests demonstrate some line labels and placeholder titles, not the embed-label contract. Resume
+  with an allowed implementation contract or revised scope; don't alter a Video-side fallback in place of the Notes reader.
 - **VQ-7.2 Notes menu count and disabled reason:** the existing Notes test describes a shared `noteQueueEntries` read
   for both menu rows, but the menu construction and eligibility/disabled-state contract live in the restricted Notes
   monolith. Resume with an allowed public menu contract or revised scope; do not guess its behavior from tests alone.
@@ -702,7 +705,7 @@ instead of the owner describing a symptom.
 9. **VQ-12.9** — [halted; see above] the owner's own keyboard shortcuts. It duplicates the card's keys on purpose
    (VQ-8.2's rule applies: no second timer, and one owner of a key), so it comes after **VQ-1.25** (keyboard ownership)
    or it will fight it.
-10. **VQ-7.2 / VQ-7.3** — the note menu's count and its label preference. VQ-7.2 halted as above; small, and they finish Phase 7.
+10. **VQ-7.2 / VQ-7.3** — [halted; see above] the note menu's count and its label preference.
 
 ---
 

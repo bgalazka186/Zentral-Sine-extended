@@ -1640,6 +1640,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   describe a shared note queue reader, not the complete menu behavior. Resume with an allowed public contract or revised
   scope; do not invent the menu or claim the existing test proves this row.
 - **VQ-7.3** [ME] `noteWatchEntries` prefers the link label as title over the generic "YouTube video".
+  [halted] `noteWatchEntries` and parsed embed-label handling are in the restricted Notes monolith. Existing tests cover
+  some playlist-line labels and placeholders, not the requested embed-label behavior; resume with an allowed contract or
+  revised scope rather than guessing or changing a Video-side fallback.
 - **VQ-7.4** [ME] Extend `tests/video-playlist-note.test.cjs` with a generated round-trip: random titles with brackets,
   backslashes, pipes, emoji, newlines, 160+ characters. Write, read, compare. See also VQ-1.2, VQ-1.3.
   [halted] The specified test obtains writer and reader from the restricted Notes monolith. Its title/escaping contract
