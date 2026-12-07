@@ -1639,6 +1639,8 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-7.3** [ME] `noteWatchEntries` prefers the link label as title over the generic "YouTube video".
 - **VQ-7.4** [ME] Extend `tests/video-playlist-note.test.cjs` with a generated round-trip: random titles with brackets,
   backslashes, pipes, emoji, newlines, 160+ characters. Write, read, compare. See also VQ-1.2, VQ-1.3.
+  [halted] The specified test obtains writer and reader from the restricted Notes monolith. Its title/escaping contract
+  cannot be verified under the standing no-read instruction; an allowed public contract or revised scope is needed.
 
 ### Phase 8. Robustness
 

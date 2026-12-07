@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-7.4 generated Notes playlist round-trip:** its writer/reader implementation is in the restricted Notes monolith.
+  The standing instruction forbids reading it, so the actual title/escaping contract cannot be verified or changed here.
+  Resume only with an allowed public contract or a revised scope; do not guess the writer's semantics.
 - **VQ-10.7 idle matrix:** queue-specific timer ownership is still unverified (VQ-10.6). In addition, `watchQueue.start`
   calls `closeWatch()`, which clears the remembered queue pref, while `watchQueue.state()` does not expose the full queue
   for restoration. Do not run destructive matrix states against an owner's queue until a safe ownership and restoration
@@ -633,6 +636,10 @@ No independent countdown timer was found in the inspected queue sleep code. Real
 
 **VQ-8.2 — one recurring timer, none after close.** A contract test, not a feature: it is the rule every later timer row
 (3.6, 5.3, 12.10, 10.12) has to obey, and it is cheap now and expensive later.
+
+**VQ-7.4 — halted on the Notes monolith restriction.** The specified test lifts the writer and reader from the restricted
+Notes monolith; without reading that source there is no verified contract for generated title/escaping assertions. An
+allowed public contract or revised scope is needed; no Notes behavior is inferred.
 
 **VQ-7.4 — a generated round-trip for titles with brackets, backslashes, pipes, emoji, newlines.** Same shape as VQ-1.2
 (done) and it protects the writer/reader pair that has already broken twice.
