@@ -16771,6 +16771,21 @@ __zentralShim.register = function (def) {
           try { return Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true); }
           catch (_) { return true; }
         }
+        // VQ-12.10: a single named platform alert is replaced on the next change. Only the
+        // new title is supplied; no URL, image, or timer is involved. Off unless opted in.
+        function queueTrackChangeNotice(before, after) {
+          if (!before || !after || before === after) return false;
+          try {
+            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_notify_hidden', false)) return false;
+            const minimized = Number.isFinite(window.STATE_MINIMIZED) && window.windowState === window.STATE_MINIMIZED;
+            if (!document.hidden && !minimized) return false;
+            if (typeof Services.alerts?.showAlertNotification !== 'function') return false;
+            const title = String(after.title || '').replace(/\s+/g, ' ').trim();
+            if (!title) return false;
+            Services.alerts.showAlertNotification(null, title, '', false, '', null, 'zentral-video-queue-track-change');
+            return true;
+          } catch (_) { return false; }
+        }
         function queueAdvanceSchedule(index) {
           queueAdvanceCancel();
           const target = watchItems[index], origin = watchItems[watchIndex], browser = watchBrowser;
@@ -16880,6 +16895,7 @@ __zentralShim.register = function (def) {
           queueAdvanceCancel();
           mount();
           if (!box?.parentNode) return false;
+          const priorEntry = watchCard ? watchItems[watchIndex] : null;
           if (!watchCard) {
             watchCard = document.createElement('section');
             watchCard.id = 'zentral-video-watch-queue';
@@ -16908,10 +16924,11 @@ __zentralShim.register = function (def) {
           // so the slot is never a blank embedded page that eats the first click.
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:entry.title, adShowing:false, live:false };
           watchControls();
-          if (startSeconds === false) return true;
           // VQ-2.3: an entry can carry its own "start here" time from the link it came from. The loader gives a stored
           // resume point priority over it, so returning to a video still resumes where the owner stopped.
-          return openWatch(entry, startSeconds === undefined ? entry.startSeconds : startSeconds);
+          const ok = startSeconds === false || openWatch(entry, startSeconds === undefined ? entry.startSeconds : startSeconds);
+          if (ok) { try { queueTrackChangeNotice(priorEntry, entry); } catch (error) { watchFailed('track notification failed', error); } }
+          return ok;
         }
         function openWatch(entry, startSeconds) {
           // VQ-1.17: the one place a queue player is created, so the one place to say so. Before the lease exists there is

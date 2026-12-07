@@ -1937,6 +1937,10 @@ installs must keep working when the other mod is absent; every feature has a pre
 - **VQ-12.10** [ME] Track-change toast: pref `video.queue.notify_hidden`, default off. When the window is hidden or
   minimized and the queue advances, show one system notification with the item title only, no picture, through the
   platform alert service. Useful while another program is in front. One notification per advance, replaced not stacked.
+  **[done 2026-12-02; proven by fake only]** Default-off Video setting, with title-only named platform alerts for
+  successful track changes in hidden/minimized windows, including poster advances; no timer or network. Repeat of the
+  same entry and failures do not notify. Alert replacement and window visibility are unproven in Zen: owner may enable
+  the setting, hide/minimize Zen and advance twice, then report whether only one alert appears (do not share titles).
 - **VQ-12.11** [ME] Doctor/diagnostics integration: add a "Video queue" section to `tools/console/doctor.js` and to the
   diagnostics module report: queue state, `providerHealth`, the autoplay result (VQ-3.2), pending timers, last 5 failure
   reason codes. Counts and codes only, no URLs or titles.

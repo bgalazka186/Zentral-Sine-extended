@@ -668,7 +668,8 @@ instead of the owner describing a symptom.
    divergence refuse. Real Zen clipboard and provider attribution remain unproven; owner clock comparison pending.
 3. **VQ-11.2** — timestamp notes into a note.
 4. **VQ-11.6** — speed control, remembered per queue.
-5. **VQ-12.10** — the track-change toast when the window is hidden.
+5. **VQ-12.10** — [done 2026-12-02; proven by fake only] Default-off hidden/minimized title-only named platform
+   alert on successful item changes, including poster advances; no new timer. Zen replacement/visibility await owner check.
 6. **VQ-11.7** — per-item trim.
 7. **VQ-12.5** — captions. The one row here with a real dependency: it extends the managed player's allow-list.
 8. **VQ-11.1** — add from anywhere, the context menus.
@@ -710,7 +711,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 88 of 139 done, 51 open — 54 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 89 of 139 done, 50 open — 53 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
@@ -718,6 +719,6 @@ on it.
   `- **` or heading — and `tests/todo-execution-index.test.cjs` now performs it and compares the result against these
   numbers, so a wrong count fails a test instead of being repeated in prose. (A line-based parser I wrote first also merged
   nine rows, because `- **VQ-3**` matched the `VQ-3.6` heading's split remainder.)
-- Open by phase: 1 → 1, 3 → 5, 4 → 4, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 11, 12 → 11.
+- Open by phase: 1 → 1, 3 → 5, 4 → 4, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 11, 12 → 10.
 - **§16: 8 whole + 3 partly** — 16.12's probe half, 16.14's items 2–3, 16.9's `L*`/`B1–B6`. 16.6 refused by the owner.
 - **OW-155 / OW-156 / OW-157: all three delivered**, with OW-155's second half being the Tier 0 paste.
