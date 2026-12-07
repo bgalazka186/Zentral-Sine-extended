@@ -140,6 +140,35 @@ media element's decoded frame size and paused state — so the run says *which* 
 the paste alone), plus the instruction line telling the owner to open the big card first. Then the owner's rerun
 decides; no code that claims a fix until then. This entry stays at the top until its numbers land.
 
+## Audit 2026-12-07 — the AUD rows (order in `TODO_EXECUTION_INDEX.md` Tier −1)
+
+The full findings were written by an external audit and are kept in the index's Tier −1 section in the form the next
+assistant works from; these rows are the pointers the index promises, one per id. **A test that is green before the fix
+means the finding is wrong: mark it `[REJECTED: why]` here and do not implement it** (the audit's own rule 8).
+
+- **AUD-13** [ME] A fake that can destroy a browser: `tests/helpers/fake-browser-subtree.cjs` models "a non-atomic move of a
+  subtree holding a `<browser>` kills it" and "an open popover closes on removal", registered in `fake-vs-real.test.cjs`.
+  It goes first because AUD-01, 02, 04 and 12 cannot prove anything without it.
+- **AUD-01** [BUG, ME] Leaving Big re-inserts the card with `insertBefore`, destroying the playing `<browser>`; entering Big
+  is atomic. One `moveCardKeepingPlayer` for both directions, and no destructive fallback while a lease is live.
+- **AUD-02** [BUG, ME] The card is promoted to the top layer before it is moved, so the move closes the popover and
+  `queueBigNormalize` only checks the attribute. Adopt first, then top layer, and ask `:popover-open`.
+- **AUD-04** [BUG, ME] `queueBigAdopt()`'s result is discarded, so a failed Big press closes the playlist and returns `true`.
+- **AUD-03** [BUG, ME] Two surfaces and no owner: one `surfaceOwner` variable and one `setSurfaceOwner()` that is the only
+  writer of the stop/attribute/enlarge calls; `playWatch` hands over instead of stopping the clone.
+- **AUD-16** [BUG, ME] The preview's own Big picture never takes the atomic move because its receiver `<browser>` never gets
+  `connectedMoveCallback`; it survives on one CSS rule.
+- **AUD-12** [ME] Sweep every other reparent that can hold a `<browser>` and route it through AUD-01's function or say why.
+- **AUD-05** [PERF, ME] `observeHost` watches every ancestor to the document root for the life of a lease.
+- **AUD-06** [PERF, ME] A subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.
+- **AUD-07** [PERF, ME] The per-section tab observer does quadratic work on session restore (records × headers).
+- **AUD-08** [PERF, ME] Four permanent timers run with no video anywhere, against the repository's own rule (needs VQ-8.2).
+- **AUD-09** [PERF, ME] `schedulePoll` reads the clock twice per tick and the open reads three times.
+- **AUD-10** [ME] Empty `catch (_) {}` on the move, lease and top-layer paths hide the failures that become "it crashed".
+- **AUD-11** [ME] `hasLiveDocument` contains three checks that cannot work on Gecko; needs the probe paste first.
+- **AUD-14** [ME] Documentation drift: the checklist lacks the Big exit-direction row after AUD-01…03.
+- **AUD-15** [ME] The monolith: no refactor in this task, only the extraction plan as `AUD-15a…` rows after AUD-01…04.
+
 ## Next up: OW-154, one video slot (first in execution order)
 
 Owner report after 3.5.1, four blocking regressions plus four new requests. All of it is one problem: **two players are on

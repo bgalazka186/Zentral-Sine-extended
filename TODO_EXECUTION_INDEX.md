@@ -27,6 +27,130 @@ finished.
 
 ---
 
+## Tier −1 — audit 2026-12-07 (done before everything else; owner's instruction: bugs and performance first)
+
+Written by an external audit (`PLAN_AUDIT_2026-12-07.md`, kept out of the tree on purpose: the findings live here in the
+form the next assistant works from). Order: **13 → 01 → 02 → 04 → 03 → 16 → 12 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 14 →
+15** — AUD-13 first because AUD-01, 02, 04 and 12 need the fake it builds; the numbers are ids, not order. Each row's
+requirement text lives in `TODO_OPEN_ITEMS.md` under the same id. **A test that is green before the fix means the finding
+is wrong: mark it `[REJECTED: why]` and do not implement it.**
+
+**AUD-13 — a fake that can destroy a browser.** [VERIFIED GAP] MEDIUM (process). No test models "a plain insertion destroys
+a remote `<browser>`", so every green run says nothing about the owner's core complaint; the three tests that lift
+`queueBigAdopt`/`setQueueBig` build nodes with no `moveBefore` at all, so the atomic branch is never executed by any test.
+*Needs:* nothing. *Split:* `a)` `tests/helpers/fake-browser-subtree.cjs` with `moveBefore`/`insertBefore`/`appendChild`/
+`append`/`after`, a `destroyed` flag set by every non-atomic move of a subtree holding a fake `<browser>`, and a popover
+model that closes on removal; `b)` register it in `tests/fake-vs-real.test.cjs`. *Acceptance:* a non-atomic move sets
+`destroyed`; `moveBefore` never does; the popover closes on removal; `fake-vs-real` passes with the new helper registered.
+
+**AUD-01 — leaving Big re-inserts the card with `insertBefore` and destroys the playing `<browser>`.** [VERIFIED IN CODE]
+HIGH. `queueBigAdopt()` is atomic (`preserveAcrossMoves` + `host.moveBefore`), `queueBigReturn()` ends in
+`parent.insertBefore(card, next)` and never calls `moveBefore`, so the video survives ⛶ and dies on ⇤;
+`ZentralMediaPlayer.open()` then rebuilds the entry, which the owner sees as a restart. The preview already does it right
+(`ZentralVideoEnlarge.js` `close()` uses `moveBefore` only, with **no** insertion fallback) and is the model. *Needs:*
+AUD-13. *Split:* `a)` one `moveCardKeepingPlayer(card, parent, before)`; `b)` both directions call it; `c)` while a lease is
+live and `moveBefore` is missing, do **not** insert destructively — keep the card where it is and refuse Big with one
+notice (a plain insertion is allowed only with no live lease); `d)` the stored-home fallback goes through the same function.
+*Acceptance:* `tests/video-big-exit-keeps-player.test.cjs` — enter then leave never sets `destroyed` when `moveBefore`
+exists; without it, `watchFailed` fires once and nothing is destroyed.
+
+**AUD-02 — the card is promoted to the top layer before it is moved.** [VERIFIED IN CODE for the order; consequence NEEDS
+MEASUREMENT] HIGH. `setQueueBig` calls `setQueueTopLayer(true)` (which `showPopover()`s) and only then `queueBigAdopt()`;
+moving a showing popover closes it, and `queueBigNormalize()` trusts the **attribute**, so it believes the top layer is on.
+The preview does it in the right order (`moveBefore` first, `showPopover` after). *Needs:* AUD-13. *Split:* `a)` adopt, then
+top layer on (the way out keeps: top layer off, then return); `b)` `queueBigNormalize` asks `matches(':popover-open')`;
+`c)` after adopting, assert `card.parentNode === host`, and if `showPopover` exists and `:popover-open` is false, fail once.
+*Acceptance:* `tests/video-big-top-layer-order.test.cjs` — after `setQueueBig(true)` the card is in the host **and**
+`:popover-open`, on both the atomic and the fallback path.
+
+**AUD-04 — pressing Big can "succeed" while nothing happened.** [VERIFIED IN CODE] MEDIUM. `catch (_) {}` around
+`queueBigAdopt()` discards its answer, so a failed adoption still closes the playlist and returns `true`. *Needs:* AUD-13.
+*Split:* `a)` a failed adopt undoes `data-enlarged`/top layer, leaves the playlist open, reports through `watchFailed`, shows
+one notice, returns `false`; `b)` delete the unreachable `card.moveBefore && card.parentNode === host` branch in
+`queueBigAdopt`. *Acceptance:* `tests/video-big-adopt-failure.test.cjs` — `setQueueBig(true)` returns false, the playlist is
+still open, the attributes are unchanged, one notice.
+
+**AUD-03 — two surfaces, no owner.** [PART VERIFIED, rest NEEDS MEASUREMENT] HIGH. Which surface plays is decided in three
+functions by three flags (`data-superseded`, `data-enlarged-via-preview`, `queueBigViaPreview`), and `playWatch` stops the
+clone that **is** the Big view without clearing any of them — the "only the border is visible" state (OW-159) treated with a
+normalizer instead of an owner. *Needs:* AUD-01/02 (the move and the order), AUD-13. *Split:* `a)` one `surfaceOwner ∈
+{none, card, preview-clone}` and one `setSurfaceOwner(next, reason)` that is the only writer of the stop/attribute/enlarge
+calls; `b)` a transition whose target cannot start keeps the old owner and reports once; `c)` `playWatch` hands over
+(open the embed, then move the owner, then stop the clone) instead of stopping it. *Acceptance:*
+`tests/video-surface-owner-transitions.test.cjs` — the pair table (none→card, none→clone, clone→card, card→clone, card→none,
+clone→none, plus sidebar-hidden and audio-only), each asserting exactly one visible player, the survivor's clock advanced,
+and no `data-*` describing a surface that is gone. Write the table first and record which rows were already failing.
+
+**AUD-16 — the preview's own Big picture never takes the atomic move.** [VERIFIED STATICALLY; consequence NEEDS
+MEASUREMENT] HIGH. `Enlarge.open()`'s `atomic` test needs `connectedMoveCallback` on every `<browser>` in the box, and the
+preview's receiver browser (`ZentralVideoRendering.js`) is never given one — so the enlarged box is a popover still parented
+to the sidebar and survives only because one CSS rule forces `visibility: visible !important`. *Needs:* AUD-13.
+*Split:* `a)` the Rendering controller calls `window.ZentralMediaPlayer.preserveAcrossMoves(browser)` right after creating
+the receiver (through `deps`, never a second copy); `b)` `Enlarge.open()` calls the same helper on every browser in the box
+before computing `atomic`; `c)` keep the version gate, warn once when it refuses; `d)` a test that the exit path never
+inserts non-atomically. *Acceptance:* `tests/video-preview-big-moves-atomically.test.cjs` turns green; a probe paste for
+the Gecko half.
+
+**AUD-12 — every other place that reparents something holding a `<browser>`.** [NEEDS MEASUREMENT] MEDIUM. Sweep
+`additional/video`, `additional/notes` and `loader` for `appendChild|insertBefore|append(|after(|before(|replaceChildren`,
+list every receiver that can hold a `<browser>`, and either route it through AUD-01's move function or write one line per
+hit saying why it never moves a live browser. *Needs:* AUD-01. *Acceptance:* a test that fails when a new such call appears
+in those files without a line in the list.
+
+**AUD-05 — `observeHost` watches every ancestor to the document root, forever.** [VERIFIED IN CODE] MEDIUM (performance).
+For the life of a lease it observes each ancestor with `childList: true` and re-registers the whole chain on every Zen
+sidebar mutation. *Needs:* nothing. *Split:* `a)` observe the direct parent (and the opening host) only; `b)` detect "an
+ancestor was removed" with one `isConnected` check inside the callback; `c)` re-observe only when the parent changed, keeping
+the release safety net the existing test relies on. *Acceptance:* a test counting `observe()` calls — one per lease, one more
+per parent change, zero per unrelated sibling mutation — plus a live paste for the callback count per minute.
+
+**AUD-06 — a subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.** [VERIFIED IN CODE] MEDIUM
+(performance). `ZentralVideoScheduling.js` re-mounts the preview box after a compact reveal by watching the whole toolbox,
+which fires on every sidebar change and schedules a 100 ms timer each time. *Needs:* nothing. *Split:* `a)` disconnect while
+`deps.box?.isConnected`; `b)` reconnect on the events that actually unmount it. A measured "cheap" is an acceptable outcome
+— record the number in `docs/perf-feature-cost-*.md` — an unmeasured one is not.
+
+**AUD-07 — the per-section tab observer does quadratic work on session restore.** [VERIFIED IN CODE] MEDIUM (performance).
+Every attribute record runs `section.querySelectorAll(":scope > " + siteHeader)` and loops all headers, so dozens of tabs
+flipping at once costs records × headers `decorateSiteHeader` calls. *Needs:* nothing. *Split:* `a)` collapse the records into
+a `Set` of affected headers; `b)` decorate each header once per batch; `c)` make `decorateSiteHeader` idempotent on repeat.
+*Acceptance:* `tests/video-site-header-batch.test.cjs` — 40 records for 40 tabs ⇒ at most one call per header.
+
+**AUD-08 — four permanent timers while the module is enabled.** [VERIFIED IN CODE] MEDIUM (performance). `restartDiscoveryTimer`
+(5 s), `restartVisibilityTimer` (750 ms), `restartCaptionTimer` (750 ms) and the health timer (5–15 s) all run with no video
+anywhere, against the repository's own "no permanent polling" rule; VQ-8.2 already exists as the contract test. *Needs:*
+VQ-8.2 as a test first. *Split:* `a)` `guardLiveSourceVisibility` and `refreshCaption` run only while a current source exists;
+`b)` re-arm them from the selection event, not a global start; `c)` one scheduler or one timer after reading
+`restartVisibilityTimer`'s callers. *Acceptance:* VQ-8.2's contract test plus a paste of callbacks per function per 60 s.
+
+**AUD-09 — `schedulePoll` reads the clock twice per tick.** [VERIFIED IN CODE] LOW–MEDIUM (performance). Opening a player
+does three round trips (`attachTransport` reads once, then `schedulePoll` reads twice while `watchAutoplay` is null). *Needs:*
+VQ-1.23, VQ-1.28, VQ-3.8 own the end-of-item rule in the same function — all three are done, so this is unblocked. *Split:*
+`a)` one read per tick; `b)` a shorter re-arm (`min(delay, 400)`) while the autoplay answer is open. *Acceptance:*
+`tests/video-poll-single-read.test.cjs` — open + 3 ticks ⇒ 4 reads, not 7.
+
+**AUD-10 — empty `catch (_) {}` on the move, lease and top-layer paths.** [VERIFIED IN CODE] MEDIUM (quality). ~170 empty
+catches hide exactly the failures that become "it crashed" (a refused `moveBefore`, a failed `showPopover`), which is what
+lets AUD-01…04 survive. *Needs:* AGENTS rule B5. *Split:* `a)` the rule and its list of functions; `b)` replace the empty
+catches **only** in that list with `watchFailed('<function>: <step>', error)`; `c)` the counting test. Do not touch the other
+~150 in this item.
+
+**AUD-11 — `hasLiveDocument` contains checks that cannot work on Gecko.** [VERIFIED IN CODE] LOW–MEDIUM. `__zvpLoaded` is
+never set by anything, `'isDestroyed' in browser` is not a Gecko property, and the `contentDocument === null` fallback would
+call every remote player dead on a build without `currentWindowGlobal` (and `open()` would rebuild on every call). *Needs:*
+the probe paste. *Split:* `a)` the read-only probe (six properties); `b)` after the paste, reduce to checks that exist and make
+"unknown platform" answer **live**, with a dead lease caught later by the clock, never declared up front.
+
+**AUD-14 — documentation drift.** [VERIFIED IN CODE] LOW. AGENTS pointed at a missing file and maintained a handoff the owner
+declared finished (Step B1 fixes it), and `docs/video-audit-checklist.md` lacks the Big exit-direction row after AUD-01…03.
+*Needs:* Step B, AUD-01. *Acceptance:* the checklist gains "play → ⛶ → ⇤ → same time", updated in place.
+
+**AUD-15 — the monolith.** [VERIFIED IN CODE] LOW now, HIGH later. `ZentralVideoPreview.uc.js` is 10,040 lines in one
+closure with ~100 shared `let`s, which is why one fix reaches another surface. **No refactor in this task:** after AUD-01…04
+land, write the extraction plan as `AUD-15a…` rows (one controller per row, "move the functions without changing a line").
+
+---
+
 ## Tier 0 — one paste outstanding (do not plan around it, do not guess it)
 
 - **[WAITING FOR TEST RESULT] big-embed-visibility probe** — OW-155's second paste. The first paste found the cause and the
