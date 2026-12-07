@@ -483,6 +483,14 @@ new UI controls, never a browser; the AUD-12 inventory was updated. VQ-3.7 (auto
 **[WAITING FOR TEST RESULT]** In Zen play a queue VOD to its end, observe the three-second notice and ✕, cancel once,
 then repeat without cancel; report whether exactly one next item starts and playback remains audible.
 
+**[done 2026-12-02] VQ-3.7 — fake-only proof, live result pending.** `queue_autoplay_next` defaults on. With it off,
+end-of-item selects the next entry as a poster without opening a browser or scheduling a countdown; changing it off during
+an already pending countdown also yields a poster. With it on, the existing countdown and failure chain remain. The
+`video-autoplay-next` fake and `video-one-slot` card test cover both behaviors; removing the off branch in `/tmp` fails
+"disabled autoplay presents the next item as a poster". Neighbor sleep, countdown, single poll and failed-entry behavior
+remain tested. **[WAITING FOR TEST RESULT]** In Zen turn the setting off, let a queue VOD end and report whether the next
+poster appears silently; turn it on again and check the countdown and audible advance.
+
 **VQ-3.6 → VQ-3.7 — the auto-advance countdown and its pref.** 3.6 is the countdown; 3.7 is the switch that turns it off,
 which by definition cannot be written first. (VQ-3.4 and VQ-3.5 are conditional on blocked autoplay still happening — **pastes
 first**, in the waiting section.)
@@ -585,7 +593,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 75 of 139 done, 64 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 76 of 139 done, 63 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

@@ -2604,6 +2604,12 @@
       }
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_autoplay_next",
+      "label": "Automatically play the next queue item",
+      "type": "checkbox",
+      "defaultValue": true
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.queue_remember",
       "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
       "type": "checkbox",
@@ -3094,6 +3100,11 @@
     "zen.workspace.zentral.video_preview.skip_failed_after": {
       "category": "video-playback",
       "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_autoplay_next": {
+      "category": "video-playback",
+      "section": "Playback & captions",
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_remember": {

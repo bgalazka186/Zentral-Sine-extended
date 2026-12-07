@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const { functionBlock } = require('./helpers/source-blocks.cjs');
 const root = process.env.VQ36_ROOT || path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
-const names = ['queueAdvanceDelaySeconds', 'queueAdvanceCancel', 'queueAdvanceSchedule', 'queueAdvanceRemaining'];
+const names = ['queueAdvanceDelaySeconds', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueAdvanceRemaining'];
 for (const name of names) assert.ok(source.includes('function ' + name + '('), 'VQ-3.6: ' + name + ' exists');
 let now = 1000, id = 0, seconds = 3; const timers = new Map(), opened = [];
 const entries = [{ title: 'first' }, { title: 'next' }], sourceBrowser = {};

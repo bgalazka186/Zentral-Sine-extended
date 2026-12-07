@@ -131,11 +131,11 @@ Object.getPrototypeOf(document.createElement('i')).toggleAttribute = function (n
 };
 
 // The window's discovery list, and the two calls the big view reuses.
-let sources = [], selected = null, enlargeCalls = 0, closedEnlarges = 0;
+let sources = [], selected = null, enlargeCalls = 0, closedEnlarges = 0, autoplayNext = true;
 const scope = {
   disposed: false, t: (text) => text, window: fakeWindow, document, URL, enabled: () => true,
   ACTOR: 'ZentralVideoBridgeTest', EXPERIMENT_HELPER_ID: 'test',
-  mount() {}, Services: {}, box, picture, sources,
+  mount() {}, Services: { prefs: { getBoolPref: (key, fallback) => key.endsWith('queue_autoplay_next') ? autoplayNext : fallback } }, box, picture, sources,
   get current() { return selected; },
   select: (source) => { selected = source; },
   openEnlarged: () => { enlargeCalls += 1; box.setAttribute('data-enlarged', 'true'); },
@@ -511,6 +511,24 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   media.paused = true;
   for (let i = 0; i < 3; i += 1) { q.watchQueue.poll?.(); await drain(); }
   assert.equal(q.watchQueue.state().index, middleIndex, 'a pause in the middle is just a pause');
+}
+
+// VQ-3.7: off advances the selection to a poster without creating a second player.
+{
+  media.ended = false; media.paused = false; media.currentTime = 0; autoplayNext = false;
+  q.watchQueue.start([
+    { title: 'A', url: 'https://youtu.be/aaaaaaaaaaa' },
+    { title: 'B', url: 'https://youtu.be/bbbbbbbbbbb' },
+  ], { autoplay: true });
+  await drain();
+  const opened = starts;
+  media.ended = true; q.watchQueue.poll?.(); await drain();
+  assert.equal(q.watchQueue.state().index, 1, 'off selects the next item');
+  assert.equal(q.watchQueue.state().playing, false, 'off leaves the next item as a poster');
+  assert.equal(starts, opened, 'off never starts the next player');
+  assert.equal(card().querySelector('.zvp-queue-poster').hidden, false, 'next poster is visible');
+  assert.equal([...timers.map.values()].filter(timer => timer.ms === 3000).length, 0, 'off has no advance timer');
+  autoplayNext = true; media.ended = false;
 }
 
 // ---- 5d. the ⚙ is only offered where a chrome switch exists ---------------------------

@@ -30,7 +30,7 @@ const scope = {
   setTimeout(callback, delay) { const id = ++next; timers.set(id, { callback, delay }); return id; },
   clearTimeout(id) { timers.delete(id); }, Date,
 };
-const script = ['detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAdvanceSchedule', 'closeWatch']
+const script = ['detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'closeWatch']
   .map(fn).join('\n') + '\n({ attachTransport, detachTransport, queueSleepArm, queueAdvanceSchedule, closeWatch })';
 const api = vm.runInNewContext(script, scope);
 scope.unloadWatch = () => { api.detachTransport(); scope.watchBrowser = null; scope.watchLease = null; };

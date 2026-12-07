@@ -16706,10 +16706,15 @@ __zentralShim.register = function (def) {
           if (pending) watchControls();
           return pending;
         }
+        function queueAutoplayNext() {
+          try { return Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true); }
+          catch (_) { return true; }
+        }
         function queueAdvanceSchedule(index) {
           queueAdvanceCancel();
           const target = watchItems[index], origin = watchItems[watchIndex], browser = watchBrowser;
           if (!target || !origin || !browser || !watchCard || disposed) return false;
+          if (!queueAutoplayNext()) return playWatch(index, false);
           const seconds = queueAdvanceDelaySeconds();
           if (!seconds) { queueAdvanceChain(index); return true; }
           const pending = queueAdvanceTarget = { target, origin, browser };
@@ -16719,8 +16724,10 @@ __zentralShim.register = function (def) {
             queueAdvanceTimer = null; queueAdvanceDeadline = 0; queueAdvanceTarget = null;
             if (disposed || !watchCard || watchBrowser !== pending.browser || watchItems[watchIndex] !== pending.origin) return;
             const next = watchItems.indexOf(pending.target);
-            if (next >= 0) queueAdvanceChain(next);
-            else watchControls();
+            if (next >= 0) {
+              if (queueAutoplayNext()) queueAdvanceChain(next);
+              else playWatch(next, false);
+            } else watchControls();
           }, seconds * 1000);
           watchControls();
           return true;

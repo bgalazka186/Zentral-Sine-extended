@@ -1102,6 +1102,8 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   one one-shot plus the existing poll, cancelled on close/unload/new playback or ✕. Proven by fake only; real Gecko
   playback and cancel need owner verification. See the execution index for stale callback and neighbor coverage.
 - **VQ-3.7** [ME] Pref `video.queue.autoplay_next`, default on. Off means the next item shows as a poster.
+  [done 2026-12-02] The exposed `zen.workspace.zentral.video_preview.queue_autoplay_next` defaults on; off selects a
+  poster rather than opening the next item. Fake-only proof; owner check of real playback remains outstanding.
 - **VQ-3.8** [ME] Background window delay: `pollDelay()` returns 5000 ms when `document.hidden`. Return 1000 ms when
   `duration - time < 8` even if hidden, so the next item is not late. Still one read at a time. Test `pollDelay`.
 
