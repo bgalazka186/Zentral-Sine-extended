@@ -42,6 +42,11 @@ a remote `<browser>`", so every green run says nothing about the owner's core co
 `append`/`after`, a `destroyed` flag set by every non-atomic move of a subtree holding a fake `<browser>`, and a popover
 model that closes on removal; `b)` register it in `tests/fake-vs-real.test.cjs`. *Acceptance:* a non-atomic move sets
 `destroyed`; `moveBefore` never does; the popover closes on removal; `fake-vs-real` passes with the new helper registered.
+**[done 2026-12-07]** `tests/helpers/fake-browser-subtree.cjs` (two modelled facts, `FAKE-SUBSET:` header, self-check under
+`require.main`) + `fake-vs-real` §6 runs the helper and fails if a plain insertion stops destroying the browser. Proven by
+re-introducing the defect (the kill branch replaced by `void`): §6 fails with "a plain insertion of a subtree holding a
+<browser> must be modelled as destroying it"; restored, 6/6. *Unproven:* that Gecko really destroys the browsing context
+on a non-atomic move -- that is live-probe row "move survival" in section 5, not a unit test.
 
 **AUD-01 — leaving Big re-inserts the card with `insertBefore` and destroys the playing `<browser>`.** [VERIFIED IN CODE]
 HIGH. `queueBigAdopt()` is atomic (`preserveAcrossMoves` + `host.moveBefore`), `queueBigReturn()` ends in

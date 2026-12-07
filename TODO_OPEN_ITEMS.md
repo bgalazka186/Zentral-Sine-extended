@@ -146,9 +146,10 @@ The full findings were written by an external audit and are kept in the index's 
 assistant works from; these rows are the pointers the index promises, one per id. **A test that is green before the fix
 means the finding is wrong: mark it `[REJECTED: why]` here and do not implement it** (the audit's own rule 8).
 
-- **AUD-13** [ME] A fake that can destroy a browser: `tests/helpers/fake-browser-subtree.cjs` models "a non-atomic move of a
-  subtree holding a `<browser>` kills it" and "an open popover closes on removal", registered in `fake-vs-real.test.cjs`.
-  It goes first because AUD-01, 02, 04 and 12 cannot prove anything without it.
+- **[done 2026-12-07] AUD-13** [ME] A fake that can destroy a browser: `tests/helpers/fake-browser-subtree.cjs` models "a
+  non-atomic move of a subtree holding a `<browser>` kills it" and "an open popover closes on removal", registered in
+  `fake-vs-real.test.cjs` §6 (the helper is run, not just grepped). It went first because AUD-01, 02, 04 and 12 cannot prove
+  anything without it. *Unproven:* Gecko's own behaviour -- live-probe row "move survival".
 - **AUD-01** [BUG, ME] Leaving Big re-inserts the card with `insertBefore`, destroying the playing `<browser>`; entering Big
   is atomic. One `moveCardKeepingPlayer` for both directions, and no destructive fallback while a lease is live.
 - **AUD-02** [BUG, ME] The card is promoted to the top layer before it is moved, so the move closes the popover and

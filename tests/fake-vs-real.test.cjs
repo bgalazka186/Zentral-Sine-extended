@@ -114,6 +114,12 @@ const REGISTRY = [
     why: 'reads the actor/transport source; no fake actor of its own',
     answers: [],
   },
+  {
+    file: 'tests/helpers/fake-browser-subtree.cjs',
+    which: 'source',
+    why: 'AUD-13: models the <browser> lifetime and the popover rule; it answers no actor kind at all',
+    answers: [],
+  },
 ];
 
 // ---- 1. every fake answer is a real kind -------------------------------------------
@@ -236,6 +242,40 @@ const REGISTRY = [
     }
   }
   ok('partial fakes are marked and name the kind they model');
+}
+
+// ---- 6. the browser-subtree fake models destruction, and stays the narrow fake it claims ------
+{
+  // AUD-13: the prototype fakes had no `moveBefore` at all, so the atomic branch was never executed
+  // and every green run said nothing about "the player dies on the way back". This check keeps the
+  // shared helper honest in BOTH directions: it must be able to destroy a browser (otherwise the
+  // tests above it prove nothing) and it must say which facts it models and which it does not.
+  const helper = read('tests/helpers/fake-browser-subtree.cjs');
+  assert.match(helper, /FAKE-SUBSET:/,
+    'the browser-subtree fake must mark the facts it does not model');
+  for (const fact of ['moveBefore', 'insertBefore', 'appendChild', 'connectedMoveCallback', ':popover-open']) {
+    assert.ok(helper.includes(fact),
+      'the browser-subtree fake must model ' + fact + ' or a test written on it proves nothing');
+  }
+  // It must really set a destroyed flag on a non-atomic move -- run it, do not trust the comment.
+  const { world } = require('./helpers/fake-browser-subtree.cjs');
+  const plain = world();
+  plain.host.insertBefore(plain.card, null);
+  assert.equal(plain.browser.destroyed, true,
+    'a plain insertion of a subtree holding a <browser> must be modelled as destroying it');
+  const atomic = world();
+  atomic.host.moveBefore(atomic.card, null);
+  assert.equal(atomic.browser.destroyed, false, 'moveBefore must be modelled as preserving it');
+  // And the real element's own contract: preserveAcrossMoves is what registers the callback the fake calls.
+  const mediaPlayer = read('loader/ZentralMediaPlayer.js');
+  assert.match(mediaPlayer, /connectedMoveCallback/,
+    'the fake runs connectedMoveCallback, so the real preserveAcrossMoves must still register it');
+  // The fake is claimed to model TWO facts and must not have grown a third that no test asked for.
+  // Only the CODE, not the header: the header names the facts it leaves out on purpose.
+  const fake = helper.slice(helper.indexOf('*/') + 2);
+  assert.ok(!/messageManager|contentWindow/.test(fake),
+    'the browser-subtree fake must not model the frame transport; that is a different fake');
+  ok('the browser-subtree fake can destroy a browser, preserves it on moveBefore, and models no transport');
 }
 
 console.log(`\nfake-vs-real (${passed} passed)`);
