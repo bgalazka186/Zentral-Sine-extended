@@ -3185,12 +3185,20 @@ const __zentralEmbeddedLoader = (function () {
           h = 720;
         }
         const root = document.documentElement;
+        const browsers = [...box.querySelectorAll("browser")];
+        // A receiver may have been rebuilt since the last open. Use the shared
+        // helper for each one, and never move if any cannot be prepared.
+        let preparationError = null;
+        for (const browser of browsers) {
+          try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(browser); }
+          catch (error) { preparationError ||= error; }
+        }
         const atomic =
           Number.parseInt(Services.appinfo?.platformVersion, 10) >= 149 &&
           typeof root.moveBefore === "function" &&
-          [...box.querySelectorAll("browser")].every(
-            (browser) => typeof browser.connectedMoveCallback === "function",
-          );
+          browsers.every((browser) => typeof browser.connectedMoveCallback === "function");
+        if (preparationError && atomic)
+          console.warn("[Zentral video] Could not prepare preview receiver for atomic moves", preparationError);
         if (
           atomic &&
           box.parentNode !== root &&
@@ -3206,6 +3214,8 @@ const __zentralEmbeddedLoader = (function () {
               error,
             );
           }
+        } else if (box.parentNode !== root) {
+          console.warn("[Zentral video] Atomic preview move unavailable; keeping the preview in the sidebar", preparationError || "");
         }
         // Controls contain no browser; moving this small wrapper preserves the receiver.
         if (controls) picture.append(controls);
@@ -4170,6 +4180,9 @@ const __zentralEmbeddedLoader = (function () {
             "process-identity: This build does not expose a verifiable process ID",
           );
         const browser = document.createXULElement("browser");
+        // Prepare the receiver before it can be moved with the enlarged preview.
+        try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(browser); }
+        catch (error) { console.warn("[Zentral video] Could not prepare preview receiver for atomic moves", error); }
         browser._zvpMode = mode;
         browser.setAttribute("class", "zentral-video-preview-player");
         browser.setAttribute("type", "content");

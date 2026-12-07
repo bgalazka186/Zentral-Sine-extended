@@ -165,8 +165,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **AUD-03** [REJECTED: the claimed Big clone path is unreachable] `setQueueBig` calls `enterBigPreview` only without
   `watchBrowser`, but `queueVideoSource` requires it. Fake control-flow proof and the seeded, intentionally red diagnostic
   are documented in the execution index. Gecko rendering and other preview paths remain unproven.
-- **AUD-16** [BUG, ME] The preview's own Big picture never takes the atomic move because its receiver `<browser>` never gets
-  `connectedMoveCallback`; it survives on one CSS rule.
+- **[done 2026-12-02] AUD-16** Preview receiver and enlarge path use the shared atomic-move helper; fake-only proof.
+  **[WAITING FOR TEST RESULT]** Paste `tests/console/preview-atomic-move.js` with the live preview enlarged, once with
+  the sidebar open and once hidden, and report whether the picture plays in both states. Gecko survival is unproven.
 - **AUD-12** [ME] Sweep every other reparent that can hold a `<browser>` and route it through AUD-01's function or say why.
 - **AUD-05** [PERF, ME] `observeHost` watches every ancestor to the document root for the life of a lease.
 - **AUD-06** [PERF, ME] A subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.

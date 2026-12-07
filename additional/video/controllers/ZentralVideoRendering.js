@@ -320,6 +320,9 @@
             "process-identity: This build does not expose a verifiable process ID",
           );
         const browser = document.createXULElement("browser");
+        // Prepare the receiver before it can be moved with the enlarged preview.
+        try { window.ZentralMediaPlayer?.preserveAcrossMoves?.(browser); }
+        catch (error) { console.warn("[Zentral video] Could not prepare preview receiver for atomic moves", error); }
         browser._zvpMode = mode;
         browser.setAttribute("class", "zentral-video-preview-player");
         browser.setAttribute("type", "content");

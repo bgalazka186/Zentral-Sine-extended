@@ -130,6 +130,16 @@ calls; `b)` a transition whose target cannot start keeps the old owner and repor
 clone→none, plus sidebar-hidden and audio-only), each asserting exactly one visible player, the survivor's clock advanced,
 and no `data-*` describing a surface that is gone. Write the table first and record which rows were already failing.
 
+**[done 2026-12-02] AUD-16 — proven by fake only; [WAITING FOR TEST RESULT] for Gecko.** Receiver creation and
+`Enlarge.open()` now call the shared `preserveAcrossMoves` helper; unsupported/failed moves warn and do not use destructive
+insertion. The queue card is the neighbouring surface; the unchanged queue move tests ran in the full suite. The fake
+checks receiver preparation, entry, failure handling and the atomic-only exit source path; the prior source guard is green.
+`/tmp` defect proofs fail on missing receiver preparation and missing pre-move preparation, respectively. *Unproven:*
+actual Gecko context survival, sidebar-hidden visibility and playback. With a live preview enlarged, paste
+`tests/console/preview-atomic-move.js` once with the sidebar open and again hidden; include both outputs and say whether
+the picture was visibly playing in each state (the read-only probe does not measure playback).
+
+Original finding:
 **AUD-16 — the preview's own Big picture never takes the atomic move.** [VERIFIED STATICALLY; consequence NEEDS
 MEASUREMENT] HIGH. `Enlarge.open()`'s `atomic` test needs `connectedMoveCallback` on every `<browser>` in the box, and the
 preview's receiver browser (`ZentralVideoRendering.js`) is never given one — so the enlarged box is a popover still parented
