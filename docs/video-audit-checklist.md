@@ -17,3 +17,59 @@ The failure label is part of the acceptance: type `zent` in the Browser Console'
 | uBlock Origin enabled in the test profile | Check its logger for the embedded player document; compare the same video at the same quality in a normal tab | A quiet playback session alone cannot establish filtering. Do not interpret ads, autoplay refusal, a hidden player, or different resolutions as a resource saving. |
 
 For failures record which modules are installed, their versions, whether the original tab was selected, and which item still played afterwards. Do not include personal tab URLs or the contents of notes.
+
+
+---
+
+# Video stress paste: current partial implementation
+
+`tools/console/video-stress.js` is a **partial** Browser Console tool, not the full stress suite. Its only scenarios are
+feature-detected, no-network parser checks. Many real installations do not expose the test seams, so named `SKIP` results
+are expected. The planned queue, playback, lifecycle and idle-matrix scenarios are not implemented. There is no live Zen
+result for this tool yet. The existing `tests/console/live-video-test.js` quick check and `tools/console/video-ab.js`
+full-site versus embed comparison remain separate tools; neither is replaced by this paste.
+
+## Run and abort
+
+Open Zen's Browser Console with **Ctrl+Shift+J**, paste the whole `tools/console/video-stress.js` file, and press Enter.
+The current `quick` mode is an early implementation, not yet the planned two-minute full-feature run. It gives a three-second
+countdown and up to 25 seconds for the first interaction, then takes process samples and runs its available parser checks.
+The watchdog requests a hard stop at **15 minutes**, with bounded cleanup afterward; a blocked JS thread or a
+non-cooperative asynchronous task cannot be forcibly cancelled. Abort at any time by entering:
+
+```js
+window.__zentralStressAbort = true
+```
+
+1. When prompted, select a normal tab playing a video and leave it focused. Detection uses its sound flag or the Video
+   module's latest matching unpaused scan, not a verified real-time playback clock. If not detected, dependent scenarios
+   skip; the current parser checks do not need the tab.
+2. When `HANDS OFF` appears, do not use the mouse or keyboard until `DONE, you can use Zen again`. Abort remains
+   available using the flag above. A second paste during a run is refused.
+
+The current snippet does not open or navigate tabs and does not write preferences. It temporarily wraps timers in the
+selected browser window and observes the Video/queue cards when present; cleanup disconnects observers and restores its
+own wrappers without clearing anyone else's timers. A later replacement wrapper is not overwritten. The tool does not
+start or close the owner's queue. These are current implementation boundaries, not a promise about future scenarios.
+
+## Read and share the result
+
+The tool attempts to copy the report directly to the clipboard and always prints it in bounded chunks, including if copying fails. It starts with versions,
+mode, seed and configured thresholds; `INCOMPLETE` on the first line means abort, watchdog or runner error. The scenario
+table gives pass, fail or `SKIP` and a reason code. `TOP PROBLEMS` contains up to five ranked entries; the bounded
+problems table contains the remaining entries when space permits. `STRESS RESULT` gives totals and `ZSTRESS_JSON` provides
+a machine-readable summary. A `truncated` marker means details were omitted. The seed and limits do not imply that a
+threshold was actually measured.
+
+Process values are for the whole process tree, grouped by process type: RSS is in bytes, CPU time in nanoseconds and
+CPU percent uses elapsed-time counter deltas. A changed process identity, missing counter or too-short scenario can leave
+values unavailable. After-sample GC is attempted, not guaranteed. Card mutation figures count observed attribute or text
+records, with rates per minute. Timer counts are **whole-window** counts created since the wrappers were installed: they
+include unrelated features and omit pre-existing timers. There is **no queue-timer verdict** from those raw counts.
+Console error attribution is limited to the full runtime root, and rejection events are observed only in browser windows
+present when the listener is installed; standalone and cross-process coverage are not established.
+
+The report is designed to contain counts, timings and reason codes, not page URLs, titles, profile names or paths.
+Review the report before sharing it and omit any private information if present. Send the complete report, including its final
+`ZSTRESS_JSON` line and any truncation or `INCOMPLETE` marker. Fake tests cover the tool's contracts, but no live Zen
+playback, stress, or performance result is proved by them.

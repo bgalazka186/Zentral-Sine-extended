@@ -152,6 +152,11 @@ failure clock, so a transient refusal can be retried without rebuilding the queu
 under the controls names what comes next (**⏭ title**), next to the `2 / 7` position; on the last item the line is
 absent rather than empty.
 
+**Partial stress paste.** `tools/console/video-stress.js` currently runs feature-detected parser checks and limited
+sensors, not the planned full stress suite. Its steps, abort command, limits and privacy guidance are in
+[`docs/video-audit-checklist.md`](../../docs/video-audit-checklist.md). The separate `tests/console/live-video-test.js` and
+`tools/console/video-ab.js` remain available; a fake test is not a Zen playback result.
+
 **One Browser Console paste for the live test (Ctrl+Shift+J).** `tests/console/live-video-test.js` is the single paste that covers this feature end to end: state, the `zent`-visible failure log, the big-video playlist controls, the one-player rule, the active-entry invariant and a bounded CPU/memory row (at rest vs. with the test player live). It opens and closes no tab, writes no preference, prints no URL or tab title, and stops itself after 90 s; anything it starts is closed again. Read the last line: `RESULT: n pass, m fail, k skip`, where a skip names what was missing. Two older, narrower pastes are still available: `tools/console/live-check.js` for the whole pack's state report, and `tools/console/video-ab.js` for the full-site vs. embedded comparison (about three minutes, opens temporary tabs, keep an inconclusive result as inconclusive).
 
 **Two Browser Console pastes (Ctrl+Shift+J).** Open Video, expand its tools, and paste `tools/console/live-check.js` for the control, window and runtime report. Save the copied report before the next paste. Then close any active queue and stop other playback. Open the DEMO note **Watch queue demo** in Read or Split for the optional handoff check. Paste `tools/console/video-ab.js` and leave Zen in the foreground for about three minutes. It opens temporary YouTube tabs, compares full-site and embedded playback in both orders, then unloads. Keep an inconclusive result: paused, blocked or different-quality samples are not evidence of savings. Neither report proves audible playback.

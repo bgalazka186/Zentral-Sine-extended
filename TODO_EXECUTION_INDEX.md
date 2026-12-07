@@ -605,6 +605,12 @@ private fake queue canaries, named feature SKIPs and progress lines. It exercise
 scenarios must extend this contract. FIFO cleanup in `/tmp` fails the named LIFO assertion. Existing runner, parser,
 report, sensors and clipboard tests are neighbors. No live Zen behavior is proved.
 
+**[done 2026-12-02] VQ-10.19 — truthful partial-tool handoff.** The Video README links `docs/video-audit-checklist.md`, which
+explains the current interaction, abort, timing, counts, limits, privacy and existing quick/A-B pastes without claiming
+the unfinished queue stress suite. `video-stress-docs` guards both documents; removing the abort command in `/tmp` fails
+its named assertion. Existing audit-documentation and snippet tests are neighbors. Update the handoff as scenarios land;
+no live Zen result is claimed.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -689,7 +695,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 85 of 139 done, 54 open — 57 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 86 of 139 done, 53 open — 56 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

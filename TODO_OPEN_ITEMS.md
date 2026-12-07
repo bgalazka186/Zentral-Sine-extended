@@ -1824,6 +1824,9 @@ Rules for the whole phase:
 - **VQ-10.19** [ME] Docs: add the snippet to the "Console pastes" part of `additional/video/README.md` (what it does, the
   two interaction steps, how long it takes, what the numbers mean, how to abort, what to send back), and to `docs/` for
   the owner. State that the older `live-video-test.js` and `video-ab.js` remain.
+  [done 2026-12-02] The Video README links `docs/video-audit-checklist.md`, which describes the current partial implementation,
+  steps, abort, privacy, sensor limits and existing pastes. The planned queue scenarios and full run are explicitly not
+  claimed; update the handoff when they land. Documentation and fake tests do not prove Zen behavior.
 - **VQ-10.20** [ME] Stress scenarios for VQ-1.8 to VQ-1.24 where measurable: resume across surface change, near-end
   resume, a deliberately failing clock read, a second temporary window for the arbitration check (open one, close it in
   cleanup), provider health flags in the report. Each feature-detected; absent = SKIP with the name.
