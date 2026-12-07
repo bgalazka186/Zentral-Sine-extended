@@ -515,6 +515,10 @@ doing nothing. The sentences live in the module (`NO_HANDOFF_TEXT`, fifteen code
 dimmed state and its explanation cannot drift; `canContinue` and the tooltip share one `cardHandoffFacts()`. VQ-4.3,
 VQ-4.4 and VQ-4.6 can now assume the button is always reachable when a source exists.
 
+**[done 2026-12-02] VQ-4.9 — proven by fake only.** The queue-append path already landed with VQ-4b.3; the outdated
+README refusal sentence now distinguishes an active queue from a foreign player. The existing group-button test covers
+append and labeling; `video-site-group-docs` guards the prose. Gecko playback remains pending an owner check.
+
 **[done 2026-12-02] VQ-4.8 — proven by fake only.** Selected-tab context row replans on command, preserves browser
 order, skips unsupported/unreadable tabs without waking sleepers, and appends through the existing queue. It refuses to
 replace an unrestored remembered queue. The existing single-tab and card-drop paths are neighboring tests. Owner Zen
@@ -762,7 +766,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 93 of 139 done, 46 open — 49 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 94 of 139 done, 45 open — 48 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

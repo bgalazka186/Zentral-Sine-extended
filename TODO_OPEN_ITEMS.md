@@ -1283,6 +1283,9 @@ vanishes with no explanation.
   a selected tab and check ordering, skips and unchanged playback, including a sleeping tab; report no titles or URLs.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".
+  [done 2026-12-02; proven by fake only] The append and label were already implemented under VQ-4b.3; the README now
+  distinguishes a running queue from a foreign player that cannot be released. Owner: in Zen press the group button
+  while a queue plays and report whether the group appends without interrupting playback, omitting titles and URLs.
 - **VQ-4.10** [BUG, ME] **`mount()` builds the card without the ±10 s strips when a video is already current, and the next
   `refreshCard()` throws on them.** Found while writing VQ-4.2's test, not guessed: the builder creates the two strips only
   when `deps.current?.data.kind !== "video" || deps.videoHidden` (so a video source deliberately gets none — its edges are
