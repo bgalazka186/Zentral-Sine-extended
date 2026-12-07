@@ -130,6 +130,15 @@ class El {
   getAttribute(k) { return this.attrs.get(k) ?? null; }
   hasAttribute(k) { return this.attrs.has(k); }
   removeAttribute(k) { this.attrs.delete(k); }
+  // `toggleAttribute(name, force)` the way the DOM defines it: forced on/off when `force` is given, flipped otherwise,
+  // and the return value says whether the attribute is now present. The video card uses it, and a fake that lacks a
+  // real DOM method turns "the test cannot reach the code" into "the code is broken".
+  toggleAttribute(k, force) {
+    const on = force === undefined ? !this.attrs.has(k) : !!force;
+    if (on) this.attrs.set(k, this.attrs.get(k) ?? "");
+    else this.attrs.delete(k);
+    return on;
+  }
   _adopt(n) { if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; return n; }
   append(...kids) { for (const k of kids) this.children.push(this._adopt(typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k)); }
   appendChild(k) { this.append(k); return k; }
@@ -203,8 +212,27 @@ class El {
   get childNodes() { return this.children; }
   replaceWith(n) { const p = this.parent; if (!p) return; const i = p.children.indexOf(this); this.parent = null; p.children.splice(i, 1); p._adopt(n); p.children.splice(i, 0, n); }
   get firstElementChild() { return this.children.find((c) => c.tag !== "#text") || null; }
+  // Real DOM insertion relatives. The video card's control bar keeps its tab order by inserting next to an existing
+  // button (`playButton.after(...)`), so a fake without them cannot build the bar at all.
+  after(...kids) {
+    const p = this.parent;
+    if (!p) return;
+    const at = p.children.indexOf(this) + 1;
+    p.children.splice(at, 0, ...kids.map((k) => (typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k)));
+    for (const k of kids) if (typeof k !== "string") k.parent = p;
+  }
+  before(...kids) {
+    const p = this.parent;
+    if (!p) return;
+    const at = p.children.indexOf(this);
+    p.children.splice(at, 0, ...kids.map((k) => (typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k)));
+    for (const k of kids) if (typeof k !== "string") k.parent = p;
+  }
   insertBefore(n, ref) { this._adopt(n); const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(n); else this.children.splice(i, 0, n); return n; }
   get parentElement() { return this.parent; } // like the real DOM: the Notes code walks up with it
+  // `parentNode` and `parentElement` differ only for a document/text node; the card's anchor search uses the former, and a
+  // fake missing it made a mounted card report "no sidebar anchor" instead of building. Same pointer, both names.
+  get parentNode() { return this.parent; }
   closest(sel) { const chains = parseSelector(sel); for (let x = this; x; x = x.parent) if (chains.some((c) => matchChain(x, c, null))) return x; return null; }
 }
 const document = {

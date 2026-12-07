@@ -6063,6 +6063,19 @@ const __zentralEmbeddedLoader = (function () {
           feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
           const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
           handoff.addEventListener("click",async ()=>{
+            // VQ-4.2: a dimmed ↪ is still pressable on purpose (so its tooltip is reachable), so the
+            // press has to explain itself too -- a click that did nothing would be the same silence,
+            // just louder. The reason is re-read here, not remembered: the tab can change between the
+            // paint and the press.
+            const refusal = !deps.hasClosingOffer?.() ? deps.handoffReason?.(deps.current) || "" : "";
+            if (refusal) {
+              if (deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = refusal;
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 3200);
+              }
+              return;
+            }
             handoff.disabled=true;
             try {
               // A tab that was just closed is the same button: the module knows which source it
@@ -6486,13 +6499,22 @@ const __zentralEmbeddedLoader = (function () {
           // is its own reason for the button to be visible -- and its own title, in words that
           // say what happened rather than what the button usually does.
           const offered = !!deps.hasClosingOffer?.();
-          // A queue video owns the card (canContinue requires an EMPTY card), so ↪ would be
-          // present and refuse; hidden is the honest state. The closing-tab offer is the one
-          // case where a hidden `canContinue` is still usable, and `offered` covers it.
-          deps.box._handoff.hidden = !(offered || deps.canContinue(deps.current));
+          // VQ-4.2: ↪ IS NO LONGER HIDDEN WHEN IT IS REFUSED. Hiding was the bug the owner kept
+          // reporting from the other side -- "the button is missing" -- because `canContinue` said
+          // no for ten different reasons and every one of them looked like the button had never
+          // existed. Now: no source at all means no button (there is nothing to talk about), a
+          // refused source keeps the button in the row, dimmed, with the reason as its tooltip, and
+          // a usable source gets the label it always had. The closing-tab offer (6l.1a) outranks
+          // both, because its tab is gone and its own words say so.
+          const reason = offered ? "" : deps.handoffReason?.(deps.current) || "";
+          deps.box._handoff.hidden = !offered && !deps.current;
+          deps.box._handoff.setAttribute("aria-disabled", reason ? "true" : "false");
+          // `aria-disabled`, NOT `disabled`: a real `disabled` button does not dispatch a click,
+          // and its tooltip is the only place the reason lives here -- so it must stay focusable
+          // and hoverable. The click handler checks the flag and shows the reason instead of work.
           const label = offered
             ? t("Keep the video after the tab closes")
-            : deps.current?.data.live ? t("Continue live") : t("Continue here");
+            : reason || (deps.current?.data.live ? t("Continue live") : t("Continue here"));
           if (deps.box._handoff.title !== label) {
             deps.box._handoff.title = label;
             deps.box._handoff.setAttribute("aria-label", label);
@@ -10220,6 +10242,8 @@ __zentralShim.register = function (def) {
           queueCardDropState: (event) => queueCardDropState(event),
           queueDropOnCard: (event) => queueDropOnCard(event),
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
+          // VQ-4.2: the reason for a refused source, in words. `""` means the button works.
+          handoffReason: s => handoffReason(s),
           // The tab-closed offer (6l.1a): the sidebar's one button serves both, and only the
           // offer knows which source to take, so the controller asks instead of deciding.
           hasClosingOffer: () => !!closingOffer,
@@ -16818,12 +16842,52 @@ __zentralShim.register = function (def) {
           const entry = watchEntry({url,title:cleanTabTitle(s.tab.label)});
           return entry && {entry,url,tab:s.tab,b:s.browser};
         }
+        // VQ-4.2: WHAT THE OWNER READS when ↪ is present but refused.
+        //
+        // `whyNoHandoff` answers in codes because a caller compares them; nobody can compare a sentence. This table is
+        // the other half -- one short line per code, in the words a person uses, so the button can stay in the row and
+        // explain itself on hover instead of vanishing. The sidebar owns the DOM; it asks for the sentence here so the
+        // codes and their wording cannot drift apart in two files.
+        //
+        // Order matters only where `whyNoHandoff` can report two things at once (it cannot -- it returns at the first
+        // match), so this is a plain lookup. `null` means "no reason", which the caller reads as a usable button.
+        const NO_HANDOFF_TEXT = {
+          'tab-gone': "The source tab is already closed",
+          'browser-changed': "The source tab has navigated to another page",
+          'panel': "A panel cannot be continued in the card",
+          'tab-closing': "The source tab is closing",
+          'not-video': "This source is not a video",
+          'paused': "The original is paused; play it first",
+          'sleeping': "The source tab is asleep; wake it first",
+          'discarded': "The source tab was unloaded; reload it first",
+          'tab-muted': "The source tab is muted",
+          'container': "A container tab cannot be continued here",
+          'no-url': "The source tab has no address to read",
+          'not-playable': "This address is not a video page the queue can play",
+          'busy': "Another transfer is already running",
+          'queue-running': "The playlist is already playing",
+          'player-held': "Another player is using the card",
+        };
+        // One call, one sentence: the code when it is known, the code itself when it is not (a new branch that forgets
+        // this table still produces something the owner can search for, and the test below catches it).
+        function whyNoHandoffText(s, options = null) {
+          const code = whyNoHandoff(s, options);
+          // Translated at lookup time, not when the table is built: the settings language can change while the card
+          // is open, and a table of pre-translated strings would keep the old language until a restart.
+          return code ? t(NO_HANDOFF_TEXT[code] || code) : "";
+        }
+        // The card's three facts, in one place: `canContinue` asks "may I?" and the sidebar asks "why not?", and the
+        // answer to both must include the same three globals or the two questions disagree about the same button.
+        const cardHandoffFacts = () => ({
+          busy: handoffBusy,
+          queueItems: watchItems.length,
+          playerHeld: !!window.ZentralMediaPlayer?.current,
+        });
+        // VQ-4.2: the sentence for a refused source, or "" when ↪ is usable. The sidebar draws it as the disabled
+        // button's tooltip. `offered` (a tab just closed, 6l.1a) is NOT part of this: that offer owns its own label.
+        const handoffReason = (s) => (s ? whyNoHandoffText(s, cardHandoffFacts()) : "");
         function canContinue(s) {
-          return !whyNoHandoff(s, {
-            busy: handoffBusy,
-            queueItems: watchItems.length,
-            playerHeld: !!window.ZentralMediaPlayer?.current,
-          });
+          return !whyNoHandoff(s, cardHandoffFacts());
         }
         // The handoff reads and changes the TARGET TAB through the same registered actor the
         // queue uses. The frame-script probe that used to do this is gone from current Gecko,

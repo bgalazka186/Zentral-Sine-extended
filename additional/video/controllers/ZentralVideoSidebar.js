@@ -542,6 +542,19 @@
           feedback.setAttribute("role", "status"); deps.picture.append(feedback); deps.box._feedback = feedback;
           const handoff=document.createElement("button"); handoff.type="button"; handoff.textContent="↪";
           handoff.addEventListener("click",async ()=>{
+            // VQ-4.2: a dimmed ↪ is still pressable on purpose (so its tooltip is reachable), so the
+            // press has to explain itself too -- a click that did nothing would be the same silence,
+            // just louder. The reason is re-read here, not remembered: the tab can change between the
+            // paint and the press.
+            const refusal = !deps.hasClosingOffer?.() ? deps.handoffReason?.(deps.current) || "" : "";
+            if (refusal) {
+              if (deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = refusal;
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 3200);
+              }
+              return;
+            }
             handoff.disabled=true;
             try {
               // A tab that was just closed is the same button: the module knows which source it
@@ -965,13 +978,22 @@
           // is its own reason for the button to be visible -- and its own title, in words that
           // say what happened rather than what the button usually does.
           const offered = !!deps.hasClosingOffer?.();
-          // A queue video owns the card (canContinue requires an EMPTY card), so ↪ would be
-          // present and refuse; hidden is the honest state. The closing-tab offer is the one
-          // case where a hidden `canContinue` is still usable, and `offered` covers it.
-          deps.box._handoff.hidden = !(offered || deps.canContinue(deps.current));
+          // VQ-4.2: ↪ IS NO LONGER HIDDEN WHEN IT IS REFUSED. Hiding was the bug the owner kept
+          // reporting from the other side -- "the button is missing" -- because `canContinue` said
+          // no for ten different reasons and every one of them looked like the button had never
+          // existed. Now: no source at all means no button (there is nothing to talk about), a
+          // refused source keeps the button in the row, dimmed, with the reason as its tooltip, and
+          // a usable source gets the label it always had. The closing-tab offer (6l.1a) outranks
+          // both, because its tab is gone and its own words say so.
+          const reason = offered ? "" : deps.handoffReason?.(deps.current) || "";
+          deps.box._handoff.hidden = !offered && !deps.current;
+          deps.box._handoff.setAttribute("aria-disabled", reason ? "true" : "false");
+          // `aria-disabled`, NOT `disabled`: a real `disabled` button does not dispatch a click,
+          // and its tooltip is the only place the reason lives here -- so it must stay focusable
+          // and hoverable. The click handler checks the flag and shows the reason instead of work.
           const label = offered
             ? t("Keep the video after the tab closes")
-            : deps.current?.data.live ? t("Continue live") : t("Continue here");
+            : reason || (deps.current?.data.live ? t("Continue live") : t("Continue here"));
           if (deps.box._handoff.title !== label) {
             deps.box._handoff.title = label;
             deps.box._handoff.setAttribute("aria-label", label);

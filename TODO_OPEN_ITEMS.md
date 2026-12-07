@@ -1073,6 +1073,30 @@ vanishes with no explanation.
   (`function handoffEntry(`) is no longer a safe end boundary, so that block uses the file's own brace-matched `bodyOf`.
 - **VQ-4.2** [ME] `ZentralVideoSidebar.js` (about lines 893 to 901): when a source exists but is refused, show ↪
   DISABLED with `title` = the reason, instead of `hidden`. Hide only when there is no source at all.
+  [done 2026-12-03] The button now has four states instead of two, and only one of them hides it. **No source:** hidden
+  (nothing to talk about). **A refused source:** in the row, `aria-disabled="true"`, `title` and `aria-label` = the
+  reason. **A usable source:** `aria-disabled="false"` and the label it always had (`Continue here` / `Continue live`).
+  **A closing offer** (6l.1a): its own words win, because that tab is already gone and "tab closed" is the reason the
+  offer exists. It is `aria-disabled`, never native `disabled`: the tooltip is the whole fix, and a native disabled button
+  swallows the press and is skipped by hover in some platform shims. A press on the dimmed button therefore still fires,
+  and it shows the SAME sentence in the card's feedback line for 3.2 s (a longer dwell than the 1.8 s failure notice: this
+  text is the explanation, not an error), re-read at press time rather than remembered, because the tab can change between
+  the paint and the click. The sentences come from the module, not the sidebar: `NO_HANDOFF_TEXT` maps all fifteen codes to
+  one English line each, `whyNoHandoffText` translates at lookup (the settings language can change while the card is open,
+  so pre-translated strings would keep the old language until a restart), and `handoffReason(s)` is the published one-liner
+  -- which is also why `canContinue` and the tooltip now read the SAME `cardHandoffFacts()`, so the dimmed state and its
+  reason cannot disagree. **The one thing this row needed that VQ-4.1 did not provide:** `tests/settings-language.test.cjs`
+  only sees `t("...")` literals, so a table of sentences was invisible to both directions of its rule; the test now reads
+  `NO_HANDOFF_TEXT` directly (15 sentences, asserted), and the dead-entry direction passes because `whyNoHandoffText` calls
+  `t()` at runtime. **Regression it pinned in place:** `tests/tab-close-continue.test.cjs` asserted the old `hidden`
+  expression; it now asserts the new one and the single-supplier rule.
+  `tests/video-handoff-reason.test.cjs` (7 checks, **0 of 7** with the sidebar's refusal path reverted): all fifteen
+  sentences driven through the real `refreshCard`, the no-source and closing-offer states, the live label, a real press on
+  the real button (a fake `deps` Proxy now answers missing flags as `false`, because a stub FUNCTION is truthy and made
+  `mount()` silently refuse to build — the first version of that section clicked a button that did not exist and "passed"),
+  and a scan proving the sidebar restates none of the words.
+  **Two fakes were repaired rather than worked around:** `tests/helpers/fake-dom.cjs` had no `toggleAttribute`,
+  `parentNode`, `after` or `before`, which turned "this test cannot reach the code" into "the code is broken".
 - **VQ-4.3** [ME] A running queue no longer blocks ↪. It calls `queueAdd(..., {where:'next'})`. Add a second small icon
   "add to end". Existing player and queue keep playing.
 - **VQ-4.4** [ME] Paused and muted originals are allowed. Paused: continue at the saved position. Muted: the embed starts
@@ -1106,6 +1130,17 @@ vanishes with no explanation.
 - **VQ-4.8** [ME] Multi-select: with several tabs selected, the tab menu offers "Add N tabs to queue" in tab order.
 - **VQ-4.9** [ME] The "Play YouTube group" button no longer refuses when a queue exists. It offers "add to queue" using
   `queueAdd`. Update the README sentence "Close an existing player or queue first".
+- **VQ-4.10** [BUG, ME] **`mount()` builds the card without the ±10 s strips when a video is already current, and the next
+  `refreshCard()` throws on them.** Found while writing VQ-4.2's test, not guessed: the builder creates the two strips only
+  when `deps.current?.data.kind !== "video" || deps.videoHidden` (so a video source deliberately gets none — its edges are
+  the queue player's), and `deps.box._skipBackButton`/`_skipForwardButton` are therefore left **undefined**; the block at
+  the end of `refreshCard()` then writes `deps.box._skipBackButton.hidden` unconditionally, which is a `TypeError` inside a
+  render path. The real startup order hides it (the card is built with no source), so the damage is an interrupted
+  `refreshCard` — everything after that block in the same call is skipped — in the one state where the strip pair is
+  absent. **Not fixed here on purpose:** the honest fix depends on which of the two shapes is intended (create both
+  strips always and hide them, or treat "no strips" as a normal state in `refreshCard`), and the difference is visible to
+  the owner as either two reserved 26 px slots or none. Ask, then patch; the test is a `mount()` with a video current
+  followed by `refreshCard()`, asserting no throw.
 
 ### Phase 3b. Free the big-view embed from the page it lives in (owner report, 2026-12-05)
 

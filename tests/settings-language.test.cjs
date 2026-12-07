@@ -57,6 +57,15 @@ function rowLiterals(src) {
 const handBuilt = [...new Set(rowLiterals(read("extension/settings/controllers/ZentralFeatureSettings.js")))];
 // time/number tokens that read the same in Polish
 const SAME = /^(?:\d+(?:[.,]\d+)?\s*(?:ms|px|%)?|Off)$/;
+// The refusal table's sentences (`NO_HANDOFF_TEXT` in the video module): one English line per reason code. They reach a
+// tooltip through `whyNoHandoffText`, not through a `t("...")` literal, so both the "nothing dead" and the "nothing
+// missing" directions need to read them from here.
+function reasonTable(src) {
+  const from = src.indexOf("const NO_HANDOFF_TEXT = {");
+  assert.ok(from > 0, "the refusal table is still in the video module");
+  const block = src.slice(from, src.indexOf("\n        };", from));
+  return [...block.matchAll(/'[a-z-]+':\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+}
 const textsOf = (item) => [item.label, item.description, ...(item.options || []).map((o) => o.label)].filter(Boolean);
 
 test("the table is a flat object of non-empty strings with the same placeholders as their English", () => {
@@ -102,6 +111,12 @@ test("every string the video card can draw has a Polish text (titles, tooltips, 
   const literal = /\bt\(\s*"((?:[^"\\]|\\.)*)"/g;
   const drawn = new Set();
   for (const m of videoFile.matchAll(literal)) drawn.add(JSON.parse('"' + m[1] + '"'));
+  // VQ-4.2: the refusal reasons are a table of sentences, looked up by code and passed through `t()` at that moment
+  // (`whyNoHandoffText`), so the literals are not in a `t("...")` call and the scanner above cannot see them. They are
+  // words a person reads in a hover tooltip, which is exactly what this test exists for, so read the table itself.
+  const reasons = reasonTable(videoFile);
+  assert.equal(reasons.length, 15, "the refusal table still has one sentence per code");
+  for (const text of reasons) drawn.add(text);
   // The card's controls are icon-only: the words a person reads ARE `title`/`aria-label`, so the two `t()` calls that
   // fill them (the iconTitles table and the per-control assignments) are the tooltips. Asserting they are in `drawn`
   // keeps a future control from being wired with a literal that skips the table.
@@ -142,6 +157,7 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   // `t(` and the literal may sit on different lines (a conditional inside the call is a real
   // shape). A one-line-only regex reported the string as unused, which is a false alarm in
   // the direction that hides a genuine gap.
+  for (const text of reasonTable(video)) known.add(text);
   const tLiteral = /\bt\(\s*(?:\n\s*)?(?:"([^"]+)"|(?:[^\n]*\n\s*)?:\s*"([^"]+)")/g;
   for (const text of [video, read("additional/video/controllers/ZentralVideoSidebar.js")])
     for (const m of text.matchAll(tLiteral)) known.add(m[1] ?? m[2]);

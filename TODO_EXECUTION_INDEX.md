@@ -98,9 +98,18 @@ attributes and throwing on an unloaded browser. **VQ-1.31 is now unblocked** —
 and VQ-4.8 (multi-select) and VQ-12.7 (follow group) have the read they were waiting for.
 
 **VQ-4.1 — pure `whyNoHandoff(source)`.** Done 2026-12-03: fifteen codes in one pure function, `handoffEntry` reduced to
-a single guard plus its unchanged build, and `canContinue` passing the three card facts in as `options`. **VQ-4.2 is now
-unblocked** -- the reason string a disabled ↪ needs is a return value instead of a `false` -- and VQ-4.5 and VQ-10.13 read
-the same table.
+a single guard plus its unchanged build, and `canContinue` passing the three card facts in as `options`. VQ-4.5 and
+VQ-10.13 read the same table.
+
+**VQ-4.2 — ↪ shown disabled with its reason.** Done 2026-12-03: the button hides only when there is no source; a refused
+one stays in the row as `aria-disabled` with the reason as its tooltip, and a press shows the same sentence instead of
+doing nothing. The sentences live in the module (`NO_HANDOFF_TEXT`, fifteen codes) and the sidebar asks for them, so the
+dimmed state and its explanation cannot drift; `canContinue` and the tooltip share one `cardHandoffFacts()`. VQ-4.3,
+VQ-4.4 and VQ-4.6 can now assume the button is always reachable when a source exists.
+
+**VQ-4.10 — the ±10 s strips when a video was already current at build time.** A `TypeError` in `refreshCard`, found by
+VQ-4.2's test, with the real startup order hiding it. Independent of everything else, and needs a decision before a
+patch: create both strips always and hide them, or treat "no strips" as a normal state. Ask first.
 
 **VQ-4.3 — a running queue no longer blocks ↪.** Unlocks VQ-4.9 (the group button's "add to queue") and VQ-7.1 (the Notes
 link menu's two entries, which call the same thing). **Before VQ-7.1**, or the menu entries have nothing to call.
@@ -201,7 +210,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 68 of 138 done, 70 open — 69 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 69 of 139 done, 70 open — 69 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

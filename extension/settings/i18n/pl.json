@@ -1527,5 +1527,20 @@
   "Queue shuffled · Undo order": "Kolejka wymieszana · Cofnij kolejność",
   "Restore the order before the shuffle": "Przywróć kolejność sprzed wymieszania",
   "The next entries could not be played": "Następnych nagrań nie udało się odtworzyć",
-  "Ad": "Reklama"
+  "Ad": "Reklama",
+  "The source tab is already closed": "Karta źródłowa jest już zamknięta",
+  "The source tab has navigated to another page": "Karta źródłowa przeszła na inną stronę",
+  "A panel cannot be continued in the card": "Panelu nie można kontynuować w karcie",
+  "The source tab is closing": "Karta źródłowa się zamyka",
+  "This source is not a video": "To źródło nie jest wideo",
+  "The original is paused; play it first": "Oryginał jest wstrzymany; najpierw go odtwórz",
+  "The source tab is asleep; wake it first": "Karta źródłowa śpi; najpierw ją obudź",
+  "The source tab was unloaded; reload it first": "Karta źródłowa została wyładowana; najpierw ją odśwież",
+  "The source tab is muted": "Karta źródłowa jest wyciszona",
+  "A container tab cannot be continued here": "Karty kontenerowej nie można tu kontynuować",
+  "The source tab has no address to read": "Karta źródłowa nie ma adresu do odczytania",
+  "This address is not a video page the queue can play": "Ten adres nie jest stroną wideo, którą kolejka może odtworzyć",
+  "Another transfer is already running": "Inne przenoszenie już trwa",
+  "The playlist is already playing": "Playlista już się odtwarza",
+  "Another player is using the card": "Inny odtwarzacz używa karty"
 }

@@ -69,10 +69,18 @@ function slice(from, to) {
   // VQ-4.1: the three card-side facts are still the gate, and are still the only place they are tested -- but they now
   // travel as `options` into the ONE pure reason function instead of being `!`-chains here. So the assertion is that each
   // fact still reaches it, by the name the reason function gives it.
-  assert.match(canContinue, /busy: handoffBusy/, 'no second handoff while one is running');
-  assert.match(canContinue, /queueItems: watchItems\.length/, 'never over a queue that is already playing');
-  assert.match(canContinue, /playerHeld: !!window\.ZentralMediaPlayer\?\.current/, 'never over a live player');
-  assert.match(canContinue, /whyNoHandoff\(s,\s*\{/, 'and only for a source the reason function accepts');
+  // VQ-4.2 moved the three facts into `cardHandoffFacts()`, because the sidebar now asks the SAME question
+  // ("why is ↪ refused?") and the two answers must not disagree about the same button. So: the facts are still all
+  // three, they are still the only place they are read, and both callers go through the one supplier.
+  // An arrow, not a `function`, so it is sliced by its own markers rather than `bodyOf`.
+  const facts = slice('const cardHandoffFacts = () => ({', 'function canContinue(s) {');
+  assert.match(facts, /busy: handoffBusy/, 'no second handoff while one is running');
+  assert.match(facts, /queueItems: watchItems\.length/, 'never over a queue that is already playing');
+  assert.match(facts, /playerHeld: !!window\.ZentralMediaPlayer\?\.current/, 'never over a live player');
+  assert.match(canContinue, /whyNoHandoff\(s,\s*cardHandoffFacts\(\)\)/,
+    'and only for a source the reason function accepts');
+  assert.equal((card.match(/queueItems: watchItems\.length/g) || []).length, 1,
+    'the card facts are written once, so the button and its tooltip cannot disagree');
   // handoffEntry owns the tab conditions; the offer must not restate them. They live in `whyNoHandoff` now, and
   // `handoffEntry` is its first caller -- so the conditions are read where they are written.
   // `bodyOf`, not `slice`: the first attempt sliced to `function handoffEntry(`, which is a marker that can now appear
@@ -133,8 +141,10 @@ function slice(from, to) {
     'the ↪ button tries the closing offer first, because that tab is already gone');
   assert.match(sidebar, /if \(await deps\.continueClosing\?\.\(\)\) return;/,
     'and a success ends there instead of trying the second path');
-  assert.match(sidebar, /offered \|\| deps\.canContinue\(deps\.current\)/,
-    'the button is visible when either reason applies');
+  // VQ-4.2 changed what "visible" means: the button is now shown whenever there IS a source, refused or not, and the
+  // closing offer keeps it when the source's tab is already gone. Hiding is reserved for "nothing to talk about".
+  assert.match(sidebar, /deps\.box\._handoff\.hidden = !offered && !deps\.current/,
+    'the button is visible when there is a source, or when the closing offer applies');
   assert.match(sidebar, /Keep the video after the tab closes/,
     'with the words for this case, not the generic transfer label');
   assert.ok((sidebar.match(/createElement\("button"\)/g) || []).length > 5,
