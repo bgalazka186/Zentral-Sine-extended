@@ -36,6 +36,7 @@ const TAB_PLAY_TEXTS = Object.freeze([
   "This tab is not a video the queue can play",
   "That address is not a video the queue can play",
   "No address to play",
+  "There is no active tab to send",
   "The tab-play helper is not available",
 ]);
 // A tab is asleep in one of the three ways this tree already treats as "not live" (ZentralVideoDiscovery.js and
@@ -99,6 +100,34 @@ function planAddressPlay(raw, { eligible = () => true } = {}) {
   return { ok: true, items: [{ url, title: "" }], url };
 }
 
+/**
+ * VQ-4.5: THE ACTIVE TAB IS SENDABLE WITHOUT DISCOVERY.
+ *
+ * "Send active tab" cannot depend on the card having scanned the page: the owner may press it while the card is hidden,
+ * before any scan, or with a cache that expired while a page navigated. So the decision reads ONE tab -- the one the
+ * browser says is selected -- and answers with the same shape the queue's own start takes. What it may still ask the
+ * card for is the CARD's state, because that is not a discovery result: `cardFacts` is the three booleans VQ-4.1's
+ * `cardHandoffFacts()` supplies (busy / queue running / player held), and `busy` is the reason this cannot be a pure
+ * function of the tab alone.
+ *
+ * `mode` is one of:
+ *   "start"   -- no queue is running and the card is free: play it now (a one-entry queue, a gesture)
+ *   "add"     -- a queue is running: append, keep playing what plays
+ *   "refuse"  -- say why, in `reason`, and do nothing
+ * The distinction is the row's whole point: a running queue used to make ↪ refuse (VQ-4.3 lifts that for the card path,
+ * and this path must not reintroduce it by refusing to send a tab at all).
+ */
+function planActiveTabPlay(tab, { store = null, eligible = () => true, cardFacts = null } = {}) {
+  if (!tab) return { ok: false, mode: "refuse", reason: "There is no active tab to send", url: "" };
+  // A handoff in flight owns the card. This is the ONE card fact that refuses outright: adding to a queue is fine while
+  // one plays, but two transfers at once is the collision VQ-4.1's `busy` exists to prevent.
+  if (cardFacts && cardFacts.busy) return { ok: false, mode: "refuse", reason: "Another transfer is already running", url: "" };
+  const plan = planTabPlay(tab, { store, eligible });
+  if (!plan.ok) return { ok: false, mode: "refuse", reason: plan.reason, url: plan.url };
+  const playing = !!(cardFacts && (cardFacts.queueItems || cardFacts.playerHeld));
+  return { ok: true, mode: playing ? "add" : "start", reason: "", items: plan.items, url: plan.url };
+}
+
 /** How the item reads for one tab: the label it always has, and why it is disabled when it is. */
 function tabPlayMenuItem(tab, opts = {}) {
   const plan = planTabPlay(tab, opts);
@@ -121,6 +150,7 @@ const api = {
   tabPlayUrl,
   planTabPlay,
   planAddressPlay,
+  planActiveTabPlay,
   tabPlayMenuItem,
 };
 

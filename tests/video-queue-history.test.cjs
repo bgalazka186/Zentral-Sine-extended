@@ -101,7 +101,7 @@ test("a jump records where the owner was; opening from history records the way b
 });
 
 test("a new queue has no past", () => {
-  const start = file.slice(file.indexOf("          start(items) {"), file.indexOf("          // VQ-2.9: add to the queue"));
+  const start = file.slice(file.indexOf("          start(items, opts = {}) {"), file.indexOf("          // VQ-2.9: add to the queue"));
   assert.match(start, /watchHistory = \[\]/, "the stack is reset with the list");
 });
 

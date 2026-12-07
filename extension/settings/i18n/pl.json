@@ -1542,5 +1542,9 @@
   "This address is not a video page the queue can play": "Ten adres nie jest stroną wideo, którą kolejka może odtworzyć",
   "Another transfer is already running": "Inne przenoszenie już trwa",
   "The playlist is already playing": "Playlista już się odtwarza",
-  "Another player is using the card": "Inny odtwarzacz używa karty"
+  "Another player is using the card": "Inny odtwarzacz używa karty",
+  "Send this tab to the queue": "Wyślij tę kartę do kolejki",
+  "Add this tab to the queue": "Dodaj tę kartę do kolejki",
+  "There is no active tab to send": "Nie ma aktywnej karty do wysłania",
+  "Shortcut to send the active tab to the queue (for example Ctrl+Alt+Q; empty = no shortcut)": "Skrót do wysłania aktywnej karty do kolejki (np. Ctrl+Alt+Q; puste = brak skrótu)"
 }

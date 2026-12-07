@@ -48,7 +48,7 @@ test("the snapshot keeps what the current queue can restore", () => {
 });
 
 test("start() offers the undo before it replaces the list, and only when the old queue was used", () => {
-  const at = file.indexOf("          start(items) {");
+  const at = file.indexOf("          start(items, opts = {}) {");
   let depth = 0, body = "";
   for (let i = file.indexOf("{", file.indexOf(")", at)); i < file.length; i += 1) {
     if (file[i] === "{") depth += 1;

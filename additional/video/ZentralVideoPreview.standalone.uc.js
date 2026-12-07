@@ -7672,6 +7672,7 @@ const TAB_PLAY_TEXTS = Object.freeze([
   "This tab is not a video the queue can play",
   "That address is not a video the queue can play",
   "No address to play",
+  "There is no active tab to send",
   "The tab-play helper is not available",
 ]);
 // A tab is asleep in one of the three ways this tree already treats as "not live" (ZentralVideoDiscovery.js and
@@ -7735,6 +7736,34 @@ function planAddressPlay(raw, { eligible = () => true } = {}) {
   return { ok: true, items: [{ url, title: "" }], url };
 }
 
+/**
+ * VQ-4.5: THE ACTIVE TAB IS SENDABLE WITHOUT DISCOVERY.
+ *
+ * "Send active tab" cannot depend on the card having scanned the page: the owner may press it while the card is hidden,
+ * before any scan, or with a cache that expired while a page navigated. So the decision reads ONE tab -- the one the
+ * browser says is selected -- and answers with the same shape the queue's own start takes. What it may still ask the
+ * card for is the CARD's state, because that is not a discovery result: `cardFacts` is the three booleans VQ-4.1's
+ * `cardHandoffFacts()` supplies (busy / queue running / player held), and `busy` is the reason this cannot be a pure
+ * function of the tab alone.
+ *
+ * `mode` is one of:
+ *   "start"   -- no queue is running and the card is free: play it now (a one-entry queue, a gesture)
+ *   "add"     -- a queue is running: append, keep playing what plays
+ *   "refuse"  -- say why, in `reason`, and do nothing
+ * The distinction is the row's whole point: a running queue used to make ↪ refuse (VQ-4.3 lifts that for the card path,
+ * and this path must not reintroduce it by refusing to send a tab at all).
+ */
+function planActiveTabPlay(tab, { store = null, eligible = () => true, cardFacts = null } = {}) {
+  if (!tab) return { ok: false, mode: "refuse", reason: "There is no active tab to send", url: "" };
+  // A handoff in flight owns the card. This is the ONE card fact that refuses outright: adding to a queue is fine while
+  // one plays, but two transfers at once is the collision VQ-4.1's `busy` exists to prevent.
+  if (cardFacts && cardFacts.busy) return { ok: false, mode: "refuse", reason: "Another transfer is already running", url: "" };
+  const plan = planTabPlay(tab, { store, eligible });
+  if (!plan.ok) return { ok: false, mode: "refuse", reason: plan.reason, url: plan.url };
+  const playing = !!(cardFacts && (cardFacts.queueItems || cardFacts.playerHeld));
+  return { ok: true, mode: playing ? "add" : "start", reason: "", items: plan.items, url: plan.url };
+}
+
 /** How the item reads for one tab: the label it always has, and why it is disabled when it is. */
 function tabPlayMenuItem(tab, opts = {}) {
   const plan = planTabPlay(tab, opts);
@@ -7757,6 +7786,7 @@ const api = {
   tabPlayUrl,
   planTabPlay,
   planAddressPlay,
+  planActiveTabPlay,
   tabPlayMenuItem,
 };
 
@@ -12168,6 +12198,9 @@ __zentralShim.register = function (def) {
         // VQ-1.31: whether a site group's pinned/essential members may join the queue it opens. Off by default: pinning is
         // a deliberate act, and a group press is not an instruction to unpin it.
         const PREF_QUEUE_INCLUDE_PINNED = 'zen.workspace.zentral.video_preview.queue_include_pinned';
+        // VQ-4.5: an optional keyboard shortcut for "send the active tab to the queue". Empty means no shortcut, which is
+        // the default: a global key nobody asked for is a key that steals a press from a page.
+        const PREF_QUEUE_SEND_SHORTCUT = 'zen.workspace.zentral.video_preview.queue_send_shortcut';
         const isYouTubePlayerMode = id => YOUTUBE_PLAYER_MODES.has(String(id || '').toLowerCase());
         // VQ-1.6: a queue has a ceiling. "Queue unread videos" on a long feed, or a stored note with a thousand lines,
         // would otherwise build a thousand rows and a thousand ticks. Pure, so the number and the notice are testable
@@ -16699,7 +16732,7 @@ __zentralShim.register = function (def) {
           eligible: item => !!watchEntry(item),
           // VQ-2.9: `start` is the whole-queue path and `queueAdd` is the growing path; both filter through the same
           // allow-list, the same key and the same ceiling, so "why did that line not appear" has one answer.
-          start(items) {
+          start(items, opts = {}) {
             if (disposed || !Array.isArray(items) || !window.ZentralMediaPlayer) return false;
             // VQ-2.9b: BEFORE the list is replaced, so there is still something to keep.
             const replacing = !!watchCard && watchItems.length > 0;
@@ -16719,6 +16752,11 @@ __zentralShim.register = function (def) {
             // A start over a used queue may have left an undo; the notice is shown once the card exists.
             if (queueUndo && watchCard) notifyQueue(t("Queue replaced · Undo"));
             else if (queueUndo) queueUndo = null;
+            // VQ-4.5: a `startSeconds` carried by the caller (the active-tab send reads the original's position) reaches
+            // `playWatch` as entry 0's start. It used to be dropped here: `start` never looked at its options beyond the
+            // poster rule, so a position read by the caller had nowhere to go.
+            if (plan.kept.length === 1 && Number.isFinite(arguments[1]?.startSeconds) && arguments[1].startSeconds > 0)
+              plan.kept[0] = { ...plan.kept[0], startSeconds: arguments[1].startSeconds };
             queueSource = { group: String(arguments[1]?.source?.group || ''), noteTitle: String(arguments[1]?.source?.noteTitle || '') };
             originNoteId = String(arguments[1]?.source?.noteId || '');
             const said = [queueAddNotice(plan, offered, reasons), noteQueueNotice(plan, arguments[1])].filter(Boolean).join(' · ');
@@ -17752,6 +17790,8 @@ __zentralShim.register = function (def) {
         window.addEventListener("scroll", onVisibilityWake, true);
         function destroy() {
           if (disposed) return;
+          // VQ-4.5: the shortcut listener is window-level and reads a pref, so it must not outlive this instance.
+          for (const off of shortcutCleanups.splice(0)) { try { off(); } catch (_) {} }
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           closeWatch();
           tabPlay?.destroy();
@@ -17897,6 +17937,85 @@ __zentralShim.register = function (def) {
             tabPlayApi = window.__zentralVideoLoader.create("video/ZentralVideoTabPlay") || window.ZentralVideoTabPlay || null;
           } catch (error) { tabPlayApi = window.ZentralVideoTabPlay || null; }
         }
+        // VQ-4.5: SEND THE ACTIVE TAB, WITHOUT DISCOVERY.
+        //
+        // The tab menu item and the card's ↪ both needed a source the card had already found, so "send what I am looking
+        // at" worked only when discovery happened to have scanned it. This path reads `gBrowser.selectedTab` and nothing
+        // else: the address comes from `tabPlayUrl` (session data for a sleeping tab, so nothing is woken), the entry from
+        // `watchEntry`, and the play position from the same actor read `continueHere` uses -- tried and abandoned in
+        // silence when the page does not answer, because a position is a nicety and the queue entry is the request.
+        //
+        // `whyNoHandoff` is deliberately NOT used here: it judges a DISCOVERED source, and a tab nobody probed has none of
+        // that data. The tab-shaped rules live in `planActiveTabPlay` instead (address readable, address playable).
+        async function sendActiveTab(tab = null) {
+          const target = tab || window.gBrowser?.selectedTab || null;
+          const plan = window.ZentralVideoTabPlay?.planActiveTabPlay?.(target, {
+            store: sessionStore(),
+            eligible: item => !!watchEntry(item),
+            cardFacts: cardHandoffFacts(),
+          });
+          if (!plan) { notifyQueue(t("The tab-play helper is not available")); return false; }
+          if (!plan.ok) { notifyQueue(t(plan.reason)); return false; }
+          // A running queue must keep playing: `where:'end'` appends and never restarts. With the card free the entry
+          // starts, and the source marker makes it a gesture (the press is the gesture, even when a shortcut stands in).
+          if (plan.mode === "add") {
+            const result = watchQueue.add?.(plan.items, { where: 'end' }) || { added: 0 };
+            if (!result.added) { notifyQueue(t("Player unavailable")); return false; }
+            return true;
+          }
+          // The entry's own start time, from the ORIGINAL tab, when the page will say. Never awaited before the queue
+          // starts: a page that never answers would otherwise make the press look dead.
+          let startSeconds;
+          try {
+            const browser = target?.linkedBrowser;
+            const live = await Promise.race([
+              probe(browser, 'read', { href: tabPlayUrlFor(browser) }),
+              new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+            ]);
+            if (live && Number.isFinite(live.time) && live.time > 0 && !live.live) startSeconds = live.time;
+          } catch (_) {}
+          const ok = watchQueue.start(plan.items, { source: { tab: String(target?.label || "tab") }, startSeconds });
+          if (!ok) notifyQueue(t("Player unavailable"));
+          return ok;
+        }
+        // VQ-4.5: the optional shortcut. Parsed the way the enlarge controller parses the Insta Peek chord, because two
+        // matchers with different rules is how a chord works in one place and not another. Empty pref = no listener work
+        // beyond one string read per keypress, and no `preventDefault` -- a page keeps its keys.
+        function sendShortcutMatches(event, shortcut) {
+          const parts = String(shortcut || "").split("+").map(part => part.trim().toUpperCase()).filter(Boolean);
+          if (!parts.length) return false;
+          const primary = parts.pop();
+          if (!primary || primary === "NONE") return false;
+          if (event.altKey !== parts.includes("ALT")) return false;
+          if (event.ctrlKey !== parts.includes("CTRL")) return false;
+          if (event.shiftKey !== parts.includes("SHIFT")) return false;
+          if (event.metaKey !== parts.some(part => ["META", "CMD", "WIN"].includes(part))) return false;
+          const key = String(event.key || "").toUpperCase();
+          const code = String(event.code || "").toUpperCase();
+          return key === primary || code === primary || code === "KEY" + primary
+            || (primary === "SPACE" && [" ", "SPACEBAR"].includes(key));
+        }
+        // The listener is installed once, at startup, and reads the pref live: changing the chord in Settings must not need
+        // a restart. It never claims a press it does not match, and a refused send says so in the queue's notice line.
+        const shortcutCleanups = [];
+        (() => {
+          const onKey = (event) => {
+            if (event.defaultPrevented || event.repeat || event.isComposing) return;
+            let shortcut = "";
+            try { shortcut = Services.prefs.getStringPref(PREF_QUEUE_SEND_SHORTCUT, ""); } catch (_) { return; }
+            if (!sendShortcutMatches(event, shortcut)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            sendActiveTab();
+          };
+          window.addEventListener("keydown", onKey, true);
+          shortcutCleanups.push(() => window.removeEventListener("keydown", onKey, true));
+        })();
+        // The address a live tab reports, without waking a sleeping one: the same reader the plan used.
+        function tabPlayUrlFor(browser) {
+          try { return browser?.currentURI?.spec || ""; } catch (_) { return ""; }
+        }
+
         // §10.5: "Play this tab in Video" in the TAB context menu. One item, one entry point, both for a live tab and
         // for a sleeping one — a sleeping tab's address is READ from session data, never navigated to, so the tab the
         // owner right-clicked stays exactly as it was. The decisions live in `context/ZentralVideoTabPlay.js`; this is
@@ -17909,8 +18028,13 @@ __zentralShim.register = function (def) {
           const item = document.createElement("menuitem");
           item.id = "zentral-video-play-tab";
           item.setAttribute("label", t("Play this tab in Video"));
-          menu.append(sep, item);
-          let planned = null;
+          // VQ-4.5's second door: the same plan, but it ADDS to the playing queue instead of refusing when one exists
+          // (VQ-4.3's rule, one level up: a queue is not a reason to ignore a tab the owner pointed at).
+          const send = document.createElement("menuitem");
+          send.id = "zentral-video-send-tab";
+          send.setAttribute("label", t("Send this tab to the queue"));
+          menu.append(sep, item, send);
+          let planned = null, sendPlanned = null;
           // The row is decided while the menu opens, for the tab the menu was opened on. A tab whose address cannot
           // be read (session data gone, or not a provider page) is grey with the reason as its tooltip.
           const onShowing = (event) => {
@@ -17924,6 +18048,17 @@ __zentralShim.register = function (def) {
             item.setAttribute("label", t(tabPlayApi?.TAB_PLAY_LABEL || "Play this tab in Video"));
             if (plan.tooltip) item.setAttribute("tooltiptext", t(plan.tooltip));
             else item.removeAttribute("tooltiptext");
+            // The send row is decided by the SAME plan with the card's facts added, so the two rows cannot disagree about
+            // whether a tab is playable -- only about what a running queue means for it.
+            const sendPlan = tabPlayApi?.planActiveTabPlay
+              ? tabPlayApi.planActiveTabPlay(tab, { store: sessionStore(), eligible: entry => !!watchEntry(entry), cardFacts: cardHandoffFacts() })
+              : { ok: false, reason: "The tab-play helper is not available" };
+            sendPlanned = sendPlan.ok ? tab : null;
+            send.disabled = !sendPlan.ok;
+            if (sendPlan.ok && sendPlan.mode === "add") send.setAttribute("label", t("Add this tab to the queue"));
+            else send.setAttribute("label", t("Send this tab to the queue"));
+            if (sendPlan.ok) send.removeAttribute("tooltiptext");
+            else send.setAttribute("tooltiptext", t(sendPlan.reason));
           };
           const onCommand = () => {
             const tab = planned;
@@ -17936,13 +18071,22 @@ __zentralShim.register = function (def) {
             // reserved for console tools); the marker names the tab so the poster rule can see a gesture.
             if (!watchQueue.start(result.items, { source: { tab: String(tab?.label || "tab") } })) notifyQueue(t("Player unavailable"));
           };
+          const onSend = () => {
+            const tab = sendPlanned || window.TabContextMenu?.contextTab || gBrowser?.selectedTab || null;
+            sendPlanned = null;
+            if (!tab) return;
+            // `sendActiveTab` re-plans from scratch: the menu was read a moment ago, and the card may have changed since.
+            sendActiveTab(tab);
+          };
           menu.addEventListener("popupshowing", onShowing);
           item.addEventListener("command", onCommand);
+          send.addEventListener("command", onSend);
           return {
             destroy() {
               menu.removeEventListener("popupshowing", onShowing);
               item.removeEventListener("command", onCommand);
-              try { item.remove(); sep.remove(); } catch (_) {}
+              send.removeEventListener("command", onSend);
+              try { item.remove(); send.remove(); sep.remove(); } catch (_) {}
             },
           };
         })();

@@ -120,7 +120,7 @@ function slice(from, to) {
   assert.match(bodyOf(card, 'closeWatch'), /clearClosingOffer\(\)/, 'closing the card clears the offer');
   // The whole `start` method, found by balanced braces: a fixed 900-character window stopped covering it once the
   // method grew (VQ-2.9/2.9b), and a window that silently misses the code it checks is worse than no test.
-  const startAt = card.indexOf('start(items) {');
+  const startAt = card.indexOf('start(items, opts = {}) {');
   assert.ok(startAt > 0, 'start() is in the card');
   let depth = 0, startBody = '';
   for (let i = card.indexOf('{', card.indexOf(')', startAt)); i < card.length; i += 1) {

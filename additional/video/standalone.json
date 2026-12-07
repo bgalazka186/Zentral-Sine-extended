@@ -155,6 +155,7 @@
     "zen.workspace.zentral.video_preview.skip_failed_after",
     "zen.workspace.zentral.video_preview.queue_remember",
     "zen.workspace.zentral.video_preview.queue_include_pinned",
+    "zen.workspace.zentral.video_preview.queue_send_shortcut",
     "zen.workspace.zentral.video_preview.single_window_playback",
     "zen.workspace.zentral.video_preview.queue_referrer",
     {

@@ -46,10 +46,12 @@ const cap = vm.runInNewContext(
 
 /** The `start` method only, by balanced braces — `next:` appears much earlier in the file than the queue object. */
 function startBody() {
-  const at = file.indexOf("          start(items) {");
+  const at = file.indexOf("          start(items, opts = {}) {");
   assert.ok(at > 0, "start(items) is in the card");
   let depth = 0;
-  for (let i = file.indexOf("{", at); i < file.length; i += 1) {
+  // The BODY brace, not the first one: the signature ends with a default option object, and a walk that starts at its
+    // `{` ends the method three characters later. `\) \{` is the end of the parameter list.
+  for (let i = file.indexOf("{", file.indexOf(") {", at)); i < file.length; i += 1) {
     if (file[i] === "{") depth += 1;
     else if (file[i] === "}") { depth -= 1; if (depth === 0) return file.slice(at, i + 1); }
   }

@@ -1106,6 +1106,30 @@ vanishes with no explanation.
   when the Video card is hidden or the discovery cache is stale. Entry points: the ↪ button, the tab context menu item
   "Play in Zentral queue" (existing `TabContextMenu` hook), and a pref'd shortcut `video.queue.send_shortcut` (default
   empty). See also VQ-12.9.
+  [done 2026-12-03] The dependency is gone, and it was never about the tab: everything that could queue a tab started from
+  `deps.current`, a source DISCOVERY had already found, so "send what I am looking at" needed a scan to have happened, on
+  this page, and to still be fresh. The decision now reads one tab. `planActiveTabPlay(tab, {store, eligible, cardFacts})`
+  in `ZentralVideoTabPlay.js` answers **start** (nothing playing, card free), **add** (a queue or player holds the card --
+  it is not a refusal any more, which is VQ-4.3's rule reaching the tab path) or **refuse** with a sentence; only `busy`
+  refuses on the card's side, because two transfers at once is the collision VQ-4.1 names. The chrome half
+  `sendActiveTab()` reads `window.gBrowser.selectedTab`, asks that plan with `cardHandoffFacts()` (the SAME three facts the
+  card's button uses), reads the position through the same actor `continueHere` uses -- `Promise.race`d against 1500 ms,
+  because a page that never answers must not make the press look dead, and a failure drops the start time instead of
+  rejecting the entry. `add` uses `where:'end'` deliberately: appending must not move the owner's own place, which is what
+  `where:'next'` would do. `watchQueue.start` now actually reads `opts` (it never did beyond the poster rule), so a
+  `startSeconds` from the original reaches entry 0 -- that gap was why the read had nowhere to go. Doors: the tab context
+  menu gains **"Send this tab to the queue"** (which retitles itself **"Add this tab to the queue"** when a queue is
+  playing -- the same plan decides both rows, so they cannot disagree about playability), and the optional shortcut
+  `zen.workspace.zentral.video_preview.queue_send_shortcut`, default **empty**, parsed by a matcher copied from the enlarge
+  controller's Insta Peek chord so two chords in one module cannot follow different rules; an unmatched key is not
+  claimed at all. Seven pref registrations (module `preferences.json`, `settings.json` schema **and** meta row,
+  `extension/settings/layout.json`, `additional/video/standalone.json`, the generated root list, the Polish text:
+  *Skrót do wysłania aktywnej karty do kolejki*). `tests/video-send-active-tab.test.cjs` (7 checks, **6 of 7** with the
+  menu row reverted, **1 of 7** with the plan unpublished): a sleeping tab is sendable without waking, a playing queue
+  appends, `busy` refuses, the chrome half reads no discovery state, and the pref defaults to no shortcut. Four existing
+  tests that sliced `start(items) {` by literal were updated to the new signature -- two of them had a latent brace-walk
+  bug (they started at the `{` of the default parameter, which used to be absent) and now start at the parameter list's
+  close instead.
 - **VQ-4.6** [ME] After the embed is observed advancing at the expected position, PAUSE the original (never close it).
   Reuse the verification in `continueHere`. If verification fails, keep the original playing and show the reason (ad,
   autoplay blocked, unsupported page) in the notice.

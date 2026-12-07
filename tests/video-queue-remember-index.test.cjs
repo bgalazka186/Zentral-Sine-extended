@@ -136,10 +136,12 @@ test("B3: start() honours startIndex, clamped to the list it actually kept", () 
   // nothing about the position rule it exists to check. A brace match ends at the closing brace of the method itself,
   // whatever the body grows to.
   const body = (() => {
-    const at = source.indexOf("          start(items) {");
+    const at = source.indexOf("          start(items, opts = {}) {");
     assert.ok(at > 0, "the queue still has a start(items) door");
     let depth = 0, end = -1;
-    for (let i = source.indexOf("{", at); i < source.length; i += 1) {
+    // The BODY brace, not the first one: the signature ends with a default option object, and a walk that starts at its
+    // `{` ends the method three characters later. `\) \{` is the end of the parameter list.
+    for (let i = source.indexOf("{", source.indexOf(") {", at)); i < source.length; i += 1) {
       if (source[i] === "{") depth += 1;
       else if (source[i] === "}") { depth -= 1; if (depth === 0) { end = i + 1; break; } }
     }
@@ -162,7 +164,7 @@ test("B3: start() honours startIndex, clamped to the list it actually kept", () 
     URL, Math, Number, String, Array, Object,
   };
   // The body now ends exactly at the method's closing brace, so only the head needs turning into a declaration.
-  const fnText = body.replace(/^\s*start\(items\) \{/, "function start(items) {");
+  const fnText = body.replace(/^\s*start\(items, opts = \{\}\) \{/, "function start(items, opts = {}) {");
   // VQ-1.24 put the note's "cannot be played" sentence inside `start()`, so the lifted method needs that helper. It is
   // lifted from the source rather than stubbed, so the test keeps running real code and a rename breaks it loudly.
   const notice = functionBody("noteQueueNotice");

@@ -42,7 +42,7 @@ test("start() shows it once, after the queue is up, and never for a plain video"
   const fs = require("node:fs");
   const path = require("node:path");
   const file = fs.readFileSync(path.join(__dirname, "..", "additional/video/ZentralVideoPreview.uc.js"), "utf8");
-  const at = file.indexOf("          start(items) {");
+  const at = file.indexOf("          start(items, opts = {}) {");
   let depth = 0, body = "";
   for (let i = file.indexOf("{", file.indexOf(")", at)); i < file.length; i += 1) {
     if (file[i] === "{") depth += 1;
