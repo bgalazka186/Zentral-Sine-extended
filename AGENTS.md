@@ -100,6 +100,7 @@ Source: `loader/README.md` — Core schedules and owns work; features own behavi
 4. `init({ shared, runtime, lifecycle })` is synchronous and runs once. Core marks it initializing before calling it and coalesces reentrant activation requests. Return a disposer or a service with `destroy()`. Register partial cleanup with `lifecycle.own()` **before** fallible work. A failed initializer is rolled back and reported, not blindly replayed. Existing legacy feature cleanup remains supported.
 5. A preference being true does not prove its native hooks exist. Use `lifecycle.watchNative()` for lazy or replaceable browser APIs. Put availability probes and attachment behavior in the feature; the core watcher owns bounded startup checks, live preference subscriptions, event-driven recovery and rollback. `resolve` must be read-only and return a stable object identity or null. `attach` is synchronous and receives a fresh child scope. Return a disposer or service with an optional `isCurrent()` to detect same-object hook replacement. Never query properties with side effects just to test readiness.
 6. Watchers make five startup checks over roughly 6.2 seconds, then stop scheduling checks. Native events or an explicit interaction can still recover a late API. Declare only relevant events/topics; do not add permanent polling or a full-document subtree observer. Synchronous capture recovery is appropriate only when hooks must exist before a native interaction. `onReadyEvent(event)` can prime that one interaction because listeners installed during dispatch may miss it.
+   A feature that still owns a permanent `setInterval` or a subtree observer must list it in `docs/perf-feature-cost-*.md` with its measured cost, or it is a defect.
 7. `enabled` must read the saved preference live. False detaches the native attachment, cancels timers and removes its event/topic listeners; only its preference subscription remains. Do not reset user choices at startup. Native method restoration must compare exact descriptor ownership so another mod's newer hook is never overwritten. Captured old wrappers must become inert after disposal.
 8. Use scope `listen`, `observe`, `preference`, `setTimeout`, `requestAnimationFrame`, and `own` rather than unowned work. Scope teardown is idempotent, reverse ordered and continues after cleanup errors. For async work, capture the child scope and check `child.active` after every await before touching DOM/native state. Aborting a request is preferable when supported. A feature-specific controller may keep its existing cancellation generation.
 9. Create the coordinator cleanup array **before** publishing lazy context getters or calling `prepareParts(ctx, cleanupFns)`. Pass that array explicitly. Core must never invoke `ctx.cleanupFns` or other lazy getters during preparation: their backing lexical bindings may not yet exist. Descriptor snapshots must use `Object.getOwnPropertyDescriptors`, without reading property values. Optional panel preparation must publish reversible configurable context properties only, register cleanup immediately, and yield before activation. Core isolates preparation failures and restores context descriptors. Nested shared-object mutation during preparation is forbidden: core cannot infer how to reverse it. Required-part failure blocks its coordinator; optional-part failure must not break other parts. Parts activate once, in the coordinator's documented order.
@@ -134,9 +135,13 @@ ZentralRuntime.register({
 
 The video standalone bootstrap mirrors source/construction contracts. Keep both implementations aligned when changing the loader. Never add guide headers or run formatters inside `zentral/upstream/1.1.0`.
 
-## Notes roadmap handoff
+## Work lists (which file is the plan)
 
-After any change to Zentral Notes, update the "NEXT SESSION HANDOFF" block at the end of `TODO_notes_roadmap.md` in place (old history: `docs/LEGACY_notes_roadmap.md` and `docs/LEGACY_done_rows.md`, frozen; the roadmap contains only work still to do) (state, next picks, live checklist, debts, version). It is the only handoff; never add a second one.
+`TODO_EXECUTION_INDEX.md` is the order of work. `TODO_OPEN_ITEMS.md` holds each row's requirement text. Together they are the
+plan; there is no other handoff. After any change, update the row you worked (mark it done with the date and the commit's
+one-line result, or add `[WAITING FOR TEST RESULT]` with the exact paste needed). `TODO_notes_roadmap.md` is frozen: do not
+add work to it and do not maintain its handoff block. Finished rows are deleted from the working list and appended to
+`docs/LEGACY_done_rows.md`; never read that file for work.
 
 ## .git folder
 
@@ -145,3 +150,27 @@ user may send to AI full project file, and ask to update it with changes and giv
 ## Delivering changes
 
 The owner now works with Git-based AIs: commit changes to the repository. Do not create or present ZIPs unless the owner asks for one in chat. Never include `.git` in any archive that is requested.
+
+## Moving a node that holds a `<browser>`
+
+A remote `<browser>` loses its browsing context when its subtree is removed and inserted again. Every move of a node that
+contains one — in BOTH directions, entering and leaving a view — must use `moveBefore()` after
+`ZentralMediaPlayer.preserveAcrossMoves(browser)`. `appendChild`, `insertBefore`, `append`, `replaceChildren` and `after()` are
+forbidden on such a subtree except in one named fallback function that (a) is used only when `moveBefore` is missing or
+threw, (b) afterwards re-checks `ZentralMediaPlayer.hasLiveDocument(lease)` and rebuilds the entry at its saved position,
+and (c) reports through `watchFailed` so the failure is visible under the `zent` console filter. A change that adds a second
+move helper instead of using the shared one is wrong.
+
+## A fix may not stop a neighbour
+
+When a fix makes one surface (sidebar card, Big card, cloned preview, Notes frame, fullscreen) stop, hide or release another,
+the commit must name both surfaces and carry a transition test that walks the pair in BOTH directions and asserts: exactly one
+player is visible, the clock of the surviving player still advances, and no `data-*` attribute describes a surface that does
+not exist. "The symptom is gone" is not evidence; the transition table is. (Origin: the Big-embed visibility fix of 2026-12 that
+made the large-video button crash playback.)
+
+## No silent catches on move, lease and top-layer paths
+
+`catch (_) {}` is forbidden in `queueBig*`, `setQueueBig`, `queueTopLayer`, `playWatch`, `unloadWatch`, `ZentralMediaPlayer.open/release`
+and every function that reparents. Use `watchFailed(label, error)` (visible under the `zent` filter). `tests/` must contain a
+test that counts empty catches inside those function bodies and fails above zero.
