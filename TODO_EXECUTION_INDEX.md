@@ -109,7 +109,17 @@ removing the refusal -> "the press must answer false when the card could not be 
 "adopting twice is not a second move" now measures the rule (nothing moved, no second home recorded) instead of the old
 false answer. *Unproven:* nothing needing Gecko -- the defect and the fix are pure control flow.
 
-**AUD-03 — two surfaces, no owner.** [PART VERIFIED, rest NEEDS MEASUREMENT] HIGH. Which surface plays is decided in three
+**AUD-03 — two surfaces, no owner.** [REJECTED: the claimed Big clone path is unreachable in the current code] HIGH.
+`setQueueBig(true)` calls `enterBigPreview()` only when `!watchBrowser`, while `queueVideoSource()` immediately returns null
+when `watchBrowser` is absent. These calls are synchronous and `enterBigPreview` has no other call site; it therefore cannot
+set `data-superseded` or `queueBigViaPreview` through the claimed path. The asserted clone→card failure can be reproduced by
+seeding the otherwise unreachable flags (see the intentionally red diagnostic `tests/audit-prototypes/aud03-seeded-handover.cjs`),
+but that is not evidence that a user can reach it. Eight fake control-flow cases cover browser present/absent, audio-only and
+sidebar-hidden, and check the neighbouring card path (`tests/video-surface-owner-transitions.test.cjs`). In a `/tmp` copy,
+removing the no-browser source guard makes that test fail with `clone cannot open`. No owner refactor was implemented.
+*Unproven:* Gecko rendering and other ways a preview clone might be opened; the fake does not prove a visible player or clock.
+
+Original audit proposal (not implemented): Which surface plays is decided in three
 functions by three flags (`data-superseded`, `data-enlarged-via-preview`, `queueBigViaPreview`), and `playWatch` stops the
 clone that **is** the Big view without clearing any of them — the "only the border is visible" state (OW-159) treated with a
 normalizer instead of an owner. *Needs:* AUD-01/02 (the move and the order), AUD-13. *Split:* `a)` one `surfaceOwner ∈

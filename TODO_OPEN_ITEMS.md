@@ -162,8 +162,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **[done 2026-12-07] AUD-04** [BUG, ME] A failed adoption returns `false`, undoes the attributes, keeps the playlist open
   and says why once; `queueBigAdopt()` answers "the card is in the host", so a second press is not a failure. 4 checks in
   `video-big-adopt-failure.test.cjs`.
-- **AUD-03** [BUG, ME] Two surfaces and no owner: one `surfaceOwner` variable and one `setSurfaceOwner()` that is the only
-  writer of the stop/attribute/enlarge calls; `playWatch` hands over instead of stopping the clone.
+- **AUD-03** [REJECTED: the claimed Big clone path is unreachable] `setQueueBig` calls `enterBigPreview` only without
+  `watchBrowser`, but `queueVideoSource` requires it. Fake control-flow proof and the seeded, intentionally red diagnostic
+  are documented in the execution index. Gecko rendering and other preview paths remain unproven.
 - **AUD-16** [BUG, ME] The preview's own Big picture never takes the atomic move because its receiver `<browser>` never gets
   `connectedMoveCallback`; it survives on one CSS rule.
 - **AUD-12** [ME] Sweep every other reparent that can hold a `<browser>` and route it through AUD-01's function or say why.
