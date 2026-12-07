@@ -688,7 +688,9 @@ instead of the owner describing a symptom.
 6. **VQ-11.7** — per-item trim.
 7. **VQ-12.5** — [done 2026-12-02; proven by fake only] Default-off YouTube caption modes and exactly two validated
    managed-player keys; English/Polish follow Zentral. Provider/Zen behavior awaits an owner check.
-8. **VQ-11.1** — add from anywhere, the context menus.
+8. **VQ-11.1** — [done 2026-12-02; proven by fake only] Default-off context menu routes eligible links/pages through
+   queue add; a remembered queue blocks implicit replacement. Existing card-drop neighbor retained. Owner Zen check of
+   targeting, appending and drag behavior pending.
 9. **VQ-12.9** — the owner's own keyboard shortcuts. It duplicates the card's keys on purpose (VQ-8.2's rule applies: no
    second timer, and one owner of a key), so it comes after **VQ-1.25** (keyboard ownership) or it will fight it.
 10. **VQ-7.2 / VQ-7.3** — the note menu's count and its label preference. Small, and they finish Phase 7.
@@ -727,7 +729,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 91 of 139 done, 48 open — 51 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 92 of 139 done, 47 open — 50 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

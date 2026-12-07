@@ -281,6 +281,12 @@ position — moving it changes its slot, not what is playing. **↑ ↓** still 
 shortcut, not a replacement, because a list you can only drag is a list you cannot use from the keyboard. A drop that
 lands where the row already was is not a move. The **✕** and **⤒** buttons are presses, not the start of a drag.
 
+**Page and link menus.** The default-off **Show queue actions in page and link context menus** setting adds actions for
+supported page or link addresses. They append or insert next using the queue's existing rules; if a remembered queue has
+not been restored, the actions are disabled to avoid replacing it. This menu integration is proven by fake only; real Zen
+menu targeting and playback still need an owner check. The existing Video-card drop target also accepts supported links,
+URL text and tabs.
+
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
 **Playback positions.** The queue reports its player's clock to the managed player (the only thing that can move a

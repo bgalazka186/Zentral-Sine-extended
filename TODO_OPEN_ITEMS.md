@@ -1850,6 +1850,10 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
 - **VQ-11.1** [ME] Add from anywhere: the link context menu ("Add to Zentral queue", "Play next") and the page context
   menu for the current page, using the already-available context-menu link URL (no content script on other sites). Drag a
   link, URL text or tab onto the Video card = add to end. Uses `queueAdd` (VQ-2.9).
+  [done 2026-12-02; proven by fake only] Default-off page/link menu uses the context browser or link and `watchQueue.add`;
+  an un-restored remembered queue disables the actions rather than being overwritten. Existing card-drop path is covered
+  by `video-skip-failed`. Gecko menu targeting, provider playback and drag behavior require an owner Zen check; please
+  enable the setting and report whether valid page/link actions and card drops append without replacing the queue.
 - **VQ-11.2** [ME] Timestamp notes (unique to Zentral): a ★ icon inserts a line `[mm:ss](https://youtu.be/<id>?t=<s>)`
   into a chosen or last-used note, with an optional label prompt. Pick the note with the same menu as "Save playlist to a
   note". A note's timestamp link opens through the queue at that time (VQ-2.3). Test the line builder and the parser.

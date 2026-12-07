@@ -10145,6 +10145,64 @@
           window.addEventListener("keydown", onKey, true);
           shortcutCleanups.push(() => window.removeEventListener("keydown", onKey, true));
         })();
+        // VQ-11.1: context-menu inputs are read only at popup time and go through the same
+        // queue add/validation path as drops. A remembered queue is never replaced implicitly.
+        function mountQueueContextMenu() {
+          const menu = document.getElementById('contentAreaContextMenu');
+          if (!menu || document.getElementById('zentral-video-context-add')) return null;
+          const sep = document.createElement('menuseparator');
+          const add = document.createElement('menuitem'); add.id = 'zentral-video-context-add';
+          const next = document.createElement('menuitem'); next.id = 'zentral-video-context-next';
+          add.setAttribute('label', t("Add to Zentral queue"));
+          next.setAttribute('label', t("Play next in Zentral queue"));
+          sep.hidden = add.hidden = next.hidden = true;
+          // AUD-12: these are three freshly created empty menu leaves, not player subtrees.
+          menu.append(sep, add, next);
+          let planned = '';
+          const enabledHere = () => {
+            try { return Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_context_menu', false); }
+            catch (_) { return false; }
+          };
+          const savedQueueBlocksStart = () => {
+            if (watchCard && watchItems.length) return false;
+            try { return !!Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_saved', ''); }
+            catch (_) { return true; }
+          };
+          const showing = event => {
+            if (event.target !== menu) return;
+            planned = '';
+            try {
+              const context = window.gContextMenu;
+              const url = context?.onLink ? context.linkURL : context?.browser?.currentURI?.spec;
+              if (enabledHere() && typeof url === 'string' && explainEntry({ url }).ok) planned = url;
+            } catch (_) { planned = ''; }
+            sep.hidden = add.hidden = next.hidden = !planned;
+            const blocked = !!planned && savedQueueBlocksStart();
+            add.disabled = next.disabled = blocked;
+            if (blocked) {
+              const why = t("Restore or clear the remembered queue first");
+              add.setAttribute('tooltiptext', why); next.setAttribute('tooltiptext', why);
+            } else { add.removeAttribute('tooltiptext'); next.removeAttribute('tooltiptext'); }
+          };
+          const run = where => {
+            const url = planned; planned = '';
+            if (!url || !enabledHere()) return;
+            // With no live queue, start() clears queue_saved. Refuse rather than lose a
+            // remembered queue that has not yet been restored or was left by another window.
+            if (savedQueueBlocksStart()) { notifyQueue(t("Restore or clear the remembered queue first")); return; }
+            watchQueue.add([{ url }], { where });
+          };
+          const addNow = () => run('end'), playNext = () => run('next');
+          menu.addEventListener('popupshowing', showing);
+          add.addEventListener('command', addNow); next.addEventListener('command', playNext);
+          return { destroy() {
+            menu.removeEventListener('popupshowing', showing);
+            add.removeEventListener('command', addNow); next.removeEventListener('command', playNext);
+            add.remove(); next.remove(); sep.remove();
+          } };
+        }
+        const queueContextMenu = mountQueueContextMenu();
+        if (queueContextMenu) shortcutCleanups.push(() => queueContextMenu.destroy());
         // The address a live tab reports, without waking a sleeping one: the same reader the plan used.
         function tabPlayUrlFor(browser) {
           try { return browser?.currentURI?.spec || ""; } catch (_) { return ""; }
