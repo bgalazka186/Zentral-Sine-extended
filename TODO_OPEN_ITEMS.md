@@ -168,7 +168,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **[done 2026-12-02] AUD-16** Preview receiver and enlarge path use the shared atomic-move helper; fake-only proof.
   **[WAITING FOR TEST RESULT]** Paste `tests/console/preview-atomic-move.js` with the live preview enlarged, once with
   the sidebar open and once hidden, and report whether the picture plays in both states. Gecko survival is unproven.
-- **AUD-12** [ME] Sweep every other reparent that can hold a `<browser>` and route it through AUD-01's function or say why.
+- **AUD-12** [WAITING: Notes monolith excluded by standing instruction] Permitted trees inventoried and sidebar preview
+  remount routed through the shared helper; see the index for call-by-call classification, fake-only proof and Gecko paste.
+  The Notes monolith remains unswept, and the conservative inventory guard cannot inspect dynamic property calls.
 - **AUD-05** [PERF, ME] `observeHost` watches every ancestor to the document root for the life of a lease.
 - **AUD-06** [PERF, ME] A subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.
 - **AUD-07** [PERF, ME] The per-section tab observer does quadratic work on session restore (records × headers).

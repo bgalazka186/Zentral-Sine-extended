@@ -150,6 +150,37 @@ before computing `atomic`; `c)` keep the version gate, warn once when it refuses
 inserts non-atomically. *Acceptance:* `tests/video-preview-big-moves-atomically.test.cjs` turns green; a probe paste for
 the Gecko half.
 
+**AUD-12 partial sweep — [WAITING: Notes monolith excluded by standing instruction].** The permitted source trees were
+inventoried by `tests/fixtures/browser-reparent-inventory.json`; the conservative text guard detects additions, but does
+not inspect dynamic property calls or `additional/notes/ZentralNotes.uc.js`. Do not claim the full Notes sweep is complete.
+The following sites were reviewed (Gecko lifetime remains unproven; all runtime checks are fake-only):
+
+- `ZentralVideoSidebar.mount`: the preview box can contain a live receiver; remount now asks the shared
+  `moveCardKeepingPlayer` and refuses a destructive move. Queue remains a separate neighbouring surface.
+- `ZentralVideoPreview.moveCardKeepingPlayer`: both `parent.insertBefore(card, ...)` calls are poster/new-node-only;
+  a queue lease or preview receiver blocks the destructive fallback.
+- `ZentralVideoPreview.playWatch`: `box.after(watchCard)` inserts a freshly created empty card before `openWatch`.
+- `ZentralVideoPreview.queueBigHost`: `append(host)` inserts the newly created empty host; `box.append(panel)` appends
+  playlist controls, not the card or stage containing a browser.
+- `ZentralVideoSidebar`: `deps.box.append(...)` constructs the new box, including a freshly created picture; picture
+  insertions of canvas, captions, notice, feedback and buttons add or move those nodes, not the receiver.
+- `ZentralVideoRendering.startLivePreview`: `deps.picture.appendChild(browser)` inserts a newly created receiver before
+  `loadURI`; the canvas/anchor insertions move only a canvas or comment, not the receiver.
+- `ZentralVideoEnlarge.open/close`: the box moves by `moveBefore` in both directions; `box.append(controls)` and
+  `picture.append(controls)` move a controls wrapper, not the browser. Other box additions are buttons, bars or handles.
+- `ZentralMediaPlayer.open`: `host.append(browser)` inserts a newly created browser before `loadURI`; existing live leases
+  transfer by `moveBefore`, or are released before a new browser is created.
+- Video content actor/frame insertions create a `<video>` and wrapper in the receiver document, not a chrome `<browser>`;
+  video settings and loader settings insert or reorder settings controls. Other permitted Notes module hits are calendar
+  history `append` operations, not DOM browser moves. The excluded Notes monolith is not classified.
+
+`tests/video-sidebar-remount-preserves-browser.test.cjs` uses the destructive-subtree fake and checks both directions,
+refusal, the neighbouring queue and fake clocks. The original `controls.after(deps.box)` was red; restoring it in `/tmp`
+reproduces that failure. The inventory test also fails for a newly added insertion call in `/tmp`. To check actual Gecko
+behaviour, paste `tests/console/preview-atomic-move.js` with the live preview enlarged, sidebar open and then hidden,
+and report whether playback remains visible and advancing; this does not prove sidebar remount until an anchor rebuild
+is also observed.
+
 **AUD-12 — every other place that reparents something holding a `<browser>`.** [NEEDS MEASUREMENT] MEDIUM. Sweep
 `additional/video`, `additional/notes` and `loader` for `appendChild|insertBefore|append(|after(|before(|replaceChildren`,
 list every receiver that can hold a `<browser>`, and either route it through AUD-01's move function or write one line per

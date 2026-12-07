@@ -1848,6 +1848,7 @@
           refreshSettingList,
         } = window.ZentralModuleLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
+          moveCardKeepingPlayer: (card, parent, before, receiver) => moveCardKeepingPlayer(card, parent, before, receiver),
           discoverOnce: () => discoverOnce(),
           // VQ-6.17: the card's own drop target. Both are the queue's functions, not copies: the sidebar only wires
           // listeners and paints the strip.
@@ -6569,17 +6570,43 @@
         //
         // There is deliberately NO flag to force the destructive path: a caller that wants one is a caller that has
         // decided a dead picture is acceptable, and that decision belongs to the user, not to a parameter.
-        function moveCardKeepingPlayer(card, parent, before) {
+        function moveCardKeepingPlayer(card, parent, before, receiver = undefined) {
           if (!card || !parent) return false;
           const stageBrowser = card.querySelector?.('.zvp-queue-browser') || null;
-          const live = !!(watchLease && (stageBrowser || watchBrowser));
-          try { if (stageBrowser) window.ZentralMediaPlayer?.preserveAcrossMoves?.(stageBrowser); } catch (_) {}
+          // A receiver may outlive its recorded reference: inspect the subtree as well.
+          const previewBrowserInCard = receiver !== undefined ? (receiver || card.querySelector?.('browser') || null) : null;
+          const live = receiver !== undefined ? !!previewBrowserInCard : !!(watchLease && (stageBrowser || watchBrowser));
+          let previewPreparationError = null;
+          try {
+            for (const browser of [stageBrowser, previewBrowserInCard])
+              if (browser) window.ZentralMediaPlayer?.preserveAcrossMoves?.(browser);
+          } catch (error) {
+            if (receiver !== undefined) previewPreparationError = error;
+            else watchFailed('could not prepare player for an atomic move', error);
+          }
+          if (previewBrowserInCard && typeof previewBrowserInCard.connectedMoveCallback !== 'function') {
+            watchFailed('preview stayed put: its receiver cannot be moved atomically', previewPreparationError);
+            return false;
+          }
+          if (previewPreparationError) watchFailed('could not prepare preview receiver for an atomic move', previewPreparationError);
+          // A newly created, browser-free node is not connected, so moveBefore cannot accept it.
+          if (card.isConnected === false && !live) {
+            try { parent.insertBefore(card, before || null); return true; }
+            catch (error) { watchFailed('new card could not be placed', error); return false; }
+          }
+          let previewMoveError = null;
           if (typeof parent.moveBefore === 'function') {
             try { parent.moveBefore(card, before || null); return true; } catch (error) {
-              watchFailed('big card could not be moved atomically', error);
+              if (receiver !== undefined) previewMoveError = error;
+              else watchFailed('big card could not be moved atomically', error);
             }
           }
           if (live) {
+            // A preview remount must not alter the neighbouring queue's notice.
+            if (receiver !== undefined) {
+              watchFailed('preview stayed put: atomic move unavailable', previewMoveError);
+              return false;
+            }
             // AUD-01: the destructive fallback is a defect for a playing picture -- refuse and say so, once.
             watchFailed('big card stayed put: this build cannot move a playing embed atomically');
             try { notifyQueue(t("The big view needs an atomic move, which this build does not have; the player stayed put")); }

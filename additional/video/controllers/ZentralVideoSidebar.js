@@ -695,7 +695,10 @@
         const attached =
           deps.box.parentNode !== controls.parentNode ||
           deps.box.previousSibling !== controls;
-        if (attached) controls.after(deps.box);
+        if (attached && !deps.moveCardKeepingPlayer(deps.box, controls.parentNode, controls.nextSibling, deps.previewBrowser)) {
+          // Keep the old preview and its receiver intact if it cannot move safely.
+          return;
+        }
         enlarged.mount(deps.box, deps.picture);
         if (
           !deps.visibilityObserver &&
