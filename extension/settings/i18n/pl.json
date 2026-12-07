@@ -1546,5 +1546,8 @@
   "Send this tab to the queue": "Wyślij tę kartę do kolejki",
   "Add this tab to the queue": "Dodaj tę kartę do kolejki",
   "There is no active tab to send": "Nie ma aktywnej karty do wysłania",
-  "Shortcut to send the active tab to the queue (for example Ctrl+Alt+Q; empty = no shortcut)": "Skrót do wysłania aktywnej karty do kolejki (np. Ctrl+Alt+Q; puste = brak skrótu)"
+  "Shortcut to send the active tab to the queue (for example Ctrl+Alt+Q; empty = no shortcut)": "Skrót do wysłania aktywnej karty do kolejki (np. Ctrl+Alt+Q; puste = brak skrótu)",
+  "Plays next": "Odtwarza jako następne",
+  "Add to the end of the queue": "Dodaj na koniec kolejki",
+  "Added to the end of the queue": "Dodano na koniec kolejki"
 }

@@ -1099,6 +1099,24 @@ vanishes with no explanation.
   `parentNode`, `after` or `before`, which turned "this test cannot reach the code" into "the code is broken".
 - **VQ-4.3** [ME] A running queue no longer blocks ↪. It calls `queueAdd(..., {where:'next'})`. Add a second small icon
   "add to end". Existing player and queue keep playing.
+  [done 2026-12-03] The rule is now WHERE, never WHETHER. `planHandoffAdd(cardFacts)` answers `start` (free card), `queue`
+  with `where:'next'` (a queue or a player holds the card) or `refuse` with `busy` -- the one card fact that survives,
+  because two transfers at once is the collision VQ-4.1 named and not a queue. `continueHere` asks it FIRST and routes a
+  running queue to `handoffAdd('next')`, which is `watchQueue.add([entry], {where})` -- the queue's own insert -- so the
+  playing video keeps playing, the marks stay, and the order does not move; the replacing path is now only reachable with
+  a free card. The second icon (⇥, `deps.box._handoffAddEnd`) appends with `handoffAdd('end')`, shows and hides with ↪,
+  carries `aria-disabled` with the same reason sentence, and says `Added to the end of the queue` where ↪ says
+  `Plays next` -- the notice names the destination, because the two presses differ only by that word. The tooltip of ↪
+  changes to `Plays next` while a queue is up (`deps.handoffAddMode()`), so the icon explains what it will do before it is
+  pressed. **The card half of `handoffReason` had to be narrowed with it:** it now passes
+  `{...cardHandoffFacts(), queueItems: 0, playerHeld: false}`, so `queue-running` and `player-held` stop being refusal
+  sentences while the source half (`paused`, `tab-muted`, …) is untouched -- a table that still returns a code for them, a
+  button that no longer repeats it as a reason. Polish: *Odtwarza jako następne*, *Dodaj na koniec kolejki*, *Dodano na
+  koniec kolejki*. `tests/video-queue-add-next.test.cjs` (6 checks; **0 of 6** with the rule reverted to refusing, **4 of 6**
+  with the second icon removed): the three answers and the one refusal, the narrowed card half, the insert being the
+  queue's own call, the routing order inside `continueHere`, the second icon's press and gate, and "one node, not one per
+  render". `tests/video-continue-here.test.cjs` gained three fakes (`watchQueue`, `notifyQueue`, `handoffReason`) because
+  the lifted function now names them -- the real dependency, not a loosened assertion.
 - **VQ-4.4** [ME] Paused and muted originals are allowed. Paused: continue at the saved position. Muted: the embed starts
   muted (carry the state). Tests with fake sources.
 - **VQ-4.5** [ME] "Send active tab" works without discovery: it reads `gBrowser.selectedTab`, builds the entry with

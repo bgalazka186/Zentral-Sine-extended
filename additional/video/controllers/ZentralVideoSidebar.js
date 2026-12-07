@@ -565,7 +565,29 @@
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
           }); deps.box._handoff=handoff;
-          bar.append(handoff);
+          // VQ-4.3: the second icon. ↪ means "I want this one now" (it inserts right after the playing entry), so the
+          // owner also needs "keep it for later" without a second trip. Same source, same gate, one different word --
+          // and pressed with no queue running it is a plain start, because there is no end to add to.
+          const addEnd=document.createElement("button"); addEnd.type="button"; addEnd.textContent="⇥";
+          addEnd.addEventListener("click", async () => {
+            const refusal = deps.handoffReason?.(deps.current) || "";
+            if (refusal) {
+              if (deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = refusal;
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 3200);
+              }
+              return;
+            }
+            try {
+              if (!deps.addToEnd?.() && deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = t("Transfer unavailable; check the original tab");
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 1800);
+              }
+            } finally { addEnd.disabled = false; }
+          }); deps.box._handoffAddEnd=addEnd;
+          bar.append(handoff, addEnd);
           const discover = document.createElement("button"); discover.type = "button";
           discover.textContent = "↻"; discover.className = "zvp-find-video";
           const scanResult = document.createElement("span"); scanResult.setAttribute("role", "status");
@@ -582,11 +604,11 @@
           // they have something to do (a source to enable / something to enlarge), so they are
           // appended unconditionally -- an element that is never appended can never be pressed.
           bar.append(discover, enlarge);
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, addEnd, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video");
             enlarge.title = t("Enlarge");
-            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Add to the end of the queue"), t("Find videos now")];
             discover.title = t("Find videos now");
             if (deps.box?._dropHint && deps.box.hasAttribute("data-drop-target"))
               deps.box._dropHint.textContent = t("Drop to add to the playlist");
@@ -991,12 +1013,28 @@
           // `aria-disabled`, NOT `disabled`: a real `disabled` button does not dispatch a click,
           // and its tooltip is the only place the reason lives here -- so it must stay focusable
           // and hoverable. The click handler checks the flag and shows the reason instead of work.
+          // VQ-4.3: with a queue playing, the same icon means something slightly different, and the tooltip is where a
+          // person finds that out. "Plays next" is what the insert does; the label only changes when a queue is up.
+          const queued = deps.handoffAddMode?.() === "queue";
           const label = offered
             ? t("Keep the video after the tab closes")
-            : reason || (deps.current?.data.live ? t("Continue live") : t("Continue here"));
+            : reason || (queued ? t("Plays next") : (deps.current?.data.live ? t("Continue live") : t("Continue here")));
           if (deps.box._handoff.title !== label) {
             deps.box._handoff.title = label;
             deps.box._handoff.setAttribute("aria-label", label);
+          }
+          // The second icon follows the same rules, one word different: visible exactly when ↪ is, dimmed with the same
+          // reason. With no queue running `addToEnd` starts one (the queue's own `add` does that), which is a sensible
+          // answer for "keep this for later" and never a dead button.
+          if (deps.box._handoffAddEnd) {
+            const addEnd = deps.box._handoffAddEnd;
+            addEnd.hidden = !offered && !deps.current;
+            addEnd.setAttribute("aria-disabled", reason ? "true" : "false");
+            const addLabel = reason || t("Add to the end of the queue");
+            if (addEnd.title !== addLabel) {
+              addEnd.title = addLabel;
+              addEnd.setAttribute("aria-label", addLabel);
+            }
           }
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);

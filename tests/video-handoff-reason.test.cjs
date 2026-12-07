@@ -224,7 +224,10 @@ test('VQ-4.2: the tooltip and the button agree, because both are the same questi
   // could be dimmed with the label of an available one -- so one supplier, `cardHandoffFacts`, feeds both.
   assert.equal((previewFile.match(/queueItems: watchItems\.length/g) || []).length, 1,
     'the card facts are written once');
-  assert.match(previewFile, /const handoffReason = \(s\) => \(s \? whyNoHandoffText\(s, cardHandoffFacts\(\)\) : ""\)/);
+  // VQ-4.3 narrowed the CARD half here (a running queue is an insert now, not a refusal) while keeping the source half
+  // whole, so the assertion is that the reason still comes from the source question -- with the two queue facts zeroed.
+  assert.match(previewFile, /const handoffReason = \(s\) => \(s \? whyNoHandoffText\(s, \{ \.\.\.cardHandoffFacts\(\), queueItems: 0, playerHeld: false \}\) : ""\)/,
+    'the tooltip still asks the reason function, with the card facts that are not a refusal');
   assert.match(previewFile, /function canContinue\(s\) \{\s*\n\s*return !whyNoHandoff\(s, cardHandoffFacts\(\)\);/);
 });
 

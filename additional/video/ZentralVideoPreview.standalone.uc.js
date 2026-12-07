@@ -6086,7 +6086,29 @@ const __zentralEmbeddedLoader = (function () {
               clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; },1800);
             } } finally { handoff.disabled=false; }
           }); deps.box._handoff=handoff;
-          bar.append(handoff);
+          // VQ-4.3: the second icon. ↪ means "I want this one now" (it inserts right after the playing entry), so the
+          // owner also needs "keep it for later" without a second trip. Same source, same gate, one different word --
+          // and pressed with no queue running it is a plain start, because there is no end to add to.
+          const addEnd=document.createElement("button"); addEnd.type="button"; addEnd.textContent="⇥";
+          addEnd.addEventListener("click", async () => {
+            const refusal = deps.handoffReason?.(deps.current) || "";
+            if (refusal) {
+              if (deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = refusal;
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 3200);
+              }
+              return;
+            }
+            try {
+              if (!deps.addToEnd?.() && deps.box?._feedback && !deps.disposed) {
+                deps.box._feedback.textContent = t("Transfer unavailable; check the original tab");
+                clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(()=>{ if(deps.box?._feedback) deps.box._feedback.textContent=""; }, 1800);
+              }
+            } finally { addEnd.disabled = false; }
+          }); deps.box._handoffAddEnd=addEnd;
+          bar.append(handoff, addEnd);
           const discover = document.createElement("button"); discover.type = "button";
           discover.textContent = "↻"; discover.className = "zvp-find-video";
           const scanResult = document.createElement("span"); scanResult.setAttribute("role", "status");
@@ -6103,11 +6125,11 @@ const __zentralEmbeddedLoader = (function () {
           // they have something to do (a source to enable / something to enlarge), so they are
           // appended unconditionally -- an element that is never appended can never be pressed.
           bar.append(discover, enlarge);
-          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, discover];
+          const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, addEnd, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video");
             enlarge.title = t("Enlarge");
-            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Find videos now")];
+            const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Add to the end of the queue"), t("Find videos now")];
             discover.title = t("Find videos now");
             if (deps.box?._dropHint && deps.box.hasAttribute("data-drop-target"))
               deps.box._dropHint.textContent = t("Drop to add to the playlist");
@@ -6512,12 +6534,28 @@ const __zentralEmbeddedLoader = (function () {
           // `aria-disabled`, NOT `disabled`: a real `disabled` button does not dispatch a click,
           // and its tooltip is the only place the reason lives here -- so it must stay focusable
           // and hoverable. The click handler checks the flag and shows the reason instead of work.
+          // VQ-4.3: with a queue playing, the same icon means something slightly different, and the tooltip is where a
+          // person finds that out. "Plays next" is what the insert does; the label only changes when a queue is up.
+          const queued = deps.handoffAddMode?.() === "queue";
           const label = offered
             ? t("Keep the video after the tab closes")
-            : reason || (deps.current?.data.live ? t("Continue live") : t("Continue here"));
+            : reason || (queued ? t("Plays next") : (deps.current?.data.live ? t("Continue live") : t("Continue here")));
           if (deps.box._handoff.title !== label) {
             deps.box._handoff.title = label;
             deps.box._handoff.setAttribute("aria-label", label);
+          }
+          // The second icon follows the same rules, one word different: visible exactly when ↪ is, dimmed with the same
+          // reason. With no queue running `addToEnd` starts one (the queue's own `add` does that), which is a sensible
+          // answer for "keep this for later" and never a dead button.
+          if (deps.box._handoffAddEnd) {
+            const addEnd = deps.box._handoffAddEnd;
+            addEnd.hidden = !offered && !deps.current;
+            addEnd.setAttribute("aria-disabled", reason ? "true" : "false");
+            const addLabel = reason || t("Add to the end of the queue");
+            if (addEnd.title !== addLabel) {
+              addEnd.title = addLabel;
+              addEnd.setAttribute("aria-label", addLabel);
+            }
           }
         }
         if (deps.box._enlargeAction) deps.box._enlargeAction.hidden = isEnlarged || deps.current?.data.kind !== "video" || deps.videoHidden || !Services.prefs.getBoolPref("zen.workspace.zentral.video_preview.double_click_enlarge", true);
@@ -10274,6 +10312,11 @@ __zentralShim.register = function (def) {
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
           // VQ-4.2: the reason for a refused source, in words. `""` means the button works.
           handoffReason: s => handoffReason(s),
+          // VQ-4.3: the same decision the card's own handler makes, so a tooltip can say "add to the end" or "plays
+          // next" instead of a sentence that would be true for one button and wrong for the other.
+          handoffAddMode: () => planHandoffAdd().mode,
+          // The second icon's action: append without touching what plays.
+          addToEnd: () => handoffAdd('end'),
           // The tab-closed offer (6l.1a): the sidebar's one button serves both, and only the
           // offer knows which source to take, so the controller asks instead of deciding.
           hasClosingOffer: () => !!closingOffer,
@@ -16923,9 +16966,26 @@ __zentralShim.register = function (def) {
         });
         // VQ-4.2: the sentence for a refused source, or "" when ↪ is usable. The sidebar draws it as the disabled
         // button's tooltip. `offered` (a tab just closed, 6l.1a) is NOT part of this: that offer owns its own label.
-        const handoffReason = (s) => (s ? whyNoHandoffText(s, cardHandoffFacts()) : "");
+        // VQ-4.3: the card's half no longer refuses for a running queue or a held player -- those two are handled by
+        // `planHandoffAdd` (insert next, or add to the end), so the only card reason left is a transfer in flight. The
+        // SOURCE half is unchanged, which is what keeps "the tab is muted" a real answer.
+        const handoffReason = (s) => (s ? whyNoHandoffText(s, { ...cardHandoffFacts(), queueItems: 0, playerHeld: false }) : "");
         function canContinue(s) {
           return !whyNoHandoff(s, cardHandoffFacts());
+        }
+        // VQ-4.3: A PLAYING QUEUE IS NOT A REASON TO IGNORE A SOURCE.
+        //
+        // VQ-4.1's `queue-running` was an honest refusal while ↪ meant "replace what plays with this". It does not mean
+        // that any more: with a queue running, ↪ INSERTS the entry right after the playing one (`where:'next'`, the
+        // queue's own insert) and leaves the current video playing; the second icon adds to the END instead. Nothing
+        // about the running queue is restarted, so its marks and its order stay.
+        //
+        // One pure function, because the two buttons and the notice all have to agree on it: `busy` is still a refusal
+        // (two transfers at once), a free card still starts a queue, and only the WHERE differs otherwise.
+        function planHandoffAdd(cardFacts = cardHandoffFacts()) {
+          if (cardFacts.busy) return { mode: 'refuse', reason: 'busy' };
+          if (cardFacts.queueItems || cardFacts.playerHeld) return { mode: 'queue', where: 'next' };
+          return { mode: 'start' };
         }
         // The handoff reads and changes the TARGET TAB through the same registered actor the
         // queue uses. The frame-script probe that used to do this is gone from current Gecko,
@@ -16975,8 +17035,30 @@ __zentralShim.register = function (def) {
           } catch (_) {}
           return null;
         }
+        // VQ-4.3: put the CURRENT source into the playing queue without restarting it. `where` is the queue's own insert
+        // ('next' after the playing entry, 'end' at the tail), and the current video keeps playing in both cases. A
+        // source that `whyNoHandoff` refuses still refuses here, in words -- the queue being busy is not one of them.
+        function handoffAdd(where = 'next', s = current) {
+          // `s` is a parameter only so a test can drive a fake source; every real caller means "the current one".
+          const reason = handoffReason(s);
+          if (reason) { notifyQueue(reason); return false; }
+          const made = handoffEntry(s);
+          if (!made) return false;
+          const result = watchQueue.add?.([made.entry], { where });
+          if (!result?.added) { notifyQueue(t("Player unavailable")); return false; }
+          // The one sentence, and it says WHERE the entry went: the two buttons differ only by this word, and a notice
+          // that said "added" for both would leave the owner guessing which icon worked.
+          notifyQueue(where === 'end' ? t("Added to the end of the queue") : t("Plays next"));
+          return true;
+        }
         async function continueHere(s=current, stillWanted=()=>true) {
-          if(disposed || !enabled() || !canContinue(s)) return false;
+          if(disposed || !enabled()) return false;
+          // VQ-4.3: a source the reason function still refuses is refused; a source it would have refused ONLY because a
+          // queue is running is now an insert, and goes through `handoffAdd` instead of replacing the whole list.
+          const mode = planHandoffAdd();
+          if (mode.mode === 'refuse') return false;
+          if (mode.mode === 'queue') return handoffAdd(mode.where);
+          if (whyNoHandoff(s)) return false;
           const {entry,url,tab,b}=handoffEntry(s), priorSession=watchSession;
           const valid=()=>!disposed && enabled() && stillWanted() && tab.isConnected && tab.linkedBrowser===b && b.currentURI?.spec===url;
           let lease=null,session,success=false;

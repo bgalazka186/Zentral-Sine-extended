@@ -1856,6 +1856,11 @@
           canContinue: s => canContinue(s), continueHere: () => continueHere(),
           // VQ-4.2: the reason for a refused source, in words. `""` means the button works.
           handoffReason: s => handoffReason(s),
+          // VQ-4.3: the same decision the card's own handler makes, so a tooltip can say "add to the end" or "plays
+          // next" instead of a sentence that would be true for one button and wrong for the other.
+          handoffAddMode: () => planHandoffAdd().mode,
+          // The second icon's action: append without touching what plays.
+          addToEnd: () => handoffAdd('end'),
           // The tab-closed offer (6l.1a): the sidebar's one button serves both, and only the
           // offer knows which source to take, so the controller asks instead of deciding.
           hasClosingOffer: () => !!closingOffer,
@@ -8505,9 +8510,26 @@
         });
         // VQ-4.2: the sentence for a refused source, or "" when ↪ is usable. The sidebar draws it as the disabled
         // button's tooltip. `offered` (a tab just closed, 6l.1a) is NOT part of this: that offer owns its own label.
-        const handoffReason = (s) => (s ? whyNoHandoffText(s, cardHandoffFacts()) : "");
+        // VQ-4.3: the card's half no longer refuses for a running queue or a held player -- those two are handled by
+        // `planHandoffAdd` (insert next, or add to the end), so the only card reason left is a transfer in flight. The
+        // SOURCE half is unchanged, which is what keeps "the tab is muted" a real answer.
+        const handoffReason = (s) => (s ? whyNoHandoffText(s, { ...cardHandoffFacts(), queueItems: 0, playerHeld: false }) : "");
         function canContinue(s) {
           return !whyNoHandoff(s, cardHandoffFacts());
+        }
+        // VQ-4.3: A PLAYING QUEUE IS NOT A REASON TO IGNORE A SOURCE.
+        //
+        // VQ-4.1's `queue-running` was an honest refusal while ↪ meant "replace what plays with this". It does not mean
+        // that any more: with a queue running, ↪ INSERTS the entry right after the playing one (`where:'next'`, the
+        // queue's own insert) and leaves the current video playing; the second icon adds to the END instead. Nothing
+        // about the running queue is restarted, so its marks and its order stay.
+        //
+        // One pure function, because the two buttons and the notice all have to agree on it: `busy` is still a refusal
+        // (two transfers at once), a free card still starts a queue, and only the WHERE differs otherwise.
+        function planHandoffAdd(cardFacts = cardHandoffFacts()) {
+          if (cardFacts.busy) return { mode: 'refuse', reason: 'busy' };
+          if (cardFacts.queueItems || cardFacts.playerHeld) return { mode: 'queue', where: 'next' };
+          return { mode: 'start' };
         }
         // The handoff reads and changes the TARGET TAB through the same registered actor the
         // queue uses. The frame-script probe that used to do this is gone from current Gecko,
@@ -8557,8 +8579,30 @@
           } catch (_) {}
           return null;
         }
+        // VQ-4.3: put the CURRENT source into the playing queue without restarting it. `where` is the queue's own insert
+        // ('next' after the playing entry, 'end' at the tail), and the current video keeps playing in both cases. A
+        // source that `whyNoHandoff` refuses still refuses here, in words -- the queue being busy is not one of them.
+        function handoffAdd(where = 'next', s = current) {
+          // `s` is a parameter only so a test can drive a fake source; every real caller means "the current one".
+          const reason = handoffReason(s);
+          if (reason) { notifyQueue(reason); return false; }
+          const made = handoffEntry(s);
+          if (!made) return false;
+          const result = watchQueue.add?.([made.entry], { where });
+          if (!result?.added) { notifyQueue(t("Player unavailable")); return false; }
+          // The one sentence, and it says WHERE the entry went: the two buttons differ only by this word, and a notice
+          // that said "added" for both would leave the owner guessing which icon worked.
+          notifyQueue(where === 'end' ? t("Added to the end of the queue") : t("Plays next"));
+          return true;
+        }
         async function continueHere(s=current, stillWanted=()=>true) {
-          if(disposed || !enabled() || !canContinue(s)) return false;
+          if(disposed || !enabled()) return false;
+          // VQ-4.3: a source the reason function still refuses is refused; a source it would have refused ONLY because a
+          // queue is running is now an insert, and goes through `handoffAdd` instead of replacing the whole list.
+          const mode = planHandoffAdd();
+          if (mode.mode === 'refuse') return false;
+          if (mode.mode === 'queue') return handoffAdd(mode.where);
+          if (whyNoHandoff(s)) return false;
           const {entry,url,tab,b}=handoffEntry(s), priorSession=watchSession;
           const valid=()=>!disposed && enabled() && stillWanted() && tab.isConnected && tab.linkedBrowser===b && b.currentURI?.spec===url;
           let lease=null,session,success=false;

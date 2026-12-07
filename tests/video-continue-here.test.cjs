@@ -11,6 +11,9 @@ async function run(mode) {
   const source={tab,browser:b,data:{kind:'video'}},owner={current:null};
   const ctx={current:source,URL,Date:{now:()=>ticks*350},window:{ZentralMediaPlayer:owner},disposed:false,enabled:()=>true,
     watchItems:[],watchSession:0,watchLease:null,watchEntry:()=>({src}),box:{},refreshCard(){},t:s=>s,watchControls(){},
+    // VQ-4.3: the insert path lives beside this one and reads the queue name, so the fake has to know it even though this
+    // suite never takes that branch (an empty `watchItems` keeps `planHandoffAdd` on 'start').
+    notifyQueue(){}, watchQueue:{add:()=>({added:0})}, handoffReason:()=>"",
     playWatch(_,at){start=at;ctx.watchLease=owner.current={browser:{}};return true;},closeWatch(){closed++;ctx.watchLease=owner.current=null;},
     setTimeout:f=>{ticks++;if(mode==='cancel')ok=false;queueMicrotask(f);},async mock(browser,op,expected){
       const orig=browser===b; if(op==='pause'){assert.equal(orig,true);pauses++;if(mode==='lateCancel')ok=false;} if(op==='undoPause'){assert.equal(expected.pausedByUs,true);undos++;}
