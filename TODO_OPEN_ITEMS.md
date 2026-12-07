@@ -1990,6 +1990,11 @@ installs must keep working when the other mod is absent; every feature has a pre
   captions appear and which language is selected, without sharing the title or URL.
 - **VQ-12.6** [ME] Volume: wheel over the card and a volume icon, remembered per queue and re-applied per item (builds on
   VQ-1.29). A mute icon already exists; the volume level shows only while changing.
+  [done 2026-12-02; proven by fake only] A default-off setting enables the mute icon and bounded wheel volume; controls,
+  playlist scrolling and modified/horizontal gestures keep their wheel. Successful actor replies feed the existing queue
+  settings learner; a short-lived level label is cleared by the existing poll, with no new timer. Owner: enable it in Zen,
+  test wheel over the card and picture, mute, playlist scrolling and carry to the next item; do not share titles or URLs.
+  Remote-browser wheel delivery, provider behavior and label timing are unproven in Gecko.
 - **VQ-12.7** [ME] Follow group: a toggle on a running group queue. New tabs that join that group are appended with
   `queueAdd`; tabs that leave are never removed from the running queue. One MutationObserver on the group section while
   the toggle is on, disconnected on close. Test with a fake section.

@@ -737,6 +737,9 @@ instead of the owner describing a symptom.
    (VQ-8.2's rule applies: no second timer, and one owner of a key), so it comes after **VQ-1.25** (keyboard ownership)
    or it will fight it.
 10. **VQ-7.2 / VQ-7.3** — [halted; see above] the note menu's count and its label preference.
+11. **VQ-12.6** — [done 2026-12-02; proven by fake only] Default-off bounded card wheel, mute icon and temporary
+    level display share the existing actor, queue-settings learner and poll. Rate writes cannot race volume writes;
+    playlist/control scrolling stays native. Zen wheel delivery and cross-item carry await owner verification.
 
 ---
 
@@ -774,7 +777,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 94 of 139 done, 45 open — 48 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 95 of 139 done, 44 open — 47 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

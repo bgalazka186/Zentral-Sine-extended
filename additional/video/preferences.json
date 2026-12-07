@@ -493,6 +493,12 @@
     ]
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_volume_wheel",
+    "label": "Enable queue volume icon and mouse wheel",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_context_menu",
     "label": "Show queue actions in page and link context menus",
     "type": "checkbox",

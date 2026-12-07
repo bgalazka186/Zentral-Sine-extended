@@ -178,6 +178,8 @@
   "Hide watched": "Ukryj obejrzane",
   "Cleared watched marks": "Wyczyszczono oznaczenia obejrzanych",
   "Nothing to clear": "Nie ma czego czyścić",
+  "Enable queue volume icon and mouse wheel": "Włącz ikonę głośności kolejki i kółko myszy",
+  "Toggle mute": "Włącz lub wyłącz wyciszenie",
   "Show queue actions in page and link context menus": "Pokazuj działania kolejki w menu kontekstowym strony i linku",
   "Add %S selected tabs to queue": "Dodaj %S wybranych kart do kolejki",
   "None of the selected tabs can be played": "Żadnej z wybranych kart nie można odtworzyć",

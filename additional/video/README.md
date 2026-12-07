@@ -281,6 +281,12 @@ position — moving it changes its slot, not what is playing. **↑ ↓** still 
 shortcut, not a replacement, because a list you can only drag is a list you cannot use from the keyboard. A drop that
 lands where the row already was is not a move. The **✕** and **⤒** buttons are presses, not the start of a drag.
 
+**Queue volume.** The default-off **Enable queue volume icon and mouse wheel** setting enables the mute icon and wheel
+volume changes on the card. Modified or horizontal gestures and scrolling over playlist/interactive controls stay with
+the browser; the temporary percentage disappears on the next poll after a short delay. The existing queue session carries
+accepted volume to later entries. These branches are proven by fake only: remote-picture wheel delivery, provider volume
+and cross-item behavior still need a Zen check.
+
 **Selected tabs.** When several tabs are selected, right-click a selected tab and choose **Add N selected tabs to queue**.
 Playable entries are appended in tab order, without waking sleeping tabs; unsupported or unreadable entries are skipped.
 An unrestored remembered queue disables the action rather than replacing it. This behavior is proven by fake tests only;

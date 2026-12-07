@@ -3708,7 +3708,7 @@
         // entry was just given. `notBefore` is the moment to believe again: the actor stamps its own last control, so an
         // answer that arrives after it already reflects the write.
         let settingsSettle = null;
-        let queueRatePending = null;
+        let queueRatePending = null, queueVolumePending = null, queueVolumeUntil = 0;
         let queueLoopState = null;
         function queueSettingsReset() {
           queueSettings = { learned: false, volume: null, muted: null, rate: null, seededFrom: null };
@@ -6983,7 +6983,7 @@
         // rateRelative racing a provider-side rate change. The next item keeps the reply
         // through the existing queue-settings learner, not a second per-item preference.
         function queueRateStep(direction) {
-          if (direction !== -1 && direction !== 1 || queueRatePending) return false;
+          if (direction !== -1 && direction !== 1 || queueRatePending || queueVolumePending) return false;
           const hit = queueMedia(), lease = watchLease, rate = watchState.rate;
           if (!hit || !lease || !Number.isFinite(rate)) return false;
           const target = Math.max(0.5, Math.min(2, rate + direction * 0.25));
@@ -7013,6 +7013,53 @@
               if (watchLease === lease) watchControls();
             });
           return true;
+        }
+        // VQ-12.6: the actor supplies the authoritative volume; a single bounded
+        // write is learned by the existing queue-session state, never a second store.
+        function queueVolumeStep(direction) {
+          if ((direction !== -1 && direction !== 1) || queueVolumePending || queueRatePending) return false;
+          const hit = queueMedia(), lease = watchLease, volume = watchState.volume;
+          if (!hit || !lease || !Number.isFinite(volume)) return false;
+          const target = Math.max(0, Math.min(1, Math.round((volume + direction * 0.05) * 100) / 100));
+          if (target === volume) return false;
+          const pending = queueVolumePending = { lease, hit };
+          const stillCurrent = () => {
+            const current = queueMedia();
+            return queueVolumePending === pending && watchLease === lease && current?.id === hit.id &&
+              current?.browser === hit.browser && current?.pageMediaKey === hit.pageMediaKey && current?.currentSrc === hit.currentSrc;
+          };
+          let request;
+          try {
+            request = actorQuery('Control', { id: hit.id, action: 'setVolume', value: target,
+              pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc });
+          } catch (_) { queueVolumePending = null; return false; }
+          Promise.resolve(request).then(reply => {
+            if (!stillCurrent()) return;
+            if (!reply || !Number.isFinite(reply.volume)) { notifyQueue(t("The player refused that control")); return; }
+            watchState.volume = reply.volume;
+            if (typeof reply.muted === 'boolean') watchState.muted = reply.muted;
+            queueSettingsLearnReply(reply);
+            if (Number.isFinite(reply.selfActionAt)) settingsSettle = { id: hit.id, notBefore: reply.selfActionAt };
+            queueVolumeUntil = Date.now() + 1500;
+          }).catch(() => { if (stillCurrent()) notifyQueue(t("The player refused that control")); })
+            .finally(() => {
+              if (queueVolumePending !== pending) return;
+              queueVolumePending = null;
+              if (watchLease === lease) watchControls();
+            });
+          return true;
+        }
+        function queueVolumeWheel(event) {
+          if (!event || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+              !Number.isFinite(event.deltaY) || !event.deltaY ||
+              (Number.isFinite(event.deltaX) && Math.abs(event.deltaX) > Math.abs(event.deltaY))) return;
+          try {
+            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_volume_wheel', false)) return;
+            // Do not steal scrolling, zooming, or keyboard-oriented controls in the playlist.
+            if (event.target?.closest?.('button,input,select,textarea,[contenteditable],[role="textbox"],details')) return;
+          } catch (_) { return; }
+          if (!queueVolumeStep(event.deltaY < 0 ? 1 : -1)) return;
+          event.preventDefault(); event.stopPropagation?.();
         }
         // VQ-11.6b: A and B belong to this entry and this lease. The existing clock
         // performs the rewind; no loop timer or background player is created.
@@ -7396,7 +7443,7 @@
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
-          queueRatePending = null; queueLoopState = null;
+          queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
           watchActivationFor = null;
@@ -7612,6 +7659,12 @@
           const rateUp = button('','›',() => queueRateStep(1),'rate-up');
           rateDown.title = t("Decrease playback speed"); rateDown.setAttribute('aria-label', rateDown.title);
           rateUp.title = t("Increase playback speed"); rateUp.setAttribute('aria-label', rateUp.title);
+          const volumeButton = button('','🔊',() => { if (!queueVolumePending) sendTransport({ action:'mute' }); },'volume');
+          volumeButton.title = t("Toggle mute"); volumeButton.setAttribute('aria-label', volumeButton.title);
+          const volumeLabel = el('span','zvp-queue-volume'); volumeLabel.hidden = true;
+          // AUD-12: a fresh empty label, never a browser-containing subtree.
+          head.append(volumeLabel);
+          card.addEventListener('wheel', queueVolumeWheel, { passive: false });
           const rateLabel = el('span','zvp-queue-rate'); rateLabel.hidden = true;
           // AUD-12: a newly created empty span, not a moved subtree or a browser owner.
           head.append(rateLabel);
@@ -7787,7 +7840,7 @@
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
-            rateDown, rateUp, rateLabel, loopButton,
+            rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -8033,6 +8086,14 @@
           setFlag(ui.rateUp, 'disabled', !canRate || rate >= 2);
           setText(ui.rateLabel, Number.isFinite(rate) ? rate + '×' : '');
           setFlag(ui.rateLabel, 'hidden', !ready || !Number.isFinite(rate) || rate === 1);
+          let volumeEnabled = false;
+          try { volumeEnabled = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_volume_wheel', false); } catch (_) {}
+          setFlag(ui.volumeButton, 'hidden', !volumeEnabled);
+          setFlag(ui.volumeButton, 'disabled', !ready || !watchMedia || !!queueVolumePending);
+          setText(ui.volumeButton, watchState.muted ? '🔇' : '🔊');
+          setIfChanged(ui.volumeButton, 'aria-pressed', String(!!watchState.muted));
+          setText(ui.volumeLabel, Number.isFinite(watchState.volume) ? Math.round(watchState.volume * 100) + '%' : '');
+          setFlag(ui.volumeLabel, 'hidden', !volumeEnabled || !ready || !Number.isFinite(watchState.volume) || Date.now() >= queueVolumeUntil);
           // Transport state comes from the embed's own clock.
           setText(ui.toggle, watchState.paused ? '▶' : '❙❙');
           // The two titles change once per state, not once per tick: `title` is read back by

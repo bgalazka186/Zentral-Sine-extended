@@ -11,7 +11,7 @@ const lease = {}, hit={id:1,browser:{},pageMediaKey:'k',currentSrc:'s'};
 const ctx={watchLease:lease, watchState:{rate:1}, queueMedia:()=>hit,
  actorQuery: (kind, body) => { requests.push({kind,body}); return new Promise(r => resolve=r); },
  queueSettingsLearnReply: data => learned.push(data.playbackRate), watchControls:()=>{}, notifyQueue:x=>notices.push(x), t:x=>x};
-const api=vm.runInNewContext(`(() => { let queueRatePending = null, settingsSettle = null; ${lift('queueRateStep')}; return {step:queueRateStep, get pending(){return !!queueRatePending}}; })()`,ctx);
+const api=vm.runInNewContext(`(() => { let queueRatePending = null, queueVolumePending = null, settingsSettle = null; ${lift('queueRateStep')}; return {step:queueRateStep, get pending(){return !!queueRatePending}}; })()`,ctx);
 (async()=>{
  assert.equal(api.step(1),true); assert.equal(requests[0].body.action,'setRate'); assert.equal(requests[0].body.value,1.25);
  assert.equal(api.step(1),false,'rapid second press cannot race the first');
