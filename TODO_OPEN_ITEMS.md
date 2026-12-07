@@ -1998,6 +1998,10 @@ installs must keep working when the other mod is absent; every feature has a pre
 - **VQ-12.7** [ME] Follow group: a toggle on a running group queue. New tabs that join that group are appended with
   `queueAdd`; tabs that leave are never removed from the running queue. One MutationObserver on the group section while
   the toggle is on, disconnected on close. Test with a fake section.
+  [halted] The queue currently records a group label rather than its originating section/header identity, so matching a
+  label after workspace or header changes could follow the wrong group. Existing section observers have independent
+  lifetime, and any new subtree observer needs the AGENTS.md measured-cost record. Resume with a stable identity and
+  teardown contract plus live observer-cost evidence (AUD-07); do not guess from labels.
 - **VQ-12.8** [ME] Park video: tab menu "Add to Watch later and close tab" (needs VQ-11.5). Adds the canonical URL and
   title to the Watch later note, then closes the tab, with a 5 s "Undo" that reopens it through session restore. Helps cut
   the number of open tabs.

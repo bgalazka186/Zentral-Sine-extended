@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-12.7 follow group:** a queue records only a group label, not its original section/header identity; labels alone
+  cannot safely identify a group after workspace or header changes. Existing group observers have independent lifetime;
+  a new subtree observer also needs the measured-cost record required by AGENTS.md. Resume with a verified stable group
+  identity/teardown contract and live observer cost evidence (AUD-07); do not follow an arbitrary matching label.
 - **VQ-7.1 Notes link menu:** the Notes-specific link menu, block boundaries and selected-link semantics are in the
   restricted Notes monolith. Video exposes queue add but cannot establish the menu's inputs or lifecycle. Resume with an
   allowed public Notes integration contract or revised scope; do not invent an event or scan unrelated document content.
