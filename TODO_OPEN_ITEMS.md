@@ -1886,6 +1886,9 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
 - **VQ-11.7** [ME] Per-item trim: optional start and end seconds per entry (skip an intro, stop before an outro). Stored
   in the queue and, when saved, as `?t=` plus an `end=` hint in the playlist note line. The end uses the same single
   clock, so it is accurate to about 1 s. Test the parser and the end-of-trim advance.
+  [halted] The required saved-note `end=` round-trip depends on the restricted Notes writer/reader. Video's existing
+  start-time parser does not establish how Notes writes and reads an end hint. Resume with an allowed Notes contract or
+  revised scope; queue-only trimming would not satisfy the saved-note requirement.
 - **VQ-11.8** [ME] Media keys and OS media controls (investigate first): can the queue's
   `browser.browsingContext.mediaController` be wired so hardware Next/Previous keys move the queue, and does the OS media
   overlay show a sane title? Check how it coexists with Zen's own sidebar media controller

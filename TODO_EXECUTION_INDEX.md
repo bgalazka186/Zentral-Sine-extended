@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.7 per-item trim:** the required saved playlist-note `end=` round-trip depends on Notes' restricted writer and
+  reader, whose treatment of that hint is not available under the no-read instruction. A queue-only trim would not meet
+  the saved-note requirement. Resume with an allowed writer/reader contract or revised scope; do not invent one.
 - **VQ-12.11 queue diagnostics:** depends on provider health from VQ-1.19, which is waiting for an owner Twitch
   embed result. The public queue state does not expose provider health, a complete queue-timer inventory, or five
   failure reason codes; `watchFailed` logs rather than keeping a reviewed code history. Do not manufacture these
