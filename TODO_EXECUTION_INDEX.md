@@ -73,6 +73,8 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   also has a separate capture listener and does not call that rule. Adding competing listeners or claiming remote-page
   typing protection from a chrome-only fake would not meet the requirement. Resume after a privacy-safe owner probe or
   documented Gecko contract establishes remote focus/key delivery and a single-owner conflict policy is verified.
+  Owner: paste `tests/console/video-remote-key-probe.js`, follow its page/field phases, and share only the resulting counts
+  and focus confirmation. Fake-only privacy/cleanup checks do not establish real remote delivery or resolve key conflicts.
 - **VQ-11.7 per-item trim:** the required saved playlist-note `end=` round-trip depends on Notes' restricted writer and
   reader, whose treatment of that hint is not available under the no-read instruction. A queue-only trim would not meet
   the saved-note requirement. Resume with an allowed writer/reader contract or revised scope; do not invent one.

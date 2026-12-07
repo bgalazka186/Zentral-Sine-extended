@@ -2021,6 +2021,11 @@ installs must keep working when the other mod is absent; every feature has a pre
   delivery in Zen are not established. The existing send shortcut is a separate capture listener without that guard.
   Resume with a privacy-safe live probe or documented Gecko contract and a verified single-owner conflict policy; do not
   claim window-wide typing protection from a chrome-only fake or add a competing listener by guesswork.
+  Owner probe `tests/console/video-remote-key-probe.js`: paste, run `zentralKeyProbe('page')`, focus ordinary non-editable
+  content and press a few keys within 10 seconds; then run `zentralKeyProbe('field')`, focus a harmless empty page text
+  field and type a few characters without submitting. Share only its copied counts and confirm the intended focus; clear
+  the harmless field afterwards. `zentralKeyProbe('clear')` cancels. The probe records no keys or field values, and fake
+  cleanup/privacy checks do not establish remote Gecko delivery or the separate single-owner policy.
 - **VQ-12.10** [ME] Track-change toast: pref `video.queue.notify_hidden`, default off. When the window is hidden or
   minimized and the queue advances, show one system notification with the item title only, no picture, through the
   platform alert service. Useful while another program is in front. One notification per advance, replaced not stacked.
