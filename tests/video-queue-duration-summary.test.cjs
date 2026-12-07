@@ -1,0 +1,36 @@
+'use strict';
+// VQ-11.12: queue duration accounting. Lift shipped pure functions; this is fake-only, not a Gecko measurement.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { functionBlock } = require('./helpers/source-blocks.cjs');
+const src = fs.readFileSync('additional/video/ZentralVideoPreview.uc.js', 'utf8');
+const lift = name => functionBlock(src, name).text;
+const { learn, totals, label } = vm.runInNewContext(`(() => {
+  const t = value => value;
+  ${lift('queueLearnDuration')}
+  ${lift('queueDurationTotals')}
+  ${lift('queueDurationLabel')}
+  return {learn: queueLearnDuration, totals: queueDurationTotals, label: queueDurationLabel};
+})()`);
+const a = {}, b = {}, c = {};
+assert.equal(learn(a, {duration:120, live:false, adShowing:false}, false), true);
+assert.equal(learn(b, {duration:60, live:false, adShowing:true}, false), false, 'ad duration must never be learned');
+assert.equal(learn(b, {duration:60, live:true}, false), false, 'live duration must stay unknown');
+assert.equal(learn(b, {duration:60}, true), false, 'diverged player must stay unknown');
+assert.equal(learn(b, {duration:60}, false), true);
+assert.equal(learn(c, {duration:Infinity}, false), false);
+let sum = totals([a,b,c], 0, 30);
+assert.equal(sum.total, 180); assert.equal(sum.remaining, 150); assert.equal(sum.unknown, 1);
+assert.match(label(sum), /partial/i); assert.match(label(sum), /\?/);
+sum = totals([a,b], 1, 15);
+assert.equal(sum.total, 180); assert.equal(sum.remaining, 45); assert.equal(sum.unknown, 0);
+assert.doesNotMatch(label(sum), /partial/i);
+assert.equal(totals([a], 0, 999).remaining, 0, 'remaining never goes negative');
+assert.equal(totals([b, a], 0, 15).remaining, 165, 'reordered entries keep their own durations');
+assert.equal(learn(c, {duration:0}, false), false, 'zero is not a known duration');
+assert.equal(totals([a], 0, NaN).remaining, 120, 'invalid clock cannot subtract time');
+const poll = lift('refreshQueueClock');
+assert.match(poll, /queueLearnDuration\(watchItems\[watchIndex\], media, watchDiverged\(\)\)/, 'duration learns from the queue clock');
+assert.match(lift('watchControls'), /queueDurationLabel\(queueDurationTotals\(watchItems, watchIndex, watchState\.time\)\)/, 'header shows the summary');
+console.log('VQ-11.12 fake-only duration summary passed');

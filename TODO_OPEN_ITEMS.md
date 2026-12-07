@@ -1887,6 +1887,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
 - **VQ-11.12** [ME] Total and remaining time: show the sum of known durations in the list header ("≈ 1 h 12 m left").
   Durations are learned only while items play (no network), so unknown items count as "?" and the label says it is
   partial. Test.
+  **[done 2026-12-02; proven by fake only]** Queue clock observations attach finite positive non-live, non-ad
+  durations to the entry; the Playlist header shows known total and remaining estimates with a partial/? count.
+  Reordering keeps entry durations; no network or new timer. Provider ad and divergence detection have existing
+  limitations, so live accuracy is not established. Owner: in Zen play two known VODs, open Playlist and paste/report
+  the header before and after each is learned, after seeking and reordering; do not include titles or URLs.
 - **VQ-11.13** [ME] Duplicate cleanup across lists: one icon removes items that also exist in Watch later, are already
   watched, or are failed. Shows a count and a 5 s undo (VQ-6.1).
 

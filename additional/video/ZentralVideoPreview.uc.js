@@ -7148,6 +7148,7 @@
             // Divergence is read from where the browser is now (see watchDiverged). The
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
+            queueLearnDuration(watchItems[watchIndex], media, watchDiverged());
             // Provider-side end: advance exactly like the old frame script did, once.
             // `ended` is the actor's rule (flag OR paused at the very end), not the raw
             // element flag: a provider embed ends by pausing and the flag is gone by the
@@ -7342,6 +7343,33 @@
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           ui.list.value = String(selected);
           ui.up.disabled = selected <= 0; ui.down.disabled = selected < 0 || selected >= watchItems.length-1;
+        }
+        // VQ-11.12: only clock observations teach durations; never use an ad, live stream,
+        // invalid duration or known divergent player as evidence about the requested entry.
+        function queueLearnDuration(entry, media, diverged) {
+          if (!entry || !media || diverged || media.adShowing === true || media.live === true ||
+              !Number.isFinite(media.duration) || media.duration <= 0) return false;
+          entry.queueDuration = media.duration;
+          return true;
+        }
+        function queueDurationTotals(items, index, time) {
+          let total = 0, remaining = 0, unknown = 0;
+          for (let i = 0; i < items.length; i++) {
+            const duration = items[i]?.queueDuration;
+            if (!Number.isFinite(duration) || duration <= 0) { unknown++; continue; }
+            total += duration;
+            if (i >= index) remaining += i === index
+              ? Math.max(0, duration - (Number.isFinite(time) ? Math.max(0, time) : 0)) : duration;
+          }
+          return { total, remaining, unknown };
+        }
+        function queueDurationLabel(result) {
+          const format = seconds => {
+            const minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60);
+            return hours ? hours + ' h ' + (minutes % 60) + ' m' : minutes + ' m';
+          };
+          return t("Playlist") + ' · ≈ ' + format(result.total) + ' ' + t("total") + ' · ≈ ' + format(result.remaining) +
+            ' ' + t("left") + (result.unknown ? ' · ' + t("partial") + ' (? ' + result.unknown + ')' : '');
         }
         function clock(seconds) {
           const s = Math.max(0, Math.floor(seconds || 0)), m = Math.floor(s / 60);
@@ -7823,6 +7851,7 @@
           const entry = watchItems[watchIndex];
           const ready = !!watchBrowser;
           const diverged = watchDiverged();
+          setText(ui.summary, queueDurationLabel(queueDurationTotals(watchItems, watchIndex, watchState.time)));
           // Exactly one renderer is visible: poster, the remote browser, or our own picture.
           setIfChanged(watchCard, 'data-has-player', String(ready));
           setIfChanged(watchCard, 'data-clean-picture', watchClean && ready ? 'true' : null);

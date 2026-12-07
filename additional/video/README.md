@@ -52,6 +52,10 @@ Temporary enlarged preview is owned by `controllers/ZentralVideoEnlarge.js`; see
 
 ### Watch queue
 
+The Playlist header estimates known total and remaining time. Durations are learned from the player as items play,
+without a network lookup; `partial (? N)` means N entries have no known duration. Live or ad observations are not used.
+Provider ad and navigation detection may miss changes, so these estimates are not guaranteed to identify every item.
+
 Use **▶ Play YouTube group** on the external Tab Groups YouTube section header, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
 
 **Which group?** [Tab Groups 1.6.0 by oom333](https://github.com/oom333/zen-tab-groups/tree/v1.6.0) owns the header and collects the normal tabs. Standalone Video adds only the play button. On click it reads the marked tabs in that section, in displayed order, including folded members and saved URLs of sleeping tabs. It never moves or closes the originals. Close an existing player or queue first. Firefox native groups, Zentral Tab Groups and unrelated tabs are not sources for this action. If the external mod is absent, there is no group button; the rest of Video still works without Groups or Notes. Seek targets stay invisible until individually hovered or keyboard-focused. The managed player uses the provider embed in Zen; Zentral does not install an ad blocker or verify uBlock Origin’s filtering.
