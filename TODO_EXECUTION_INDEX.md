@@ -580,9 +580,9 @@ an already pending countdown also yields a poster. With it on, the existing coun
 remain tested. **[WAITING FOR TEST RESULT]** In Zen turn the setting off, let a queue VOD end and report whether the next
 poster appears silently; turn it on again and check the countdown and audible advance.
 
-**VQ-3.6 → VQ-3.7 — the auto-advance countdown and its pref.** 3.6 is the countdown; 3.7 is the switch that turns it off,
-which by definition cannot be written first. (VQ-3.4 and VQ-3.5 are conditional on blocked autoplay still happening — **pastes
-first**, in the waiting section.)
+**VQ-3.6 → VQ-3.7 — the auto-advance countdown and its pref.** Both are implemented fake-only. The owner now reports
+blocked/silent playback (VQ-3.4 / VQ-3.5): investigate carefully before any automatic mute or permission change; see rows
+and waiting section. The permission implementation remains explicitly owner-gated.
 
 **VQ-4.4 — paused and muted originals are allowed.** Done 2026-12-03: two codes left the reason table, three conditions
 left `continueHere`'s verification, the entry carries `paused`/`muted`, a paused source gets no sleep offer, and the mute
@@ -782,7 +782,7 @@ on it.
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
 | **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | paste `tests/console/video-twitch-health-probe.js` while a known live stream is already in the queue; share only its copied report and picture/audio observation |
-| **[WAITING FOR TEST RESULT] VQ-3.4 / VQ-3.5 blocked autoplay** | only if blocked autoplay still happens after the existing chain |
+| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: YouTube starts only by click and our play button is silent, including after advance; Twitch audio also affected. Policy and mute-state evidence still needed; no permission mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |

@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const todo=fs.readFileSync('TODO_OPEN_ITEMS.md','utf8'),index=fs.readFileSync('TODO_EXECUTION_INDEX.md','utf8');
+const get=id=>todo.match(new RegExp('^- \\*\\*'+id.replace('.','\\.')+'\\*\\*[\\s\\S]*?(?=\\n- \\*\\*VQ-|\\n### )','m'))?.[0]||'';
+const a=get('VQ-3.4'),b=get('VQ-3.5');
+assert.match(a,/owner observation 2026-12-02/i,'owner observation retained');
+assert.match(a,/play button[\s\S]*without audio/i,'own play button silence retained');
+assert.match(a,/next video[\s\S]*click/i,'advance still needs click');
+assert.match(a,/provider.*click[\s\S]*correctly initialize/i,'provider click outcome retained');
+assert.match(b,/permission[\s\S]*not proven/i,'permission hypothesis is not treated as cause');
+assert.match(b,/do not build it before[\s\S]*owner asks/i,'permission mutation remains owner-gated');
+assert.match(index,/VQ-3\.4 \/ VQ-3\.5[\s\S]{0,350}owner report/i,'waiting index reflects received evidence');
+console.log('owner autoplay observation documentation checks passed');

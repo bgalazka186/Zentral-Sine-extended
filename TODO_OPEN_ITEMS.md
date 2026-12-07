@@ -1096,10 +1096,21 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   `tests/video-user-activation.test.cjs` (6 passes, registered in `fake-vs-real`; red when the call is removed).
 - **VQ-3.4** [ME] If autoplay is still blocked: start muted through the actor and show the existing speaker button as
   "unmute". Pref `video.queue.autoplay_fallback_muted`, default on. Never raise volume automatically.
+  [owner observation 2026-12-02] YouTube needs a click to start; our play button starts without audio, whereas a provider video click can correctly initialize and work. At end the queue selects the next video, but that next video again needs a
+  click; our play button again starts it silently. Twitch seems somewhat better, but the audio rule still applies. This is
+  observational, not a diagnostic paste: the provider's actual mute state and autoplay rejection were not measured. The
+  actor's existing `toggle` already retries a rejected audible `play()` muted; that is a plausible mechanism, not proven
+  to be the cause of this run. A default-on automatic muted fallback could make the reported silent experience worse;
+  investigate activation, observed mute and policy first, keep user mute/volume choices intact, and do not claim a fix.
 - **VQ-3.5** [ME] Only if the owner still reports blocked autoplay after 3.3 and 3.4: an `autoplay-media` allow
   permission for `youtube-nocookie.com` and `player.twitch.tv` through `Services.perms`, behind a pref, default off,
   removed again when the pref turns off or the mod is uninstalled. **Write it as a TODO item only; do not build it before
   the owner asks.**
+  [owner observation 2026-12-02] The owner suspects an autoplay permission that permits video but blocks sound; the
+  permission cause is not proven. Firefox documents Block Audio, Block Audio and Video, and Allow Audio and Video
+  (https://support.mozilla.org/en-US/kb/block-autoplay); Zen's effective setting, relevant embedded principal and outcome
+  remain unverified. Investigate read-only first; do not alter global defaults or site permissions as a diagnostic, and
+  preserve any pre-existing user permission if a future explicitly authorized implementation is designed.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;
