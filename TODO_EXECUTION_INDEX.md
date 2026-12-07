@@ -217,6 +217,15 @@ which fires on every sidebar change and schedules a 100 ms timer each time. *Nee
 `deps.box?.isConnected`; `b)` reconnect on the events that actually unmount it. A measured "cheap" is an acceptable outcome
 — record the number in `docs/perf-feature-cost-*.md` — an unmeasured one is not.
 
+**[done 2026-12-02] AUD-07 — proven by fake only; [WAITING FOR TEST RESULT] for live batching.** Mutation records are
+collapsed into affected owners and headers before one header query and one decoration per header; unchanged button state
+no longer produces repeated dataset/ARIA writes. `video-site-header-batch` tests 40 records, duplicate additions,
+unrelated owners and idempotence; `/tmp` restoration fails separately on 40 queries and on repeated writes. Neighbour:
+existing YouTube/Twitch site-group and queue handoff tests pass. Real wake-up frequency and cost are unproven: paste
+`tests/console/video-site-header-batch.js`, wake or restore grouped tabs during the 30-second sample, and share the output.
+It is a separate observer measuring proxy batch sizes, not module call counts or CPU.
+
+Original finding:
 **AUD-07 — the per-section tab observer does quadratic work on session restore.** [VERIFIED IN CODE] MEDIUM (performance).
 Every attribute record runs `section.querySelectorAll(":scope > " + siteHeader)` and loops all headers, so dozens of tabs
 flipping at once costs records × headers `decorateSiteHeader` calls. *Needs:* nothing. *Split:* `a)` collapse the records into

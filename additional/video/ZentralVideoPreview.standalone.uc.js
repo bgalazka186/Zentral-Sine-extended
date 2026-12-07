@@ -17658,11 +17658,13 @@ __zentralShim.register = function (def) {
             // One button per header, and it only ever changes what it SAYS: never removed while a provider is known.
             const want=hasVideos ? siteGroupPlayTitle(provider) : siteGroupEmptyTitle();
             if(old.title!==want) { old.title=want; old.setAttribute("aria-label",want); }
-            if(hasVideos) delete old.dataset.empty; else old.dataset.empty="true";
+            if(hasVideos) { if ("empty" in old.dataset) delete old.dataset.empty; }
+            else if (old.dataset.empty !== "true") old.dataset.empty="true";
             // VQ-4b.2: `aria-disabled`, never `disabled` — the button must stay focusable and pressable, because the
             // press is what explains itself (VQ-4.2) and `disabled` would also swallow the hover title.
-            old.setAttribute("aria-disabled", hasVideos ? "false" : "true");
-            old.disabled = false;
+            const disabled = hasVideos ? "false" : "true";
+            if (old.getAttribute("aria-disabled") !== disabled) old.setAttribute("aria-disabled", disabled);
+            if (old.disabled) old.disabled = false;
             return;
           }
           const button=document.createElement("button"); button.type="button"; button.className="zvp-site-play";
@@ -17706,18 +17708,19 @@ __zentralShim.register = function (def) {
             if(groupObservers.has(section)) continue;
             section.querySelectorAll(":scope > " + siteHeader).forEach(decorateSiteHeader);
             const observer=new MutationObserver(records=>{
+              // Collapse a delivery before querying headers: a restore can flip many tabs at once.
+              const affected = new Set(), owners = new Set();
               for(const rec of records) {
-                for(const el of rec.addedNodes) decorateSiteHeader(el);
-                // VQ-4b.1: a tab that was asleep (discarded/pending/dormant) and is now live makes its group playable
-                // again, and that is an ATTRIBUTE change, not a new node. Only those three attributes are watched, so
-                // this stays a narrow observer rather than a whole-subtree one.
-                if (rec.type === "attributes") {
-                  const owner = rec.target?.parentElement ?? rec.target;
-                  for (const el of section.querySelectorAll(":scope > " + siteHeader)) {
-                    if (el.parentElement === owner || owner === section) decorateSiteHeader(el);
-                  }
+                for(const el of rec.addedNodes) affected.add(el);
+                // VQ-4b.1: waking a tab is an attribute change, not a new node.
+                if (rec.type === "attributes") owners.add(rec.target?.parentElement ?? rec.target);
+              }
+              if (owners.size) {
+                for (const el of section.querySelectorAll(":scope > " + siteHeader)) {
+                  if (owners.has(section) || owners.has(el.parentElement)) affected.add(el);
                 }
               }
+              for (const el of affected) decorateSiteHeader(el);
             });
             observer.observe(section,{childList:true,subtree:true,attributes:true,
               attributeFilter:["pending","discarded","zen-dormant"]});

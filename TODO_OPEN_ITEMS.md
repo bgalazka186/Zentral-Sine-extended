@@ -176,7 +176,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **AUD-06** [WAITING FOR TEST RESULT] Existing subtree observer filters irrelevant records before scheduling; safe
   removal/rebuild coverage and actual cost remain unresolved. Paste `tests/console/video-mount-observer-probe.js` while
   idle, wait 60 seconds and share its proxy delivery count; see the index for its limitations.
-- **AUD-07** [PERF, ME] The per-section tab observer does quadratic work on session restore (records × headers).
+- **[done 2026-12-02] AUD-07** Site header mutation batches are deduplicated and repeat decoration avoids unchanged writes;
+  proven by fake only. **[WAITING FOR TEST RESULT]** Paste `tests/console/video-site-header-batch.js`, wake or restore
+  grouped tabs during its 30-second sample, and share the proxy batch report.
 - **AUD-08** [PERF, ME] Four permanent timers run with no video anywhere, against the repository's own rule (needs VQ-8.2).
 - **AUD-09** [PERF, ME] `schedulePoll` reads the clock twice per tick and the open reads three times.
 - **AUD-10** [ME] Empty `catch (_) {}` on the move, lease and top-layer paths hide the failures that become "it crashed".
