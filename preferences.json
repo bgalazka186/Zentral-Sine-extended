@@ -4309,6 +4309,12 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_notify_hidden",
+    "label": "Show a system notification when the hidden queue changes item",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_remember",
     "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
     "type": "checkbox",
