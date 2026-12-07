@@ -1964,6 +1964,10 @@ installs must keep working when the other mod is absent; every feature has a pre
 - **VQ-12.11** [ME] Doctor/diagnostics integration: add a "Video queue" section to `tools/console/doctor.js` and to the
   diagnostics module report: queue state, `providerHealth`, the autoplay result (VQ-3.2), pending timers, last 5 failure
   reason codes. Counts and codes only, no URLs or titles.
+  [halted] VQ-1.19 provider health waits for the owner Twitch embed result. The public queue state does not expose
+  provider health, complete queue-timer ownership, or a reviewed five-code failure history; `watchFailed` only logs.
+  Resume after those contracts are established; do not report unrelated window timers or arbitrary log messages as
+  queue counts/codes.
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)

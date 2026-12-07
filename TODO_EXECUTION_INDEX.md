@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-12.11 queue diagnostics:** depends on provider health from VQ-1.19, which is waiting for an owner Twitch
+  embed result. The public queue state does not expose provider health, a complete queue-timer inventory, or five
+  failure reason codes; `watchFailed` logs rather than keeping a reviewed code history. Do not manufacture these
+  diagnostics from window-wide timer counts or arbitrary log messages; resume after those contracts are established.
 - **VQ-8.4 comprehensive Watch queue documentation:** scheduled after the Tier 1/2 bug rows; several are still
   halted or awaiting live evidence. Existing README updates describe shipped subsets only. Do not mark the comprehensive
   section complete or describe blocked behavior as established; revisit after those rows resolve.
