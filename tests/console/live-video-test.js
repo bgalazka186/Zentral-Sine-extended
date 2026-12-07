@@ -206,6 +206,36 @@
           if (cloned && lease && lease.owner === "queue") return cloned + " cloned picture(s) behind the queue player";
           return true;
         });
+        // AUD-01 / AUD-02 (audit 2026-12-07): the queue's own big view is a MOVE, and a move is where the owner's
+        // picture dies. This row is the paste the item waits for: it records the clock on both sides of ⛶ and ⇤ and
+        // calls a drop of more than 1.5 s a restart. It prints "exact" when there is no clock to measure (a poster
+        // queue), because a silence is not a pass.
+        await (async () => {
+          const name = "the player survives ⛶ and ⇤ (move survival)";
+          if (!q?.big) return record("surface", name, "skip", "this build publishes no big-view handle");
+          const card = doc.getElementById("zentral-video-watch-queue");
+          if (!card) return record("surface", name, "skip", "no queue card in this window");
+          const clock = () => number(safe(() => q.state()?.time, NaN));
+          const before = clock();
+          if (!q.state()?.playing || !Number.isFinite(before)) {
+            return record("surface", name, "skip", "the queue is not playing, so a move has nothing to keep");
+          }
+          q.big(true);
+          await sleep(2000);
+          const inBig = clock();
+          const popped = safe(() => card.matches(":popover-open"), false);
+          const parent = safe(() => card.parentNode?.id || "", "");
+          const visibility = safe(() => getComputedStyle(card).visibility, "?");
+          if (!q.enlarged?.()) return record("surface", name, "fail", "the big view did not open, so the move was never tried");
+          q.big(false);
+          await sleep(2000);
+          const back = clock();
+          const restarted = [inBig, back].some((value, i) => Number.isFinite(value) && value < (i === 0 ? before : inBig) - 1.5);
+          const truth = "topLayer=" + popped + " parent=" + (parent || "(none)") + " visibility=" + visibility;
+          const seconds = before.toFixed(1) + " → " + inBig.toFixed(1) + " → " + back.toFixed(1) + " s";
+          return record("surface", name, restarted ? "fail" : "pass",
+            (restarted ? "the picture RESTARTED on the way through the big view: " : "no restart: ") + seconds + " · " + truth);
+        })();
         check("surface", "the big view reuses the enlarged preview", () => {
           if (!q.big) return { skip: "this build publishes no big-view handle" };
           // Either surface counts: the enlarged preview (clone) or the fixed big card (fallback).

@@ -64,6 +64,15 @@ function documentWorld({ popover = true, sidebarHidden = true } = {}) {
       child.parentNode = this; child.isConnected = true; return child;
     },
     append(...nodes) { for (const node of nodes) this.appendChild(node); },
+    // AUD-01: the way in and the way back are one move function, so this fake must model the call the real code makes.
+    // It is a plain placement here: the file is about WHERE the card lives, and `video-big-exit-keeps-player` is about
+    // what a move costs the browsing context.
+    moveBefore(child, before) {
+      child.remove?.();
+      const at = before ? this.children.indexOf(before) : -1;
+      if (at < 0) this.children.push(child); else this.children.splice(at, 0, child);
+      child.parentNode = this; child.isConnected = true; return child;
+    },
     remove() {
       const at = this.parentNode?.children.indexOf(this) ?? -1;
       if (at >= 0) this.parentNode.children.splice(at, 1);
@@ -128,6 +137,9 @@ function documentWorld({ popover = true, sidebarHidden = true } = {}) {
     console: { warn: (...a) => warnings.push(a.join(" ")), log() {} },
     t: (s) => s,
     watchBrowser: browser,
+    watchLease: null,
+    window: { ZentralMediaPlayer: { preserveAcrossMoves: () => true, hasLiveDocument: () => true } },
+    watchFailed: (m) => warnings.push(m),
     watchControls: () => {},
     enterBigPreview: () => false,
     leaveBigPreview: () => false,
@@ -190,7 +202,7 @@ test("16.11 (owner: 'big video embeded is only visible when zen sidebar is visib
   const api = vm.runInNewContext(
     slice("        // VQ-3b.1", "        function setQueueBig(on) {") + "\n" +
       slice("        function setQueueBig(on) {", "        function pushHistory(stack, index) {") +
-      "\n({ setQueueBig, queueBigAdopt, queueBigReturn, queueBigHost })",
+      "\n({ setQueueBig, queueBigAdopt, queueBigReturn, queueBigHost, moveCardKeepingPlayer })",
     d.scope,
   );
   const result = api.setQueueBig(true);

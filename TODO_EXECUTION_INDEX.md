@@ -49,8 +49,19 @@ re-introducing the defect (the kill branch replaced by `void`): §6 fails with "
 on a non-atomic move -- that is live-probe row "move survival" in section 5, not a unit test.
 
 **AUD-01 — leaving Big re-inserts the card with `insertBefore` and destroys the playing `<browser>`.** [VERIFIED IN CODE]
-HIGH. `queueBigAdopt()` is atomic (`preserveAcrossMoves` + `host.moveBefore`), `queueBigReturn()` ends in
-`parent.insertBefore(card, next)` and never calls `moveBefore`, so the video survives ⛶ and dies on ⇤;
+HIGH. **[done 2026-12-07]** One `moveCardKeepingPlayer(card, parent, before)` now serves BOTH directions: `preserveAcrossMoves`,
+then `parent.moveBefore`; while a lease is live and no atomic move is possible the card is NOT inserted -- the move is refused,
+`watchFailed` names it and the notice slot says "The big view needs an atomic move…". A poster card may still take the plain
+insertion. No `force` flag exists on purpose. `watchNotice` was hoisted to the other watch state (it was declared ~3 000 lines
+below its first new reader). Tests: `video-big-exit-keeps-player` 8 checks (round trip keeps ONE context, refusal on both
+directions, the poster path still cheap, a throwing `moveBefore` = refusal). Red-first: the old `insertBefore` return path ->
+"AUD-01: the way back used a plain insertion -> the remote `<browser>` was destroyed; calls on the sidebar were: insertBefore";
+`if (live)` -> `if (false)` -> "the press must answer false when nothing was done". Neighbours updated: `fake-dom.cjs` grew
+`moveBefore` (placement only), `video-big-adopt-popover`/`video-big-view-top-layer` lift the helper, `fake-browser-subtree`
+counts a move on the whole subtree. Live-probe row added to `tests/console/live-video-test.js` ("the player survives ⛶ and ⇤")
+and proven able to go red. *Unproven:* Gecko's own behaviour -- **[WAITING FOR TEST RESULT]** the owner's paste of that row.
+Original finding: `queueBigReturn()` ended in `parent.insertBefore(card, next)` and never called `moveBefore`, so the video
+survived ⛶ and died on ⇤;
 `ZentralMediaPlayer.open()` then rebuilds the entry, which the owner sees as a restart. The preview already does it right
 (`ZentralVideoEnlarge.js` `close()` uses `moveBefore` only, with **no** insertion fallback) and is the model. *Needs:*
 AUD-13. *Split:* `a)` one `moveCardKeepingPlayer(card, parent, before)`; `b)` both directions call it; `c)` while a lease is

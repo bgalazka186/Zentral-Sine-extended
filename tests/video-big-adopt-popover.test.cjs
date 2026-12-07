@@ -85,11 +85,16 @@ function world({ popoverOpen = true } = {}) {
       try { return !!el.matches(":popover-open"); } catch (_) { return false; }
     },
     queueBigHost: () => (root.children.includes(host) ? host : (root.appendChild(host), host)),
+    // AUD-01: adoption and the way back both go through one move function now, so the file has to be lifted with it.
+    watchLease: null,
+    window: { ZentralMediaPlayer: { preserveAcrossMoves: () => true } },
+    watchFailed: () => {},
   };
   // `let` in the vm shadows a same-named property passed in the scope, so the card arrives as `__card` and is assigned
   // to the module's own binding -- exactly how the real module holds it.
   const api = vm.runInNewContext([
     "let watchCard = __card, watchCardHome = null;",
+    functionBody("moveCardKeepingPlayer"),
     functionBody("queueBigAdopt"),
     functionBody("queueBigReturn"),
     "({ adopt: queueBigAdopt, back: queueBigReturn,",

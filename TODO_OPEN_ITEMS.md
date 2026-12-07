@@ -150,7 +150,10 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   non-atomic move of a subtree holding a `<browser>` kills it" and "an open popover closes on removal", registered in
   `fake-vs-real.test.cjs` §6 (the helper is run, not just grepped). It went first because AUD-01, 02, 04 and 12 cannot prove
   anything without it. *Unproven:* Gecko's own behaviour -- live-probe row "move survival".
-- **AUD-01** [BUG, ME] Leaving Big re-inserts the card with `insertBefore`, destroying the playing `<browser>`; entering Big
+- **[done 2026-12-07] AUD-01** [BUG, ME] One `moveCardKeepingPlayer()` for both directions; a live player is never inserted
+  destructively (the press is refused and reported), a poster card still travels cheaply; notice + `watchFailed`. 8 checks in
+  `tests/video-big-exit-keeps-player.test.cjs`; live row "the player survives ⛶ and ⇤" in the console paste.
+  *[WAITING FOR TEST RESULT]* on Gecko. Original finding: leaving Big re-inserted the card with `insertBefore`, destroying the playing `<browser>`; entering Big
   is atomic. One `moveCardKeepingPlayer` for both directions, and no destructive fallback while a lease is live.
 - **AUD-02** [BUG, ME] The card is promoted to the top layer before it is moved, so the move closes the popover and
   `queueBigNormalize` only checks the attribute. Adopt first, then top layer, and ask `:popover-open`.

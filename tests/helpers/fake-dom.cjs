@@ -229,6 +229,12 @@ class El {
     for (const k of kids) if (typeof k !== "string") k.parent = p;
   }
   insertBefore(n, ref) { this._adopt(n); const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(n); else this.children.splice(i, 0, n); return n; }
+  // AUD-01: the card is moved with `parent.moveBefore(...)` in both directions now (AGENTS "Moving a node that holds a
+  // `<browser>`"). The real element has that method on the Gecko Zen ships; this fake models it as the same PLACEMENT,
+  // because it models no browsing context at all -- what a move costs a `<browser>` is modelled only by
+  // `tests/helpers/fake-browser-subtree.cjs`. Without it this fake would answer "no atomic move" and every press here
+  // would be testing the refusal instead of the queue.
+  moveBefore(n, ref) { return this.insertBefore(n, ref); }
   get parentElement() { return this.parent; } // like the real DOM: the Notes code walks up with it
   // `parentNode` and `parentElement` differ only for a document/text node; the card's anchor search uses the former, and a
   // fake missing it made a mounted card report "no sidebar anchor" instead of building. Same pointer, both names.

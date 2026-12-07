@@ -159,8 +159,14 @@ function makeElement(tag = 'div', id = '') {
     // connectedMoveCallback; our code registers it through preserveAcrossMoves).
     place(child, before, 'moveBefore');
     el.movedAtomically += 1;
-    child.movedAtomically = (child.movedAtomically || 0) + 1;
-    if (typeof child.connectedMoveCallback === 'function') child.connectedMoveCallback();
+    // The whole subtree travels, so every node in it counts as moved atomically and every element that registered a
+    // callback gets it (Gecko calls it on the moved element and on the stateful descendants that opt in).
+    const travelled = (node) => {
+      node.movedAtomically = (node.movedAtomically || 0) + 1;
+      if (typeof node.connectedMoveCallback === 'function') node.connectedMoveCallback();
+      for (const descendant of node.children) travelled(descendant);
+    };
+    travelled(child);
     el.changed(child);
     return child;
   };

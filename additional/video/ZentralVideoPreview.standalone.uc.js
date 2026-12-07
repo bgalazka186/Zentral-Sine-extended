@@ -12092,6 +12092,10 @@ __zentralShim.register = function (def) {
         // intervals without destroying the player, its end listener or this snapshot.
         let sleepOffer = null, watchSession = 0, listRevision = 0;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
+        // The queue's one-line notice slot. Declared HERE, with the other watch state, because `moveCardKeepingPlayer`
+        // (AUD-01) reports a refused move through it; its old declaration sat ~3 000 lines further down, which is a
+        // temporal-dead-zone bug waiting for the first caller that runs early.
+        let watchNotice = null;
         // Slot modes. The browser layer is only ever hidden by style (removing the node
         // makes ZentralMediaPlayer drop the lease), so every mode is a class on the card.
         let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
@@ -14994,26 +14998,50 @@ __zentralShim.register = function (def) {
           const host = queueBigHost();
           if (!host || host.contains?.(card)) return false;
           watchCardHome = { parent: card.parentNode, next: card.nextSibling || null };
-          // OW-158: ATOMIC FIRST. `moveBefore()` keeps every stateful descendant alive -- which is the whole point, because
-          // the stage holds a remote <browser> whose browsing context an ordinary insertion destroys. The preview has
-          // always done exactly this (`controllers/ZentralVideoEnlarge.js`, "Atomic preview move unavailable"); the card
-          // did not, and the owner's report is the difference ("the video preview behaves as it should").
-          // Fallback order: the atomic move, then a plain insertion (a build with no `moveBefore`, where a dead picture is
-          // better than no window at all -- the lease check in the player then rebuilds the entry on the next play).
-          let moved = false;
-          const stageBrowser = card.querySelector?.('.zvp-queue-browser');
-          try { if (stageBrowser) window.ZentralMediaPlayer?.preserveAcrossMoves?.(stageBrowser); } catch (_) {}
-          try {
-            if (typeof card.moveBefore === 'function' && card.parentNode === host) moved = true;
-            else if (typeof host.moveBefore === 'function') { host.moveBefore(card, null); moved = true; }
-          } catch (_) { moved = false; }
-          if (!moved) {
-            moved = typeof host.appendChild === 'function'
-              ? (() => { try { host.appendChild(card); return true; } catch (_) { return false; } })()
-              : false;
-          }
-          if (!moved) { watchCardHome = null; return false; }
+          // OW-158: ATOMIC FIRST, and AUD-01 makes it atomic ONLY. `moveBefore()` keeps every stateful descendant alive --
+          // which is the whole point, because the stage holds a remote <browser> whose browsing context an ordinary
+          // insertion destroys. The preview has always done exactly this (`controllers/ZentralVideoEnlarge.js`, "Atomic
+          // preview move unavailable"); the card did not, and the owner's report is the difference ("the video preview
+          // behaves as it should"). The old fallback ("a dead picture is better than no window at all") is gone: while a
+          // player is live the move is refused and reported, because a window showing a corpse is not a window.
+          if (!moveCardKeepingPlayer(card, host, null)) { watchCardHome = null; return false; }
           return true;
+        }
+        // AUD-01: ONE MOVE FUNCTION, BOTH DIRECTIONS.
+        //
+        // `queueBigAdopt()` was atomic and `queueBigReturn()` was a plain `insertBefore` -- so the video survived ⛶ and
+        // died on ⇤, and `ZentralMediaPlayer.open()` then "rebuilt the entry", which the owner saw as the picture
+        // restarting or going white when it came back to the sidebar.
+        //
+        // The preview has always done this right (`controllers/ZentralVideoEnlarge.js`, `close()`): `moveBefore` and
+        // NOTHING ELSE. Its comment -- "Atomic preview move unavailable" -- is the decision this function now follows
+        // for a LIVE player: when the platform cannot move the element atomically, the honest answer is to leave the
+        // card where it is and report it, not to insert it and silently destroy the picture. A poster card (no lease)
+        // has no browsing context to lose, so it may still travel the cheap way.
+        //
+        // There is deliberately NO flag to force the destructive path: a caller that wants one is a caller that has
+        // decided a dead picture is acceptable, and that decision belongs to the user, not to a parameter.
+        function moveCardKeepingPlayer(card, parent, before) {
+          if (!card || !parent) return false;
+          const stageBrowser = card.querySelector?.('.zvp-queue-browser') || null;
+          const live = !!(watchLease && (stageBrowser || watchBrowser));
+          try { if (stageBrowser) window.ZentralMediaPlayer?.preserveAcrossMoves?.(stageBrowser); } catch (_) {}
+          if (typeof parent.moveBefore === 'function') {
+            try { parent.moveBefore(card, before || null); return true; } catch (error) {
+              watchFailed('big card could not be moved atomically', error);
+            }
+          }
+          if (live) {
+            // AUD-01: the destructive fallback is a defect for a playing picture -- refuse and say so, once.
+            watchFailed('big card stayed put: this build cannot move a playing embed atomically');
+            try { notifyQueue(t("The big view needs an atomic move, which this build does not have; the player stayed put")); }
+            catch (_) { /* the notice slot may not exist yet during startup */ }
+            return false;
+          }
+          try { parent.insertBefore(card, before || null); return true; } catch (error) {
+            watchFailed('big card could not be placed at all', error);
+            return false;
+          }
         }
         function queueBigReturn() {
           const card = watchCard, home = watchCardHome;
@@ -15024,7 +15052,13 @@ __zentralShim.register = function (def) {
           const parent = home.parent?.isConnected ? home.parent : (box?.parentNode || null);
           if (!parent) return false;
           const next = home.next?.isConnected && home.next.parentNode === parent ? home.next : null;
-          try { parent.insertBefore(card, next); return true; } catch (_) { return false; }
+          if (!moveCardKeepingPlayer(card, parent, next)) {
+            // The card could not be moved without killing the picture, so it stays where it is and the caller learns
+            // that leaving Big did not happen. `watchCardHome` is restored so the next press can try again.
+            watchCardHome = home;
+            return false;
+          }
+          return true;
         }
         // OW-159 (owner: "＋ does nothing, like it got bugged in limbo… only the border of one player is visible, and when
         // it is closed it makes this bugged state"). ADOPTION IS DECIDED BY THE PARENT (OW-155), so the attributes can
@@ -15231,7 +15265,6 @@ __zentralShim.register = function (def) {
         // owned picture is visible at a time, which is what makes it read as one player.
         let watchPicture = null;
         let watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
-        let watchNotice = null;
         // The provider can navigate itself (YouTube's own Next button, a redirect). The
         // queue never guesses: it reports the divergence and offers one click back.
         function queueVideoId(src) {

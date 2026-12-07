@@ -33,9 +33,11 @@ const el = (tag) => {
   return node;
 };
 
-function world({ busy = false, refuse = false, doomed = false } = {}) {
+function world({ busy = false, refuse = false, doomed = false, playing = false, restart = false, startAt = 0 } = {}) {
   const logs = [], tabs = [], prefs = new Map([['zen.workspace.zentral.video_preview.enabled', true]]);
   let session = 0, live = busy ? { owner: 'notes', browser: el('browser') } : null;
+  // Set once the fake big view has destroyed the picture: the clock then runs from 0, like a fresh element.
+  let restarted = false;
   const removals = [];
   const queueCard = el('section'); queueCard.attrs.set('id', 'zentral-video-watch-queue');
   const toggle = el('button'); toggle._classes.add('zentral-video-large-only');
@@ -48,8 +50,13 @@ function world({ busy = false, refuse = false, doomed = false } = {}) {
   card.querySelector = (sel) => (sel.includes('playlist-toggle') ? toggle : sel.includes('playlist-panel') ? panel : null);
   queueCard.querySelector = (sel) => (sel.includes('browser') ? live?.browser || null : null);
   let bigOpen = false, playlistOpen = false;
+  // AUD-01's live row needs a CLOCK: `playing` gives the fake queue a real, advancing time (the fake setTimeout below
+  // advances `tick` by the requested milliseconds), and `restart` makes the big view reset it -- which is exactly the
+  // owner's "the video starts over when it comes back" report. `startAt` is the position the media element is already
+  // at when the row reads it, so a restart is a drop of many seconds and not a rounding accident.
   const q = {
-    state: () => ({ session, length: session ? 3 : 0, index: 0, playing: !!live }),
+    state: () => ({ session, length: session ? 3 : 0, index: 0, playing: !!live,
+      time: playing ? (restarted ? tick / 1000 : startAt + tick / 1000) : NaN }),
     start(list) {
       if (refuse || !Array.isArray(list) || !list.length) return false;
       session += 1; live = { owner: 'queue', browser: el('browser') }; doomed && (live.owner = 'notes');
@@ -57,7 +64,13 @@ function world({ busy = false, refuse = false, doomed = false } = {}) {
     },
     close() { live = null; session = 0; },
     playlist: { toggle: () => (playlistOpen = !playlistOpen), isOpen: () => playlistOpen, close: () => (playlistOpen = false) },
-    big: (on) => { bigOpen = on === undefined ? !bigOpen : !!on; bigOpen ? queueCard.attrs.set('data-enlarged', 'true') : queueCard.attrs.delete('data-enlarged'); return bigOpen; },
+    big: (on) => {
+      bigOpen = on === undefined ? !bigOpen : !!on;
+      // The defect under measurement: the move destroyed the picture, so the rebuilt media element starts at 0:00.
+      if (restart && playing) { tick = 0; restarted = true; }
+      bigOpen ? queueCard.attrs.set('data-enlarged', 'true') : queueCard.attrs.delete('data-enlarged');
+      return bigOpen;
+    },
     enlarged: () => bigOpen,
     probeFailure: (text) => logs.push('[Zentral video] watch queue · ' + text + ' Error: live check probe'),
   };
@@ -85,7 +98,8 @@ function world({ busy = false, refuse = false, doomed = false } = {}) {
     removeTab(tab) { removals.push(tab); tab.isConnected = false; },
   };
   win.window = win;
-  let tick = 0;
+  // `tick` is referenced by the fake queue's clock, so it must be declared before `q` is built.
+  var tick = 0;
   const sandbox = {
     window: win, globalThis: win, document: doc, console: { log: (...a) => logs.push(a.join(' ')) },
     setTimeout: (fn, ms) => { tick += ms; fn(); return 0; }, clearTimeout() {},
@@ -140,6 +154,24 @@ function world({ busy = false, refuse = false, doomed = false } = {}) {
     assert.doesNotMatch(src, /removeTab|addTab|selectedTab\s*=/, 'it opens, selects and closes no tab at all');
     assert.doesNotMatch(src, /currentURI|\.label\b|tab\.linkedBrowser/, 'no page URL or tab title is read');
     assert.match(src, /__zentralLiveTestRunning/, 'a second paste in the same window is refused');
+  });
+
+  await test('the move-survival row can fail: a clock that drops through ⛶ then ⇤ is RED, and says so', async () => {
+    const w = world({ playing: true, restart: true, startAt: 12 });
+    await w.run();
+    const report = w.logs.join('\n');
+    assert.match(report, /FAIL  surface\s+the player survives ⛶ and ⇤ \(move survival\)/,
+      'AUD-01 needs a paste that turns red when the picture restarts; without it the fix is only "proven by fake"');
+    assert.match(report, /RESTARTED on the way through the big view/);
+  });
+
+  await test('the same row is GREEN and prints the top-layer truth when the clock holds', async () => {
+    const w = world({ playing: true, startAt: 12 });
+    await w.run();
+    const report = w.logs.join('\n');
+    assert.match(report, /PASS  surface\s+the player survives ⛶ and ⇤ \(move survival\)/);
+    assert.match(report, /no restart: [\d.]+ → [\d.]+ → [\d.]+ s/, 'the three readings are printed, not just a verdict');
+    assert.match(report, /topLayer=(true|false) parent=\S+ visibility=\S+/, 'AUD-02 needs the top-layer truth in the same paste');
   });
 
   await test('it reports the VQ-3.2 autoplay answer as a row, not as a pass/fail', async () => {
