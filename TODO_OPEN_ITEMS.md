@@ -1961,6 +1961,10 @@ installs must keep working when the other mod is absent; every feature has a pre
 - **VQ-12.9** [ME] Queue shortcuts: play/pause, next, previous and "send active tab" as user-defined key combinations of at
   least 2 keys, using the same keybind mechanism as the panel shortcuts. Default empty. They work while focus is in any
   page of this window, never while typing in a text field (same `isTyping` rule as the card). See also VQ-4.5.
+  [halted] The card's typing rule examines the chrome key event's composed path; remote-page text-field exposure and
+  delivery in Zen are not established. The existing send shortcut is a separate capture listener without that guard.
+  Resume with a privacy-safe live probe or documented Gecko contract and a verified single-owner conflict policy; do not
+  claim window-wide typing protection from a chrome-only fake or add a competing listener by guesswork.
 - **VQ-12.10** [ME] Track-change toast: pref `video.queue.notify_hidden`, default off. When the window is hidden or
   minimized and the queue advances, show one system notification with the item title only, no picture, through the
   platform alert service. Useful while another program is in front. One notification per advance, replaced not stacked.

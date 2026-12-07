@@ -30,6 +30,11 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-12.9 window-wide queue shortcuts:** the existing `queueIsTyping` reads the chrome key event's composed path;
+  whether that path exposes a focused text field inside a remote page in Zen is not established. Existing send shortcut
+  also has a separate capture listener and does not call that rule. Adding competing listeners or claiming remote-page
+  typing protection from a chrome-only fake would not meet the requirement. Resume after a privacy-safe owner probe or
+  documented Gecko contract establishes remote focus/key delivery and a single-owner conflict policy is verified.
 - **VQ-11.7 per-item trim:** the required saved playlist-note `end=` round-trip depends on Notes' restricted writer and
   reader, whose treatment of that hint is not available under the no-read instruction. A queue-only trim would not meet
   the saved-note requirement. Resume with an allowed writer/reader contract or revised scope; do not invent one.
@@ -691,8 +696,9 @@ instead of the owner describing a symptom.
 8. **VQ-11.1** — [done 2026-12-02; proven by fake only] Default-off context menu routes eligible links/pages through
    queue add; a remembered queue blocks implicit replacement. Existing card-drop neighbor retained. Owner Zen check of
    targeting, appending and drag behavior pending.
-9. **VQ-12.9** — the owner's own keyboard shortcuts. It duplicates the card's keys on purpose (VQ-8.2's rule applies: no
-   second timer, and one owner of a key), so it comes after **VQ-1.25** (keyboard ownership) or it will fight it.
+9. **VQ-12.9** — [halted; see above] the owner's own keyboard shortcuts. It duplicates the card's keys on purpose
+   (VQ-8.2's rule applies: no second timer, and one owner of a key), so it comes after **VQ-1.25** (keyboard ownership)
+   or it will fight it.
 10. **VQ-7.2 / VQ-7.3** — the note menu's count and its label preference. Small, and they finish Phase 7.
 
 ---
