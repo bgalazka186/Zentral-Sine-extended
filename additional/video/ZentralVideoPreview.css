@@ -1217,6 +1217,7 @@
 /* Glyphs stay inside the button instead of spilling out of it when it shrinks, and they get
    smaller with it rather than being clipped away. */
 #zentral-video-watch-queue .zvp-queue-controls button > * { max-width: 100%; overflow: hidden; }
+#zentral-video-watch-queue .zvp-queue-rate { font-size: 10px; white-space: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls { font-size: 10px; }
 #zentral-video-watch-queue .zvp-queue-controls button:not([aria-pressed]) { font-size: 11px; }
 /* The gaps tighten on a narrow card before anything is allowed to wrap. */

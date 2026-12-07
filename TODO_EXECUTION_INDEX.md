@@ -671,7 +671,8 @@ instead of the owner describing a symptom.
    YouTube or Twitch link; the default-on preference selects short YouTube form. Ads, live, unknown and detected
    divergence refuse. Real Zen clipboard and provider attribution remain unproven; owner clock comparison pending.
 3. **VQ-11.2** — timestamp notes into a note.
-4. **VQ-11.6** — speed control, remembered per queue.
+4. **VQ-11.6 → a/b** — [partial 2026-12-02; proven by fake only] `a)` bounded queue speed controls and header label
+   implemented; `b)` A–B loop remains open. Owner Zen rate and carry checks are still needed.
 5. **VQ-12.10** — [done 2026-12-02; proven by fake only] Default-off hidden/minimized title-only named platform
    alert on successful item changes, including poster advances; no new timer. Zen replacement/visibility await owner check.
 6. **VQ-11.7** — per-item trim.

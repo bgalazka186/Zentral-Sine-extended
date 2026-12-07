@@ -1871,6 +1871,10 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   queue (not per video), and a small label shows only when the rate is not 1. The actor already has `rateRelative`; check
   the UI and tests before adding anything. Add an A-B loop (two icon presses mark A and B; the existing 1 s clock seeks
   back; precision is about 1 s and the README says so). See also VQ-1.29.
+  [partial 2026-12-02; proven by fake only] Speed controls under More use a bounded absolute actor write, one in-flight
+  request and the existing queue-level settings learner; a non-1× rate is shown in the header. The A–B loop remains
+  open and is not implemented. Owner: in Zen test rate bounds, next-item carry and the non-1× label on a VOD; fake tests
+  do not establish provider behavior. Do not share a title or URL.
 - **VQ-11.7** [ME] Per-item trim: optional start and end seconds per entry (skip an intro, stop before an outro). Stored
   in the queue and, when saved, as `?t=` plus an `end=` hint in the playlist note line. The end uses the same single
   clock, so it is accurate to about 1 s. Test the parser and the end-of-trim advance.

@@ -26,6 +26,7 @@
   "additional/video/ZentralVideoPreview.uc.js | document.documentElement.append(box);",
   "additional/video/ZentralVideoPreview.uc.js | h.append(button);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(position);",
+  "additional/video/ZentralVideoPreview.uc.js | head.append(rateLabel);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(titleEl, position, exitFullscreen);",
   "additional/video/ZentralVideoPreview.uc.js | items.append(option);",
   "additional/video/ZentralVideoPreview.uc.js | line.append(name, remove);",

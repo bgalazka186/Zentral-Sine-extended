@@ -178,6 +178,8 @@
   "Hide watched": "Ukryj obejrzane",
   "Cleared watched marks": "Wyczyszczono oznaczenia obejrzanych",
   "Nothing to clear": "Nie ma czego czyścić",
+  "Decrease playback speed": "Zmniejsz prędkość odtwarzania",
+  "Increase playback speed": "Zwiększ prędkość odtwarzania",
   "Copy link at current time": "Kopiuj link od bieżącego czasu",
   "Could not copy the current time": "Nie udało się skopiować bieżącego czasu",
   "Show a system notification when the hidden queue changes item": "Pokazuj powiadomienie systemowe o zmianie pozycji ukrytej kolejki",

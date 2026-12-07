@@ -12183,6 +12183,7 @@ __zentralShim.register = function (def) {
         // entry was just given. `notBefore` is the moment to believe again: the actor stamps its own last control, so an
         // answer that arrives after it already reflects the write.
         let settingsSettle = null;
+        let queueRatePending = null;
         function queueSettingsReset() {
           queueSettings = { learned: false, volume: null, muted: null, rate: null, seededFrom: null };
           settingsAnswered = new Set();
@@ -15452,6 +15453,41 @@ __zentralShim.register = function (def) {
           if (kind === 'rate') return sendTransport({ action: 'rateRelative', value: Number(value) });
           return false;
         }
+        // VQ-11.6a: one in-flight rate change. An absolute bounded target avoids
+        // rateRelative racing a provider-side rate change. The next item keeps the reply
+        // through the existing queue-settings learner, not a second per-item preference.
+        function queueRateStep(direction) {
+          if (direction !== -1 && direction !== 1 || queueRatePending) return false;
+          const hit = queueMedia(), lease = watchLease, rate = watchState.rate;
+          if (!hit || !lease || !Number.isFinite(rate)) return false;
+          const target = Math.max(0.5, Math.min(2, rate + direction * 0.25));
+          if (target === rate) return false;
+          const pending = queueRatePending = { lease, hit };
+          const stillCurrent = () => {
+            const current = queueMedia();
+            return queueRatePending === pending && watchLease === lease && current?.id === hit.id &&
+              current?.browser === hit.browser && current?.pageMediaKey === hit.pageMediaKey && current?.currentSrc === hit.currentSrc;
+          };
+          let request;
+          try {
+            request = actorQuery('Control', { id: hit.id, action: 'setRate', value: target,
+              pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc });
+          } catch (_) { queueRatePending = null; return false; }
+          watchControls();
+          Promise.resolve(request).then(reply => {
+            if (!stillCurrent()) return;
+            if (!reply || !Number.isFinite(reply.playbackRate)) { notifyQueue(t("The player refused that control")); return; }
+            watchState.rate = reply.playbackRate;
+            queueSettingsLearnReply(reply);
+            if (Number.isFinite(reply.selfActionAt)) settingsSettle = { id: hit.id, notBefore: reply.selfActionAt };
+          }).catch(() => { if (stillCurrent()) notifyQueue(t("The player refused that control")); })
+            .finally(() => {
+              if (queueRatePending !== pending) return;
+              queueRatePending = null;
+              if (watchLease === lease) watchControls();
+            });
+          return true;
+        }
         // A control is optimistic: the embed accepts it and the next read reflects it, so the
         // bar moves on the press instead of on the following poll.
         function sendTransport(command) {
@@ -15779,6 +15815,7 @@ __zentralShim.register = function (def) {
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
+          queueRatePending = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
           watchActivationFor = null;
@@ -15952,7 +15989,8 @@ __zentralShim.register = function (def) {
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time'
+              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
+              name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
             return node;
           };
@@ -15987,6 +16025,13 @@ __zentralShim.register = function (def) {
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
+          const rateDown = button('','‹',() => queueRateStep(-1),'rate-down');
+          const rateUp = button('','›',() => queueRateStep(1),'rate-up');
+          rateDown.title = t("Decrease playback speed"); rateDown.setAttribute('aria-label', rateDown.title);
+          rateUp.title = t("Increase playback speed"); rateUp.setAttribute('aria-label', rateUp.title);
+          const rateLabel = el('span','zvp-queue-rate'); rateLabel.hidden = true;
+          // AUD-12: a newly created empty span, not a moved subtree or a browser owner.
+          head.append(rateLabel);
           // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
           // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
           const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');
@@ -16159,6 +16204,7 @@ __zentralShim.register = function (def) {
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            rateDown, rateUp, rateLabel,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -16392,6 +16438,12 @@ __zentralShim.register = function (def) {
           setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
           ui.close.title = t("Close queue");
+          const rate = watchState.rate;
+          const canRate = ready && !!watchMedia && Number.isFinite(rate) && !queueRatePending;
+          setFlag(ui.rateDown, 'disabled', !canRate || rate <= 0.5);
+          setFlag(ui.rateUp, 'disabled', !canRate || rate >= 2);
+          setText(ui.rateLabel, Number.isFinite(rate) ? rate + '×' : '');
+          setFlag(ui.rateLabel, 'hidden', !ready || !Number.isFinite(rate) || rate === 1);
           // Transport state comes from the embed's own clock.
           setText(ui.toggle, watchState.paused ? '▶' : '❙❙');
           // The two titles change once per state, not once per tick: `title` is read back by
