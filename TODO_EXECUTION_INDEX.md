@@ -249,6 +249,16 @@ VQ-8.2 as a test first. *Split:* `a)` `guardLiveSourceVisibility` and `refreshCa
 `b)` re-arm them from the selection event, not a global start; `c)` one scheduler or one timer after reading
 `restartVisibilityTimer`'s callers. *Acceptance:* VQ-8.2's contract test plus a paste of callbacks per function per 60 s.
 
+**[done 2026-12-02] AUD-09 — single clock read per poll, proven by fake only.** The opening call goes through
+`schedulePoll` once; each tick reads once and undecided autoplay schedules its next tick at `min(delay, 400)`.
+`video-poll-single-read` checks open plus three ticks = four reads, decided/paused/hidden cadence and no rearm after
+lease loss. The `/tmp` old implementation fails the named opening assertion (three reads, expected one).
+`video-autoplay-diagnostics` explicitly drives later reads and retains the three-read no-media and settled-answer
+assertions; `video-advance-failure-chain`, `video-finished-pause`, `video-autoplay-audio`, `video-actor-contract`,
+`video-watch-queue`, and the queue timer contract pass as neighboring surfaces. Gecko message timing and end-of-item
+behavior remain unproven: with a queue open, paste `tests/console/live-video-test.js` and share the output, then report
+whether autoplay and the next item work.
+
 **AUD-09 — `schedulePoll` reads the clock twice per tick.** [VERIFIED IN CODE] LOW–MEDIUM (performance). Opening a player
 does three round trips (`attachTransport` reads once, then `schedulePoll` reads twice while `watchAutoplay` is null). *Needs:*
 VQ-1.23, VQ-1.28, VQ-3.8 own the end-of-item rule in the same function — all three are done, so this is unblocked. *Split:*

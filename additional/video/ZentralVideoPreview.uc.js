@@ -7236,8 +7236,7 @@
           // VQ-5.3: the live limit counts from here, so "this stream never started" has a start to measure from.
           watchOpenedAt = Date.now();
           if (!lease?.browser) return;
-          // One cheap read to learn the media id before the first press.
-          refreshQueueClock();
+          // schedulePoll performs the first read and owns its next deadline.
           schedulePoll();
         }
         // The whole point of this mode is being light: one self-rescheduling read, slower when
@@ -7255,14 +7254,10 @@
           watchPoll = null;
           const delay = pollDelay();
           if (!delay) return;
-          // One self-rescheduling read: nothing polls the player while the card is closed.
+          // One read per tick; while autoplay is undecided, shorten the next
+          // deadline instead of issuing another concurrent content-process query.
           if (watchLease) refreshQueueClock();
-          // VQ-3.2: while the autoplay answer is still open, continue from this read instead of waiting a whole
-          // interval. It stops on its own — `recordAutoplay` closes the answer after three reads, or on the first clear
-          // one — so a poster, a closed card and a decided entry schedule nothing. Without this the answer was "settled"
-          // by a read that never happened, and `state().autoplay` kept reporting the first (empty) read.
-          if (watchLease && !watchAutoplay) refreshQueueClock();
-          watchPoll = setTimeout(schedulePoll, delay);
+          watchPoll = setTimeout(schedulePoll, !watchAutoplay ? Math.min(delay, 400) : delay);
         }
         // The provider's header is gone in the clean surface; the bar's progress is the clock.
         function seekFromBar(fraction) {

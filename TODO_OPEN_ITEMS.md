@@ -182,7 +182,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **AUD-08** [WAITING FOR TEST RESULT; single scheduler remains open] Source-less visibility and caption timers are gated;
   discovery still runs to avoid silently missing media. Paste `tests/console/video-idle-timer-probe.js` for 60 seconds
   with no video selected and share its counter output. See index for the fake-only proof and remaining work.
-- **AUD-09** [PERF, ME] `schedulePoll` reads the clock twice per tick and the open reads three times.
+- **[done 2026-12-02] AUD-09** One queue clock read per tick; undecided autoplay re-arms within 400 ms. Proven by fake
+  only; **[WAITING FOR TEST RESULT]** paste `tests/console/live-video-test.js` with a queue open and report its output,
+  autoplay and next-item behavior. Neighbor end-of-item, autoplay and queue timer tests pass; see index.
 - **AUD-10** [ME] Empty `catch (_) {}` on the move, lease and top-layer paths hide the failures that become "it crashed".
 - **AUD-11** [ME] `hasLiveDocument` contains three checks that cannot work on Gecko; needs the probe paste first.
 - **AUD-14** [ME] Documentation drift: the checklist lacks the Big exit-direction row after AUD-01…03.

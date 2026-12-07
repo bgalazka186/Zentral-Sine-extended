@@ -79,7 +79,7 @@ test("an embed that stays paused at 0 is paused-at-start, warned once per sessio
 test("no video element is never reported as an autoplay block", () => {
   const w = world(() => null);
   w.queue.start(w.entries, { source: { group: "g" } });
-  w.queue.poll();
+  w.queue.poll(); w.queue.poll();
   assert.equal(w.queue.state().autoplay.result, "no-media");
   // The three answers have three different fixes: only `paused-at-start` is an autoplay problem.
   assert.equal(w.warned(), 0);
@@ -90,16 +90,17 @@ test("no media in the first read is not an answer: `no-media` is only final afte
   // `no-media` on it would label every slow load as "unavailable".
   const w = world((n) => (n === 1 ? null : media({ paused: true, currentTime: 0 })));
   w.queue.start(w.entries, { source: { group: "g" } });
+  w.queue.poll(); // AUD-09: the second read is a later tick, no longer an immediate duplicate.
   assert.equal(w.queue.state().autoplay.result, "paused-at-start", "read 2 had an element and it was paused");
   assert.equal(w.queue.state().autoplay.reads, 2);
 });
 
 test("a player that never produces an element is no-media, and it is only said at the third read", () => {
-  // `start()` already performs more than three reads (openWatch, attachTransport, then the catch-up reads), so the
-  // budget can be spent before the caller looks. What matters is that the answer arrives from the third read and not
-  // from the first: a read count of 3 with `no-media` is the proof, and reads 1-2 stored nothing.
+  // AUD-09: start reads once; the later two reads are separate ticks. The answer still arrives on read three,
+  // never from the first, so a slow load is not prematurely marked unavailable.
   const w = world(() => null);
   w.queue.start(w.entries, { source: { group: "g" } });
+  w.queue.poll(); w.queue.poll();
   assert.equal(JSON.stringify(w.queue.state().autoplay), JSON.stringify({ result: "no-media", reads: 3 }));
   assert.ok(w.polls() >= 3, "three reads were needed, and they happened: " + w.polls());
 });
