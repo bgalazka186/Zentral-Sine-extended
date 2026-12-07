@@ -27,6 +27,18 @@ finished.
 
 ---
 
+## Halted: owner data or restricted scope required
+
+Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **AUD-11:** waiting for a playing-queue `tests/console/player-liveness-probe.js` paste before any liveness change.
+- **AUD-08:** waiting for `tests/console/video-idle-timer-probe.js`; the single scheduler remains open and discovery must
+  not be removed without a proven silent-media wake path.
+- **AUD-12:** Notes monolith is excluded by standing instruction; its reparent inventory remains incomplete.
+- **AUD-06 / AUD-07:** live observer and batch costs await their respective 60/30-second probe results.
+- **AUD-01 / AUD-02 / AUD-16:** Gecko move and top-layer survival remain unproven pending live playback observations.
+
+---
+
 ## Tier −1 — audit 2026-12-07 (done before everything else; owner's instruction: bugs and performance first)
 
 Written by an external audit (`PLAN_AUDIT_2026-12-07.md`, kept out of the tree on purpose: the findings live here in the
@@ -298,6 +310,12 @@ never set by anything, `'isDestroyed' in browser` is not a Gecko property, and t
 call every remote player dead on a build without `currentWindowGlobal` (and `open()` would rebuild on every call). *Needs:*
 the probe paste. *Split:* `a)` the read-only probe (six properties); `b)` after the paste, reduce to checks that exist and make
 "unknown platform" answer **live**, with a dead lease caught later by the clock, never declared up front.
+
+**[done 2026-12-02] AUD-14 — checklist and Watch queue Big paragraph updated in place.** Step B1 already corrected the
+AGENTS handoff reference. The checklist now asks for the exit-direction same-time/advancing-clock check and distinguishes
+fake from Gecko proof. The README describes atomic-or-refuse and the browser-free poster fallback. `surfaceOwner` is
+explicitly absent: AUD-03 was rejected, so documenting it as an implemented field would invent behavior. Document guards
+fail in `/tmp` when the exit row is removed; neighboring Big transition tests pass. Live Gecko checks remain halted.
 
 **AUD-14 — documentation drift.** [VERIFIED IN CODE] LOW. AGENTS pointed at a missing file and maintained a handoff the owner
 declared finished (Step B1 fixes it), and `docs/video-audit-checklist.md` lacks the Big exit-direction row after AUD-01…03.

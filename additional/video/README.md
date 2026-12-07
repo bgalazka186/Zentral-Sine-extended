@@ -119,7 +119,11 @@ reorder (↕, ↑, ↓), mark watched (✓), Shuffle upcoming (⇄), the big que
 second player: the panel calls the same queue handlers the sidebar card uses, so moving the active entry keeps its player
 and position, and picking an item in reorder mode never starts playback. The big view enlarges the queue card itself; the
 same ⛶ icon then returns to the sidebar (⇤), so the action never appears twice. The queue's player and lease are untouched
-by the resize. **Fullscreen for the big view:** the ⛶ beside − / Fit / + (or `f` while the card has focus or the pointer is
+by the resize. A live queue card moves in both directions only through an atomic `moveBefore`; if that move is unavailable
+or fails, the move is refused and the card stays where it was rather than destructively reinserting its player. A
+browser-free poster can use ordinary insertion. The proposed `surfaceOwner` state was not implemented: AUD-03's clone
+path was found unreachable, so do not infer a new ownership flag from these controls. These move decisions are proven by
+fake tests only; survival in Gecko still needs a live check. **Fullscreen for the big view:** the ⛶ beside − / Fit / + (or `f` while the card has focus or the pointer is
 over its picture) fills the window with the same card; Escape leaves fullscreen first and the big view second, and leaving
 the big view always leaves fullscreen. It goes through the preview's own fullscreen path rather than a second one, and it
 sets `window.fullScreen` only when it was not already fullscreen for something else, so it never takes that away. Nothing

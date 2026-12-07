@@ -191,7 +191,8 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **AUD-11** [WAITING FOR TEST RESULT] With a queue video playing, paste `tests/console/player-liveness-probe.js` in the
   Browser Console and share its six field values and whether playback advances; omit private page details. No liveness
   implementation has been changed before that result. Fake-only probe test and neighboring tests are in the index.
-- **AUD-14** [ME] Documentation drift: the checklist lacks the Big exit-direction row after AUD-01…03.
+- **[done 2026-12-02] AUD-14** Existing checklist has the Big exit and advancing clock check; Watch queue describes
+  atomic-or-refuse, poster fallback and the rejected `surfaceOwner` proposal. Fake tests do not establish Gecko survival.
 - **AUD-15** [ME] The monolith: no refactor in this task, only the extraction plan as `AUD-15a…` rows after AUD-01…04.
 
 ## Next up: OW-154, one video slot (first in execution order)
