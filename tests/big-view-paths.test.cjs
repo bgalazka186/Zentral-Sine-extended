@@ -65,8 +65,15 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 // ---- 3. the playlist panel cannot be stranded on the queue card -----------------------------
 {
   // Closed on the way in, closed on teardown, and CSS cannot show it there at all.
+  //
+  // AUD-02: the window is bounded by the NEXT top-level function, not by a character count. `setQueueBig` grew past the
+  // old 3 600-character slice when the move and the promotion were split per direction, and a fixed length made this
+  // assertion read a truncated function -- a measurement defect, not a rule change. The rule (the panel is closed when
+  // the card enlarges) is untouched.
   const at = card.indexOf('function setQueueBig(on)');
-  const body = card.slice(at, at + 3600);
+  const end = card.indexOf('function pushHistory(stack, index)', at);
+  assert.ok(at > 0 && end > at, 'setQueueBig is bounded by the next top-level function');
+  const body = card.slice(at, end);
   assert.match(body, /playQueue\?\.close\(\)/, 'the panel is closed when the card enlarges');
   // Three places leave the big view, and all three matter: the playlist view's own destroy,
   // the card teardown, and the back button in the playlist panel.

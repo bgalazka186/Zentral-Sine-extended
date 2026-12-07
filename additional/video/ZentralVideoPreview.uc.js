@@ -6622,8 +6622,17 @@
           const host = (() => { try { return queueBigHost(); } catch (_) { return null; } })();
           const adopted = !!host && card.parentNode === host;
           const enlarged = card.hasAttribute('data-enlarged');
-          const popped = card.getAttribute('popover') === 'manual';
+          // AUD-02: `popover="manual"` says the card ASKED for the top layer; `:popover-open` says it is IN it. The
+          // normalizer asked the attribute, so a card whose popover had been closed by a move read as "promoted" and
+          // the missing half was never restored -- the "paints under something" family. Ask the honest question.
+          const asked = card.getAttribute('popover') === 'manual';
+          const opened = asked && (() => { try { return typeof card.matches === 'function' ? card.matches(':popover-open') : true; } catch (_) { return true; } })();
+          const popped = asked;
           let changed = false;
+          if (enlarged && adopted && asked && !opened) {
+            // It is a window and it is meant to be in the top layer, but the move closed the popover: put it back.
+            try { if (typeof card.showPopover === 'function') card.showPopover(); changed = true; } catch (_) {}
+          }
           if (enlarged && !popped) {
             // The window is real (it is either in the host or about to be), so the missing half is its top layer.
             try { queueTopLayer(true); changed = true; } catch (_) {}
@@ -6688,13 +6697,39 @@
           // fullscreen at the same time. Entering leaves it alone.
           if (!big) { try { queueExitFullscreen(); } catch (_) {} }
           card.toggleAttribute("data-enlarged", big);
-          // VQ-3b.1: the surface enters the top layer WITH the big view, and leaves with it. Before the geometry code,
-          // so the window is measured and placed in the context it will be drawn in.
-          setQueueTopLayer(big);
-          // 16.11: and it leaves the sidebar's subtree, which the top layer cannot do for it -- OW-155: not even for a
-          // card that IS a popover, because `visibility` is inherited (see `queueBigAdopt`). Undone on every path back
-          // down.
-          if (big) { try { queueBigAdopt(); } catch (_) {} } else { try { queueBigReturn(); } catch (_) {} }
+          // AUD-02: MOVE FIRST, PROMOTE SECOND.
+          //
+          // It used to be the other way round (`setQueueTopLayer(big)` and then adoption), and that is wrong in both
+          // directions of the same rule: removing a showing popover from its parent CLOSES it (the HTML popover rule),
+          // so the fallback insertion left the card in the host with `popover="manual"` and no top layer at all --
+          // and `queueBigNormalize()` believed the attribute instead of `:popover-open`. The preview has always done it
+          // in this order (`controllers/ZentralVideoEnlarge.js`: `root.moveBefore(box, null)` and only then
+          // `box.showPopover()`), which is where the order comes from.
+          //
+          // On the way out the order follows the same rule: the card returns to the sidebar while it still wears its
+          // popover, then the layer is dropped -- a `hidePopover()` on a card that has already left the top layer by
+          // being moved would be a second, ignorable instruction.
+          if (big) {
+            // 16.11: it leaves the sidebar's subtree, which the top layer cannot do for it -- OW-155: not even for a
+            // card that IS a popover, because `visibility` is inherited (see `queueBigAdopt`).
+            let adopted = false;
+            try { adopted = queueBigAdopt(); } catch (error) { watchFailed('big view could not adopt the card', error); }
+            // VQ-3b.1: the surface enters the top layer WITH the big view, after the move. Before the geometry code,
+            // so the window is measured and placed in the context it will be drawn in.
+            if (adopted) {
+              try { setQueueTopLayer(true); } catch (error) { watchFailed('big view could not enter the top layer', error); }
+              // AUD-02: the attribute says "asked"; `:popover-open` says "rendered". Report the difference once, so a
+              // card that is in the host but not in the top layer is a visible failure instead of a mystery z-index.
+              const rendered = (() => { try { return !card.showPopover || card.matches(':popover-open'); } catch (_) { return true; } })();
+              if (!rendered) watchFailed('big card is in the host but not in the top layer');
+            } else {
+              // AUD-04 owns the user-facing refusal; this is the pair of facts the refusal needs.
+              card.removeAttribute('data-enlarged');
+            }
+          } else {
+            try { queueBigReturn(); } catch (error) { watchFailed('big view could not return the card', error); }
+            try { setQueueTopLayer(false); } catch (error) { watchFailed('big view could not leave the top layer', error); }
+          }
           // The row's own big-view icon becomes "back to sidebar": one control, one path,
           // no second wording of the same action on the card.
           if (big) {

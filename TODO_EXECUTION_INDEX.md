@@ -49,7 +49,16 @@ re-introducing the defect (the kill branch replaced by `void`): §6 fails with "
 on a non-atomic move -- that is live-probe row "move survival" in section 5, not a unit test.
 
 **AUD-01 — leaving Big re-inserts the card with `insertBefore` and destroys the playing `<browser>`.** [VERIFIED IN CODE]
-HIGH. **[done 2026-12-07]** One `moveCardKeepingPlayer(card, parent, before)` now serves BOTH directions: `preserveAcrossMoves`,
+HIGH. Original finding: `queueBigReturn()` ended in `parent.insertBefore(card, next)` and never called `moveBefore`, so the video
+survived ⛶ and died on ⇤;
+`ZentralMediaPlayer.open()` then rebuilds the entry, which the owner sees as a restart. The preview already does it right
+(`ZentralVideoEnlarge.js` `close()` uses `moveBefore` only, with **no** insertion fallback) and is the model. *Needs:*
+AUD-13. *Split:* `a)` one `moveCardKeepingPlayer(card, parent, before)`; `b)` both directions call it; `c)` while a lease is
+live and `moveBefore` is missing, do **not** insert destructively — keep the card where it is and refuse Big with one
+notice (a plain insertion is allowed only with no live lease); `d)` the stored-home fallback goes through the same function.
+*Acceptance:* `tests/video-big-exit-keeps-player.test.cjs` — enter then leave never sets `destroyed` when `moveBefore`
+exists; without it, `watchFailed` fires once and nothing is destroyed.
+**[done 2026-12-07]** One `moveCardKeepingPlayer(card, parent, before)` now serves BOTH directions: `preserveAcrossMoves`,
 then `parent.moveBefore`; while a lease is live and no atomic move is possible the card is NOT inserted -- the move is refused,
 `watchFailed` names it and the notice slot says "The big view needs an atomic move…". A poster card may still take the plain
 insertion. No `force` flag exists on purpose. `watchNotice` was hoisted to the other watch state (it was declared ~3 000 lines
@@ -60,15 +69,6 @@ directions, the poster path still cheap, a throwing `moveBefore` = refusal). Red
 `moveBefore` (placement only), `video-big-adopt-popover`/`video-big-view-top-layer` lift the helper, `fake-browser-subtree`
 counts a move on the whole subtree. Live-probe row added to `tests/console/live-video-test.js` ("the player survives ⛶ and ⇤")
 and proven able to go red. *Unproven:* Gecko's own behaviour -- **[WAITING FOR TEST RESULT]** the owner's paste of that row.
-Original finding: `queueBigReturn()` ended in `parent.insertBefore(card, next)` and never called `moveBefore`, so the video
-survived ⛶ and died on ⇤;
-`ZentralMediaPlayer.open()` then rebuilds the entry, which the owner sees as a restart. The preview already does it right
-(`ZentralVideoEnlarge.js` `close()` uses `moveBefore` only, with **no** insertion fallback) and is the model. *Needs:*
-AUD-13. *Split:* `a)` one `moveCardKeepingPlayer(card, parent, before)`; `b)` both directions call it; `c)` while a lease is
-live and `moveBefore` is missing, do **not** insert destructively — keep the card where it is and refuse Big with one
-notice (a plain insertion is allowed only with no live lease); `d)` the stored-home fallback goes through the same function.
-*Acceptance:* `tests/video-big-exit-keeps-player.test.cjs` — enter then leave never sets `destroyed` when `moveBefore`
-exists; without it, `watchFailed` fires once and nothing is destroyed.
 
 **AUD-02 — the card is promoted to the top layer before it is moved.** [VERIFIED IN CODE for the order; consequence NEEDS
 MEASUREMENT] HIGH. `setQueueBig` calls `setQueueTopLayer(true)` (which `showPopover()`s) and only then `queueBigAdopt()`;
@@ -78,6 +78,19 @@ top layer on (the way out keeps: top layer off, then return); `b)` `queueBigNorm
 `c)` after adopting, assert `card.parentNode === host`, and if `showPopover` exists and `:popover-open` is false, fail once.
 *Acceptance:* `tests/video-big-top-layer-order.test.cjs` — after `setQueueBig(true)` the card is in the host **and**
 `:popover-open`, on both the atomic and the fallback path.
+**[done 2026-12-07]** `setQueueBig` now ADOPTS THEN PROMOTES (`queueBigAdopt()` -> `setQueueTopLayer(true)`), and on the way
+out RETURNS THEN DROPS the layer. `queueBigNormalize` asks `card.matches(':popover-open')` (`opened`) instead of trusting
+`popover="manual"` (`asked`), and restores an enlarged, adopted card whose popover a move closed. After promoting, if
+`showPopover` exists and `:popover-open` is false, `watchFailed('big card is in the host but not in the top layer')` fires
+once. A failed adoption no longer wears `data-enlarged` (AUD-04 owns the user-facing refusal and return value).
+Tests: `video-big-top-layer-order` 4 checks (both paths in the host AND open, the move positionally before the promotion,
+the normalizer repair, the exit order). Red-first: the old order re-inserted -> "AUD-02 (moveBefore missing): the move must
+come FIRST and the promotion second; log=show@navigator-toolbox > insertBefore > show@zentral-video-big-host"; the normalizer
+repair disabled -> "normalize repaired something / false !== true". Neighbour changed: `big-view-paths` measured
+`setQueueBig` through a fixed 3 600-character slice, which the split outgrew -- it is now bounded by the next top-level
+function (measurement fixed, rule untouched: "the panel is closed when the card enlarges" still passes).
+*Unproven:* whether `moveBefore` alone closes a showing popover on this Gecko -- **[WAITING FOR TEST RESULT]** the
+"top layer truth" row of the live paste (`topLayer=… parent=… visibility=…`).
 
 **AUD-04 — pressing Big can "succeed" while nothing happened.** [VERIFIED IN CODE] MEDIUM. `catch (_) {}` around
 `queueBigAdopt()` discards its answer, so a failed adoption still closes the playlist and returns `true`. *Needs:* AUD-13.

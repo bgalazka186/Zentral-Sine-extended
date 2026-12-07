@@ -171,8 +171,37 @@ function world({ popover = true } = {}) {
   };
   if (!popover) { delete card.showPopover; delete card.hidePopover; }
   const warnings = [];
+  // AUD-02: setQueueBig now moves BEFORE it promotes, so this context needs the host functions the move calls. The
+  // fixture is `world()`'s minimal one: a host next to the card's parent, found by id -- what this file asserts is the
+  // ORDER of the two operations, not where the card ends up (that is `video-big-exit-keeps-player`'s job).
+  const root = { id: "html", children: [], parentNode: null };
+  const inner = {
+    id: "sidebar-inner", children: [card], parentNode: root, isConnected: true,
+    moveBefore(child) { host.children = host.children.filter((c) => c !== child); inner.children.push(child); child.parentNode = inner; return child; },
+    insertBefore(child) { return inner.moveBefore(child); },
+  };
+  root.children.push(inner);
+  card.parentNode = inner;
+  const host = {
+    id: "zentral-video-big-host", children: [], parentNode: root, isConnected: true,
+    moveBefore(child, before) {
+      inner.children = inner.children.filter((c) => c !== child);
+      host.children.push(child); child.parentNode = host; return child;
+    },
+    insertBefore(child) { inner.children = inner.children.filter((c) => c !== child); host.children.push(child); child.parentNode = host; return child; },
+    appendChild(child) { return host.insertBefore(child); },
+    contains(node) { return node === host; },
+  };
+  root.children.push(host);
   const scope = {
     watchCard: card,
+    watchCardHome: null,
+    watchLease: null,
+    box: { parentNode: inner },
+    document: { documentElement: root, body: null, getElementById: (id) => (id === "zentral-video-big-host" ? host : null), createElement: () => host },
+    queueBigHost: () => host,
+    watchFailed: (m) => warnings.push(m),
+    preserveAcrossMoves: () => true,
     disposed: false,
     console: { warn: (...a) => warnings.push(a.join(" ")), log() {} },
     t: (s) => s,
@@ -186,8 +215,8 @@ function world({ popover = true } = {}) {
     setTimeout, clearTimeout, JSON, Math, String, Number, Object,
   };
   const api = vm.runInNewContext(
-    helpers + "\n" + setBig + "\n({ setQueueBig, queueTopLayer, setQueueTopLayer })", scope);
-  return { api, card, warnings };
+    helpers + "\n" + setBig + "\n({ setQueueBig, queueTopLayer, setQueueTopLayer, queueBigAdopt, queueBigReturn })", scope);
+  return { api, card, warnings, host, inner };
 }
 
 test("16.11 (owner: 'big video embeded is only visible when zen sidebar is visible'): the enlarged card leaves the sidebar's subtree and comes back", () => {

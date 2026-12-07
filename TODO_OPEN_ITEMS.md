@@ -155,8 +155,10 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   `tests/video-big-exit-keeps-player.test.cjs`; live row "the player survives ⛶ and ⇤" in the console paste.
   *[WAITING FOR TEST RESULT]* on Gecko. Original finding: leaving Big re-inserted the card with `insertBefore`, destroying the playing `<browser>`; entering Big
   is atomic. One `moveCardKeepingPlayer` for both directions, and no destructive fallback while a lease is live.
-- **AUD-02** [BUG, ME] The card is promoted to the top layer before it is moved, so the move closes the popover and
-  `queueBigNormalize` only checks the attribute. Adopt first, then top layer, and ask `:popover-open`.
+- **[done 2026-12-07] AUD-02** [BUG, ME] Adopt first, then top layer (and return, then drop the layer on the way out);
+  `queueBigNormalize` asks `:popover-open` and restores a popover closed by a move; a card in the host but not in the top
+  layer is reported once. 4 checks in `video-big-top-layer-order.test.cjs`. *[WAITING FOR TEST RESULT]* on Gecko (the
+  "top layer truth" row of the live paste).
 - **AUD-04** [BUG, ME] `queueBigAdopt()`'s result is discarded, so a failed Big press closes the playlist and returns `true`.
 - **AUD-03** [BUG, ME] Two surfaces and no owner: one `surfaceOwner` variable and one `setSurfaceOwner()` that is the only
   writer of the stop/attribute/enlarge calls; `playWatch` hands over instead of stopping the clone.
