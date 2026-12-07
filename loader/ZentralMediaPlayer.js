@@ -117,6 +117,7 @@
     'https://www.youtube-nocookie.com/embed/': {
       autoplay: /^1$/, controls: /^[01]$/, modestbranding: /^[01]$/, rel: /^[01]$/,
       disablekb: /^[01]$/, playsinline: /^[01]$/, iv_load_policy: /^[13]$/, start: /^\d{1,7}$/,
+      cc_load_policy: /^1$/, hl: /^[a-z]{2}(?:-[A-Z]{2})?$/,
     },
     'https://player.twitch.tv/': {
       autoplay: /^true$/, parent: /^player\.twitch\.tv$/, channel: /^[\w-]{1,25}$/,

@@ -61,6 +61,9 @@ divergence are refused; provider detection is best-effort. Copying never changes
 An optional, default-off Video setting sends a system notification containing the new item title when a hidden or
 minimized queue changes items. The platform receives a stable alert name to replace the previous notification; actual
 replacement depends on the platform notification service.
+YouTube queue captions are off by default. Video settings can request captions or request them in Zentral’s language
+(English or Polish); the selection applies the next time the player opens. Caption availability and actual language
+depend on YouTube. Twitch playback is unchanged.
 
 Use **▶ Play YouTube group** on the external Tab Groups YouTube section header, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
 

@@ -1462,6 +1462,7 @@
     "zen.workspace.zentral.video_preview.queue_autoplay_next",
     "zen.workspace.zentral.video_preview.queue_copy_short_link",
     "zen.workspace.zentral.video_preview.queue_notify_hidden",
+    "zen.workspace.zentral.video_preview.queue_captions",
     "zen.workspace.zentral.video_preview.queue_remember",
     "zen.workspace.zentral.video_preview.queue_include_pinned",
     "zen.workspace.zentral.video_preview.queue_send_shortcut",

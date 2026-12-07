@@ -1,0 +1,33 @@
+'use strict';
+// VQ-12.5: fake-only security and URL construction; providers and Gecko are not exercised.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {functionBlock} = require('./helpers/source-blocks.cjs');
+const player = fs.readFileSync('loader/ZentralMediaPlayer.js','utf8');
+const video = fs.readFileSync('additional/video/ZentralVideoPreview.uc.js','utf8');
+const lift = (src, name) => functionBlock(src, name).text;
+const table = player.slice(player.indexOf('const PLAYER_KEYS = {'), player.indexOf('function playerURLAllowed('));
+const allow = vm.runInNewContext(`(() => { ${table} ${lift(player,'playerURLAllowed')} return playerURLAllowed; })()`);
+const base = 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1';
+assert.equal(allow(base+'&cc_load_policy=1&hl=pl'), true, 'permitted caption keys');
+assert.equal(allow(base+'&hl=en-US'), true, 'optional region accepted');
+for (const key of ['origin','enablejsapi','mute','cc_lang_pref','foo','referrer']) assert.equal(allow(base+'&'+key+'=1'), false, 'other keys stay rejected');
+for (const extra of ['cc_load_policy=0','cc_load_policy=1&cc_load_policy=1','hl=english','hl=pl%26evil%3D1','cc_lang_pref=pl','unknown=1'])
+  assert.equal(allow(base+'&'+extra), false, 'reject disallowed key/value: '+extra);
+assert.equal(allow('https://player.twitch.tv/?channel=one&parent=player.twitch.tv&autoplay=true&hl=pl'), false, 'Twitch key set unchanged');
+let pref = 'off', central = 'auto', browser = 'pl-PL';
+const scope = {URL, Services:{prefs:{getStringPref: (name, fallback) => name.endsWith('queue_captions') ? pref : central},locale:{get appLocaleAsBCP47(){return browser}}}, isYouTubePlayerMode: id => ['videoseries','live_stream'].includes(id)};
+const api = vm.runInNewContext(`(() => { ${lift(video,'queueCaptionOptions')} ${lift(video,'cleanPlayerSrc')} return {opts:queueCaptionOptions, src:cleanPlayerSrc}; })()`, scope);
+const build = () => api.src(base,false,api.opts());
+assert.doesNotMatch(build(), /cc_load_policy|[?&]hl=/, 'default off');
+pref='on'; assert.match(build(), /cc_load_policy=1/); assert.doesNotMatch(build(), /[?&]hl=/);
+pref='follow'; assert.match(build(), /cc_load_policy=1&hl=pl/); assert.equal(allow(build()),true);
+central='en'; assert.match(build(), /hl=en/); central='de'; assert.match(build(), /hl=pl/, 'unsupported central follows installed browser language');
+central='auto'; browser='fr-FR'; assert.match(build(), /hl=en/, 'unknown language falls back to English');
+pref='junk'; assert.doesNotMatch(build(), /cc_load_policy/, 'invalid preference fails closed');
+pref='follow'; const twitch='https://player.twitch.tv/?channel=one&parent=player.twitch.tv&autoplay=true';
+assert.equal(api.src(twitch,false,api.opts()), twitch, 'Twitch URL unchanged');
+assert.doesNotMatch(api.src(base,false,{enabled:true,language:'pl&mute=1'}), /hl=/, 'language cannot inject query keys');
+assert.match(lift(video,'openWatch'), /cleanPlayerSrc\(entry\.src, !!watchYouTubeControls, queueCaptionOptions\(\)\)/, 'queue open uses setting');
+console.log('VQ-12.5 fake-only captions allow-list and source passed');

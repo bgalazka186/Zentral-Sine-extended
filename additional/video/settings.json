@@ -2622,6 +2622,17 @@
       "defaultValue": false
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_captions",
+      "label": "YouTube queue captions",
+      "type": "dropdown",
+      "defaultValue": "off",
+      "options": [
+        {"label": "Off", "value": "off"},
+        {"label": "On", "value": "on"},
+        {"label": "Follow Zentral language", "value": "follow"}
+      ]
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.queue_remember",
       "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
       "type": "checkbox",
@@ -3125,6 +3136,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_notify_hidden": {
+      "category": "video-playback",
+      "section": "Playback & captions",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_captions": {
       "category": "video-playback",
       "section": "Playback & captions",
       "owner": "video"

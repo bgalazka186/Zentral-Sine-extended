@@ -1923,6 +1923,11 @@ installs must keep working when the other mod is absent; every feature has a pre
   exact-key allow-list with `cc_load_policy` (value 1) and `hl` (two-letter code, optional region) and nothing else; the
   clean surface otherwise hides the caption button. English and Polish first. Allow-list test must reject every other
   key.
+  **[done 2026-12-02; proven by fake only]** Default-off queue setting applies on the next YouTube player open;
+  follow mode resolves Zentral's English/Polish language and browser fallback. The managed player allows only the two
+  specified extra keys and validates values; Twitch and other keys are unchanged. Provider caption availability and
+  actual language behavior remain unproven: owner may try all three modes on a captioned VOD in Zen and report whether
+  captions appear and which language is selected, without sharing the title or URL.
 - **VQ-12.6** [ME] Volume: wheel over the card and a volume icon, remembered per queue and re-applied per item (builds on
   VQ-1.29). A mute icon already exists; the volume level shows only while changing.
 - **VQ-12.7** [ME] Follow group: a toggle on a running group queue. New tabs that join that group are appended with

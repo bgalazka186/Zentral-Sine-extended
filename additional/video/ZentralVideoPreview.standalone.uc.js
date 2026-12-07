@@ -8295,6 +8295,7 @@ __zentralShim.register = function (def) {
     'https://www.youtube-nocookie.com/embed/': {
       autoplay: /^1$/, controls: /^[01]$/, modestbranding: /^[01]$/, rel: /^[01]$/,
       disablekb: /^[01]$/, playsinline: /^[01]$/, iv_load_policy: /^[13]$/, start: /^\d{1,7}$/,
+      cc_load_policy: /^1$/, hl: /^[a-z]{2}(?:-[A-Z]{2})?$/,
     },
     'https://player.twitch.tv/': {
       autoplay: /^true$/, parent: /^player\.twitch\.tv$/, channel: /^[\w-]{1,25}$/,
@@ -16941,7 +16942,7 @@ __zentralShim.register = function (def) {
           // `null` means "this is not a player URL I may rebuild" (VQ-1.1: a player mode, or a host this
           // builder does not own). Fall back to the entry's own src, which the allow-list then judges —
           // never to a half-built URL, and never to silence.
-          const src = cleanPlayerSrc(entry.src, !!watchYouTubeControls) || entry.src;
+          const src = cleanPlayerSrc(entry.src, !!watchYouTubeControls, queueCaptionOptions()) || entry.src;
           // One surface: never leave a clone attached behind the queue's embed -- EXCEPT in
           // audio only, where the queue's picture is not drawn at all. There, tearing the
           // clone down left the owner with no picture anywhere ("the clone player disappears
@@ -17053,7 +17054,22 @@ __zentralShim.register = function (def) {
         // SAME URL, which `ZentralMediaPlayer.open()` turns into an atomic move with no reload.
         // So the one parameter that decides the surface has to be written here, and it is the
         // only thing that differs between the two URLs.
-        function cleanPlayerSrc(src, providerUI) {
+        // VQ-12.5: follow the same en/pl selection as Zentral settings. Unsupported and
+        // malformed values fail closed, and no inherited URL parameters are propagated.
+        function queueCaptionOptions() {
+          let mode = 'off', central = 'auto', browser = '';
+          try { mode = Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_captions', 'off'); } catch (_) {}
+          if (mode !== 'on' && mode !== 'follow') return { enabled: false, language: '' };
+          if (mode === 'on') return { enabled: true, language: '' };
+          try { central = Services.prefs.getStringPref('zen.workspace.zentral.language', 'auto'); } catch (_) {}
+          try { browser = Services.locale.appLocaleAsBCP47 || ''; } catch (_) {}
+          const usable = value => {
+            const code = String(value || '').trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+            return code === 'en' || code === 'pl' ? code : '';
+          };
+          return { enabled: true, language: usable(central) || usable(browser) || 'en' };
+        }
+        function cleanPlayerSrc(src, providerUI, captions = null) {
           let url; try { url = new URL(src); } catch (_) { return src; }
           if (url.hostname !== 'www.youtube-nocookie.com') return src;
           const id = /^\/embed\/([\w-]{11})$/.exec(url.pathname)?.[1];
@@ -17062,8 +17078,8 @@ __zentralShim.register = function (def) {
           // normal video instead and the caller falls back to the entry's own URL.
           if (!id || isYouTubePlayerMode(id)) return null;
           // Rebuilt from scratch, never edited in place. The managed player's allow-list is an
-          // exact key set, so ANY inherited provider parameter (`cc_load_policy`, `mute`, …)
-          // fails the whole URL with "Invalid player URL" — which is how the queue broke
+          // exact key set, so inherited provider parameters (for example `mute`) can fail the
+          // whole URL with "Invalid player URL" — which is how the queue broke
           // every embed once. Only the flags this card controls are ever sent. Resume adds
           // `start=` at load time (ZentralMediaPlayer.resumeURL), not here.
           // `controls=1` keeps the provider's buttons, so `disablekb` is not sent with it: the
@@ -17071,7 +17087,9 @@ __zentralShim.register = function (def) {
           const controls = providerUI === true ? '1' : '0';
           return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1' +
             '&controls=' + controls + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3' +
-            (providerUI === true ? '' : '&disablekb=1');
+            (providerUI === true ? '' : '&disablekb=1') +
+            (captions?.enabled === true ? '&cc_load_policy=1' +
+              (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(captions.language || '') ? '&hl=' + captions.language : '') : '');
         }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
