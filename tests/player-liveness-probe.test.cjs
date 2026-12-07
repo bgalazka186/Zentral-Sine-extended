@@ -1,0 +1,25 @@
+'use strict';
+// AUD-11: verify the read-only console probe's field reporting with fakes.
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
+const root = process.env.AUD11_ROOT || path.join(__dirname, '..');
+const src = fs.readFileSync(path.join(root, 'tests/console/player-liveness-probe.js'), 'utf8');
+let calls = [], global = { id: 7 }, context = { currentWindowGlobal: global, isClosed: false }, loader = { id: 9 };
+const browser = { browsingContext: context, contentDocument: null, isRemoteBrowser: true, frameLoader: loader, isConnected: true };
+const scope = { window: { ZentralMediaPlayer: { current: { owner: 'queue', browser } } }, console: { log: (...x) => calls.push(x) } };
+const result = vm.runInNewContext(src, scope);
+assert.match(result, /AUD-11/);
+assert.equal(calls.length, 1);
+const report = calls[0][1];
+assert.equal(report.browsingContext, context);
+assert.equal(report.hasCurrentWindowGlobal, true);
+assert.equal(report.currentWindowGlobal, global);
+assert.equal(report.contentDocument, null);
+assert.equal(report.isRemoteBrowser, true);
+assert.equal(report.frameLoader, loader);
+assert.equal(report.connected, true);
+assert.equal(report.owner, 'queue');
+assert.equal(Object.keys(report).includes('src'), false, 'no URL in report');
+scope.window.ZentralMediaPlayer.current = null;
+assert.match(vm.runInNewContext(src, scope), /no live queue lease/i);
+assert.equal(calls.length, 1, 'no bogus report without a queue');
+console.log('AUD-11: liveness probe fields and missing-lease behavior passed (fake only)');

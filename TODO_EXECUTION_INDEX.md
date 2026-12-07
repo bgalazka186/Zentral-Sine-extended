@@ -284,6 +284,15 @@ lets AUD-01…04 survive. *Needs:* AGENTS rule B5. *Split:* `a)` the rule and it
 catches **only** in that list with `watchFailed('<function>: <step>', error)`; `c)` the counting test. Do not touch the other
 ~150 in this item.
 
+**AUD-11 [WAITING FOR TEST RESULT] — read-only browser-facts probe added; implementation unchanged.** With a queue video
+playing, paste `tests/console/player-liveness-probe.js` in the Browser Console and share the six field values and whether
+playback is advancing (omit private page details). The standalone probe is intentionally separate from the existing live
+suite because that suite can start/close a queue and this observation must not disturb an existing player. Its shape and
+missing-lease behavior are proven by fake only; `/tmp` falsifying the `currentWindowGlobal` presence field fails its
+assertion. Until the paste, no Gecko property claim is verified and no liveness fallback has been changed. The proposed
+clock-based recovery also needs its own safety and neighboring queue tests; `player-dead-document` and `managed-player`
+continue to pass under the unchanged rules.
+
 **AUD-11 — `hasLiveDocument` contains checks that cannot work on Gecko.** [VERIFIED IN CODE] LOW–MEDIUM. `__zvpLoaded` is
 never set by anything, `'isDestroyed' in browser` is not a Gecko property, and the `contentDocument === null` fallback would
 call every remote player dead on a build without `currentWindowGlobal` (and `open()` would rebuild on every call). *Needs:*
