@@ -1656,6 +1656,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   remove with undo, repeat, failed-item skip. Keep it opening no tab, writing no pref, stopping after 90 s.
 - **VQ-8.4** [ME] `README.md` of `additional/video`: update the "Watch queue" section for all of the above. Keep the
   one-slot and one-clock statements.
+  [halted] The ordered comprehensive update follows the bug rows, several of which remain halted or need live evidence.
+  Existing README additions describe shipped subsets only; revisit after those rows resolve rather than documenting
+  unverified behavior as complete. The one-slot and one-clock statements remain in place.
 
 ### Phase 9. Native YouTube playlists (risky, last, behind a pref)
 

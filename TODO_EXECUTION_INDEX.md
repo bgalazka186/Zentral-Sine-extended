@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-8.4 comprehensive Watch queue documentation:** scheduled after the Tier 1/2 bug rows; several are still
+  halted or awaiting live evidence. Existing README updates describe shipped subsets only. Do not mark the comprehensive
+  section complete or describe blocked behavior as established; revisit after those rows resolve.
 - **VQ-11.2 timestamp notes:** Video's existing save action dispatches a playlist-specific event; it exposes neither
   a chosen-note menu nor a verified insert-line contract. The required Notes writer/reader and note-selection behavior
   cannot be inspected under the Notes monolith restriction. Resume with an allowed public contract or revised scope;
