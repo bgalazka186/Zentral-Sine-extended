@@ -576,6 +576,12 @@ parser test runs shipped Video functions in a fake and a fake Notes contract; ch
 fails the named parser assertion. Runner, report, preamble, sensor and clipboard tests are neighbors. **[WAITING FOR TEST
 RESULT]** A future Zen report may SKIP unavailable seams; it cannot establish Notes behavior without them.
 
+**[done 2026-12-02] VQ-10.16 — fake-only verdict engine.** Explicit configured thresholds and `api.verdict` compare
+finite measurements with strict boundaries; timer verdicts require verified queue ownership. The report lists the five
+highest-severity problems and a full bounded problems table. `video-stress-verdict` covers every threshold, invalid data,
+rank and timer attribution; changing the idle CPU limit in `/tmp` fails its boundary assertion. Parser, report, runner and
+sensor tests are neighbors. Future scenarios must supply the measured values; no live Zen verdict has been established.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -660,7 +666,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 82 of 139 done, 57 open — 60 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 83 of 139 done, 56 open — 59 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

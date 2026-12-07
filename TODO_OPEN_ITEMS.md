@@ -1800,6 +1800,10 @@ Rules for the whole phase:
   above 12 s), time to first media above 15 s, a needed manual click, any Zentral script error, any leftover browser
   node or lease. Each breach becomes `PROBLEM [high|medium|low] <name>: <value> vs <limit>`; "TOP PROBLEMS" lists the
   worst 5 with the scenario that produced each.
+  [done 2026-12-02] Thresholds and `api.verdict` compare explicit finite measurements, record ranked problems, and list
+  the top five plus the complete bounded problems table. Fake tests cover every boundary and missing/unattributed data;
+  timer verdicts require explicitly verified queue ownership. The later scenarios must supply their measurements;
+  existing window-wide timer counts are not queue evidence. No live Zen thresholds have been evaluated.
 - **VQ-10.17** [ME] Repeatability: print the seed and the thresholds in the report. A run that was aborted or hit the
   hard stop is labelled "INCOMPLETE" in the first line of the report, with the list of scenarios that did not run.
 - **VQ-10.18** [ME] Tests for the snippet itself in `tests/video-stress-snippet.test.cjs`, run in a fake chrome environment

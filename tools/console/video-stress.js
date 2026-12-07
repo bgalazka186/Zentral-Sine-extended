@@ -168,11 +168,28 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const INTERACTION_COUNTDOWN_MS = 1000;
   const INTERACTION_WINDOW_MS = 25000;
   const INTERACTION_POLL_MS = 500;
+  // Threshold units are explicit; raw window-wide timer counts cannot be used
+  // until a scenario has established queue ownership.
+  const THRESHOLDS = Object.freeze({
+    'idle-cpu-percent': { limit: 0.5, severity: 5 },
+    'idle-attribute-mutations': { limit: 0, severity: 5 },
+    'playing-intervals': { limit: 1, severity: 5, queueTimers: true },
+    'idle-intervals': { limit: 0, severity: 5, queueTimers: true },
+    'closed-queue-timers': { limit: 0, severity: 5, queueTimers: true },
+    'rss-growth-mb-per-cycle': { limit: 2, severity: 5 },
+    'advance-seconds': { limit: 8, severity: 5 },
+    'hidden-advance-seconds': { limit: 12, severity: 5 },
+    'first-media-seconds': { limit: 15, severity: 5 },
+    'manual-clicks': { limit: 0, severity: 9 },
+    'zentral-script-errors': { limit: 0, severity: 9 },
+    'leftover-browser-count': { limit: 0, severity: 9 },
+    'leftover-lease-count': { limit: 0, severity: 9 },
+  });
   if (window.__zentralStressRunning) { __pasteLog.restore(); return '[stress] already running'; }
   const pasteLog = __pasteLog;
   window.__zentralStressRunning = true;
   window.__zentralStressAbort = false;
-  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [], consoleProblems = [];
+  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [], consoleProblems = [], verdictProblems = [];
   // Callers supply fixed scenario labels and reason codes, never provider data.
   const code = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/i.test(value) ? value : 'unknown';
   const metadata = () => {
@@ -193,7 +210,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     const info = metadata();
     const counts = { pass: 0, fail: 0, skip: 0 };
     for (const row of rows) counts[row.state.toLowerCase()]++;
-    const problems = [...rows.filter(r => r.state === 'FAIL'), ...consoleProblems].sort((a, b) => b.severity - a.severity);
+    const problems = [...rows.filter(r => r.state === 'FAIL'), ...consoleProblems, ...verdictProblems].sort((a, b) => b.severity - a.severity);
     const summary = 'STRESS RESULT: ' + counts.pass + ' pass, ' + counts.fail + ' fail, ' + counts.skip + ' skip, ' + problems.length + ' problems';
     const json = 'ZSTRESS_JSON ' + JSON.stringify({ ...counts, problems: problems.length, mode: MODE, durationMs: Date.now() - started });
     const header = [
@@ -201,9 +218,15 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       'Zentral: ' + info.zentral + ' | video BUILD: ' + info.build + ' | Zen: ' + info.zen + ' | OS: ' + info.os,
       'windows: ' + info.windows + ' | date: ' + new Date(started).toISOString() + ' | mode: ' + MODE + ' | duration ms: ' + (Date.now() - started),
     ];
+    const formatProblem = r => {
+      const level = r.severity >= 7 ? 'high' : r.severity >= 4 ? 'medium' : 'low';
+      const detail = Number.isFinite(r.value) && Number.isFinite(r.limit) ? r.value + ' vs ' + r.limit : r.reason;
+      return 'PROBLEM [' + level + '] ' + r.name + ': ' + detail + ' scenario ' + (r.scenario || r.name);
+    };
     const sections = [
-      ['TOP PROBLEMS', problems.map(r => 'severity ' + r.severity + ' ' + r.name + ' ' + r.reason)],
+      ['TOP PROBLEMS', problems.slice(0, 5).map(formatProblem)],
       ['SCENARIOS', rows.map(r => r.state + ' ' + r.name + ' ' + r.ms + 'ms ' + r.reason)],
+      ['PROBLEMS', problems.map(formatProblem)],
       ['MEASUREMENTS', measurements], ['INTERACTIONS', interactions],
     ];
     // Reserve space for every heading, the marker and the two final lines.
@@ -239,6 +262,14 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const api = {
     activeTab: () => selectedPlayingTab,
     active: () => !stopReason,
+    verdict(scenario, metric, value, options = {}) {
+      if (stopReason || !Object.prototype.hasOwnProperty.call(THRESHOLDS, metric) || !Number.isFinite(value) || value < 0) return 'skip';
+      const rule = THRESHOLDS[metric];
+      if (rule.queueTimers && options.queueTimersVerified !== true) return 'skip';
+      if (value <= rule.limit) return 'pass';
+      verdictProblems.push({ name: metric, scenario: code(scenario), value, limit: rule.limit, severity: rule.severity });
+      return 'problem';
+    },
     measurement(name, value) { if (stopReason) throw new Error('stress run stopped'); if (Number.isFinite(value)) measurements.push(code(name) + ' ' + value); },
     interaction(reason) { if (stopReason) throw new Error('stress run stopped'); interactions.push(code(reason)); },
     cleanup(fn) {
@@ -441,7 +472,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
           if (warning && typeof entry.message === 'string' && entry.message.includes('[Zentral video]')) videoWarnings++;
           if (!warning && !info && inTree(entry.sourceName)) {
             scriptErrors++;
-            consoleProblems.push({ name: 'zentral-script-error', reason: 'script-error', severity: 9 });
+            consoleProblems.push({ name: 'zentral-script-error', scenario: 'console', value: 1, limit: 0, severity: 9 });
           }
         } catch (_) { /* Other console messages are not nsIScriptError. */ }
       } };

@@ -24,7 +24,7 @@ const code = src.slice(src.indexOf('(async () => {')).replace('const scenarios =
   await vm.runInNewContext(code, context);
   assert.equal(removed, 1, 'console listener unregisters at cleanup'); assert.equal(rejectionRemoved, 1, 'window event listener unregisters');
   const report = copies[0]; assert.match(report, /zentral-script-errors 1/); assert.match(report, /zentral-video-warnings 1/); assert.match(report, /window-unhandled-rejections 1/);
-  assert.match(report, /severity 9 .*zentral-script-error/); assert.match(report, /1 problems/); assert.match(report, /console-rejection-coverage-window-only/); assert.match(report, /console-script-coverage-full-root-only/);
+  assert.match(report, /PROBLEM \[high\] zentral-script-error: 1 vs 0 scenario console/); assert.match(report, /1 problems/); assert.match(report, /console-rejection-coverage-window-only/); assert.match(report, /console-script-coverage-full-root-only/);
   assert.doesNotMatch(report, /secret canary|outside canary|private|file:\/\//, 'report contains no message or path');
   console.log('VQ-10.5: partial console classification and cleanup passed (fake only)');
 })().catch(e => { console.error(e); process.exitCode = 1; });
