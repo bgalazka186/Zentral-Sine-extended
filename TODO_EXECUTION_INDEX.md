@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-1.19 provider health:** a passive five-second Twitch probe is ready; the owner must supply the observation before
+  a provider-health policy or refusal cause is inferred. It records only fixed codes and clock advancement, and does not
+  start/close a queue. A no-media result alone does not prove a parent mismatch.
 - **VQ-8.1 zoom persistence:** a read-only phased probe is ready, but the owner must operate a disposable queue and
   fresh same-origin/container tab. Closing the queue may clear its remembered copy; the probe does not close, open or
   change anything itself. Fake tests prove phase/privacy guards, not whether Gecko persists zoom.
@@ -771,7 +774,7 @@ on it.
 | what | why it is waiting |
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
-| **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | does a Twitch link play in the embed at all |
+| **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | paste `tests/console/video-twitch-health-probe.js` while a known live stream is already in the queue; share only its copied report and picture/audio observation |
 | **[WAITING FOR TEST RESULT] VQ-3.4 / VQ-3.5 blocked autoplay** | only if blocked autoplay still happens after the existing chain |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |

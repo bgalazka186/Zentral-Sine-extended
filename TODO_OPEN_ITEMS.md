@@ -671,6 +671,10 @@ VQ task below and before any restructure work.
   the embedding site. Add a provider health flag per session: the first Twitch open that never reports media sets
   `state().providerHealth.twitch = "suspect"`, shows "Twitch refused the embed" with the existing "Open the full site",
   and is listed in the Phase 10 report. Same flag for YouTube. Test with a fake poll that never returns media.
+  [WAITING FOR TEST RESULT] With a known live Twitch stream already playing in the queue, paste
+  `tests/console/video-twitch-health-probe.js` and share its copied five-second report plus whether picture/audio worked;
+  omit the stream name, URL, title and screenshot. The probe never starts or closes the queue. Its privacy/identity guards
+  are fake-only; no Twitch embed, refusal cause or provider-health implementation is claimed from this observation.
 - **VQ-1.20** [ME] Provider error class. The actor `State` query returns a best-effort `providerError` taken from the
   embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
   sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
