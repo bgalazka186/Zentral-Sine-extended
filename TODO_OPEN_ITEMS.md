@@ -1678,6 +1678,10 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-9.3** [OWNER-PASTE] Investigate whether the actor or the embed can report the list index and length. Write the
   Browser Console snippet. If not possible, mark VQ-9.1 and 9.2 "dropped: insecure or not worth it" so that no future AI
   builds them.
+  [halted] No paste exists yet. The current actor `State` reports one media clock but no playlist index/length, and the
+  managed player rejects both `videoseries` and `list`; therefore it cannot currently exercise a native-list queue embed.
+  Resume after establishing an isolated safe test surface and reviewed read-only provider interface. Do not bypass the
+  URL gate or inject provider scripts; missing fields alone do not prove impossibility or justify dropping VQ-9.1/9.2.
 
 ### Phase 10. Live stress test snippet (one paste, report copied to the clipboard)
 

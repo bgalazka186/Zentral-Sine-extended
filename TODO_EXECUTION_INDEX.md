@@ -30,6 +30,11 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-9.3 native playlist probe:** no paste exists yet despite the old waiting label. The actor's current `State`
+  exposes one media element's clock, not a playlist index or length; the managed-player gate refuses `videoseries` and
+  the `list` parameter. A probe cannot test that unsupported queue embed without bypassing the gate or replacing a queue.
+  Resume with a safe isolated playlist test surface and a reviewed read-only provider interface; do not infer impossibility
+  from the missing fields or drop VQ-9.1/9.2, and do not bypass the URL gate or inject provider scripts.
 - **VQ-11.9 floating mini player:** the owner's explicit §2.1 hold says not to start or design the mini player or
   add a preference. That includes this proposed PiP spike. Do not infer feasibility or drop the row; resume only if the
   owner lifts the hold.
@@ -742,7 +747,7 @@ on it.
 | **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | does a Twitch link play in the embed at all |
 | **[WAITING FOR TEST RESULT] VQ-3.4 / VQ-3.5 blocked autoplay** | only if blocked autoplay still happens after the existing chain |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | whether `ZoomManager` on the embed is stored per site |
-| **[WAITING FOR TEST RESULT] VQ-9.3 list index** | whether the actor can report where YouTube's own list is |
+| **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
 | **[WAITING FOR TEST RESULT] VQ-11.3 snapshot** | paste `tests/console/video-snapshot-probe.js` with a visible queue VOD; inspect locally and share only its copied answer, never the image, URL or title |
 | **[WAITING FOR TEST RESULT] VQ-11.8 media controls** | paste `tests/console/video-media-keys-probe.js` with a queue VOD playing; share the boolean report and hardware/overlay observations without titles or URLs |
