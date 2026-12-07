@@ -120,9 +120,14 @@ test("OW-155: the way back restores the exact place, not just the sidebar", () =
 });
 
 test("OW-155: adopting twice is not a second move", () => {
+  // AUD-04 changed what the ANSWER means: "the card is in the host", not "this call moved it". The rule this test defends
+  // is unchanged and is measured below -- the second call moves nothing and records no home. (It used to return false,
+  // which `setQueueBig` now treats as a failed press and would refuse a window that is already open.)
   const w = world();
   assert.equal(w.api.adopt(), true);
-  assert.equal(w.api.adopt(), false, "already in the host: nothing to do");
+  const callsAfterFirst = w.host.children.length + w.sidebarInner.children.length;
+  assert.equal(w.api.adopt(), true, "the card IS in the host, so the answer is success");
+  assert.equal(w.host.children.length + w.sidebarInner.children.length, callsAfterFirst, "and nothing moved a second time");
   assert.equal(w.card.parentNode, w.host);
 });
 

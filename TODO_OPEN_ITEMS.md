@@ -159,7 +159,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   `queueBigNormalize` asks `:popover-open` and restores a popover closed by a move; a card in the host but not in the top
   layer is reported once. 4 checks in `video-big-top-layer-order.test.cjs`. *[WAITING FOR TEST RESULT]* on Gecko (the
   "top layer truth" row of the live paste).
-- **AUD-04** [BUG, ME] `queueBigAdopt()`'s result is discarded, so a failed Big press closes the playlist and returns `true`.
+- **[done 2026-12-07] AUD-04** [BUG, ME] A failed adoption returns `false`, undoes the attributes, keeps the playlist open
+  and says why once; `queueBigAdopt()` answers "the card is in the host", so a second press is not a failure. 4 checks in
+  `video-big-adopt-failure.test.cjs`.
 - **AUD-03** [BUG, ME] Two surfaces and no owner: one `surfaceOwner` variable and one `setSurfaceOwner()` that is the only
   writer of the stop/attribute/enlarge calls; `playWatch` hands over instead of stopping the clone.
 - **AUD-16** [BUG, ME] The preview's own Big picture never takes the atomic move because its receiver `<browser>` never gets

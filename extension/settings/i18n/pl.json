@@ -1557,6 +1557,7 @@
   "This live stream has ended": "Ta transmisja na żywo się zakończyła",
   "The embed opened a different page; the original keeps playing": "Osadzony odtwarzacz otworzył inną stronę; oryginał gra dalej",
   "The big view needs an atomic move, which this build does not have; the player stayed put": "Widok duży wymaga przeniesienia atomowego, którego ta wersja nie ma; odtwarzacz został na miejscu",
+  "The big view could not open: the player stayed in the sidebar": "Nie udało się otworzyć widoku dużego: odtwarzacz został na pasku bocznym",
   "The embed did not answer; the original keeps playing": "Osadzony odtwarzacz nie odpowiedział; oryginał gra dalej",
   "The embed opened a different page": "Osadzony odtwarzacz otworzył inną stronę"
 }

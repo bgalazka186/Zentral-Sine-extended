@@ -98,6 +98,16 @@ function (measurement fixed, rule untouched: "the panel is closed when the card 
 one notice, returns `false`; `b)` delete the unreachable `card.moveBefore && card.parentNode === host` branch in
 `queueBigAdopt`. *Acceptance:* `tests/video-big-adopt-failure.test.cjs` — `setQueueBig(true)` returns false, the playlist is
 still open, the attributes are unchanged, one notice.
+**[done 2026-12-07]** A failed adoption now undoes `data-enlarged`/`data-big-moved`, drops the layer and fullscreen, reports
+`watchFailed('big view could not take the card out of the sidebar')`, shows one notice, refreshes the controls and RETURNS
+`false` -- before the geometry and before `playQueue.close()`. `queueBigAdopt()`'s answer was also given an honest meaning:
+"the card is in the host", not "this call moved it" (it used to return `false` when the card was already there, which the new
+`return false` would have turned into a refusal of a window that was already open). The dead `card.moveBefore && card.parentNode
+=== host` branch is gone (verified by the test, not only by reading). Tests: `video-big-adopt-failure` 4 checks. Red-first:
+removing the refusal -> "the press must answer false when the card could not be adopted / true !== false"; restoring the old
+`return false` on an adopted card -> "the second press is a no-op that still succeeds". Neighbour: `video-big-adopt-popover`'s
+"adopting twice is not a second move" now measures the rule (nothing moved, no second home recorded) instead of the old
+false answer. *Unproven:* nothing needing Gecko -- the defect and the fix are pure control flow.
 
 **AUD-03 — two surfaces, no owner.** [PART VERIFIED, rest NEEDS MEASUREMENT] HIGH. Which surface plays is decided in three
 functions by three flags (`data-superseded`, `data-enlarged-via-preview`, `queueBigViaPreview`), and `playWatch` stops the

@@ -14994,9 +14994,13 @@ __zentralShim.register = function (def) {
           //
           // The only question is therefore the PARENT. If Big is on, the card leaves the sidebar's subtree, popover or
           // not; the top layer is a second, independent reason for it to be above everything else.
-          if (card.parentNode.id === 'zentral-video-big-host') return false;
+          // AUD-04: the answer means "THE CARD IS IN THE HOST", not "this call moved it". A card that is already there is
+          // a success -- otherwise a second press reported a failure it did not have, and `setQueueBig` (which now stops
+          // on false) would have refused a window that was already open.
+          if (card.parentNode.id === 'zentral-video-big-host') return true;
           const host = queueBigHost();
-          if (!host || host.contains?.(card)) return false;
+          if (!host) return false;
+          if (host.contains?.(card)) return true;
           watchCardHome = { parent: card.parentNode, next: card.nextSibling || null };
           // OW-158: ATOMIC FIRST, and AUD-01 makes it atomic ONLY. `moveBefore()` keeps every stateful descendant alive --
           // which is the whole point, because the stage holds a remote <browser> whose browsing context an ordinary
@@ -15179,8 +15183,19 @@ __zentralShim.register = function (def) {
               const rendered = (() => { try { return !card.showPopover || card.matches(':popover-open'); } catch (_) { return true; } })();
               if (!rendered) watchFailed('big card is in the host but not in the top layer');
             } else {
-              // AUD-04 owns the user-facing refusal; this is the pair of facts the refusal needs.
+              // AUD-04: A FAILED ADOPTION IS A FAILED PRESS. The answer used to be thrown away, so the function carried on
+              // -- it opened the geometry of a window that does not exist, closed the playlist panel, and returned
+              // `true` while the final normalizer removed `data-enlarged`. The owner's experience was a button that
+              // does nothing plus a panel that had been closed for nothing. Undo, say so once, and stop BEFORE the
+              // geometry and before the panel.
               card.removeAttribute('data-enlarged');
+              card.removeAttribute('data-big-moved');
+              try { setQueueTopLayer(false); } catch (_) {}
+              try { queueExitFullscreen(); } catch (_) {}
+              watchFailed('big view could not take the card out of the sidebar');
+              try { notifyQueue(t("The big view could not open: the player stayed in the sidebar")); } catch (_) {}
+              try { watchControls(); } catch (_) {}
+              return false;
             }
           } else {
             try { queueBigReturn(); } catch (error) { watchFailed('big view could not return the card', error); }
