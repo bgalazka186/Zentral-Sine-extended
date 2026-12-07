@@ -1875,6 +1875,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   request and the existing queue-level settings learner; a non-1× rate is shown in the header. The A–B loop remains
   open and is not implemented. Owner: in Zen test rate bounds, next-item carry and the non-1× label on a VOD; fake tests
   do not establish provider behavior. Do not share a title or URL.
+  **[done 2026-12-02; proven by fake only]** A–B under More marks start, then end, then clears; the existing poll
+  seeks once per in-flight rewind, wins over end-of-item advance and clears on unload or item change. Live/ad clocks,
+  invalid end points and failed seeks are refused; hidden playing loops reuse a 1-second poll, not another timer.
+  Owner: in Zen mark A and B on a VOD and check repeated rewind and cleanup after changing item, without sharing URLs
+  or titles. Timing and provider seek behavior remain unproven; poll-based precision is approximately one second.
 - **VQ-11.7** [ME] Per-item trim: optional start and end seconds per entry (skip an intro, stop before an outro). Stored
   in the queue and, when saved, as `?t=` plus an `end=` hint in the playlist note line. The end uses the same single
   clock, so it is accurate to about 1 s. Test the parser and the end-of-trim advance.

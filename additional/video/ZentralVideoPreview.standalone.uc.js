@@ -12184,6 +12184,7 @@ __zentralShim.register = function (def) {
         // answer that arrives after it already reflects the write.
         let settingsSettle = null;
         let queueRatePending = null;
+        let queueLoopState = null;
         function queueSettingsReset() {
           queueSettings = { learned: false, volume: null, muted: null, rate: null, seededFrom: null };
           settingsAnswered = new Set();
@@ -15488,6 +15489,59 @@ __zentralShim.register = function (def) {
             });
           return true;
         }
+        // VQ-11.6b: A and B belong to this entry and this lease. The existing clock
+        // performs the rewind; no loop timer or background player is created.
+        function queueLoopMark() {
+          const entry = watchItems[watchIndex], state = queueLoopState;
+          if (state && state.entry === entry && state.b !== null) {
+            queueLoopState = null; watchControls(); return true;
+          }
+          const time = watchState.time;
+          if (!entry || !watchLease || !watchBrowser || !watchMedia || watchState.live || watchState.adShowing ||
+              watchDiverged() || !Number.isFinite(time) || time < 0) return false;
+          if (!state || state.entry !== entry || state.lease !== watchLease) {
+            queueLoopState = { entry, lease: watchLease, a: time, b: null, seeking: false };
+          } else {
+            if (time <= state.a) { notifyQueue(t("Loop end must be after its start")); return false; }
+            state.b = time;
+          }
+          watchControls(); return true;
+        }
+        function queueLoopTick(media) {
+          const state = queueLoopState;
+          if (!state) return false;
+          if (state.entry !== watchItems[watchIndex] || state.lease !== watchLease) { queueLoopState = null; return false; }
+          if (media?.live === true) { queueLoopState = null; return false; }
+          if (!media || media.adShowing === true || state.b === null ||
+              !Number.isFinite(media.currentTime) || media.currentTime < state.b ||
+              (media.paused === true && media.ended !== true)) return false;
+          if (state.seeking) return true;
+          const hit = queueMedia();
+          if (!hit || watchDiverged()) return false;
+          state.seeking = true;
+          const current = () => {
+            const now = queueMedia();
+            return queueLoopState === state && state.lease === watchLease && state.entry === watchItems[watchIndex] &&
+              now?.id === hit.id && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
+          };
+          let request;
+          try { request = actorQuery('Control', { id: hit.id, action: 'loopSeek', value: state.a, end: state.b,
+            pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc }); }
+          catch (_) { state.seeking = false; queueLoopState = null; notifyQueue(t("The player refused that control")); return false; }
+          Promise.resolve(request).then(reply => {
+            if (!current()) return;
+            if (!reply || !Number.isFinite(reply.currentTime)) {
+              queueLoopState = null; notifyQueue(t("The player refused that control")); return;
+            }
+            if (reply.looped === true) watchState.time = reply.currentTime;
+          }).catch(() => {
+            if (current()) { queueLoopState = null; notifyQueue(t("The player refused that control")); }
+          }).finally(() => {
+            state.seeking = false;
+            if (current()) watchControls();
+          });
+          return true;
+        }
         // A control is optimistic: the embed accepts it and the next read reflects it, so the
         // bar moves on the press instead of on the following poll.
         function sendTransport(command) {
@@ -15684,6 +15738,7 @@ __zentralShim.register = function (def) {
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
             queueLearnDuration(watchItems[watchIndex], media, watchDiverged());
+            if (queueLoopTick(media)) return;
             // Provider-side end: advance exactly like the old frame script did, once.
             // `ended` is the actor's rule (flag OR paused at the very end), not the raw
             // element flag: a provider embed ends by pausing and the flag is gone by the
@@ -15784,6 +15839,7 @@ __zentralShim.register = function (def) {
         function pollDelay() {
           if (!watchBrowser || !watchLease) return 0;
           if (document.hidden) {
+            if (queueLoopState && queueLoopState.b !== null && !watchState.paused && !watchState.live && !watchState.adShowing) return 1000;
             const { time, duration, live } = watchState;
             if (!live && Number.isFinite(time) && time >= 0 && Number.isFinite(duration) && duration > 0 && duration - time < 8)
               return 1000;
@@ -15815,7 +15871,7 @@ __zentralShim.register = function (def) {
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
           watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
-          queueRatePending = null;
+          queueRatePending = null; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
           watchActivationFor = null;
@@ -15989,7 +16045,7 @@ __zentralShim.register = function (def) {
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
+              name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
             return node;
@@ -16025,6 +16081,8 @@ __zentralShim.register = function (def) {
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
+          const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
+          loopButton.title = t("Mark loop start"); loopButton.setAttribute('aria-label', loopButton.title);
           const rateDown = button('','‹',() => queueRateStep(-1),'rate-down');
           const rateUp = button('','›',() => queueRateStep(1),'rate-up');
           rateDown.title = t("Decrease playback speed"); rateDown.setAttribute('aria-label', rateDown.title);
@@ -16204,7 +16262,7 @@ __zentralShim.register = function (def) {
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
-            rateDown, rateUp, rateLabel,
+            rateDown, rateUp, rateLabel, loopButton,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
@@ -16438,6 +16496,12 @@ __zentralShim.register = function (def) {
           setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
           ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
           ui.close.title = t("Close queue");
+          const loop = queueLoopState;
+          setFlag(ui.loopButton, 'disabled', !ready || !watchMedia || watchState.live === true || watchState.adShowing === true);
+          setIfChanged(ui.loopButton, 'aria-pressed', String(!!loop && loop.b !== null));
+          const loopTitle = !loop ? t("Mark loop start") : loop.b === null ? t("Mark loop end") : t("Clear loop");
+          setIfChanged(ui.loopButton, 'title', loopTitle);
+          setIfChanged(ui.loopButton, 'aria-label', loopTitle);
           const rate = watchState.rate;
           const canRate = ready && !!watchMedia && Number.isFinite(rate) && !queueRatePending;
           setFlag(ui.rateDown, 'disabled', !canRate || rate <= 0.5);

@@ -65,7 +65,10 @@ YouTube queue captions are off by default. Video settings can request captions o
 (English or Polish); the selection applies the next time the player opens. Caption availability and actual language
 depend on YouTube. Twitch playback is unchanged.
 The ‹ and › controls under More change playback speed in 0.25 steps between 0.5× and 2×. The chosen rate follows
-the queue and a non-1× rate appears in the header. The planned A–B loop is not yet implemented.
+the queue and a non-1× rate appears in the header. A–B under More marks the loop start, then the end, then clears
+it; the existing queue clock performs the rewind with approximately one-second precision during normal playback. A
+loop clears when the player changes or unloads. A seek already sent may still finish after the loop is cleared. Ads
+and live streams are not looped; provider behavior can vary.
 
 Use **▶ Play YouTube group** on the external Tab Groups YouTube section header, or **Play embeds in Video** in a note's More menu. Only the current entry gets a player. Previous/Next replace it; Unload keeps the queue; Close queue releases both. Entering Game Mode does not clear the queue or stop its player. A plain Notes poster is single-item playback, not autoplay through a note.
 

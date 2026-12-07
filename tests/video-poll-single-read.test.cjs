@@ -13,7 +13,7 @@ function fn(name) {
 }
 let reads = 0, nextId = 0; const timers = new Map();
 const scope = {
-  watchBrowser: {}, watchLease: { browser: {} }, watchState: { paused: false }, watchPoll: null, watchAutoplay: null,
+  queueLoopState: null, watchBrowser: {}, watchLease: { browser: {} }, watchState: { paused: false }, watchPoll: null, watchAutoplay: null,
   document: { hidden: false }, refreshQueueClock: () => { reads++; }, detachTransport: () => {},
   watchOpenedAt: 0, Date, clearTimeout: id => timers.delete(id), setTimeout: (f, ms) => { const id = ++nextId; timers.set(id, { f, ms }); return id; },
 };

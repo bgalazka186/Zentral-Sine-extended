@@ -4,11 +4,15 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const { functionBlock } = require('./helpers/source-blocks.cjs');
 const root = process.env.VQ38_ROOT || path.resolve(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
-const ctx = { watchBrowser: {}, watchLease: {}, document: { hidden: true }, watchState: { time: 93, duration: 100, paused: false } };
+const ctx = { queueLoopState: null, watchBrowser: {}, watchLease: {}, document: { hidden: true }, watchState: { time: 93, duration: 100, paused: false } };
 const pollDelay = vm.runInNewContext(functionBlock(src, 'pollDelay').text + '\npollDelay', ctx);
 assert.equal(pollDelay(), 1000, 'VQ-3.8: hidden playback within eight seconds polls every second');
 ctx.watchState.time = 92; assert.equal(pollDelay(), 5000, 'exactly eight seconds is not within eight');
 ctx.watchState.time = 20; assert.equal(pollDelay(), 5000, 'hidden ordinary playback keeps the slow cadence');
+ctx.queueLoopState = {b: 30}; assert.equal(pollDelay(), 1000, 'hidden active A-B uses the same one-second clock');
+ctx.watchState.paused = true; assert.equal(pollDelay(), 5000, 'a paused A-B loop does not increase the poll rate');
+ctx.watchState.paused = false; ctx.watchState.adShowing = true; assert.equal(pollDelay(), 5000, 'an ad does not accelerate the loop clock'); ctx.watchState.adShowing = false;
+ctx.watchState.paused = false; ctx.queueLoopState = null;
 ctx.watchState.time = 99; ctx.watchState.live = true; assert.equal(pollDelay(), 5000, 'live flag suppresses stale finite duration');
 ctx.watchState.live = false;
 ctx.watchState.duration = Infinity; assert.equal(pollDelay(), 5000, 'live duration does not invent an ending');

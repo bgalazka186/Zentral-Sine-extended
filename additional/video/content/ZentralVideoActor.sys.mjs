@@ -1492,7 +1492,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.captureCanvas = this.captureContext = null;
   }
 
-  control({ id, action, value, pageMediaKey: pageKey, currentSrc } = {}) {
+  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc } = {}) {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
@@ -1509,6 +1509,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     // what lets the card tell those two answers apart -- it is the same clock `finished()` already uses for the same
     // reason, "was this read before or after our own action?".
     const before = { volume: media.volume, rate: media.playbackRate };
+    let looped = false;
     switch (action) {
       case "toggle":
         if (!media.paused) { media.pause(); break; }
@@ -1581,6 +1582,20 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
             Math.min(media.duration, media.currentTime + value),
           );
         break;
+      // Re-check the live element at command time: a pause, ad or seek after the
+      // chrome poll must not turn into an unsolicited restart or rewind.
+      case "loopSeek": {
+        const finished = ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0);
+        if (!Number.isFinite(value) || !Number.isFinite(end) || !Number.isFinite(media.duration) ||
+            value < 0 || end <= value || media.currentTime < end || adShowingIn(media.ownerDocument) ||
+            (media.paused && !finished)) break;
+        const restart = media.paused;
+        media.currentTime = Math.max(0, Math.min(media.duration, value));
+        this.selfActions.set(media, Date.now());
+        looped = true;
+        if (restart) media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+        break;
+      }
       case "seek":
         if (Number.isFinite(value) && Number.isFinite(media.duration))
           media.currentTime = Math.max(0, Math.min(media.duration, value));
@@ -1605,6 +1620,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       volume: media.volume,
       playbackRate: media.playbackRate,
       selfActionAt: this.selfActions.get(media) || 0,
+      looped: looped,
     };
   }
 }
