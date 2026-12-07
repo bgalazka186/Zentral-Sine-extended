@@ -561,6 +561,13 @@ mutations, restoration and conflict; keeping a fired timeout pending in `/tmp` f
 process, report, console-sensor and clipboard tests are neighboring checks. These window-wide counts include other
 features and miss pre-existing handles; no queue leak verdict or real Zen performance claim is made. Row remains open.
 
+**[done 2026-12-02] VQ-10.3 — fake-only human preamble.** Before sensors/scenarios, the snippet gives a countdown,
+checks the selected tab's sound flag or a matching unpaused Video scan entry, records a code without URL/title, and
+skips scenarios requiring a missing playing tab. `video-stress-preamble` tests both signals, wrong-tab skip, abort and
+hands-off ordering; removing selected-tab identity in `/tmp` breaks the wrong-tab assertion. Runner and sensor tests are
+neighbors. The scan is not a live playback proof. **[WAITING FOR TEST RESULT]** Verify the interaction and selected-tab
+detection in Zen once stress scenarios exist.
+
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
 are independent of each other once it does. Then the scenarios, in this order because each exercises the previous one's
@@ -645,7 +652,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 80 of 139 done, 59 open — 62 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 81 of 139 done, 58 open — 61 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

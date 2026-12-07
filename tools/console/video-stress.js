@@ -165,6 +165,9 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const ABORT_CHECK_MS = 250;
   const CLEANUP_LIMIT_MS = 2000;
   const PROCESS_SAMPLE_MS = 1000;
+  const INTERACTION_COUNTDOWN_MS = 1000;
+  const INTERACTION_WINDOW_MS = 25000;
+  const INTERACTION_POLL_MS = 500;
   if (window.__zentralStressRunning) { __pasteLog.restore(); return '[stress] already running'; }
   const pasteLog = __pasteLog;
   window.__zentralStressRunning = true;
@@ -232,7 +235,9 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     else if (Date.now() - started >= HARD_STOP_MS) stop('hard stop');
     if (!stopReason) watchTimer = setTimeout(check, ABORT_CHECK_MS);
   };
+  let selectedPlayingTab = null;
   const api = {
+    activeTab: () => selectedPlayingTab,
     active: () => !stopReason,
     measurement(name, value) { if (stopReason) throw new Error('stress run stopped'); if (Number.isFinite(value)) measurements.push(code(name) + ' ' + value); },
     interaction(reason) { if (stopReason) throw new Error('stress run stopped'); interactions.push(code(reason)); },
@@ -252,6 +257,40 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         if (result !== 'waited') throw new Error(result);
       } finally { if (timer != null) clearTimeout(timer); }
     },
+  };
+  // All user interaction happens before sampling or scenarios. Detection reads
+  // the selected tab and the Video module's existing scan; it never logs a
+  // title, address or tab object, and never navigates or closes the tab.
+  const interactionPreamble = async () => {
+    console.log('[stress] STEP 1 of 2: click a normal tab playing a video and leave it focused.');
+    let browser;
+    try { browser = Services.wm.getMostRecentWindow('navigator:browser'); } catch (_) {}
+    if (browser?.gBrowser) {
+      try {
+        for (let n = 3; n > 0; n--) {
+          console.log('[stress] STEP 1 of 2 in ' + n + '...');
+          await api.wait(INTERACTION_COUNTDOWN_MS);
+        }
+        console.log('[stress] NOW: choose the playing tab. You have 25 seconds.');
+        const deadline = Date.now() + INTERACTION_WINDOW_MS;
+        while (!stopReason && Date.now() < deadline) {
+          const tab = browser.gBrowser.selectedTab;
+          let playing = false;
+          try { playing = !!tab?.hasAttribute('soundplaying'); } catch (_) {}
+          if (!playing && tab) {
+            try { playing = !!browser.ZentralVideoPreview?.scannedItems?.().some(item => item.tab === tab && item.paused === false); }
+            catch (_) {}
+          }
+          if (playing) { selectedPlayingTab = tab; break; }
+          await api.wait(Math.min(INTERACTION_POLL_MS, Math.max(0, deadline - Date.now())));
+        }
+      } catch (error) { if (!stopReason) throw error; }
+    }
+    if (stopReason) return;
+    api.interaction(selectedPlayingTab ? 'active-playing-tab-detected' : 'no-active-playing-tab');
+    console.log(selectedPlayingTab ? '[stress] active playing tab detected' : '[stress] no active playing tab; dependent scenarios will skip');
+    console.log('[stress] STEP 2 of 2: do not touch mouse or keyboard until DONE, you can use Zen again.');
+    console.log('[stress] HANDS OFF');
   };
   // This deliberately measures the whole selected browser window, including
   // non-Zentral timers, and cannot see handles created before installation.
@@ -490,14 +529,22 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   try {
     console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
     check();
-    installConsoleSensor();
-    accounting = installAccounting();
-    accounting.sample('baseline');
-    await sampleProcesses('baseline');
+    await interactionPreamble();
+    if (!stopReason) {
+      installConsoleSensor();
+      accounting = installAccounting();
+      accounting.sample('baseline');
+      await sampleProcesses('baseline');
+    }
     for (const [index, scenario] of scenarios.entries()) {
       if (stopReason) break;
       console.log('[stress] ' + (index + 1) + '/' + scenarios.length + ' ' + code(scenario.name) + '...');
       accounting.sample('during-' + code(scenario.name).slice(0, 25));
+      if (scenario.requiresActiveTab && !selectedPlayingTab) {
+        rows.push({ name: code(scenario.name), state: 'SKIP', ms: 0, reason: 'no-active-playing-tab', severity: 0 });
+        console.log('[stress] SKIP ' + code(scenario.name) + ' no-active-playing-tab');
+        continue;
+      }
       const at = Date.now();
       try {
         let scenarioRunning = true;
@@ -548,6 +595,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     try { Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(report); }
     catch (_) { console.log('[stress] clipboard unavailable; report follows'); }
     for (let offset = 0; offset < report.length; offset += 20 * 1024) console.log(report.slice(offset, offset + 20 * 1024));
+    console.log('DONE, you can use Zen again');
   }
   return '[stress] ' + stopReason;
 })()

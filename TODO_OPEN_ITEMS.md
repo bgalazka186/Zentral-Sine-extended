@@ -1718,6 +1718,10 @@ Rules for the whole phase:
   countdown. If it is not detected in time, record "no active playing tab" and SKIP the scenarios that need it
   (VQ-10.13). STEP 2: "do not touch the mouse or keyboard until the line `DONE, you can use Zen again`". Print that line
   at the end. Everything after the interaction section is automatic.
+  [done 2026-12-02] The preamble uses the selected tab's sound flag or matching unpaused Video scan entry, records only
+  reason codes, skips `requiresActiveTab` scenarios when none is detected, and completes on abort. Fake-only tests cover
+  both signals, wrong-tab rejection and privacy. The scan is the latest available scan, not proof of real-time playback;
+  a real Zen interaction remains to be checked when stress scenarios are available.
 - **VQ-10.4** [ME] Process sensor with `ChromeUtils.requestProcInfo()`: per process type RSS and CPU time, process count,
   Zen's whole tree total. Take samples at baseline, during each scenario and after. Use the median of 3 samples. Force a
   GC before every "after" memory sample (`Cu.forceGC()` or `windowUtils.garbageCollect()` if available). CPU % is
