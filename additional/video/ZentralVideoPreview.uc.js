@@ -406,7 +406,7 @@
             return current;
           },
           set current(value) {
-            current = value;
+            setCurrentVideoSource(value);
           },
           get diagnostics() {
             return diagnostics;
@@ -525,7 +525,7 @@
                   return current;
                 },
                 set current(value) {
-                  current = value;
+                  setCurrentVideoSource(value);
                 },
                 get disposePlayer() {
                   return disposePlayer;
@@ -891,7 +891,7 @@
                     return current;
                   },
                   set current(value) {
-                    current = value;
+                    setCurrentVideoSource(value);
                   },
                   get diagnostics() {
                     return diagnostics;
@@ -1192,7 +1192,7 @@
             return current;
           },
           set current(value) {
-            current = value;
+            setCurrentVideoSource(value);
           },
           get diagnostics() {
             return diagnostics;
@@ -1536,7 +1536,7 @@
             return current;
           },
           set current(value) {
-            current = value;
+            setCurrentVideoSource(value);
           },
           get decodedCanvas() {
             return decodedCanvas;
@@ -2041,7 +2041,7 @@
             return current;
           },
           set current(value) {
-            current = value;
+            setCurrentVideoSource(value);
           },
           get diagnostics() {
             return diagnostics;
@@ -2455,7 +2455,7 @@
                     return current;
                   },
                   set current(value) {
-                    current = value;
+                    setCurrentVideoSource(value);
                   },
                   get disposed() {
                     return disposed;
@@ -2645,7 +2645,7 @@
             return current;
           },
           set current(value) {
-            current = value;
+            setCurrentVideoSource(value);
           },
           get decodedCanvas() {
             return decodedCanvas;
@@ -3062,19 +3062,22 @@
         function visibilityIntervalMs() {
           return powerOn(SLOW_HEALTH_PREF) ? 1500 : 750;
         }
+        function discoveryTimerTick() { metrics.discoveryTimerTicks++; scan(); }
         function restartDiscoveryTimer() {
           clearInterval(scanTimer);
           // -1 is an active-session marker for event/manual-only discovery.
           // Other lifecycle code uses scanTimer to distinguish stopped sessions.
           scanTimer = scanIntervalMs()
-            ? setInterval(scan, scanIntervalMs())
+            ? setInterval(discoveryTimerTick, scanIntervalMs())
             : -1;
         }
+        function visibilityTimerTick() { metrics.visibilityTimerTicks++; guardLiveSourceVisibility(); }
+        function captionTimerTick() { metrics.captionTimerTicks++; refreshCaption(); }
         function restartVisibilityTimer() {
           clearInterval(sourceVisibilityTimer);
           sourceVisibilityTimer =
-            scanTimer && visibilityPolicyApplies()
-              ? setInterval(guardLiveSourceVisibility, visibilityIntervalMs())
+            scanTimer && current && visibilityPolicyApplies()
+              ? setInterval(visibilityTimerTick, visibilityIntervalMs())
               : null;
         }
         function restartCaptionTimer() {
@@ -3082,6 +3085,7 @@
           captionTimer =
             enabled() &&
             scanTimer &&
+            current &&
             featureOn(CAPTIONS_PREF) &&
             Services.prefs.getBoolPref(
               "zen.workspace.zentral.video_preview.captions_visible",
@@ -3091,7 +3095,7 @@
             !compactPaused &&
             window.ZentralModuleLoader?.has("video/ZentralVideoCaptions") &&
             window.ZentralModuleLoader?.has("video/caption-layout")
-              ? setInterval(refreshCaption, captionIntervalMs())
+              ? setInterval(captionTimerTick, captionIntervalMs())
               : null;
         }
         const CAPTURE_RATES = [1, 2, 5, 10, 20, 50, 100, 150, 240, 300, 600];
@@ -3168,6 +3172,9 @@
         const failedRenderers = new Set();
         const metrics = {
           scans: 0,
+          discoveryTimerTicks: 0,
+          visibilityTimerTicks: 0,
+          captionTimerTicks: 0,
           discoveryCalls: 0,
           discoveryCacheHits: 0,
           dirtyInspections: 0,
@@ -3278,7 +3285,16 @@
         let queuedDiscovery = false;
         let queuedFullScan = false;
         let sources = [];
-        let current = null;
+        let current = null, sourceTimersReady = false;
+        function setCurrentVideoSource(value) {
+          const changed = !!current !== !!value;
+          current = value;
+          // The controllers all publish source transitions through this setter.
+          if (changed && sourceTimersReady) {
+            restartVisibilityTimer();
+            restartCaptionTimer();
+          }
+        }
         // OW-113: Boost asks for the tab behind the sidebar's selected video source before it unloads anything.
         // `current` is the module state every controller already writes (`deps.current = source`), so a getter over
         // it needs no second writer, no listener and no polling. A panel-only source has no ordinary tab, and a
@@ -3329,6 +3345,7 @@
         let mountObserver = null;
         let compactCheckTimer = null;
         let compactPaused = false;
+        sourceTimersReady = true;
         let compactResumeSource = null;
         let compactHovering = false;
         let compactHiddenSince = 0;
@@ -9360,7 +9377,7 @@
           discoveryWinner = null;
           ++scanGeneration; // Ignore results of an old automatic probe.
           sources = [];
-          current = null;
+          setCurrentVideoSource(null);
           resetRendering();
           refreshCard();
           if (enabled()) scan(true);
@@ -9457,7 +9474,7 @@
               !autoShowVideo() &&
               previewAutoSelected
             ) {
-              current = null;
+              setCurrentVideoSource(null);
               previewAutoSelected = false;
               resetRendering();
             }
@@ -9775,7 +9792,7 @@
             captureWidth,
             // OW-113: let a suite drive the very state the controllers write (`deps.current = source`).
             setVideoSource: (source) => {
-              current = source || null;
+              setCurrentVideoSource(source || null);
             },
             RENDER_MODES: [...RENDER_MODES],
             LIVE_MODES: [...LIVE_MODES],

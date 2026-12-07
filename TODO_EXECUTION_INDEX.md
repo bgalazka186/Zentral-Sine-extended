@@ -232,6 +232,16 @@ flipping at once costs records × headers `decorateSiteHeader` calls. *Needs:* n
 a `Set` of affected headers; `b)` decorate each header once per batch; `c)` make `decorateSiteHeader` idempotent on repeat.
 *Acceptance:* `tests/video-site-header-batch.test.cjs` — 40 records for 40 tabs ⇒ at most one call per header.
 
+**AUD-08 partial — [WAITING FOR TEST RESULT; single-scheduler work remains open].** With no current source,
+visibility and caption intervals are disarmed; controller source setters re-arm/clear them on source presence transitions.
+`tests/video-preview-idle-timers.test.cjs` and `tests/video-queue-timers.test.cjs` prove those decisions and VQ-8.2 using
+fake timers only. `/tmp` restoration of the old gates gives `2 !== 0`; removing sleep cancellation leaves one timeout.
+The discovery interval is deliberately unchanged: without a proven event for silent media starting in an existing tab,
+removing it could hide a new source. The three callbacks have not yet been combined into one scheduler, and no claim of
+zero idle wake-ups is made. Counter-based probe `tests/console/video-idle-timer-probe.js` reads discovery, visibility,
+caption and paint wake-ups for 60 seconds; health is not separately counted. Paste it with no video selected and share the
+result. Actual Gecko timing, silent-media discovery and one-scheduler design remain unproven.
+
 **AUD-08 — four permanent timers while the module is enabled.** [VERIFIED IN CODE] MEDIUM (performance). `restartDiscoveryTimer`
 (5 s), `restartVisibilityTimer` (750 ms), `restartCaptionTimer` (750 ms) and the health timer (5–15 s) all run with no video
 anywhere, against the repository's own "no permanent polling" rule; VQ-8.2 already exists as the contract test. *Needs:*
@@ -399,6 +409,10 @@ today** — OW-155b, VQ-1.26's ad detection, VQ-8.1's zoom question.
 
 ## Tier 3 — biggest effect on future code work
 
+**[done 2026-12-02] VQ-8.2 — fake-only queue timer contract.** `video-queue-timers` tests one recurring poll while
+playing, a separate one-shot sleep deadline, and cancellation of both on close; removing sleep cancellation in `/tmp` fails.
+No independent countdown timer was found in the inspected queue sleep code. Real Gecko wake-ups remain unmeasured.
+
 **VQ-8.2 — one recurring timer, none after close.** A contract test, not a feature: it is the rule every later timer row
 (3.6, 5.3, 12.10, 10.12) has to obey, and it is cheap now and expensive later.
 
@@ -463,7 +477,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 73 of 139 done, 66 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 74 of 139 done, 65 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

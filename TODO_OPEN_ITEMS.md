@@ -179,7 +179,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **[done 2026-12-02] AUD-07** Site header mutation batches are deduplicated and repeat decoration avoids unchanged writes;
   proven by fake only. **[WAITING FOR TEST RESULT]** Paste `tests/console/video-site-header-batch.js`, wake or restore
   grouped tabs during its 30-second sample, and share the proxy batch report.
-- **AUD-08** [PERF, ME] Four permanent timers run with no video anywhere, against the repository's own rule (needs VQ-8.2).
+- **AUD-08** [WAITING FOR TEST RESULT; single scheduler remains open] Source-less visibility and caption timers are gated;
+  discovery still runs to avoid silently missing media. Paste `tests/console/video-idle-timer-probe.js` for 60 seconds
+  with no video selected and share its counter output. See index for the fake-only proof and remaining work.
 - **AUD-09** [PERF, ME] `schedulePoll` reads the clock twice per tick and the open reads three times.
 - **AUD-10** [ME] Empty `catch (_) {}` on the move, lease and top-layer paths hide the failures that become "it crashed".
 - **AUD-11** [ME] `hasLiveDocument` contains three checks that cannot work on Gecko; needs the probe paste first.
@@ -1628,8 +1630,8 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-8.1** [OWNER-PASTE] Does `ZoomManager.setZoomForBrowser(..., 0.62)` on the embed persist as site zoom for
   youtube-nocookie.com or player.twitch.tv (affecting normal tabs)? Write a Browser Console snippet that copies the
   result to the clipboard. If yes, reset the zoom on release or use a non-persisted zoom. See also VQ-10.15.
-- **VQ-8.2** [ME] Test `video-queue-timers`: while playing there is one recurring timer; after close there are none; the
-  sleep timer and countdown are cancelled on close.
+- **VQ-8.2** [done 2026-12-02] Fake queue timer contract: one recurring poll while playing, sleep deadline and poll
+  cancelled on close. No separate countdown timer was found in the inspected sleep code; Gecko wake-ups remain unproven.
 - **VQ-8.3** [ME] Extend `tests/console/live-video-test.js` with: autoplay result (VQ-3.2), send-active-tab, add and
   remove with undo, repeat, failed-item skip. Keep it opening no tab, writing no pref, stopping after 90 s.
 - **VQ-8.4** [ME] `README.md` of `additional/video`: update the "Watch queue" section for all of the above. Keep the
