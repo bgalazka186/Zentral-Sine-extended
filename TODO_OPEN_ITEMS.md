@@ -1649,6 +1649,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   result to the clipboard. If yes, reset the zoom on release or use a non-persisted zoom. See also VQ-10.15.
 - **VQ-8.2** [done 2026-12-02] Fake queue timer contract: one recurring poll while playing, sleep deadline and poll
   cancelled on close. No separate countdown timer was found in the inspected sleep code; Gecko wake-ups remain unproven.
+- **VQ-8.3 status:** HALTED: Tier 2 is incomplete. The existing live check can replace an owner poster queue and
+  `watchQueue.start()` clears the remembered queue preference; public state cannot restore the full queue. Do not run it
+  against an owner window or extend queue-mutating checks until a safe isolated queue/restoration contract is proven.
 - **VQ-8.3** [ME] Extend `tests/console/live-video-test.js` with: autoplay result (VQ-3.2), send-active-tab, add and
   remove with undo, repeat, failed-item skip. Keep it opening no tab, writing no pref, stopping after 90 s.
 - **VQ-8.4** [ME] `README.md` of `additional/video`: update the "Watch queue" section for all of the above. Keep the

@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-8.3 live-check extension:** explicitly follows Tier 2, which still has halted bug and queue-state work. The
+  existing live check can start a new queue over an existing poster queue and `start()` clears the remembered queue pref;
+  its safety comments do not establish restoration. Do not run it on an owner window until a non-destructive isolated
+  queue/restoration contract is proven; the requested extension remains open.
 - **VQ-7.4 generated Notes playlist round-trip:** its writer/reader implementation is in the restricted Notes monolith.
   The standing instruction forbids reading it, so the actual title/escaping contract cannot be verified or changed here.
   Resume only with an allowed public contract or a revised scope; do not guess the writer's semantics.
