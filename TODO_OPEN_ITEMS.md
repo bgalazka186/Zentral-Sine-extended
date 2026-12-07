@@ -1910,6 +1910,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   (`zen.mediacontrols.enabled`) so there are not two controllers for one video. [OWNER-PASTE] diagnostic snippet. If it
   is not workable without injecting scripts into the provider page, mark it "dropped" (the existing rule: nothing is
   installed into the provider document).
+  [WAITING FOR TEST RESULT] With a queue VOD playing, paste `tests/console/video-media-keys-probe.js` and share its
+  copied boolean report. Separately, with a disposable queue, observe whether hardware Next/Previous advance the queue,
+  whether the OS overlay title is sensible, and whether Zen shows duplicate controls; report observations only, not titles
+  or URLs. The paste itself invokes no controls and fake tests prove only report filtering and lease ownership. Method
+  presence or supported keys alone do not establish a way to intercept or route hardware keys.
 - **VQ-11.9** [ME] Floating mini player (investigate first): a pop-out of the queue's picture using Firefox's own
   picture-in-picture, with "closing the window keeps the sound" like the other Zen PiP mods. Must not create a second
   player or lease. If the embed cannot be put into PiP, mark "dropped". see also §2.1 (the owner's hold on the mini

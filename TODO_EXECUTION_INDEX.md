@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.8 media controls:** a passive queue-controller probe is ready, but controller method presence does not prove
+  hardware key interception, OS metadata quality or compatibility with Zen's sidebar. Await owner observations before
+  implementing or dropping; no provider-page injection or native command is performed by the probe.
 - **VQ-11.3 snapshot attachment:** a read-only capture probe is ready, but feasibility waits for the owner's visual
   observation and note attachment integration cannot be verified while the Notes monolith is restricted. The fake only
   proves the probe's ownership, cleanup and report shape; no claim that video pixels are captured or writable to Notes.
@@ -739,7 +742,8 @@ on it.
 | **[WAITING FOR TEST RESULT] VQ-9.3 list index** | whether the actor can report where YouTube's own list is |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
 | **[WAITING FOR TEST RESULT] VQ-11.3 snapshot** | paste `tests/console/video-snapshot-probe.js` with a visible queue VOD; inspect locally and share only its copied answer, never the image, URL or title |
-| **VQ-11.8 / VQ-11.9** | investigations need a spike in a live build before a row can be written |
+| **[WAITING FOR TEST RESULT] VQ-11.8 media controls** | paste `tests/console/video-media-keys-probe.js` with a queue VOD playing; share the boolean report and hardware/overlay observations without titles or URLs |
+| **VQ-11.9** | investigation needs a spike in a live build before a row can be written |
 
 ---
 
