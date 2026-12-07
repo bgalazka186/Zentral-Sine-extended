@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.2 timestamp notes:** Video's existing save action dispatches a playlist-specific event; it exposes neither
+  a chosen-note menu nor a verified insert-line contract. The required Notes writer/reader and note-selection behavior
+  cannot be inspected under the Notes monolith restriction. Resume with an allowed public contract or revised scope;
+  do not dispatch an invented write event or guess parsing/escaping.
 - **VQ-8.3 live-check extension:** explicitly follows Tier 2, which still has halted bug and queue-state work. The
   existing live check can start a new queue over an existing poster queue and `start()` clears the remembered queue pref;
   its safety comments do not establish restoration. Do not run it on an owner window until a non-destructive isolated

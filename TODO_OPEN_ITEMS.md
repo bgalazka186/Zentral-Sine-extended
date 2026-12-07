@@ -1850,6 +1850,9 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
 - **VQ-11.2** [ME] Timestamp notes (unique to Zentral): a ★ icon inserts a line `[mm:ss](https://youtu.be/<id>?t=<s>)`
   into a chosen or last-used note, with an optional label prompt. Pick the note with the same menu as "Save playlist to a
   note". A note's timestamp link opens through the queue at that time (VQ-2.3). Test the line builder and the parser.
+  [halted] The allowed Video-side save action dispatches a playlist-specific event, not a verified chosen-note line
+  insertion contract. The required Notes menu, writer and parser cannot be inspected under the no-read restriction;
+  resume with an allowed public contract or revised scope, without inventing an event or escaping rule.
 - **VQ-11.3** [ME] Snapshot to note (investigate first): can `browser.drawSnapshot` or the actor capture the embed's
   picture? If yes, an icon saves a PNG as a note attachment next to the timestamp line. If hardware video renders blank,
   mark the task "dropped: not feasible" so nobody retries it. [OWNER-PASTE] diagnostic snippet that copies the result.
