@@ -1806,6 +1806,9 @@ Rules for the whole phase:
   existing window-wide timer counts are not queue evidence. No live Zen thresholds have been evaluated.
 - **VQ-10.17** [ME] Repeatability: print the seed and the thresholds in the report. A run that was aborted or hit the
   hard stop is labelled "INCOMPLETE" in the first line of the report, with the list of scenarios that did not run.
+  [done 2026-12-02] Reports print the fixed seed and all configured limits; `api.random()` yields a deterministic sequence
+  for future scenarios. Abort, watchdog and runner errors mark the first line incomplete and list uncompleted scenarios,
+  subject to the existing report cap. Fake tests cover repeatability and both stop paths; no Zen run has been observed.
 - **VQ-10.18** [ME] Tests for the snippet itself in `tests/video-stress-snippet.test.cjs`, run in a fake chrome environment
   (mock Services, ChromeUtils, Cc/Ci, gBrowser, window): the file parses; the cleanup registry runs when a scenario
   throws, on abort and on the hard stop; a second paste is refused; the abort flag stops a wait; the report stays under

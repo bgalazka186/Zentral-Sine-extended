@@ -161,6 +161,7 @@ var __zentralAutoClipboard = function (options) {
 var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
 (async () => {
   const MODE = "quick";
+  const SEED = 0x51eeda7;
   const HARD_STOP_MS = 15 * 60 * 1000;
   const ABORT_CHECK_MS = 250;
   const CLEANUP_LIMIT_MS = 2000;
@@ -189,7 +190,8 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const pasteLog = __pasteLog;
   window.__zentralStressRunning = true;
   window.__zentralStressAbort = false;
-  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [], consoleProblems = [], verdictProblems = [];
+  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [], consoleProblems = [], verdictProblems = [], completedScenarios = new Set();
+  let randomState = SEED >>> 0;
   // Callers supply fixed scenario labels and reason codes, never provider data.
   const code = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/i.test(value) ? value : 'unknown';
   const metadata = () => {
@@ -212,11 +214,13 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     for (const row of rows) counts[row.state.toLowerCase()]++;
     const problems = [...rows.filter(r => r.state === 'FAIL'), ...consoleProblems, ...verdictProblems].sort((a, b) => b.severity - a.severity);
     const summary = 'STRESS RESULT: ' + counts.pass + ' pass, ' + counts.fail + ' fail, ' + counts.skip + ' skip, ' + problems.length + ' problems';
-    const json = 'ZSTRESS_JSON ' + JSON.stringify({ ...counts, problems: problems.length, mode: MODE, durationMs: Date.now() - started });
+    const json = 'ZSTRESS_JSON ' + JSON.stringify({ ...counts, problems: problems.length, mode: MODE, seed: SEED, durationMs: Date.now() - started });
     const header = [
-      'ZENTRAL VIDEO STRESS',
+      (stopReason && stopReason !== 'finished' ? 'INCOMPLETE ' : '') + 'ZENTRAL VIDEO STRESS',
       'Zentral: ' + info.zentral + ' | video BUILD: ' + info.build + ' | Zen: ' + info.zen + ' | OS: ' + info.os,
       'windows: ' + info.windows + ' | date: ' + new Date(started).toISOString() + ' | mode: ' + MODE + ' | duration ms: ' + (Date.now() - started),
+      'seed: ' + SEED,
+      'THRESHOLDS', ...Object.entries(THRESHOLDS).map(([name, rule]) => name + ' ' + rule.limit),
     ];
     const formatProblem = r => {
       const level = r.severity >= 7 ? 'high' : r.severity >= 4 ? 'medium' : 'low';
@@ -227,7 +231,9 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       ['TOP PROBLEMS', problems.slice(0, 5).map(formatProblem)],
       ['SCENARIOS', rows.map(r => r.state + ' ' + r.name + ' ' + r.ms + 'ms ' + r.reason)],
       ['PROBLEMS', problems.map(formatProblem)],
-      ['MEASUREMENTS', measurements], ['INTERACTIONS', interactions],
+      ['MEASUREMENTS', measurements],
+      ['UNRUN SCENARIOS', scenarios.map((scenario, i) => completedScenarios.has(i) ? null : code(scenario.name)).filter(Boolean)],
+      ['INTERACTIONS', interactions],
     ];
     // Reserve space for every heading, the marker and the two final lines.
     // Validated ASCII makes character and UTF-8 byte counts identical.
@@ -262,6 +268,12 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const api = {
     activeTab: () => selectedPlayingTab,
     active: () => !stopReason,
+    random() {
+      if (stopReason) throw new Error('stress run stopped');
+      randomState ^= randomState << 13; randomState ^= randomState >>> 17; randomState ^= randomState << 5;
+      randomState >>>= 0;
+      return randomState / 4294967296;
+    },
     verdict(scenario, metric, value, options = {}) {
       if (stopReason || !Object.prototype.hasOwnProperty.call(THRESHOLDS, metric) || !Number.isFinite(value) || value < 0) return 'skip';
       const rule = THRESHOLDS[metric];
@@ -641,6 +653,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       accounting.sample('during-' + code(scenario.name).slice(0, 25));
       if (scenario.requiresActiveTab && !selectedPlayingTab) {
         rows.push({ name: code(scenario.name), state: 'SKIP', ms: 0, reason: 'no-active-playing-tab', severity: 0 });
+        completedScenarios.add(index);
         console.log('[stress] SKIP ' + code(scenario.name) + ' no-active-playing-tab');
         continue;
       }
@@ -657,6 +670,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         if (outcome.kind === 'error') throw outcome.error;
         const state = outcome.value?.state === 'skip' ? 'SKIP' : outcome.value?.state === 'fail' ? 'FAIL' : 'PASS';
         rows.push({ name: code(scenario.name), state, ms: Date.now() - at, reason: code(outcome.value?.reason), severity: Number.isFinite(outcome.value?.severity) ? Math.max(0, Math.min(9, outcome.value.severity)) : 0 });
+        completedScenarios.add(index);
         console.log('[stress] ' + state + ' ' + code(scenario.name) + ' ' + (Date.now() - at) + 'ms');
       } catch (error) {
         // Arbitrary provider exceptions may contain URLs, titles or paths. Only
@@ -665,9 +679,13 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         const message = typeof error?.stressReason === 'string' && /^[a-z0-9 -]{1,80}$/i.test(error.stressReason)
           ? error.stressReason : 'message withheld for privacy';
         rows.push({ name: code(scenario.name), state: 'FAIL', ms: Date.now() - at, reason: code(error?.stressReason), severity: 0 });
+        completedScenarios.add(index);
         console.log('[stress] FAIL ' + code(scenario.name) + ' ' + kind + ': ' + message);
       }
     }
+  } catch (_) {
+    stop('runner-error');
+    console.log('[stress] runner error (details withheld for privacy)');
   } finally {
     if (!stopReason) { accounting?.sample('after'); await sampleProcesses('after'); }
     stop(stopReason || 'finished');
