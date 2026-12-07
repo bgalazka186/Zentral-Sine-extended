@@ -1,0 +1,36 @@
+'use strict';
+// VQ-10.6 partial accounting: fake window-wide timers and fake DOM only.
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
+const root = process.env.VQ106_ROOT || path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'tools/console/video-stress.js'), 'utf8');
+const code = source.slice(source.indexOf('(async () => {')).replace('const scenarios = [];', `const scenarios = [{name:'exercise',run:async()=>{
+  const timer = __browser.setTimeout(() => {}, 100); __browser.clearTimeout(timer);
+  __browser.setInterval(() => {}, 100); const fired = __browser.setTimeout(function(v) { __seen(this.marker, v); }, 1, 7); __fire(fired); __mutate(); return {state:'pass'}; }}];`);
+(async () => {
+  const handles = new Map(), listeners = [], copies = [], seen = []; let next = 0, removed = 0;
+  const nativeTimeout = (fn, ms, ...args) => { const id = ++next; handles.set(id, {fn, args}); return id; };
+  const nativeInterval = nativeTimeout, nativeClear = id => { handles.delete(id); removed++; };
+  const card = { name:'video', nodes:2 }, queue = { name:'queue', nodes:3 }, document = {
+    documentElement: {nodes:6}, getElementById: id => id === 'zentral-video-preview' ? card : id === 'zentral-video-watch-queue' ? queue : null,
+    createTreeWalker: node => { let n = node.nodes - 1; return {nextNode: () => n-- > 0 ? {} : null}; },
+    querySelectorAll: q => q === '.zvp-queue-browser' ? [{}] : [] };
+  class Observer { constructor(fn) {this.fn = fn; listeners.push(this);} observe(target) {this.target=target;} takeRecords(){return [];} disconnect(){this.disconnected=true;} }
+  const browser = { document, MutationObserver:Observer, setTimeout:nativeTimeout, setInterval:nativeInterval, clearTimeout:nativeClear, clearInterval:nativeClear, addEventListener(){}, removeEventListener(){} };
+  const context = {window:{}, Services:{wm:{getMostRecentWindow:()=>browser,getEnumerator:()=>({hasMoreElements:()=>false})}},
+    console:{log(){}}, Date, Promise, setTimeout, clearTimeout, __browser:browser,
+    __mutate:()=>{for (const obs of listeners) obs.fn([{type:'attributes'}, {type:'characterData'}]);}, __fire:id=>{const h=handles.get(id); handles.delete(id); h.fn.apply({marker:'context'},h.args);}, __seen:(a,b)=>seen.push([a,b]),
+    Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:x=>copies.push(x)})}}, Ci:{nsIClipboardHelper:{}}, __pasteLog:{restore(){}}};
+  await vm.runInNewContext(code, context); const report=copies[0];
+  for (const token of ['window-timers-created 3','window-timers-cleared 1','window-timeouts-pending 0','window-intervals-pending 1','dom-baseline-window-nodes 6','dom-baseline-video-nodes 2','dom-baseline-queue-nodes 3','dom-baseline-queue-browsers 1','video-attribute-mutations 1','queue-text-mutations 1']) assert.ok(report.includes(token), token);
+  assert.deepEqual(seen, [['context',7]], 'wrapped timeout preserves callback context and arguments');
+  assert.equal(browser.setTimeout,nativeTimeout,'original timeout restored'); assert.equal(browser.setInterval,nativeInterval,'original interval restored');
+  assert.equal(handles.size,1,'cleanup does not clear owner timers'); assert.equal(removed,1,'only caller cleared a timer');
+  assert.ok(listeners.every(x=>x.disconnected), 'observers disconnect');
+  assert.match(report, /window-timer-coverage-since-install/);
+  const external = () => 88; context.__external = external;
+  const conflict = source.slice(source.indexOf('(async () => {')).replace('const scenarios = [];', `const scenarios = [{name:'replace',run:async()=>{__browser.setTimeout=__external;return {state:'pass'};}}];`);
+  await vm.runInNewContext(conflict, context);
+  assert.equal(browser.setTimeout, external, 'cleanup does not overwrite a later timer wrapper');
+  assert.match(copies[1], /window-timer-restore-conflict/);
+  console.log('VQ-10.6: partial window accounting and DOM observations passed (fake only)');
+})().catch(e=>{console.error(e);process.exitCode=1;});

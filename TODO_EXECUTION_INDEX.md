@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-10.6 timer verdicts:** window-wide timer wrappers see only timers created after installation and include other
+  browser features. They cannot establish which pending timers belong to the queue or count pre-existing timers; do not
+  label those raw counts as queue leaks. Need a verified ownership/attribution method and real Zen measurements. Card
+  observers also need refresh when a scenario creates or replaces a card; observations before refresh are unavailable.
 - **VQ-10.5 remaining coverage:** the partial listener can attribute script errors under the full runtime's `rootURI`
   and observe rejection events on browser windows present at installation; it cannot establish standalone source
   attribution or all content-process/new-window unhandled rejections. Need verified Zen event/source shapes and a
@@ -548,6 +552,14 @@ windows. It unregisters in cleanup and records only counts, never messages or so
 `video-stress-console-sensor` covers filtering, counts, priority and cleanup; disabling script-error attribution in
 `/tmp` fails its named assertion. Stress runner, report, process and clipboard tests are neighbors. This is NOT proof of
 standalone or cross-process coverage: the report explicitly labels both limits and the row remains open.
+
+**VQ-10.6 — partial, halted on timer ownership.** In the selected browser window the snippet counts timers created,
+cleared and pending since installation, observes card attribute/text mutations and counts DOM nodes and queue browsers.
+It restores wrappers without clearing anyone's timers, does not overwrite a later replacement, and disconnects observers;
+`api.refreshAccounting()` attaches after a scenario creates a card. The fake accounting test covers callbacks, DOM,
+mutations, restoration and conflict; keeping a fired timeout pending in `/tmp` fails the named assertion. Runner,
+process, report, console-sensor and clipboard tests are neighboring checks. These window-wide counts include other
+features and miss pre-existing handles; no queue leak verdict or real Zen performance claim is made. Row remains open.
 
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors

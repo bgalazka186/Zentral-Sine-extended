@@ -253,6 +253,110 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       } finally { if (timer != null) clearTimeout(timer); }
     },
   };
+  // This deliberately measures the whole selected browser window, including
+  // non-Zentral timers, and cannot see handles created before installation.
+  // It does not turn these incomplete counts into leak verdicts.
+  const installAccounting = () => {
+    let browser;
+    try { browser = Services.wm.getMostRecentWindow('navigator:browser'); } catch (_) {}
+    const document = browser?.document;
+    if (!browser || !document) { measurements.push('accounting-window-unavailable'); return { sample() {} }; }
+    measurements.push('window-timer-coverage-since-install', 'window-timers-include-other-features');
+    const pending = new Map(), counters = { created: 0, cleared: 0 };
+    const totals = { video: { attribute: 0, text: 0 }, queue: { attribute: 0, text: 0 } };
+    const observers = new Map(), began = Date.now();
+    api.cleanup(() => {
+      measurements.push('window-timers-created ' + counters.created, 'window-timers-cleared ' + counters.cleared,
+        'window-timeouts-pending ' + [...pending.values()].filter(x => x === 'timeout').length,
+        'window-intervals-pending ' + [...pending.values()].filter(x => x === 'interval').length);
+      const elapsed = Date.now() - began;
+      for (const [name, count] of Object.entries(totals)) {
+        measurements.push(name + '-attribute-mutations ' + count.attribute, name + '-text-mutations ' + count.text);
+        if (elapsed > 0) measurements.push(name + '-attribute-mutations-per-minute ' + Math.round(count.attribute * 60000 / elapsed),
+          name + '-text-mutations-per-minute ' + Math.round(count.text * 60000 / elapsed));
+      }
+    });
+    try {
+      const original = { setTimeout: browser.setTimeout, clearTimeout: browser.clearTimeout,
+        setInterval: browser.setInterval, clearInterval: browser.clearInterval };
+      if (Object.values(original).some(fn => typeof fn !== 'function')) throw new Error('missing timers');
+      const wrappers = {};
+      for (const [setter, kind] of [['setTimeout', 'timeout'], ['setInterval', 'interval']]) {
+        wrappers[setter] = function (callback, ...args) {
+          if (typeof callback !== 'function') {
+            measurements.push('window-nonfunction-timer-untracked');
+            return Reflect.apply(original[setter], this, [callback, ...args]);
+          }
+          let id;
+          const wrapped = kind === 'timeout' ? function (...values) {
+            pending.delete(id); return Reflect.apply(callback, this, values);
+          } : callback;
+          id = Reflect.apply(original[setter], this, [wrapped, ...args]);
+          pending.set(id, kind); counters.created++; return id;
+        };
+      }
+      for (const clearer of ['clearTimeout', 'clearInterval']) wrappers[clearer] = function (id) {
+        const result = Reflect.apply(original[clearer], this, [id]);
+        if (pending.delete(id)) counters.cleared++;
+        return result;
+      };
+      // Register restoration before assigning any wrapper, including if a
+      // host rejects one assignment halfway through installation.
+      api.cleanup(() => {
+        for (const name of Object.keys(wrappers)) {
+          if (browser[name] === wrappers[name]) browser[name] = original[name];
+          else if (browser[name] !== original[name]) measurements.push('window-timer-restore-conflict');
+        }
+      });
+      for (const name of Object.keys(wrappers)) browser[name] = wrappers[name];
+    } catch (_) { measurements.push('window-timer-accounting-unavailable'); }
+    const countRecords = (name, records) => {
+      for (const record of records) {
+        if (record.type === 'attributes') totals[name].attribute++;
+        else if (record.type === 'characterData' || (record.type === 'childList' &&
+          [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node => node.nodeType === 3))) totals[name].text++;
+      }
+    };
+    const detach = name => {
+      const observer = observers.get(name)?.observer;
+      if (!observer) return;
+      try { countRecords(name, observer.takeRecords()); } catch (_) {}
+      observer.disconnect(); observers.delete(name);
+    };
+    api.cleanup(() => { for (const name of [...observers.keys()]) detach(name); });
+    const refresh = () => {
+      if (stopReason) return;
+      for (const [name, id] of [['video', 'zentral-video-preview'], ['queue', 'zentral-video-watch-queue']]) {
+        const card = document.getElementById(id);
+        if (observers.get(name)?.card === card) continue;
+        detach(name);
+        if (!card) continue;
+        try {
+          const observer = new browser.MutationObserver(records => countRecords(name, records));
+          observer.observe(card, { subtree: true, attributes: true, characterData: true, childList: true });
+          observers.set(name, { card, observer });
+        } catch (_) { measurements.push(name + '-mutation-observer-unavailable'); }
+      }
+    };
+    api.refreshAccounting = refresh;
+    const sample = phase => {
+      refresh();
+      try {
+        const count = node => {
+          if (!node) return 0;
+          const walker = document.createTreeWalker(node, 0xffffffff); let n = 1;
+          while (walker.nextNode()) n++;
+          return n;
+        };
+        const prefix = 'dom-' + code(phase).slice(0, 40) + '-';
+        measurements.push(prefix + 'window-nodes ' + count(document.documentElement),
+          prefix + 'video-nodes ' + count(document.getElementById('zentral-video-preview')),
+          prefix + 'queue-nodes ' + count(document.getElementById('zentral-video-watch-queue')),
+          prefix + 'queue-browsers ' + document.querySelectorAll('.zvp-queue-browser').length);
+      } catch (_) { measurements.push('dom-node-count-unavailable'); }
+    };
+    return { sample };
+  };
   // Partial coverage: console script errors are attributable only when the
   // full runtime exposes its root URI. Window rejection events do not cover
   // content processes or windows opened later. Never report event contents.
@@ -381,15 +485,19 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     } catch (_) { if (!stopReason) measurements.push('process-sensor-read-failed'); }
   };
   // Each later scenario must register cleanup before performing any mutation.
+  let accounting = null;
   const scenarios = [];
   try {
     console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
     check();
     installConsoleSensor();
+    accounting = installAccounting();
+    accounting.sample('baseline');
     await sampleProcesses('baseline');
     for (const [index, scenario] of scenarios.entries()) {
       if (stopReason) break;
       console.log('[stress] ' + (index + 1) + '/' + scenarios.length + ' ' + code(scenario.name) + '...');
+      accounting.sample('during-' + code(scenario.name).slice(0, 25));
       const at = Date.now();
       try {
         let scenarioRunning = true;
@@ -415,7 +523,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
       }
     }
   } finally {
-    if (!stopReason) await sampleProcesses('after');
+    if (!stopReason) { accounting?.sample('after'); await sampleProcesses('after'); }
     stop(stopReason || 'finished');
     if (watchTimer != null) clearTimeout(watchTimer);
     const cleanupDeadline = Date.now() + CLEANUP_LIMIT_MS;

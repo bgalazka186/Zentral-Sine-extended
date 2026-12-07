@@ -1741,6 +1741,11 @@ Rules for the whole phase:
   after queue close is a PROBLEM); (b) MutationObserver on the queue card and the Video card counting attribute and text
   mutations per minute, by kind (the §6k probe metric); (c) DOM node count of the window and under the cards, and the
   number of `.zvp-queue-browser` elements.
+  [partial; halted] Fake-tested selected-window accounting records post-install timers, card mutations and DOM counts;
+  it restores wrappers without clearing existing timers and avoids overwriting a subsequent wrapper. Scenarios must call
+  `api.refreshAccounting()` when creating/replacing cards. Window-wide timers include unrelated features and omit
+  pre-existing handles, so no queue-specific leak threshold is asserted without a verified ownership method. Real Zen
+  accounting and attribution remain unproven.
 - **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,
