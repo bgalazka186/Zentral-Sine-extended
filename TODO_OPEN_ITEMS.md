@@ -171,7 +171,8 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **AUD-12** [WAITING: Notes monolith excluded by standing instruction] Permitted trees inventoried and sidebar preview
   remount routed through the shared helper; see the index for call-by-call classification, fake-only proof and Gecko paste.
   The Notes monolith remains unswept, and the conservative inventory guard cannot inspect dynamic property calls.
-- **AUD-05** [PERF, ME] `observeHost` watches every ancestor to the document root for the life of a lease.
+- **AUD-05** [REJECTED: direct-parent-only observation misses ancestor removal] The performance concern is still unmeasured;
+  the proposed replacement cannot preserve the forgotten-lease safety net. See the index and the fake delivery test.
 - **AUD-06** [PERF, ME] A subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.
 - **AUD-07** [PERF, ME] The per-section tab observer does quadratic work on session restore (records × headers).
 - **AUD-08** [PERF, ME] Four permanent timers run with no video anywhere, against the repository's own rule (needs VQ-8.2).

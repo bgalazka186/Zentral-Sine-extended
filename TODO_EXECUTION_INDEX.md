@@ -187,7 +187,16 @@ list every receiver that can hold a `<browser>`, and either route it through AUD
 hit saying why it never moves a live browser. *Needs:* AUD-01. *Acceptance:* a test that fails when a new such call appears
 in those files without a line in the list.
 
-**AUD-05 — `observeHost` watches every ancestor to the document root, forever.** [VERIFIED IN CODE] MEDIUM (performance).
+**AUD-05 — `observeHost` watches every ancestor to the document root, forever.** [REJECTED: direct-parent-only
+observation cannot detect ancestor removal] MEDIUM (performance). The cost concern is not rejected, but the proposed fix is:
+a `childList` observer on the browser's direct parent does not receive a removal of its ancestor from the ancestor's parent,
+so no callback runs to check `browser.isConnected` and the forgotten-lease safety net is lost. The existing implementation
+already avoids re-registering on unrelated sibling changes when the ancestor chain is unchanged. `tests/managed-player-ancestor-removal.test.cjs`
+models that delivery and proves the safety net; changing the observer to the proposed direct-parent-only version in `/tmp`
+makes it fail with `the ancestor parent must be observed`. No runtime refactor was made. *Unproven:* real Gecko callback
+frequency/cost and whether a different design can safely reduce it; a performance-profile measurement is still needed.
+
+Original audit proposal (not implemented):
 For the life of a lease it observes each ancestor with `childList: true` and re-registers the whole chain on every Zen
 sidebar mutation. *Needs:* nothing. *Split:* `a)` observe the direct parent (and the opening host) only; `b)` detect "an
 ancestor was removed" with one `isConnected` check inside the callback; `c)` re-observe only when the parent changed, keeping
