@@ -1693,6 +1693,11 @@ Rules for the whole phase:
   guard (refuse to start twice), LIFO cleanup registry run in `finally` / on abort / on hard stop, watchdog timer, abort
   flag checked by every wait, scenario runner with per-scenario try/catch and timing. A scenario that throws is a FAIL
   with the error's class and message, and the run continues.
+  [done 2026-12-02] `tools/console/video-stress.js` supplies the skeleton, no scenarios yet. Its fake test covers the
+  guard, scenario isolation, wait abort, watchdog and bounded LIFO cleanup (including a hung cleanup). For privacy,
+  arbitrary exception messages are withheld; only reviewed `stressReason` text is printed. A scenario must cooperate
+  with `api.active()` and `api.wait()` after asynchronous work; JavaScript cannot forcibly cancel an arbitrary promise.
+  This is a fake-only proof, not a real Zen stress run.
 - **VQ-10.2** [ME] Report builder: header (Zentral version, video BUILD, Zen version, OS, number of windows, date, mode,
   run length), "TOP PROBLEMS" first (ranked by severity), then the scenario table (pass / fail / skip, time, reason),
   then the measurements table, then the interaction log. Copy to the clipboard with `Cc["@mozilla.org/widget/clipboardhelper;1"]`

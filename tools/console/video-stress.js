@@ -1,0 +1,251 @@
+/* ZENTRAL VIDEO STRESS — VQ-10.1 skeleton, not yet a measurement suite.
+ * Paste into Zen Browser Console. Quick mode is reserved for about two minutes;
+ * the hard stop is fifteen minutes. Abort any time with:
+ *   window.__zentralStressAbort = true
+ * This skeleton opens no tabs, sends no requests and changes no preferences.
+ * Future scenarios must register cleanup immediately, use only temporary tabs,
+ * restore any preference they change, avoid private data, and cooperate with
+ * api.active()/api.wait() so no work continues after abort or the watchdog.
+ * Clipboard prelude captures console output; avoid unrelated sensitive output
+ * while this tool runs. No scenario measurements are claimed by this skeleton.
+ */
+
+/* zentral-clipboard-prelude:start
+ *
+ * Pasted at the top of every console tool in this folder, so a run copies itself without anyone selecting text.
+ *
+ * Why it exists: the two things that used to get lost were the printed *warnings* and the *errors*. A probe that throws
+ * never reaches its own clipboard call, and a line printed with console.warn never entered a report at all. So this
+ * records every console line from the moment it is installed, and copies when the console has been quiet for a moment —
+ * a tool that answers with `return` inside an IIFE, or from a `setTimeout` after 10 s, both end the same way: quiet, then
+ * a copy that contains the whole run.
+ *
+ * It is inlined verbatim into each tool by tools/apply-console-clipboard.cjs (which is also how `--check` proves the
+ * copies have not drifted), and tests/console-clipboard-prelude.test.cjs replays it against a fake console: the original
+ * output still goes out, warn/error are recorded, a thrown error still copies, and the wrapper is removed afterwards.
+ *
+ * It never changes behaviour: no preference, no file, no DOM. If the clipboard is unavailable it says so in one line and
+ * the recording is printed instead.
+ */
+var __zentralAutoClipboard = function (options) {
+  const opts = options || {};
+  const lines = [];
+  const original = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  const toText = (value) => {
+    if (typeof value === "string") return value;
+    // Not `instanceof Error`: an error thrown by another realm (a panel's content process, a frame script) fails that
+    // test and used to be recorded as "{}" — which is exactly the line that must survive.
+    if (value && typeof value === "object" && typeof value.message === "string" &&
+        (typeof value.name === "string" || typeof value.stack === "string"))
+      return (value.name || "Error") + ": " + value.message;
+    try {
+      const json = JSON.stringify(value);
+      return json === undefined ? String(value) : json;
+    } catch (_) {
+      return String(value);
+    }
+  };
+  let quiet = null;
+  let copied = false;
+  let dirty = false;
+  const copy = (exact) => {
+    // A header, because the owner pastes this into a chat next to other reports: it says which run and how big it is.
+    // `exact` is for the tools whose copy is consumed by their own tests (a JSON report, a one-line RESULT): those get
+    // the recording when it carries nothing but their own output, and the clipboard text they wrote themselves
+    // otherwise — so an improvement for a person never changes what a test reads.
+    const recorded = lines.join("\n");
+    const text = exact === true ? recorded : "[zentral console report] " + lines.length + " line(s) · " + new Date().toISOString() + "\n\n" + recorded;
+    if (!text.trim()) return false;
+    try {
+      Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+      return true;
+    } catch (_) {}
+    try {
+      if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+  const restore = () => {
+    for (const name of Object.keys(original)) console[name] = original[name];
+  };
+  const finish = () => {
+    if (quiet === null) return false; // already finished and restored
+    clearTimeout(quiet);
+    quiet = null;
+    copied = true;
+    const ok = copy();
+    restore();
+    original.log.call(console,
+      ok
+        ? "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat."
+        : "[clipboard] could not copy; the report is printed above.");
+    return ok;
+  };
+  // One copy per quiet period, not per line: a MutationObserver dump of 300 lines must not write the clipboard 300
+  // times. The timer is armed by a *new line*, never by itself — an always-armed timer keeps a node replay of this
+  // file alive forever, which is how the first version of this block made every harness time out at 600 s.
+  // `hold()` is for a tool that prints setup lines and then waits for a person: nothing is copied while held (the window
+  // would fill the clipboard with instructions), and `release()` arms the copy for the next quiet period. It is opt-in,
+  // so every existing tool keeps the old behaviour exactly.
+  let held = false;
+  const arm = () => {
+    dirty = true;
+    if (opts.quiet === false) return; // a tool that finishes by hand (read-only, no timer of its own)
+    // A host without timers (a replay in a sandbox, an older console) must not turn the prelude into the crash it is
+    // supposed to report: without a timer there is simply no automatic copy, and `finish()` still works.
+    if (typeof setTimeout !== "function") return;
+    if (quiet !== null && typeof clearTimeout === "function") clearTimeout(quiet);
+    quiet = setTimeout(function () {
+      quiet = null;
+      if (held) return;
+      if (!dirty || !lines.length) return;
+      // NOTE: `dirty` stays true. The next console line re-arms another copy anyway, so leaving it set costs nothing and
+      // removes a silent failure: this used to clear it, and a tool that prints, waits for the owner, and prints again
+      // (the fullscreen probe runs three phases minutes apart) copied its INSTALL lines 1.2 s in and could never copy
+      // again — `[zentral console report] 4 line(s)` and no report. One copy per quiet period is still what happens; a
+      // quiet period is only ever ended by a new line.
+      // `exact: true` is for the tools whose clipboard text their own test parses as JSON: the recording *is* their
+      // report (they print exactly one thing), so the header is left off and the bytes stay what the test expects.
+      // `passive` is for a tool that already copies its own formatted report and appends `__pasteLog.lines` to it: the
+      // prelude records, and never overwrites that copy with the recording.
+      const ok = opts.passive === true ? false : copy(opts.exact === true);
+      if (ok) {
+        copied = true;
+        if (opts.onCopied) { try { opts.onCopied(lines.join("\n")); } catch (_) {} }
+        // Say it, or the owner has no way to know whether the clipboard is current. Not recorded, because it is a
+        // statement about the copy, not part of the report. Still installed: the next line arms another copy, so the
+        // last copy of a run is the complete one.
+        original.log.call(console, "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat.");
+      }
+    }, opts.quietMs || 1200);
+  };
+  for (const name of Object.keys(original)) {
+    console[name] = function (...args) {
+      // Cap the recording at the NEWEST 600 lines: a person reads this, and the report is the last thing a probe
+      // prints — dropping the tail would drop the answer and keep the setup noise.
+      lines.push((name === "log" ? "" : "[" + name + "] ") + args.map(toText).join(" "));
+      if (lines.length > 600) lines.splice(0, lines.length - 600);
+      arm();
+      return original[name].apply(console, args);
+    };
+  }
+  // A thrown error is the case that used to lose everything: copy first, then let it propagate as usual.
+  try {
+    if (typeof addEventListener === "function") {
+      addEventListener("error", () => { finish(); });
+      addEventListener("unhandledrejection", () => { finish(); });
+    }
+  } catch (_) {}
+  arm();
+  return { finish, copy, restore, lines, get copied() { return copied; },
+    // Copy the recording RIGHT NOW. For a tool that prints setup lines, waits for a person, then prints a report: the
+    // automatic copy cannot know which moment is the report, but the tool does. Deterministic, no timers involved.
+    copyNow() {
+      if (!lines.length) return false;
+      const ok = copy(opts.exact === true);
+      if (ok) copied = true;
+      original.log.call(console, ok
+        ? "[clipboard] " + lines.length + " console line(s) copied — paste them in the chat."
+        : "[clipboard] could not copy; the report is printed above.");
+      return ok;
+    },
+    hold(reason) { held = true; return true; },
+    // Releasing re-arms a copy: the next quiet period after this point copies.
+    release() { held = false; arm(); return true; },
+    get held() { return held; } };
+};
+/* zentral-clipboard-prelude:end */
+var __pasteLog = __zentralAutoClipboard();
+(async () => {
+  const MODE = "quick";
+  const HARD_STOP_MS = 15 * 60 * 1000;
+  const ABORT_CHECK_MS = 250;
+  const CLEANUP_LIMIT_MS = 2000;
+  if (window.__zentralStressRunning) return '[stress] already running';
+  window.__zentralStressRunning = true;
+  window.__zentralStressAbort = false;
+  const started = Date.now(), cleanup = [], rows = [];
+  let stopReason = null, watchTimer = null, resolveStop;
+  const stopped = new Promise(resolve => { resolveStop = resolve; });
+  const stop = reason => {
+    if (stopReason) return;
+    stopReason = reason;
+    resolveStop(reason);
+  };
+  const check = () => {
+    if (window.__zentralStressAbort) stop('aborted');
+    else if (Date.now() - started >= HARD_STOP_MS) stop('hard stop');
+    if (!stopReason) watchTimer = setTimeout(check, ABORT_CHECK_MS);
+  };
+  const api = {
+    active: () => !stopReason,
+    cleanup(fn) {
+      if (stopReason) throw new Error('stress run stopped');
+      if (typeof fn !== 'function') throw new TypeError('cleanup must be a function');
+      cleanup.push(fn);
+    },
+    async wait(ms) {
+      if (stopReason) throw new Error(stopReason);
+      let timer;
+      try {
+        const result = await Promise.race([
+          new Promise(resolve => { timer = setTimeout(() => resolve('waited'), Math.max(0, ms)); }),
+          stopped,
+        ]);
+        if (result !== 'waited') throw new Error(result);
+      } finally { if (timer != null) clearTimeout(timer); }
+    },
+  };
+  // Each later scenario must register cleanup before performing any mutation.
+  const scenarios = [];
+  try {
+    console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
+    check();
+    for (const scenario of scenarios) {
+      if (stopReason) break;
+      const at = Date.now();
+      try {
+        const outcome = await Promise.race([
+          Promise.resolve().then(() => scenario.run(api)).then(value => ({ kind: 'result', value }), error => ({ kind: 'error', error })),
+          stopped.then(reason => ({ kind: 'stopped', reason })),
+        ]);
+        if (outcome.kind === 'stopped') break;
+        if (outcome.kind === 'error') throw outcome.error;
+        const state = outcome.value?.state === 'skip' ? 'SKIP' : outcome.value?.state === 'fail' ? 'FAIL' : 'PASS';
+        rows.push({ name: scenario.name, state, ms: Date.now() - at });
+        console.log('[stress] ' + state + ' ' + scenario.name + ' ' + (Date.now() - at) + 'ms');
+      } catch (error) {
+        // Arbitrary provider exceptions may contain URLs, titles or paths. Only
+        // a scenario-owned, reviewed reason may be printed as a message.
+        const kind = /^[A-Za-z]+Error$/.test(error?.name || '') ? error.name : 'Error';
+        const message = typeof error?.stressReason === 'string' && /^[a-z0-9 -]{1,80}$/i.test(error.stressReason)
+          ? error.stressReason : 'message withheld for privacy';
+        rows.push({ name: scenario.name, state: 'FAIL', ms: Date.now() - at });
+        console.log('[stress] FAIL ' + scenario.name + ' ' + kind + ': ' + message);
+      }
+    }
+  } finally {
+    stop(stopReason || 'finished');
+    if (watchTimer != null) clearTimeout(watchTimer);
+    const cleanupDeadline = Date.now() + CLEANUP_LIMIT_MS;
+    while (cleanup.length) {
+      const fn = cleanup.pop();
+      let timer;
+      try {
+        const remaining = Math.max(0, cleanupDeadline - Date.now());
+        const result = await Promise.race([
+          Promise.resolve().then(fn).then(() => 'complete'),
+          new Promise(resolve => { timer = setTimeout(() => resolve('timeout'), remaining); }),
+        ]);
+        if (result === 'timeout') console.log('[stress] cleanup timed out');
+      } catch (_) { console.log('[stress] cleanup failed (details withheld for privacy)'); }
+      finally { if (timer != null) clearTimeout(timer); }
+    }
+    window.__zentralStressRunning = false;
+    console.log('[stress] done · ' + stopReason + ' · ' + rows.length + ' scenario(s)');
+  }
+  return '[stress] ' + stopReason;
+})()
