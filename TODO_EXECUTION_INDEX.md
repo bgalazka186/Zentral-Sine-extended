@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.3 snapshot attachment:** a read-only capture probe is ready, but feasibility waits for the owner's visual
+  observation and note attachment integration cannot be verified while the Notes monolith is restricted. The fake only
+  proves the probe's ownership, cleanup and report shape; no claim that video pixels are captured or writable to Notes.
 - **VQ-7.3 Notes embed labels:** `noteWatchEntries` and its parsed-node label handling are in the restricted Notes
   monolith. Existing tests demonstrate some line labels and placeholder titles, not the embed-label contract. Resume
   with an allowed implementation contract or revised scope; don't alter a Video-side fallback in place of the Notes reader.
@@ -735,7 +738,8 @@ on it.
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | whether `ZoomManager` on the embed is stored per site |
 | **[WAITING FOR TEST RESULT] VQ-9.3 list index** | whether the actor can report where YouTube's own list is |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
-| **VQ-11.3 / VQ-11.8 / VQ-11.9** | investigations, not pastes — each needs a spike in a live build before a row can be written |
+| **[WAITING FOR TEST RESULT] VQ-11.3 snapshot** | paste `tests/console/video-snapshot-probe.js` with a visible queue VOD; inspect locally and share only its copied answer, never the image, URL or title |
+| **VQ-11.8 / VQ-11.9** | investigations need a spike in a live build before a row can be written |
 
 ---
 

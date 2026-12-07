@@ -1869,6 +1869,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
 - **VQ-11.3** [ME] Snapshot to note (investigate first): can `browser.drawSnapshot` or the actor capture the embed's
   picture? If yes, an icon saves a PNG as a note attachment next to the timestamp line. If hardware video renders blank,
   mark the task "dropped: not feasible" so nobody retries it. [OWNER-PASTE] diagnostic snippet that copies the result.
+  [WAITING FOR TEST RESULT] Paste `tests/console/video-snapshot-probe.js` in Zen with a visible queue VOD playing.
+  Inspect the temporary local image, choose Picture visible, Blank video, or Unsure, and share only the copied report;
+  do not share the image, URL or title. A dark scene or player controls without a visible video are inconclusive. The
+  probe's lifecycle/privacy are proven by fake only. Note attachment integration remains blocked by the restricted Notes
+  monolith; a successful snapshot alone does not establish it.
 - **VQ-11.4** [ME] Copy link at the current time: icon copies `https://youtu.be/<id>?t=<s>` or the Twitch VOD `?t=`
   form. Short or long form is a pref.
   **[done 2026-12-02; proven by fake only]** ◷ in More copies a canonical YouTube or Twitch VOD link using the
