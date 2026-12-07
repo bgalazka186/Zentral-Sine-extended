@@ -1106,6 +1106,8 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   poster rather than opening the next item. Fake-only proof; owner check of real playback remains outstanding.
 - **VQ-3.8** [ME] Background window delay: `pollDelay()` returns 5000 ms when `document.hidden`. Return 1000 ms when
   `duration - time < 8` even if hidden, so the next item is not late. Still one read at a time. Test `pollDelay`.
+  [done 2026-12-02] Finite non-live VOD near-end clocks use 1 s while hidden; normal hidden clocks keep 5 s. Fake-only
+  boundary and neighboring cadence proof; actual background timing still awaits a live check.
 
 ### Phase 4. Send the playing video to the queue (also fixes the missing ↪ "Continue here" button)
 

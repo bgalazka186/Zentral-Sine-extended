@@ -7247,7 +7247,12 @@
         // deadline are one function; it returns without arming when there is no player.
         function pollDelay() {
           if (!watchBrowser || !watchLease) return 0;
-          if (document.hidden) return 5000;
+          if (document.hidden) {
+            const { time, duration, live } = watchState;
+            if (!live && Number.isFinite(time) && time >= 0 && Number.isFinite(duration) && duration > 0 && duration - time < 8)
+              return 1000;
+            return 5000;
+          }
           if (watchState.paused) return 2500;
           return 1000;
         }

@@ -505,6 +505,13 @@ drift check, and the row's other half -- the reason in the notice -- is now a pu
 answer, with seven named causes and a generic fallback. **Phase 4's handoff is complete**; what remains in the phase is
 the redirect rows (VQ-4.8 multi-select, VQ-4.9 the group button, VQ-4.10 the strip crash decision).
 
+**[done 2026-12-02] VQ-3.8 — fake-only proof; live result pending.** With a hidden document, a finite non-live VOD
+clock less than eight seconds from its end uses a 1 s poll rather than 5 s; unknown/live clocks retain the slow cadence.
+Visible paused/playing and absent-lease delays remain unchanged. `video-background-end-poll` checks the boundary and
+neighbor cadence; restoring the old branch in `/tmp` fails the named 5000-vs-1000 assertion. Single-read, countdown,
+queue lifetime, autoplay, finished-pause and one-slot tests pass. **[WAITING FOR TEST RESULT]** With a queue VOD near
+its end, background the window and report whether the next item advances on time without creating a second player.
+
 **VQ-3.8 — the background poll delay.** `pollDelay()` returns 5000 ms when the document is hidden; it must return 1000 ms
 when the item is within 8 s of its end, or a hidden window advances late. *Needs:* VQ-1.23/VQ-1.28 (the same end-of-item
 path). Small and independent once those are right.
@@ -593,7 +600,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 76 of 139 done, 63 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 77 of 139 done, 62 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
