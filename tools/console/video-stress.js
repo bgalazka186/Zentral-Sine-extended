@@ -169,7 +169,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   const pasteLog = __pasteLog;
   window.__zentralStressRunning = true;
   window.__zentralStressAbort = false;
-  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [];
+  const started = Date.now(), cleanup = [], rows = [], measurements = [], interactions = [], consoleProblems = [];
   // Callers supply fixed scenario labels and reason codes, never provider data.
   const code = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/i.test(value) ? value : 'unknown';
   const metadata = () => {
@@ -190,7 +190,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     const info = metadata();
     const counts = { pass: 0, fail: 0, skip: 0 };
     for (const row of rows) counts[row.state.toLowerCase()]++;
-    const problems = rows.filter(r => r.state === 'FAIL').sort((a, b) => b.severity - a.severity);
+    const problems = [...rows.filter(r => r.state === 'FAIL'), ...consoleProblems].sort((a, b) => b.severity - a.severity);
     const summary = 'STRESS RESULT: ' + counts.pass + ' pass, ' + counts.fail + ' fail, ' + counts.skip + ' skip, ' + problems.length + ' problems';
     const json = 'ZSTRESS_JSON ' + JSON.stringify({ ...counts, problems: problems.length, mode: MODE, durationMs: Date.now() - started });
     const header = [
@@ -252,6 +252,59 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         if (result !== 'waited') throw new Error(result);
       } finally { if (timer != null) clearTimeout(timer); }
     },
+  };
+  // Partial coverage: console script errors are attributable only when the
+  // full runtime exposes its root URI. Window rejection events do not cover
+  // content processes or windows opened later. Never report event contents.
+  const installConsoleSensor = () => {
+    let scriptErrors = 0, videoWarnings = 0, rejections = 0;
+    const windows = [], roots = new Set();
+    try {
+      const enumerator = Services.wm.getEnumerator('navigator:browser');
+      while (enumerator.hasMoreElements()) {
+        const browser = enumerator.getNext(); windows.push(browser);
+        const root = browser?.ZentralRuntime?.rootURI;
+        if (typeof root === 'string' && root.endsWith('/')) roots.add(root);
+      }
+    } catch (_) { measurements.push('console-window-enumeration-unavailable'); }
+    if (!roots.size) measurements.push('console-zentral-root-unavailable');
+    measurements.push('console-rejection-coverage-window-only', 'console-script-coverage-full-root-only');
+    // Registered first so it runs last, after the listeners are detached.
+    api.cleanup(() => {
+      measurements.push('zentral-script-errors ' + scriptErrors, 'zentral-video-warnings ' + videoWarnings,
+        'window-unhandled-rejections ' + rejections);
+    });
+    const inTree = source => typeof source === 'string' && [...roots].some(root => {
+      if (!source.startsWith(root)) return false;
+      const relative = source.slice(root.length);
+      return /^(?:loader|zentral|extension|additional)\/[a-z0-9_./-]+\.(?:js|mjs)$/i.test(relative) &&
+        !relative.split('/').includes('..');
+    });
+    const rejection = () => { rejections++; };
+    for (const browser of windows) {
+      try {
+        browser.addEventListener('unhandledrejection', rejection);
+        api.cleanup(() => browser.removeEventListener('unhandledrejection', rejection));
+      } catch (_) { measurements.push('console-window-rejection-listener-unavailable'); }
+    }
+    try {
+      const script = Ci.nsIScriptError;
+      if (!script || !Number.isInteger(script.warningFlag) || !Number.isInteger(script.infoFlag)) throw new Error('missing flags');
+      const listener = { observe(message) {
+        try {
+          const entry = message.QueryInterface(script);
+          if (!Number.isInteger(entry.flags)) return;
+          const warning = !!(entry.flags & script.warningFlag), info = !!(entry.flags & script.infoFlag);
+          if (warning && typeof entry.message === 'string' && entry.message.includes('[Zentral video]')) videoWarnings++;
+          if (!warning && !info && inTree(entry.sourceName)) {
+            scriptErrors++;
+            consoleProblems.push({ name: 'zentral-script-error', reason: 'script-error', severity: 9 });
+          }
+        } catch (_) { /* Other console messages are not nsIScriptError. */ }
+      } };
+      Services.console.registerListener(listener);
+      api.cleanup(() => Services.console.unregisterListener(listener));
+    } catch (_) { measurements.push('console-script-listener-unavailable'); }
   };
   // Four snapshots provide three intervals for median CPU%, and three RSS
   // samples. PIDs are used only to validate deltas; they never enter the report.
@@ -332,6 +385,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   try {
     console.log('[stress] ' + MODE + ' · skeleton only; no scenarios measured');
     check();
+    installConsoleSensor();
     await sampleProcesses('baseline');
     for (const [index, scenario] of scenarios.entries()) {
       if (stopReason) break;

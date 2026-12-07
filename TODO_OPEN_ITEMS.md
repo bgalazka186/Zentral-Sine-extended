@@ -1731,6 +1731,10 @@ Rules for the whole phase:
   content text beyond the error type and file name inside the Zentral tree): every script error from a Zentral file,
   every `[Zentral video]` warning, and every unhandled promise rejection. Unregister in cleanup. Any script error from
   the Zentral tree during the run is a PROBLEM of high severity.
+  [partial; halted] Fake-tested listener records counts and high-severity full-runtime-root script errors and unregisters
+  during cleanup. It observes rejection events only in already-open browser windows; standalone source attribution and
+  cross-process/new-window rejections are not established. Report labels those limits. Need verified Zen event/source
+  shapes and a cross-process method before claiming the requested coverage; do not share messages or private paths.
 - **VQ-10.6** [ME] Accounting sensors, installed for the run and restored in cleanup: (a) wrapper around
   `window.setTimeout/clearTimeout/setInterval/clearInterval` that counts created, cleared and still-pending handles (any
   pending interval at idle is a PROBLEM; more than 1 pending recurring timer while playing is a PROBLEM; timers left

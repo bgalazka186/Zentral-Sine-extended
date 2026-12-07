@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-10.5 remaining coverage:** the partial listener can attribute script errors under the full runtime's `rootURI`
+  and observe rejection events on browser windows present at installation; it cannot establish standalone source
+  attribution or all content-process/new-window unhandled rejections. Need verified Zen event/source shapes and a
+  cross-process observation method before claiming full coverage; no message text or private paths should be shared.
 - **Fullscreen CPU report / VQ-3b.4:** await the three labelled `tools/console/fullscreen-cost.js` phases with audio-only
   on and off; no cause or fix is inferred from the incomplete runs.
 - **VQ-4.10:** owner must choose always-create-and-hide strips or tolerate missing strips before changing layout;
@@ -537,6 +541,13 @@ attempt GC each time and report when unavailable. The fake sensor test covers el
 missing counters, churn and GC; disabling GC in `/tmp` fails the named assertion. Runner and report fake tests are the
 neighbor checks. **[WAITING FOR TEST RESULT]** Actual Zen field compatibility and measurements require a later live
 stress run, when scenarios exist.
+
+**VQ-10.5 — partial, halted on coverage evidence.** The read-only listener counts warnings and full-runtime-root script
+errors, adds a high-severity problem for each attributed error, and counts rejection events from already-open browser
+windows. It unregisters in cleanup and records only counts, never messages or source paths. Fake-only
+`video-stress-console-sensor` covers filtering, counts, priority and cleanup; disabling script-error attribution in
+`/tmp` fails its named assertion. Stress runner, report, process and clipboard tests are neighbors. This is NOT proof of
+standalone or cross-process coverage: the report explicitly labels both limits and the row remains open.
 
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
