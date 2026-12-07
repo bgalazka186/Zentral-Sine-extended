@@ -1919,6 +1919,8 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   picture-in-picture, with "closing the window keeps the sound" like the other Zen PiP mods. Must not create a second
   player or lease. If the embed cannot be put into PiP, mark "dropped". see also §2.1 (the owner's hold on the mini
   player) and §6l.2 row 9.
+  [halted] The owner's explicit §2.1 hold says not to start or design the mini player or add its preference. No PiP
+  spike or feasibility conclusion until the hold is lifted; do not mark it dropped without evidence.
 - **VQ-11.10** [ME] Pause other media while the queue plays: pref `video.queue.pause_others`, default off. When the queue
   starts or advances, pause other tabs that are currently playing sound (not private or container tabs, not the owner's
   active call tab), through the browser's own pause call, and offer a one-click "resume what was paused". Never closes or

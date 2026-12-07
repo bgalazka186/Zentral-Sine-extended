@@ -30,6 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.9 floating mini player:** the owner's explicit §2.1 hold says not to start or design the mini player or
+  add a preference. That includes this proposed PiP spike. Do not infer feasibility or drop the row; resume only if the
+  owner lifts the hold.
 - **VQ-11.8 media controls:** a passive queue-controller probe is ready, but controller method presence does not prove
   hardware key interception, OS metadata quality or compatibility with Zen's sidebar. Await owner observations before
   implementing or dropping; no provider-page injection or native command is performed by the probe.
@@ -743,7 +746,7 @@ on it.
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
 | **[WAITING FOR TEST RESULT] VQ-11.3 snapshot** | paste `tests/console/video-snapshot-probe.js` with a visible queue VOD; inspect locally and share only its copied answer, never the image, URL or title |
 | **[WAITING FOR TEST RESULT] VQ-11.8 media controls** | paste `tests/console/video-media-keys-probe.js` with a queue VOD playing; share the boolean report and hardware/overlay observations without titles or URLs |
-| **VQ-11.9** | investigation needs a spike in a live build before a row can be written |
+| **VQ-11.9** | halted by the owner's explicit mini-player hold; no spike until lifted |
 
 ---
 
