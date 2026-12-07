@@ -173,7 +173,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   The Notes monolith remains unswept, and the conservative inventory guard cannot inspect dynamic property calls.
 - **AUD-05** [REJECTED: direct-parent-only observation misses ancestor removal] The performance concern is still unmeasured;
   the proposed replacement cannot preserve the forgotten-lease safety net. See the index and the fake delivery test.
-- **AUD-06** [PERF, ME] A subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.
+- **AUD-06** [WAITING FOR TEST RESULT] Existing subtree observer filters irrelevant records before scheduling; safe
+  removal/rebuild coverage and actual cost remain unresolved. Paste `tests/console/video-mount-observer-probe.js` while
+  idle, wait 60 seconds and share its proxy delivery count; see the index for its limitations.
 - **AUD-07** [PERF, ME] The per-section tab observer does quadratic work on session restore (records × headers).
 - **AUD-08** [PERF, ME] Four permanent timers run with no video anywhere, against the repository's own rule (needs VQ-8.2).
 - **AUD-09** [PERF, ME] `schedulePoll` reads the clock twice per tick and the open reads three times.

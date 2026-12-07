@@ -203,8 +203,16 @@ ancestor was removed" with one `isConnected` check inside the callback; `c)` re-
 the release safety net the existing test relies on. *Acceptance:* a test counting `observe()` calls — one per lease, one more
 per parent change, zero per unrelated sibling mutation — plus a live paste for the callback count per minute.
 
-**AUD-06 — a subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.** [VERIFIED IN CODE] MEDIUM
-(performance). `ZentralVideoScheduling.js` re-mounts the preview box after a compact reveal by watching the whole toolbox,
+**AUD-06 — a subtree `MutationObserver` on `#navigator-toolbox` lives as long as the feature.** [WAITING FOR TEST RESULT]
+MEDIUM (performance). The observer does receive subtree mutations, but the claim that each one schedules a timer is false:
+its callback filters irrelevant, tab and preview-internal records first. `tests/video-mount-observer-filter.test.cjs` also
+checks that preview removal and anchor rebuild schedule remount. A `/tmp` unconditional-scheduling mutation fails that test;
+simply suppressing observation while the box is connected fails the remount safety check. No runtime change has been made:
+a safe disconnection design still needs reliable rebuild/reveal signals and measurement. *Fake-only proof; Gecko cost is
+unproven.* Paste `tests/console/video-mount-observer-probe.js` while idle, wait 60 seconds and share its report. It observes
+the same subtree independently and reports a **proxy** delivery count, not module CPU time or proof of observer activity.
+
+Original audit proposal (not yet implemented): `ZentralVideoScheduling.js` re-mounts the preview box after a compact reveal by watching the whole toolbox,
 which fires on every sidebar change and schedules a 100 ms timer each time. *Needs:* nothing. *Split:* `a)` disconnect while
 `deps.box?.isConnected`; `b)` reconnect on the events that actually unmount it. A measured "cheap" is an acceptable outcome
 — record the number in `docs/perf-feature-cost-*.md` — an unmeasured one is not.
