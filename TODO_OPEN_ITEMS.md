@@ -1754,6 +1754,9 @@ Rules for the whole phase:
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,
   §14.1.
+  [halted] VQ-10.6 does not yet identify queue-owned or pre-existing timers. `watchQueue.start()` also calls
+  `closeWatch()`, which clears the remembered queue pref, and `state()` does not expose the entire queue to restore it.
+  Establish a tested safe ownership/restoration strategy before running the matrix; no owner queue was touched.
 - **VQ-10.8** [ME] Parser table scenario (no network): feed `watchEntry` / `explainEntry` / `canonicalMediaKey` a table of
   valid and invalid URLs (videoseries, live_stream, list-only, music.youtube, shorts, live, clips, reserved Twitch names,
   ports, credentials, http, long titles, unicode) and compare to expected reason codes. If the Notes pure functions are

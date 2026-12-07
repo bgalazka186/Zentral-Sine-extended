@@ -30,6 +30,10 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-10.7 idle matrix:** queue-specific timer ownership is still unverified (VQ-10.6). In addition, `watchQueue.start`
+  calls `closeWatch()`, which clears the remembered queue pref, while `watchQueue.state()` does not expose the full queue
+  for restoration. Do not run destructive matrix states against an owner's queue until a safe ownership and restoration
+  strategy is established; raw whole-window timer counts are not evidence of queue timers.
 - **VQ-10.6 timer verdicts:** window-wide timer wrappers see only timers created after installation and include other
   browser features. They cannot establish which pending timers belong to the queue or count pre-existing timers; do not
   label those raw counts as queue leaks. Need a verified ownership/attribution method and real Zen measurements. Card
@@ -587,6 +591,11 @@ sensor tests are neighbors. Future scenarios must supply the measured values; no
 first line INCOMPLETE and list uncompleted scenarios within the existing size cap. `video-stress-repeatability` covers
 both stop paths and deterministic output; removing the incomplete label in `/tmp` fails the named assertion. Verdict,
 report, runner and sensor tests are neighbors. No live Zen report is claimed.
+
+**VQ-10.7 — halted, no matrix run.** The current timer sensor cannot attribute window-wide or pre-existing handles to
+the queue, and starting a queue calls `closeWatch()` which clears the saved queue pref. The public state lacks the full
+queue for safe restoration. Establish queue ownership and a tested safe restoration strategy before exercising the six
+states or issuing queue-timer verdicts; no owner data or playback has been touched.
 
 **VQ-10.1 → VQ-10.2 → VQ-10.4 / VQ-10.5 / VQ-10.6** — the stress snippet's skeleton, its report builder, then its three sensors. One
 big row split into its real parts: nothing else in Phase 10 can be written before the report builder exists, and the sensors
