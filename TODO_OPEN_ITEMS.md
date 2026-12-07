@@ -1874,10 +1874,10 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   queue (not per video), and a small label shows only when the rate is not 1. The actor already has `rateRelative`; check
   the UI and tests before adding anything. Add an A-B loop (two icon presses mark A and B; the existing 1 s clock seeks
   back; precision is about 1 s and the README says so). See also VQ-1.29.
-  [partial 2026-12-02; proven by fake only] Speed controls under More use a bounded absolute actor write, one in-flight
-  request and the existing queue-level settings learner; a non-1× rate is shown in the header. The A–B loop remains
-  open and is not implemented. Owner: in Zen test rate bounds, next-item carry and the non-1× label on a VOD; fake tests
-  do not establish provider behavior. Do not share a title or URL.
+  [speed controls 2026-12-02; proven by fake only] Controls under More use a bounded absolute actor write, one in-flight
+  request and the existing queue-level settings learner; a non-1× rate is shown in the header. Owner: in Zen test rate
+  bounds, next-item carry and the non-1× label on a VOD; fake tests do not establish provider behavior. Do not share a
+  title or URL.
   **[done 2026-12-02; proven by fake only]** A–B under More marks start, then end, then clears; the existing poll
   seeks once per in-flight rewind, wins over end-of-item advance and clears on unload or item change. Live/ad clocks,
   invalid end points and failed seeks are refused; hidden playing loops reuse a 1-second poll, not another timer.
