@@ -30,6 +30,11 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-5.3 live limit:** the existing preference promises to stop waiting for a stream that never starts, whereas this
+  row also limits actively playing streams; silently repurposing saved nonzero values can interrupt playback. The actor's
+  `live: true`/zero-duration shape is not recognized by `entryState`, and no-media polls do not reach failed-skip logic.
+  `tests/audit-prototypes/vq53-live-limit.cjs` is deliberately red on the actor-flag mismatch; it is not a completed fix
+  or proof of offline Twitch detection. Resume after a safe preference/migration decision and VQ-1.19 provider evidence.
 - **VQ-9.3 native playlist probe:** no paste exists yet despite the old waiting label. The actor's current `State`
   exposes one media element's clock, not a playlist index or length; the managed-player gate refuses `videoseries` and
   the `list` parameter. A probe cannot test that unsupported queue embed without bypassing the gate or replacing a queue.

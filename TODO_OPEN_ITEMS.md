@@ -1447,6 +1447,12 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   text twin + `standalone.json` `preferenceOrder` + `layout.json` order + pl.json. **Still owed here: the ADVANCE** —
   when the state is `failed:live-expired` the queue should move to the next item once, with the skipped entry marked ⚠ and
   NOT watched. That needs the same one-shot rule as VQ-5.2 and will land with it.
+  [halted] The existing setting is labelled "Stop waiting for a stream that never starts", while this row also asks
+  it to stop an actively playing live stream; reusing an already-set value could unexpectedly interrupt an owner's stream.
+  The actor reports live as `live: true` with `duration: 0`, but `entryState` checks non-finite duration; the no-media
+  poll returns before the skip rule, and VQ-1.19's Twitch/offline behavior remains unverified. The deliberately red
+  `tests/audit-prototypes/vq53-live-limit.cjs` preserves an observed-live fake regression case, not an offline proof.
+  Resume after a safe preference/migration decision and Twitch evidence; do not silently change existing opt-in meaning.
 - **VQ-5.4** [done 2026-12-06] [ME] Per-item ↻ retry, plus a "remove failed" bulk icon. See also VQ-6.2.
   **Partly done with VQ-5.2:** the card's existing ↻ now goes through `retryEntry()`, which clears that entry's ⚠, its
   `watched` flag and its failure clock before re-opening it — one open path, so the retry cannot disagree with the row.
