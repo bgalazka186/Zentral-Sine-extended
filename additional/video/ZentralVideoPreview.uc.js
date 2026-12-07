@@ -8623,6 +8623,44 @@
           } catch (_) {}
           return null;
         }
+        // VQ-4.6: WHY A VERIFIED HANDOFF DID NOT HAPPEN, in words the owner can act on.
+        //
+        // The row asks for two things: pause the original only after the embed is OBSERVED advancing at the expected
+        // position, and when that verification fails, keep the original playing and SAY WHY (ad, autoplay blocked,
+        // unsupported page). The first half was already the rule -- `continueHere` pauses inside the drift check, and a
+        // failure returns before any pause -- but the second half was silence: the card went back to the poster and the
+        // original kept playing, with nothing said, which reads as "the button did nothing".
+        //
+        // So the failure is classified. Pure: it takes what the last read answered, and answers one of a small set of
+        // sentences, in the same order the card's own entry states are named (VQ-1.20's `providerError` words, the ad
+        // flag, the poster state). `null` means "the handoff was not verified for a reason this cannot name", and the
+        // caller then says the generic sentence rather than inventing a cause.
+        const HANDOFF_FAILURE_TEXT = {
+          'ad': "The embed is showing an ad; the transfer did not start",
+          'blocked': "The embed did not start on its own; press play in it",
+          'unreachable': "The embed could not load the video",
+          'no-media': "The embed found no video to play",
+          'live-expired': "This live stream has ended",
+          'wrong-page': "The embed opened a different page",
+          'silent': "The embed did not answer; the original keeps playing",
+        };
+        function whyHandoffFailed(seen) {
+          if (!seen) return 'silent';
+          // A destination that loaded a page other than the entry's is its own cause, checked before the provider words:
+          // the page it reached is not the one that could refuse the video.
+          if (seen.wrongPage === true) return 'wrong-page';
+          if (seen.adShowing === true) return 'ad';
+          // The provider's own class, from VQ-1.20's vocabulary. Anything it can say that means "this page will not play"
+          // maps onto one of the three sentences above; an unknown word is not guessed at.
+          const provider = String(seen.providerError || '');
+          if (provider === 'unreachable') return 'unreachable';
+          if (provider === 'no-media') return 'no-media';
+          if (provider === 'live-expired') return 'live-expired';
+          if (provider === 'paused-at-start') return 'blocked';
+          return null;
+        }
+        // VQ-4.6: the sentence, translated at lookup for the same reason the refusal table is.
+        const handoffFailureText = (code) => (code ? t(HANDOFF_FAILURE_TEXT[code] || HANDOFF_FAILURE_TEXT.silent) : "");
         // VQ-4.3: put the CURRENT source into the playing queue without restarting it. `where` is the queue's own insert
         // ('next' after the playing entry, 'end' at the tail), and the current video keeps playing in both cases. A
         // source that `whyNoHandoff` refuses still refuses here, in words -- the queue being busy is not one of them.
@@ -8649,7 +8687,10 @@
           if (whyNoHandoff(s)) return false;
           const {entry,url,tab,b}=handoffEntry(s), priorSession=watchSession;
           const valid=()=>!disposed && enabled() && stillWanted() && tab.isConnected && tab.linkedBrowser===b && b.currentURI?.spec===url;
-          let lease=null,session,success=false;
+          // `seen` at function scope, not inside the `try`: the failure report runs after the `finally`, and the last
+          // answer the destination gave is what it names (a `let` inside the block is out of scope there -- which is how
+          // this was found: `video-continue-here` died with `seen is not defined` on the failure path).
+          let lease=null,session,success=false,seen=null;
           handoffBusy=true;
           try {
             const orig=await probe(b,'read',{href:url});
@@ -8668,10 +8709,14 @@
             let prev=null, aligned=false, configured=false; const start=Date.now();
             while(own() && Date.now()-start<12000) {
               const frame=await probe(lease.browser);
+              if(frame) seen=frame;   // VQ-4.6: the last answer the destination gave, for the reason a failure is reported
               if(!own()) return false;
               const expectedURL=new URL(entry.src), actual=frame && new URL(frame.href);
               const matches = frame && actual.origin===expectedURL.origin && actual.pathname===expectedURL.pathname &&
                 ['channel','video'].every(k=>actual.searchParams.get(k)===expectedURL.searchParams.get(k));
+              // VQ-4.6: a destination that loaded a DIFFERENT page is a cause, not just "no match". Recorded as a
+              // provider-independent fact so the notice can say it instead of the generic sentence.
+              if(frame && !matches) seen={...frame, wrongPage:true};
               if(matches && !configured && (frame.volume!==orig.volume || frame.muted!==orig.muted || frame.rate!==orig.rate)) {
                 configured=true; await probe(lease.browser,'settings',{...frame,volume:orig.volume,muted:orig.muted,rate:orig.rate});
               }
@@ -8710,6 +8755,15 @@
           } catch (_) {} finally {
             if(!success && session!=null && watchSession===session && watchLease===lease && watchItems[0]===entry) closeWatch();
             handoffBusy=false; if(!disposed && box) refreshCard();
+          }
+          // VQ-4.6: THE FAILURE IS SAID OUT LOUD, and it names a cause when there is one. Nothing here paused the
+          // original -- every return above happens before the `pause` -- so "keep it playing" is the absence of an
+          // action, not another one. What was missing was the sentence.
+          if(!disposed && !success) {
+            const code = whyHandoffFailed(seen);
+            notifyQueue(t(code === 'wrong-page'
+              ? "The embed opened a different page; the original keeps playing"
+              : handoffFailureText(code)));
           }
           return false;
         }

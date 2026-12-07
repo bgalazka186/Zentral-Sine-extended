@@ -134,9 +134,10 @@ left `continueHere`'s verification, the entry carries `paused`/`muted`, a paused
 reaches the embed once per entry. **VQ-4.6 is the only half left** -- and it now has exactly the verification this row
 rewrote, which is what it was waiting for.
 
-**VQ-4.6 — pause the original once the embed is verified advancing.** The verification exists and is now correct for both
-source states (VQ-4.4), so this is the last piece of Phase 4's handoff: it must pause only after the drift check passes,
-and say why when it does not.
+**VQ-4.6 — pause the original once the embed is verified advancing.** Done 2026-12-03: the pause was already inside the
+drift check, and the row's other half -- the reason in the notice -- is now a pure classifier over the destination's last
+answer, with seven named causes and a generic fallback. **Phase 4's handoff is complete**; what remains in the phase is
+the redirect rows (VQ-4.8 multi-select, VQ-4.9 the group button, VQ-4.10 the strip crash decision).
 
 **VQ-3.8 — the background poll delay.** `pollDelay()` returns 5000 ms when the document is hidden; it must return 1000 ms
 when the item is within 8 s of its end, or a hidden window advances late. *Needs:* VQ-1.23/VQ-1.28 (the same end-of-item
@@ -222,7 +223,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 72 of 139 done, 67 open — 66 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 73 of 139 done, 66 open — 65 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
@@ -230,6 +231,6 @@ on it.
   `- **` or heading — and `tests/todo-execution-index.test.cjs` now performs it and compares the result against these
   numbers, so a wrong count fails a test instead of being repeated in prose. (A line-based parser I wrote first also merged
   nine rows, because `- **VQ-3**` matched the `VQ-3.6` heading's split remainder.)
-- Open by phase: 1 → 1, 3 → 5, 4 → 5, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
+- Open by phase: 1 → 1, 3 → 5, 4 → 4, 5 → 1, 6 → 0, 7 → 4, 8 → 4, 9 → 3, 10 → 21, 11 → 13, 12 → 11.
 - **§16: 8 whole + 3 partly** — 16.12's probe half, 16.14's items 2–3, 16.9's `L*`/`B1–B6`. 16.6 refused by the owner.
 - **OW-155 / OW-156 / OW-157: all three delivered**, with OW-155's second half being the Tier 0 paste.

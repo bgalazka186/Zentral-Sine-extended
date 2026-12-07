@@ -1173,6 +1173,28 @@ vanishes with no explanation.
 - **VQ-4.6** [ME] After the embed is observed advancing at the expected position, PAUSE the original (never close it).
   Reuse the verification in `continueHere`. If verification fails, keep the original playing and show the reason (ad,
   autoplay blocked, unsupported page) in the notice.
+  [done 2026-12-03] Half of this row was already the code and half of it was missing, and the split matters. **The pause
+  was already inside the check:** `continueHere` pauses after the destination has been seen advancing at the original's
+  position AND after the drift comparison, and every failure path returns before it -- so "only after it is observed" was
+  true, and the tab is paused, never closed (closing is 6l.1a's separate offer with its own permission rules). **The
+  missing half was the sentence.** A failed verification returned `false` into a silent card: the poster came back, the
+  original kept playing, and nothing said so -- which from the owner's chair is "the ↪ button does nothing", the same
+  complaint this phase started from. Now the failure is classified by a pure `whyHandoffFailed(seen)` over the LAST answer
+  the destination gave (kept in `seen`, declared at function scope because the report runs after the `finally`; a `let`
+  inside the `try` is out of scope there, and `video-continue-here` caught exactly that with `seen is not defined`), and
+  the notice names one of seven causes: `ad` (VQ-1.26's flag, and it wins over the page's error text because it is what
+  the owner is looking at), `blocked` (VQ-1.20's `paused-at-start`), `unreachable`, `no-media`, `live-expired` (all three
+  VQ-1.20 words, so the card uses the vocabulary it already has), `wrong-page` (the destination loaded a page that is not
+  the entry's -- recorded where the URL comparison happens, because otherwise that case is just "no match"), and `silent`
+  for an embed that never answered. An UNKNOWN provider word maps to nothing (`null`), and the caller then shows the
+  generic sentence rather than inventing a cause -- a classifier that guesses is how a wrong diagnosis reaches a person.
+  Eight sentences, all in `pl.json`, all reached through `t()` at lookup like VQ-4.2's table; `settings-language` learned
+  the `HANDOFF_FAILURE_TEXT` shape (its `t("...")` scan cannot see a lookup, in either direction).
+  `tests/video-handoff-failure-notice.test.cjs` (5 checks, **2 of 5** with the report removed, **0 of 5** with `wrong-page`
+  dropped from the classifier): the classifier's whole table plus the ad-wins and unknown-word cases, the ORDER inside the
+  loop (advancing test → drift → pause → success), the report being guarded by `!success`, and every sentence being
+  translated. The report sits at `notifyQueue`, so the card's own status line says it -- not a transient toast that the
+  next poll replaces.
 - **VQ-4.7** [ME] Sleeping or unloaded tabs can be sent without waking them (URL from SessionStore, reuse
   `siteGroupTabUrl`).
   [done 2026-12-03] The function existed and was the problem: it tried SessionStore behind a MARKER test (`discarded`,

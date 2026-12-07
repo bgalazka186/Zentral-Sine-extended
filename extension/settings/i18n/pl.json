@@ -1549,5 +1549,13 @@
   "Shortcut to send the active tab to the queue (for example Ctrl+Alt+Q; empty = no shortcut)": "Skrót do wysłania aktywnej karty do kolejki (np. Ctrl+Alt+Q; puste = brak skrótu)",
   "Plays next": "Odtwarza jako następne",
   "Add to the end of the queue": "Dodaj na koniec kolejki",
-  "Added to the end of the queue": "Dodano na koniec kolejki"
+  "Added to the end of the queue": "Dodano na koniec kolejki",
+  "The embed is showing an ad; the transfer did not start": "W osadzonym odtwarzaczu leci reklama; przenoszenie nie wystartowało",
+  "The embed did not start on its own; press play in it": "Osadzony odtwarzacz nie ruszył sam; naciśnij w nim odtwarzanie",
+  "The embed could not load the video": "Osadzony odtwarzacz nie mógł wczytać wideo",
+  "The embed found no video to play": "Osadzony odtwarzacz nie znalazł wideo do odtworzenia",
+  "This live stream has ended": "Ta transmisja na żywo się zakończyła",
+  "The embed opened a different page; the original keeps playing": "Osadzony odtwarzacz otworzył inną stronę; oryginał gra dalej",
+  "The embed did not answer; the original keeps playing": "Osadzony odtwarzacz nie odpowiedział; oryginał gra dalej",
+  "The embed opened a different page": "Osadzony odtwarzacz otworzył inną stronę"
 }

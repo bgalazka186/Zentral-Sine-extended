@@ -66,6 +66,19 @@ function reasonTable(src) {
   const block = src.slice(from, src.indexOf("\n        };", from));
   return [...block.matchAll(/'[a-z-]+':\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
 }
+// The handoff's failure sentences (`HANDOFF_FAILURE_TEXT`, VQ-4.6): what the card says when the transfer was not
+// verified. Same reason as the refusal table -- the literals live in a lookup, not in a `t("...")` call.
+function failureTable(src) {
+  const from = src.indexOf("const HANDOFF_FAILURE_TEXT = {");
+  assert.ok(from > 0, "the handoff failure table is still in the video module");
+  const block = src.slice(from, src.indexOf("\n        };", from));
+  const out = [...block.matchAll(/'[a-z-]+':\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  // The wrong-page sentence is written inline at the call site (it shares a line with `handoffFailureText`), so it is
+  // read from there rather than duplicated into the table.
+  const inline = /"The embed opened a different page; the original keeps playing"/.exec(src);
+  if (inline) out.push(inline[0].slice(1, -1));
+  return out;
+}
 const textsOf = (item) => [item.label, item.description, ...(item.options || []).map((o) => o.label)].filter(Boolean);
 
 test("the table is a flat object of non-empty strings with the same placeholders as their English", () => {
@@ -117,6 +130,12 @@ test("every string the video card can draw has a Polish text (titles, tooltips, 
   const reasons = reasonTable(videoFile);
   assert.equal(reasons.length, 15, "the refusal table still has one sentence per code");
   for (const text of reasons) drawn.add(text);
+  // VQ-4.6: and the handoff's failure sentences.
+  const failures = failureTable(videoFile);
+  // Seven causes in the table, plus the one sentence written inline at the call site (it shares its line with
+  // `handoffFailureText`, so it is not a table row).
+  assert.equal(failures.length, 8, "the failure table still has one sentence per cause");
+  for (const text of failures) drawn.add(text);
   // The card's controls are icon-only: the words a person reads ARE `title`/`aria-label`, so the two `t()` calls that
   // fill them (the iconTitles table and the per-control assignments) are the tooltips. Asserting they are in `drawn`
   // keeps a future control from being wired with a literal that skips the table.
@@ -158,6 +177,9 @@ test("no Polish entry is dead: every key is a layout text, a schema text or a li
   // shape). A one-line-only regex reported the string as unused, which is a false alarm in
   // the direction that hides a genuine gap.
   for (const text of reasonTable(video)) known.add(text);
+  // VQ-4.6: the same shape for the handoff FAILURE sentences (one English line per cause), reached through
+  // `handoffFailureText` and therefore invisible to the `t("...")` scan for the same reason.
+  for (const text of failureTable(video)) known.add(text);
   const tLiteral = /\bt\(\s*(?:\n\s*)?(?:"([^"]+)"|(?:[^\n]*\n\s*)?:\s*"([^"]+)")/g;
   for (const text of [video, read("additional/video/controllers/ZentralVideoSidebar.js")])
     for (const m of text.matchAll(tLiteral)) known.add(m[1] ?? m[2]);
