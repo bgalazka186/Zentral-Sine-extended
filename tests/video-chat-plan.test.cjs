@@ -1,0 +1,12 @@
+'use strict';
+const assert = require('node:assert/strict'), fs = require('node:fs');
+const todo = fs.readFileSync('TODO_OPEN_ITEMS.md', 'utf8');
+const plan = fs.readFileSync('TODO_EXECUTION_INDEX.md', 'utf8');
+const row = todo.match(/^- \*\*VQ-12\.12\*\*[\s\S]*?(?=\n-{10,}|\n- \*\*VQ-|\n## )/m)?.[0] || '';
+assert.match(row, /Twitch/); assert.match(row, /YouTube/);
+assert.match(row, /separate window/i); assert.match(row, /another.*browser/i);
+assert.match(row, /embed_domain/); assert.match(row, /parent/);
+assert.match(row, /one-picture|one managed/i); assert.match(row, /opt-in|default off/i);
+assert.match(row, /login|authentication/i); assert.match(row, /live Zen/i);
+assert.match(plan, /VQ-12\.12/);
+console.log('VQ-12.12 chat planning guard passed');

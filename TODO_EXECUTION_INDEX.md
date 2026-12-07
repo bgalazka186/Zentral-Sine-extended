@@ -759,6 +759,11 @@ instead of the owner describing a symptom.
 (a pref, default off, one call into the media controller) and exporting the queue as `.m3u8`. Both want **VQ-11.5**'s list
 shape first, because neither can export or reconcile a list that has no named form.
 
+**VQ-12.12 — optional Twitch/YouTube live chat:** investigate separate popout versus another browser attached to the
+queue, with the separate user-opened window as a lower-risk candidate, not an approved implementation. Validate provider
+identity, login/container/privacy, costs, ownership and live Zen behavior; VQ-1.19 evidence and AUD-01 move constraints
+matter. See the Phase 12 row for provider sources and acceptance checks. This does not lift the mini-player hold.
+
 ## Tier 5 — features that need an investigation before they are even rows
 
 Each is a question with a paste or a spike attached, and worthless until the answer exists: **VQ-9.3** (can the actor
@@ -789,7 +794,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 95 of 139 done, 44 open — 47 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 95 of 140 done, 45 open — 48 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

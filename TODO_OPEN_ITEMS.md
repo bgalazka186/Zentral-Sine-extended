@@ -2041,6 +2041,36 @@ installs must keep working when the other mod is absent; every feature has a pre
   Resume after those contracts are established; do not report unrelated window timers or arbitrary log messages as
   queue counts/codes.
 
+
+- **VQ-12.12** [ME] Optional live chat for the embedded video player, requested 2026-12-02: investigate Twitch and
+  YouTube, then offer an explicitly opt-in, default off chat surface without changing playback. Twitch's normal popout
+  uses `https://www.twitch.tv/popout/<channel>/chat?popout=` (channel name, not a clip/VOD id); its documented iframe
+  instead uses `https://www.twitch.tv/embed/<channel>/chat?parent=<embedding-domain>`
+  (https://dev.twitch.tv/docs/embed/chat/). YouTube documents live-stream/Premiere chat iframe
+  `https://www.youtube.com/live_chat?v=<video-id>&embed_domain=<embedding-domain>` and says the domain must match
+  (https://support.google.com/youtube/answer/2524549?hl=en). A YouTube popout form
+  `https://www.youtube.com/live_chat?is_popout=1&v=<video-id>` is reported by third parties
+  (https://streamrsc.com/streaming-resource/youtube-live-chat-overlay); verify current behavior, not an official embed
+  promise. Chat availability, replay and login behavior must be checked per provider; not every queue item has live chat.
+
+  Compare: (1) a separate window/popout uses the provider's own UI, is independently movable and avoids attaching another
+  remote browser to the card, but consumes window space and may not track queue changes; (2) another <browser> beside
+  the player integrates layout and can follow the current item, but costs a second remote document, needs lifetime,
+  teardown, authentication, privacy, focus and reload/atomic-move review, and must never compete for the one managed
+  video lease; (3) provider chat inside the video element itself is not an assumption: video embeds and chat endpoints
+  are separate surfaces and overlaying a player may break provider rules or interaction. Do not weaken the managed-player
+  URL allow-list or create a second video player to load chat. A separate opt-in window is the initial lower-risk
+  candidate, not a final decision: verify Zen behavior and owner preference before implementing an attached alternative.
+
+  Plan safe channel/video-ID derivation from validated current item only (Twitch clip/VOD cannot be guessed as channel),
+  unavailable/disabled chat, login/container/private isolation, queue advance and stale chat, resize/fullscreen, cleanup,
+  provider refusal and resource costs. Do not fetch chat from browser chrome, log messages, URLs or titles, or
+  automatically open/navigate chat; obtain explicit user action. If identity is uncertain, offer the provider's full site
+  rather than guessing. Test URL construction/rejection, opt-in, lifecycle and single-video ownership with fakes; label
+  them fake-only. Obtain live Zen checks for both providers, login/typing, disabled or ended chat and layout/teardown;
+  never claim embed_domain/parent works in chrome without evidence. Depends on VQ-1.19 provider evidence and the AUD-01
+  live browser-move constraints for an attached surface; keep the owner's separate mini-player hold intact.
+
 ---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)
 
