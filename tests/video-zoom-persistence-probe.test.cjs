@@ -1,0 +1,22 @@
+'use strict';
+// FAKE-SUBSET: phase, privacy and read-only guards; does not model Gecko zoom persistence.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('tests/console/video-zoom-persistence-probe.js','utf8');
+const logs=[],copies=[];
+const make=(origin,zoom,container=0)=>({isConnected:true,currentURI:{prePath:origin}, contentPrincipal:{originAttributes:{userContextId:container,privateBrowsingId:0}},zoom});
+const normal=make('https://private.example',1), embed=make('https://private.example',.62), fresh=make('https://private.example',1);
+const w={gBrowser:{selectedBrowser:normal},ZentralMediaPlayer:{current:null},ZoomManager:{getZoomForBrowser:b=>b.zoom}};
+const scope={Services:{wm:{getMostRecentWindow:()=>w}},console:{log:s=>logs.push(s)},Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:s=>copies.push(s)})}},Ci:{nsIClipboardHelper:{}},Number,Math};
+vm.runInNewContext(src,scope); assert.equal(typeof w.zentralZoomProbe,'function','phase commands are installed');
+w.zentralZoomProbe('after'); assert.match(copies.at(-1),/SKIP/,'out of order is refused');
+w.zentralZoomProbe('before'); assert.match(copies.at(-1),/baseline=1/);
+w.ZentralMediaPlayer.current={owner:'queue',browser:embed};w.zentralZoomProbe('during');assert.match(copies.at(-1),/embed=0\.62/);
+w.zentralZoomProbe('after');assert.match(copies.at(-1),/SKIP/,'the probe never closes a queue itself');
+w.ZentralMediaPlayer.current=null; w.zentralZoomProbe('after');assert.match(copies.at(-1),/SKIP/,'a different normal tab is required');
+w.gBrowser.selectedBrowser=make('https://private.example',1,3);w.zentralZoomProbe('after');assert.match(copies.at(-1),/SKIP/,'a different container is refused');
+w.gBrowser.selectedBrowser=fresh;w.zentralZoomProbe('after');assert.match(copies.at(-1),/after=1/);assert.match(copies.at(-1),/same/);
+assert.equal(w.zentralZoomProbe,undefined,'completion removes the probe');
+assert.ok(copies.every(x=>!x.includes('private.example')&&!/https?:/.test(x)),'no site address is reported');
+assert.doesNotMatch(src,/setZoomForBrowser|loadURI|addTab|removeTab|set(?:Bool|String|Int)Pref/,'probe never changes zoom, tabs or preferences');
+vm.runInNewContext(src,scope); const run=w.zentralZoomProbe; w.zentralZoomProbe=()=>{}; run('clear'); assert.equal(typeof w.zentralZoomProbe,'function','cleanup never deletes a replacement owner');
+console.log('VQ-8.1 zoom probe fake-only guards passed');

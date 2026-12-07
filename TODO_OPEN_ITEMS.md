@@ -1669,6 +1669,11 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-8.1** [OWNER-PASTE] Does `ZoomManager.setZoomForBrowser(..., 0.62)` on the embed persist as site zoom for
   youtube-nocookie.com or player.twitch.tv (affecting normal tabs)? Write a Browser Console snippet that copies the
   result to the clipboard. If yes, reset the zoom on release or use a non-persisted zoom. See also VQ-10.15.
+  [WAITING FOR TEST RESULT] `tests/console/video-zoom-persistence-probe.js` is a read-only three-phase paste: it
+  compares the selected normal tab's baseline, a same-origin/container queue embed, and a different freshly opened normal
+  tab after the queue closes. Use a disposable queue only: closing it can clear the remembered queue. The owner opens and
+  closes everything manually; share only the copied numbers and comparison, never URLs or titles. A changed value needs
+  interpretation, not an automatic fix. The phase/privacy/cleanup guards are proven by fake only, not Gecko persistence.
 - **VQ-8.2** [done 2026-12-02] Fake queue timer contract: one recurring poll while playing, sleep deadline and poll
   cancelled on close. No separate countdown timer was found in the inspected sleep code; Gecko wake-ups remain unproven.
 - **VQ-8.3 status:** HALTED: Tier 2 is incomplete. The existing live check can replace an owner poster queue and
