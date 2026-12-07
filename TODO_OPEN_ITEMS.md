@@ -1111,6 +1111,11 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   (https://support.mozilla.org/en-US/kb/block-autoplay); Zen's effective setting, relevant embedded principal and outcome
   remain unverified. Investigate read-only first; do not alter global defaults or site permissions as a diagnostic, and
   preserve any pre-existing user permission if a future explicitly authorized implementation is designed.
+  A passive owner probe is ready: paste `tests/console/video-autoplay-policy-probe.js` with the queue player open before
+  clicking, then again after our play button; share both copied lines and picture/audio observations, not titles or URLs.
+  It reads only the autoplay default, the active queue's top-principal lookup and bounded queue state; it does not change
+  permissions or playback. It cannot establish the effective nested-frame policy, muted state, rejection cause, or whether
+  an exception would fix playback. Fake-only tests cover privacy/ownership; real Zen output is still needed.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;

@@ -782,7 +782,7 @@ on it.
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
 | **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | paste `tests/console/video-twitch-health-probe.js` while a known live stream is already in the queue; share only its copied report and picture/audio observation |
-| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: YouTube starts only by click and our play button is silent, including after advance; Twitch audio also affected. Policy and mute-state evidence still needed; no permission mutation |
+| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received; passive `tests/console/video-autoplay-policy-probe.js` reports bounded top-principal policy and state before/after our play button. Share only copied lines and picture/audio observations. Mute and effective nested policy remain unknown; no permission mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
