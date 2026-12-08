@@ -32,7 +32,7 @@ finished.
 Implemented for sidebar and Big by the shared queue card; primary transport remains visible, secondary tools open with
 ⋯ on an explicit scrollable second row. Layout and ownership checks are fake-only. **Waiting for Zen:** verify both
 views, narrow-width scrolling, keyboard focus, aria state and uninterrupted playback before claiming real layout success.
-The embed-geometry diagnostic distinguishes the intentional More row from accidental wrapping (fake-only).
+The embed-geometry diagnostic distinguishes the intentional More row from accidental wrapping (fake-only). Primary grid tracks are proportioned to keep both groups shrinkable; narrow Gecko layout remains unverified.
 Continue with the ten owner-prioritized attempts in their existing order below; blocked items remain halted.
 
 ## Halted: owner data or restricted scope required

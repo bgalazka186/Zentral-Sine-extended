@@ -1180,7 +1180,7 @@
    of relying on flex wrapping; the hidden row consumes no space. This uses the
    same layout in sidebar and Big view and never moves the managed browser. */
 #zentral-video-watch-queue .zvp-queue-controls {
-  order: 3; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  order: 3; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
   gap: 4px; align-items: center; min-width: 0;
 }
 #zentral-video-watch-queue .zvp-queue-row-main,
@@ -1188,7 +1188,7 @@
   display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0;
   flex: 0 1 auto;
 }
-#zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; }
+#zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; width: 100%; }
 /* Task 0: a real second grid row. Scroll on narrow sidebars instead of
    shrinking extra tools into unreadable targets or creating a third row. */
 #zentral-video-watch-queue .zvp-queue-row-extra {
@@ -1197,7 +1197,7 @@
 }
 #zentral-video-watch-queue .zvp-queue-row-extra[hidden] { display: none !important; }
 /* The ⋯ is the last thing on the bar, so opening the group never moves it. */
-#zentral-video-watch-queue .zvp-queue-controls > .zvp-queue-row-more > button[data-zvp-action="more"] { flex: 0 0 auto; margin-left: auto; }
+#zentral-video-watch-queue .zvp-queue-controls > .zvp-queue-row-more > button[data-zvp-action="more"] { flex: 0 1 26px; margin-left: auto; }
 #zentral-video-watch-queue .zvp-queue-controls button {
   /* Shrinkable, not fixed. A 26 px ideal does not fit a 153 px stage: eight buttons in one row
      need a floor of about (153 - 7*2 gaps) / 8 = 17 px, and the floor used to be 16 beside a
