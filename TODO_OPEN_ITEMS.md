@@ -875,6 +875,9 @@ VQ task below and before any restructure work.
   audio cause. A safe correction must establish identity across browser/actor lifetimes, deal with asynchronous setting
   replies and same-lease reattachment without suppressing legitimate owner changes; do not infer autoplay policy from it.
 
+  Separate fake-only hardening: the best-effort settings applier now consumes asynchronous actor rejections as well as
+  synchronous exceptions, without retrying on every poll. This does not fix actor ID collisions or prove audible playback.
+
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".

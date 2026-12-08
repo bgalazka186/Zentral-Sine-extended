@@ -12290,7 +12290,7 @@ __zentralShim.register = function (def) {
               }).then(reply => {
                 if (reply && Number.isFinite(reply.selfActionAt) && settingsSettle?.id === media.id && !settingsSettle.notBefore)
                   settingsSettle = { id: media.id, notBefore: reply.selfActionAt };
-              });
+              }).catch(() => {}); // An asynchronous actor refusal is best-effort too.
               wrote = true;
             } catch (_) {}
           };

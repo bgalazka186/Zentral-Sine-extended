@@ -561,6 +561,8 @@ players. `tests/audit-prototypes/video-settings-actor-id-collision.cjs` is delib
 ID 1, and the later default overwrites the carried session. This is a fake counterexample, not proof that it explains
 Zen audio. A safe implementation must distinguish actor lifetimes and late setting replies while preserving same-player
 reattachment and owner changes; investigation remains open rather than resetting state on every detach by guesswork.
+Separately, fake asynchronous refusals are now consumed by the best-effort settings applier rather than escaping as
+unhandled promise rejections; writes remain one-shot. The identity collision and real Zen playback are still open.
 
 **VQ-1.29 — the owner's settings reset per item.** Done 2026-12-03: `setVolume`/`setRate` in the actor, one queue-level
 session in the card, applied once per player. **VQ-12.6** (wheel and volume icon) is the UI on top and is still open.
