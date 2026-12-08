@@ -2093,6 +2093,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         destroy() {
           if (disposed) return;
           disposed = true;
+          window.removeEventListener("unload", onWindowUnload);
           nativeBinding?.destroy();
           if (window.ZentralRuntime?.services.rss === api)
             delete window.ZentralRuntime.services.rss;
@@ -2103,7 +2104,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         },
       };
       if (window.ZentralRuntime) ZentralRuntime.services.rss = api;
-      window.addEventListener("unload", () => api.destroy(), { once: true });
+      const onWindowUnload = () => api.destroy();
+      window.addEventListener("unload", onWindowUnload, { once: true });
       return () => api.destroy();
     }
     if (ZentralRuntime) ZentralRuntime.register({ id: "rss", init: start });

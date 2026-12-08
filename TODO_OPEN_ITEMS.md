@@ -2809,7 +2809,10 @@ For the remaining machine-specific work, use the same first paste with two norma
   only removes its own published owner; `tab-unload-reinit-lifecycle` tests both. Real Zen startup/teardown remains
   unverified. RSS `rss-reader-lifecycle`, Video `boot-video` and Boost
   `w5-widget-pref-migration` also initialize real module subsets in fakes, with different guarantees; do not count them
-  as universal boot proofs. Catalog-wide coverage, dependency-coordinator startup, and restricted Notes remain unaudited.
+  as universal boot proofs. The RSS boot/teardown audit found that each disposed instance left a window-unload listener;
+  a named listener is now removed on dispose, with repeated fake start/dispose, observer cleanup and active unload covered
+  by `rss-unload-listener-lifecycle`. This is not a live Zen leak or performance measurement. Catalog-wide coverage,
+  dependency-coordinator startup, and restricted Notes remain unaudited.
 - Multiple windows: only the popup gate and the optional "first window only" mode exist; de-duplicating timers across normal windows needs real multi-window testing.
 
 ---------------------------------------------------------------------------------------------------------------------------

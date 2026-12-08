@@ -36,7 +36,8 @@ and the header states this; no-baseline mode does not invent a flag. Real Zen me
 1. **§7 deferred boot coverage — continue inventory:** the initial sampled inventory and a fake `tab-unload` registration,
    boot and gesture-listener disposal contract now exist. A separate fake-only fix removes its window-unload listener and
    prevents stale disposers erasing a new owner; Zen startup/teardown remains unverified. Widgets, tab-unload, RSS, Video and Boost have
-   different boot/init fake subsets, not complete feature coverage. Inspect remaining catalog entries and existing real-init
+   different boot/init fake subsets, not complete feature coverage. RSS now removes its own unload listener on disposal
+   (fake-only; repeat init/dispose and active-unload neighbors checked). Inspect remaining catalog entries and existing real-init
    tests without reading the restricted Notes monolith, then identify a specific untested contract and test it; do not
    count "one per feature" as a known number of missing tests or assume a missing filename means no coverage.
 
