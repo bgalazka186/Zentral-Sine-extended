@@ -22,11 +22,12 @@
 
 ## List — next first
 
-No code task is currently verified READY. The first owner evidence request is **VQ-1.37**; MIG-1 is the first READY task: finish the
+No code task is currently verified READY. The first owner evidence request is **OWNER-VIDEO-PROBE**; MIG-1 is the first READY task: finish the
 unfinished migration, not a license to repeat broad audits or feature work. Sort new READY bugs before new features;
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
+- [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
 - [ ] **OW-123** · WAIT · Duplicated Notes rows after restart
@@ -116,10 +117,16 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Where: docs/archive/todo-2026-12-08/MINING.md and frozen lists
 - Owner check: Review the resulting inventory against the source lists; do not assert an exhaustive count before completion.
 
+### OWNER-VIDEO-PROBE · Combined fullscreen Video check
+- Change: Use one privacy-bounded paste to collect fullscreen boxes, two pointer phases, sampled queue clock/audio state and media-controller capability while an existing queue video plays. It does not start, stop, navigate or close media.
+- Gate: Fake tests cover cleanup and privacy, not Gecko delivery, audible sound, picture pixels, hardware keys or measured lag. Not a substitute for other scenario-specific probes.
+- Where: tests/console/owner-video-check.js; tests/owner-video-combined-probe.test.cjs
+- Owner check: In disposable queue Big fullscreen paste it; move over the header 8 seconds, then the picture 8 seconds. Share its report and confirm both movements, picture coverage and audible/visible playback. No titles or URLs.
+
 ### VQ-1.37 · Fullscreen picture and controls
 - Change: Make the picture fill the screen and reveal/hide chrome without trapping the exit or keyboard focus; keep one player.
 - Gate: Remote pointer delivery and provider picture geometry are unverified. In a disposable queue, paste the pointer probe in Big fullscreen, move over the header for 8 seconds and then the picture for 8 seconds; report counts and confirm both movements. The geometry probe is separate.
-- Where: additional/video/ZentralVideoPreview.uc.js; tests/console/video-fullscreen-pointer-probe.js
+- Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
 - Owner check: In Big fullscreen, check picture coverage, hover reveal, keyboard focus and exit while playback continues.
 
 ### VQ-3b.4 · Big-picture lag, edge glitches and fullscreen cost
