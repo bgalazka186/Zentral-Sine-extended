@@ -1,5 +1,5 @@
 'use strict';
-/* ONE EARLY FAILURE MUST NOT DISABLE THE ACTOR FOR THE SESSION (TODO_OPEN_ITEMS.md §10.6).
+/* ONE EARLY FAILURE MUST NOT DISABLE THE ACTOR FOR THE SESSION (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.6).
  *
  * `ensureActor()` sets `deps.actorAttempted = true` BEFORE it tries, and nothing ever clears it.
  * So a single failure -- the resource alias not ready yet at startup, `registerWindowActor`

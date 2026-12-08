@@ -22,7 +22,6 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const measurement = read("docs/message-manager-measurement.md");
 const plan = read("docs/zen-internet-panel-css.md");
 const audit = read("docs/frame-script-audit.md");
-const todo = read("TODO_OPEN_ITEMS.md");
 const probe = read("tools/console/zen-css-probe.js");
 const steps = read("tools/console/zen-css-bridge-steps.js");
 const styles = read("extension/panels/styling/ZentralPanelStyles.uc.js");
@@ -99,16 +98,5 @@ test("the module now records its own failure instead of only logging it", () => 
   assert.doesNotMatch(debug, /record\.\w+\s*=(?!=)/, "it never writes a record it reads");
 });
 
-test("the TODO carries the correction on the rows that made the claim", () => {
-  // Every row that made the claim now points at the correction, so nobody re-reads the old sentence as current.
-  assert.match(todo, /docs\/message-manager-measurement\.md/, "the correction file is reachable from the TODO");
-  for (const row of ["### 10.9", "### 10.11", "#### 12.1"]) {
-    const at = todo.indexOf(row);
-    assert.ok(at > 0, row + " exists");
-    const block = todo.slice(at, at + 2600);
-    assert.match(block, /message-manager-measurement|measured|hasMM/,
-      row + " carries the correction");
-  }
-});
 
 console.log(`\nmessage-manager-measurement (${passed} passed)`);

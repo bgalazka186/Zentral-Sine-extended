@@ -5,7 +5,6 @@ const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
 const doc = fs.readFileSync(path.join(ROOT, "docs/weather-rain-options.md"), "utf8");
-const todo = fs.readFileSync(path.join(ROOT, "TODO_notes_roadmap.md"), "utf8");
 const widgets = fs.readFileSync(path.join(ROOT, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
 const readme = fs.readFileSync(path.join(ROOT, "additional/widgets/README.md"), "utf8");
 
@@ -51,8 +50,6 @@ try {
 
   test("4. owner chose Option A and the static implementation is shipped", () => {
     assert.match(doc, /Owner chose \*\*Option A\*\*/);
-    assert.match(todo, /Owner chose \*\*Option A\*\*/);
-    assert.match(todo, /`OW-128`[^\n]*`DONE`/);
     assert.match(widgets, /weatherRainPlan/);
     assert.match(widgets, /hourly=precipitation,rain,showers,weather_code,precipitation_probability/);
     assert.match(widgets, /minutely_15=precipitation,rain,weather_code/);

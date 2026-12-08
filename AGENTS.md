@@ -137,11 +137,9 @@ The video standalone bootstrap mirrors source/construction contracts. Keep both 
 
 ## Work lists (which file is the plan)
 
-`TODO_EXECUTION_INDEX.md` is the order of work. `TODO_OPEN_ITEMS.md` holds each row's requirement text. Together they are the
-plan; there is no other handoff. After any change, update the row you worked (mark it done with the date and the commit's
-one-line result, or add `[WAITING FOR TEST RESULT]` with the exact paste needed). `TODO_notes_roadmap.md` is frozen: do not
-add work to it and do not maintain its handoff block. Finished rows are deleted from the working list and appended to
-`docs/LEGACY_done_rows.md`; never read that file for work.
+`TODO.md` (repo root) is the only work list. Old lists are in `docs/archive/todo-2026-12-08/` and are never work.
+Finished tasks are deleted from `TODO.md` and appended as ONE line to `docs/LEGACY_done_rows.md`.
+Follow the 'Working contract' at the top of `TODO.md`.
 
 ## .git folder
 

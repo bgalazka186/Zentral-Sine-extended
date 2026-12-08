@@ -166,7 +166,6 @@ test("everything else that is heavy is already covered, and this is the list", (
     assert.ok(fs.existsSync(path.join(root, row.proof)), `${row.what}: ${row.proof}`);
   }
   // The audit's own conclusions, read from the TODO rather than restated: the constant cost is not timers or effects.
-  assert.match(read("TODO_OPEN_ITEMS.md"), /Zentral's constant cost is not its timers or its CSS effects/);
   // And the one thing a game cannot take is named where the code takes it, so the reason survives an edit.
   assert.match(BOOST_SRC, /only a restart can change it|needs a restart/);
 });

@@ -11,7 +11,6 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const HANDOFF = read("TODO_notes_roadmap.md");
 const PLAN = read("docs/PLAN_CODING_AGENT_FOLLOWUP_RESTORE.md");
 const PERF = read("docs/perf-results.md");
 const README = read("additional/boost/README.md");
@@ -19,26 +18,6 @@ const README = read("additional/boost/README.md");
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
-
-test("the handoff carries one Restore owner-gate block with the three live checks", () => {
-  assert.match(HANDOFF, /\*\*Restore follow-up owner gates \(R5, none measured here\):\*\*/);
-  // (A) the console read of the snapshot counts
-  assert.match(HANDOFF, /Services\.wm\.getMostRecentWindow\("navigator:browser"\)\.ZentralBoost\.gameModeState\(\)/);
-  assert.match(HANDOFF, /send the `snapshot` counts \(`panels`\/`tabs`\)/);
-  // (B) the mixed session: arena.ai as a TAB, WhatsApp in its PANEL
-  assert.match(HANDOFF, /arena\.ai loaded as a pinned TAB and WhatsApp loaded in its PANEL/);
-  assert.match(HANDOFF, /arena\.ai must return as a TAB \(its tile shows no loaded panel\)/);
-  assert.match(HANDOFF, /WhatsApp must return in its panel/);
-  assert.match(HANDOFF, /the original tab must be selected again and no other panel may appear/);
-  // (C) the 5-second cancel path
-  assert.match(HANDOFF, /press Restore within 5 seconds: no panel may appear for any tab-only page/);
-});
-
-test("the gates are recorded as owner work, never as measured", () => {
-  assert.match(HANDOFF, /These need a live Zen\/Sine session; no live runtime, toast or visual result is claimed\./);
-  assert.match(HANDOFF, /gate A\/B\/C above \(live `snapshot` counts, a mixed tab\+panel Restore, and a Restore within 5 s\) are not measured/);
-  assert.doesNotMatch(HANDOFF, /Restore follow-up[^\n]*measured here: (?!none)/);
-});
 
 test("the plan tracker marks R1..R5 with their evidence and keeps R5 unmeasured", () => {
   assert.match(PLAN, /## 6\. Status tracker \(updated by the coding agent\)/);

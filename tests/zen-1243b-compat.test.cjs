@@ -7,7 +7,6 @@ const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const doc = fs.readFileSync(path.join(ROOT, "docs/zen-1243b-compat-audit.md"), "utf8");
-const todo = fs.readFileSync(path.join(ROOT, "TODO_notes_roadmap.md"), "utf8");
 const notes = readNotesSource();
 const widgets = fs.readFileSync(path.join(ROOT, "additional/widgets/ZentralWidgets.uc.js"), "utf8");
 
@@ -35,7 +34,6 @@ try {
   test("2. OW-122 is recorded as the only required mod change for this release", () => {
     assert.match(doc, /already fixed by\s+`OW-122`/);
     assert.match(doc, /No further 1\.24\.3b-specific mod change is required beyond `OW-122`/);
-    assert.match(todo, /`OW-125`[^\n]*Zen `1\.24\.3b` compatibility audit/);
   });
 
   test("3. source still parses and carries the live Spaces Sync shields", () => {

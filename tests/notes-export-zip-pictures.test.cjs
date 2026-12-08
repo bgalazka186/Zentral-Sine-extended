@@ -1,5 +1,5 @@
 "use strict";
-// OW-149 / TODO_OPEN_ITEMS §3.1: "Export a note together with its pictures."
+// OW-149 / docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS §3.1: "Export a note together with its pictures."
 //
 // The question this test answers first is the one the item starts with: what does the existing export zip do with
 // pictures? It wrote one `.md` per note and no asset at all, so every `![alt](assets/<id>/<file>)` in the archive

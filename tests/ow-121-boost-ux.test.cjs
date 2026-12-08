@@ -22,7 +22,6 @@ const DOCS = [
   "docs/bugfix-2026-11-18.md",
   "docs/perf-results.md",
   "docs/LEGACY_done_rows.md",
-  "TODO_notes_roadmap.md",
   "additional/boost/README.md",
 ];
 

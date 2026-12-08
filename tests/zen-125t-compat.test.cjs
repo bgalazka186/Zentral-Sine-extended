@@ -6,7 +6,6 @@ const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
 const doc = fs.readFileSync(path.join(ROOT, "docs/zen-125t-compat-audit.md"), "utf8");
-const todo = fs.readFileSync(path.join(ROOT, "TODO_notes_roadmap.md"), "utf8");
 const shell = fs.readFileSync(path.join(ROOT, "extension/settings/controllers/ZentralSettingsShell.js"), "utf8");
 const developer = fs.readFileSync(path.join(ROOT, "extension/settings/controllers/ZentralDeveloperSettings.js"), "utf8");
 const notes = readNotesSource();
@@ -45,7 +44,6 @@ try {
   });
 
   test("4. audit asks only for targeted live facts and records the TODO row", () => {
-    assert.match(todo, /`OW-126`[^\n]*Twilight `1\.25t` readiness/);
     assert.match(doc, /only targeted facts \(not a full dump\)/);
     assert.match(doc, /windowtype/);
     assert.match(doc, /#navigator-toolbox/);

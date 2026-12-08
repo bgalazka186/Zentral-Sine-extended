@@ -20,7 +20,6 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const probe = read("tools/console/zen-css-bridge-steps.js");
 const styles = read("extension/panels/styling/ZentralPanelStyles.uc.js");
 const plan = read("docs/zen-internet-panel-css.md");
-const todo = read("TODO_OPEN_ITEMS.md");
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
@@ -90,8 +89,6 @@ test("the module still publishes everything the probe reads", () => {
 test("the plan and the TODO both name this file as the next step, not a re-implementation", () => {
   assert.match(plan, /\*\*12\.1b\*\* \| \*\*the real failure\*\*/);
   assert.match(plan, /12\.1b[^\n]*zen-css-bridge-steps|zen-css-bridge-steps[^\n]*12\.1b/);
-  const row = todo.slice(todo.indexOf("#### 12.1 Probe and phase-0 record"));
-  assert.match(row, /12\.1b/);
 });
 
 console.log(`\nzen-css-bridge-steps (${passed} passed)`);

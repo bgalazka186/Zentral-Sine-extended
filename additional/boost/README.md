@@ -338,7 +338,7 @@ being mistaken for a click. The listener is removed by `destroy()`.
 re-enables the normal automatic paths; disabling Boost stops its user-wake bookkeeping; `game_restore_on_exit=never`
 remains the kill switch for automatic Restore on Game Mode exit. `game_park_selected` and `game_restore_tabs=none`
 keep their existing G4/G5 meanings. The audited call-site list is in `docs/PLAN_CODING_AGENT_FOLLOWUP_GAME_MODE.md`
-section 4 and `TODO_notes_roadmap.md`'s handoff.
+section 4 and `docs/archive/todo-2026-12-08/TODO_notes_roadmap.md`'s handoff.
 
 ## Public API
 
@@ -405,7 +405,7 @@ has no Boost element or strings. When the complete full pack is installed, its r
 standalone copies stay inactive.
 
 **Live checks remain open.** The automated coexistence suite is not a substitute for the five owner checks in
-`TODO_handoff.md`; attach the requested Zen/Sine screenshots before marking visual placement, Settings migration,
+`docs/archive/todo-2026-12-08/TODO_handoff.md`; attach the requested Zen/Sine screenshots before marking visual placement, Settings migration,
 button feedback or standalone behavior complete.
 
 ## Where this stops

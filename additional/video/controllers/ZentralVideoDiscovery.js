@@ -516,7 +516,7 @@
         const generation = deps.scanGeneration;
         // `scanGeneration` is this module's own clock: a new scan is a new generation, which is
         // what lets `ensureActor` retry a registration that failed earlier in the session instead
-        // of returning `false` forever (TODO_OPEN_ITEMS.md §10.6).
+        // of returning `false` forever (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.6).
         if (!deps.ensureActor({ generation })) return [];
         const groups = await Promise.all(
           contexts(item.browser.browsingContext).map(async (context) => {

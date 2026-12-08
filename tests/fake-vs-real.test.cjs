@@ -1,5 +1,5 @@
 'use strict';
-/* EVERY FAKE MUST BE A SUBSET OF THE REAL THING (TODO_OPEN_ITEMS.md §10.3).
+/* EVERY FAKE MUST BE A SUBSET OF THE REAL THING (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.3).
  *
  * The rule in AGENTS.md: fakes are tightened, never loosened. A fake that answers a kind the real
  * helper does not know, or returns a field the parent never reads, invents behaviour -- the test

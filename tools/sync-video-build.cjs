@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* ONE SOURCE OF TRUTH FOR THE VIDEO BUILD AND HELPER ID (TODO_OPEN_ITEMS.md §10.1).
+/* ONE SOURCE OF TRUTH FOR THE VIDEO BUILD AND HELPER ID (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.1).
  *
  * The round-11 bug: `BUILD` was bumped in the parent, `EXPERIMENT_BUILD` stayed at the old value in
  * the actor and in the frame helper, and the parent refuses a helper whose build differs

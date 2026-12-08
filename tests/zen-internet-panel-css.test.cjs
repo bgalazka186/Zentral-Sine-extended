@@ -16,7 +16,6 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const plan = read("docs/zen-internet-panel-css.md");
-const todo = read("TODO_OPEN_ITEMS.md");
 const styles = read("extension/panels/styling/ZentralPanelStyles.uc.js");
 const transport = read("additional/video/controllers/ZentralVideoTransport.js");
 const probe = read("tools/console/zen-css-probe.js");
@@ -77,7 +76,6 @@ test("the budget names limits the idle audit and the probe can actually test", (
 test("phase state is one story in the plan and in the TODO row", () => {
   for (const phase of ["12.1", "12.2", "12.3", "12.4", "12.5"]) {
     assert.ok(plan.includes(phase), "the plan lists " + phase);
-    assert.ok(todo.includes(phase), "the TODO row lists " + phase);
   }
   // The done phases are named one by one, and every later one is still not started.
   assert.match(plan, /\*\*12\.1\*\* \| probe \+ capability check \+ phase-0 baseline \| \*\*done in this chunk\*\*/);
@@ -89,15 +87,12 @@ test("phase state is one story in the plan and in the TODO row", () => {
   for (const later of ["12.3", "12.4", "12.5"]) {
     assert.match(plan, new RegExp("\\*\\*" + later.replace(".", "\\.") + "\\*\\*[^\\n]*\\| not started"), later + " is not claimed");
   }
-  assert.match(todo, /#### 12\.1 Probe and phase-0 record/);
-  assert.match(todo, /#### 12\.1[^\n]*\[done, `(?:[0-9a-f]{7}|PHASE0)`\]/);
 });
 
 test("the rollback path to option 2 or 3 is written as a trigger, not a mood", () => {
   assert.match(plan, /\*\*→ option 2\*\* if/);
   assert.match(plan, /\*\*→ option 3\*\* if/);
   assert.match(plan, /nothing is deleted before the owner says so/);
-  assert.match(todo, /we have to be ready for it \(track changes\)/);
 });
 
 console.log(`\nzen-internet-panel-css (${passed} passed)`);

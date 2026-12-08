@@ -189,24 +189,15 @@ test("it never creates a preference, never edits a file, never touches a Zentral
 });
 
 test("every catalogue name is a preference the mods themselves declare", () => {
-  // The repository does not carry Arc 2.0 or Transparent Zen, but their preference names are quoted in the requests
-  // file written from the owner's own profile (TODO_OPEN_ITEMS.md, section 1.4). That is the only source in this
-  // checkout that can contradict the catalogue, and it is checked name by name so a typo fails here, not in Zen.
-  const todo = read("TODO_OPEN_ITEMS.md");
-  const section = todo.slice(todo.indexOf("### 1.4 Issues found in the other mods"));
-  const quoted = new Set([...section.matchAll(/`([A-Za-z][A-Za-z0-9_.-]*)`/g)].map((match) => match[1]));
   // The notes were written from a static read of the mods and got a few names and several types wrong; the list the
   // owner supplied (docs/owner-mod-prefs.json) settles both. Every row must be a name that list really contains, and the KIND
   // must be the type the dump stores — that is the assertion this whole file exists for, because a wrong kind is
   // skipped silently in the browser ("type") and would look like a mod that simply had nothing to change.
-  const checked = [];
   for (const row of CATALOGUE) {
     assert.ok(Object.hasOwn(OWNER_PREFS, row.key), `${row.key} is not a preference in the owner's profile`);
     const expected = row.kind === "bool" ? "bool" : row.kind === "int" ? "int" : "string";
     assert.equal(OWNER_PREFS[row.key], expected, `${row.key} is stored as ${OWNER_PREFS[row.key]}, catalogue says ${expected}`);
-    if (quoted.has(row.key)) checked.push(row.key);
   }
-  assert.ok(checked.length >= 10, "the notes must still name at least ten of the rows, or they stopped being the source");
   // Every name is a bare preference: no file path, no URL, no selector.
   for (const row of CATALOGUE) {
     assert.match(row.key, /^[A-Za-z][A-Za-z0-9_.-]*$/, `${row.key} is not a preference name`);

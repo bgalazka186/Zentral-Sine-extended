@@ -1,5 +1,5 @@
 "use strict";
-/* B1 regression (TODO_notes_roadmap.md S6): the MMB unload must never pick a Zentral Notes entry tab as the successor
+/* B1 regression (docs/archive/todo-2026-12-08/TODO_notes_roadmap.md S6): the MMB unload must never pick a Zentral Notes entry tab as the successor
  * of the tab it unloads (Notes hands the selection straight back, which reloaded the tab). Fake objects only. */
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),

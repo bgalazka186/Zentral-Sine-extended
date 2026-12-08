@@ -28,12 +28,10 @@ const walk = (dir, out = []) => {
 };
 
 const answers = read("docs/owner-questions-answered.md");
-const todo = read("TODO_OPEN_ITEMS.md");
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 
 test("the document is the one the TODO promises, and both are committed", () => {
-  assert.match(todo, /docs\/owner-questions-answered\.md/, "the TODO still points at it");
   const ignore = read(".gitignore");
   assert.match(ignore, /^!docs\/owner-questions-answered\.md$/m, "it is excepted from the docs/* ignore");
   assert.match(ignore, /^!docs\/message-manager-measurement\.md$/m, "and so is the measurement record");
@@ -86,11 +84,9 @@ test("Q8: LIGHT_TARGETS is still the list, with the page blur still the only loo
 
 test("Q1: neither paste is stored, so the answer says 'assumed' rather than inventing a match", () => {
   assert.match(answers, /neither is stored|not written to a file/);
-  assert.match(todo, /\| E \| Wanted mods, \*\*no Zentral\*\* \(assumed, see Q1\)/, "the TODO still labels it assumed");
 });
 
 test("the count is honest: seven answered, and the heading says seven", () => {
-  assert.match(todo, /^\*\*Seven of the fifteen are answered from the tree/m);
   assert.match(answers, /One correction to the count[\s\S]{0,400}?\*\*seven\*\*/);
   for (const q of ["Q1", "Q3", "Q5", "Q6", "Q7", "Q8", "Q10"]) {
     assert.match(answers, new RegExp(`## ${q} `), q + " has its own answer section");

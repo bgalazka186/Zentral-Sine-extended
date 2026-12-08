@@ -1,5 +1,5 @@
 'use strict';
-/* EVERY PAIR OF FILES THAT TALKS IS CHECKED AS A PAIR (TODO_OPEN_ITEMS.md §10.2).
+/* EVERY PAIR OF FILES THAT TALKS IS CHECKED AS A PAIR (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.2).
  *
  * Almost every video bug this round had the same shape: two halves, each tested alone, and the
  * contract between them written down nowhere. The ones already fixed, now pinned:

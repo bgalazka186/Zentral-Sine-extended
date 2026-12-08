@@ -20,7 +20,6 @@ const BOOST_WIDGET_SRC = read("additional/boost/ZentralBoostWidget.js");
 const BUNDLE = read("additional/boost/ZentralBoost.standalone.uc.js");
 const PLAN = read("docs/PLAN_CODING_AGENT_FOLLOWUP_GAME_MODE.md");
 const PERF = read("docs/perf-results.md");
-const HANDOFF = read("TODO_notes_roadmap.md");
 const README = read("additional/boost/README.md");
 const ROOT_PREFS = json("preferences.json");
 
@@ -214,10 +213,6 @@ test("the active plan, perf report, Boost README and handoff record G7 DONE", ()
     "the perf ledger keeps the historical pre-W4 G7 test count");
   assert.match(PERF, /306\/306 passed; 0 failed/);
   assert.match(README, /## G7 UI feedback/);
-  assert.match(HANDOFF, /all G0\.\.G11 plan tasks are DONE/);
-  assert.match(HANDOFF, /`g7-game-mode-feedback` \(10\)/);
-  assert.match(HANDOFF, /306\/306 passed; 0 failed/);
-  assert.match(HANDOFF, /`G10` must be done before `G7`/, "the G9 handoff wording remains intact");
 });
 
 (async () => {

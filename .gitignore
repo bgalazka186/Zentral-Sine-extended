@@ -53,6 +53,8 @@ docs/*
 !docs/message-manager-measurement.md
 !docs/owner-questions-answered.md
 !docs/perf-feature-cost-2026-12-05.md
+!docs/archive/
+!docs/archive/**
 patches/
 zentral/upstream/
 

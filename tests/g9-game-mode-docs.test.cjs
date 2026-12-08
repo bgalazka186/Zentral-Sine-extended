@@ -17,7 +17,6 @@ const ROOT_PREFS = json("preferences.json");
 const BOOST_PREFS = json("additional/boost/preferences.json");
 const PLAN = read("docs/PLAN_CODING_AGENT_FOLLOWUP_GAME_MODE.md");
 const PERF = read("docs/perf-results.md");
-const HANDOFF = read("TODO_notes_roadmap.md");
 
 let passed = 0;
 const tests = [];
@@ -91,16 +90,6 @@ test("the active plan and perf report keep one G9 row and record G10 before G7",
   assert.match(PERF, /tests\/g9-game-mode-docs\.test\.cjs` \(6 passed\)/);
 });
 
-test("the single handoff records G9 DONE, the RED/chain evidence and the next task", () => {
-  const handoff = HANDOFF.slice(HANDOFF.indexOf("## NEXT SESSION HANDOFF"));
-  assert.match(handoff, /`G9` \(docs \+ settings strings\)/);
-  assert.match(handoff, /`G10`/);
-  assert.match(handoff, /`G7`/);
-  assert.match(handoff, /`g9-game-mode-docs` \(6\)/);
-  assert.match(handoff, /G6, G8, G9.*strict RED proof/);
-  assert.match(handoff, /\d+\/\d+ passed; 0 failed/);
-  assert.match(handoff, /`G10` must be done before `G7`/);
-});
 
 for (const [name, fn] of tests) {
   fn();

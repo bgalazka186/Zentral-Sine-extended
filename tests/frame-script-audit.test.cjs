@@ -68,7 +68,7 @@ test("C: the live channel is a JSWindowActor and is not part of the group", () =
 
 test("D: the flag the audit proposed is now wired in the two places it named, and only there", () => {
   // RULE CHANGED, on the record: `docs/frame-script-audit.md` §D proposed the flag and this test pinned "not wired yet"
-  // while §10.9 was diagnosis only. `TODO_OPEN_ITEMS.md` §12 (and §D itself) then asked for the flag, so the state this
+  // while §10.9 was diagnosis only. `docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md` §12 (and §D itself) then asked for the flag, so the state this
   // assertion describes is now the opposite one. The guarantee is identical in strength: the flag is read in exactly the
   // places the audit names, no more and no fewer -- a third reader would mean the flag means two things.
   const flag = "post_frame_script_paths";

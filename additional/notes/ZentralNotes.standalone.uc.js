@@ -1835,7 +1835,7 @@ const __zentralEmbeddedLoader = (function () {
 /*
  * ZENTRAL FILE GUIDE - additional/notes/ZentralNotesResume.js
  *
- * Purpose: where a Notes video stopped, remembered per note and per video (TODO_OPEN_ITEMS.md §10.4).
+ * Purpose: where a Notes video stopped, remembered per note and per video (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.4).
  * Interaction / execution: loaded into the Notes source (see additional/notes/standalone.json
  *   `include`), installed as `window.ZentralNotesResume`, and published on the test seam. The sheet
  *   asks it for a position when a video is mounted and reports the clock back to it; the store asks

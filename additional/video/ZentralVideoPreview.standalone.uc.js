@@ -2237,7 +2237,7 @@ const __zentralEmbeddedLoader = (function () {
         const generation = deps.scanGeneration;
         // `scanGeneration` is this module's own clock: a new scan is a new generation, which is
         // what lets `ensureActor` retry a registration that failed earlier in the session instead
-        // of returning `false` forever (TODO_OPEN_ITEMS.md §10.6).
+        // of returning `false` forever (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.6).
         if (!deps.ensureActor({ generation })) return [];
         const groups = await Promise.all(
           contexts(item.browser.browsingContext).map(async (context) => {
@@ -7693,7 +7693,7 @@ const __zentralEmbeddedLoader = (function () {
  * ZENTRAL FILE GUIDE - additional/video/ZentralVideoTabPlay.js
  *
  * Purpose: "Play this tab in Video" — the right-click item on a tab, and the rule that decides what it queues
- *   (TODO_OPEN_ITEMS.md §10.5). A single video tab, or a single address, becomes a ONE-ENTRY queue and starts
+ *   (docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md §10.5). A single video tab, or a single address, becomes a ONE-ENTRY queue and starts
  *   through the queue that already exists (`watchQueue.start`); no new player, no second code path.
  * Interaction / execution: loaded by the video module (not standalone: the menu needs the full pack's chrome) and
  *   installed as `window.ZentralVideoTabPlay`. The module calls `tabUrl()` while the menu is opening and `queue()`

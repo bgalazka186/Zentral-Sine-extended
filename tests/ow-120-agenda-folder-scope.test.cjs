@@ -116,17 +116,12 @@ test("owner diagnosis, handoff and acceptance marks are recorded", () => {
   assert.match(read("docs/LEGACY_done_rows.md"), /\|   150 \| `OW-120`/);
   assert.match(read("docs/LEGACY_done_rows.md"), /owner-accepted/);
   assert.match(read(".gitignore"), /!docs\/ow-120-owner-diagnosis\.md/, "the per-task diagnosis is tracked despite the docs/* ignore rule");
-  const handoff = read("TODO_notes_roadmap.md");
-  assert.match(handoff, /OW-120/);
-  assert.match(handoff, /owner-accepted as fixed/);
-  assert.match(handoff, /OWNER GATE/);
 });
 
 test("the owner's temporary diagnostic file is not re-added after the delete commit", () => {
   assert.equal(fs.existsSync(path.join(REPO, "owner-sidebar-console-diagnostics.md")), false,
     "owner deleted the temporary console diagnostic; OW-120 respects that deletion");
   assert.doesNotMatch(read("docs/bugfix-2026-11-18.md"), /Command 3/);
-  assert.doesNotMatch(read("TODO_notes_roadmap.md"), /Command 3/);
   assert.match(read("docs/bugfix-2026-11-18.md"), /13755e4/);
 });
 
