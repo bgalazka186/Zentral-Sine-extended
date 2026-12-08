@@ -130,13 +130,13 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### OWNER-VIDEO-PROBE · Combined fullscreen Video check
 - Change: Use one privacy-bounded paste to collect fullscreen boxes, two pointer phases, sampled queue clock/audio state and media-controller capability while an existing queue video plays. It does not start, stop, navigate or close media.
-- Gate: First report: 3134/3966 events, including head and stage paths; owner moved over the strip above the video. Second report (1920×1080): 1053/5103 events, all on stage/browser and none on head; owner moved across the embedded video title. Both clocks advanced, muted=no, controller audible=yes. Actual sound, provider-picture coverage and hardware routing remain unconfirmed.
+- Gate: First report: 3134/3966 events, including head and stage paths; owner moved over the strip above the video. Second report (1920×1080): 1053/5103 events, all on stage/browser and none on head; owner moved across the embedded video title. Both clocks advanced, muted=no, controller audible=yes; owner confirms hearing audio. Hardware routing remains unconfirmed.
 - Where: tests/console/owner-video-check.js; tests/owner-video-combined-probe.test.cjs
 - Owner check: In disposable queue Big fullscreen paste it; move over the header 8 seconds, then the picture 8 seconds. Share its report and confirm both movements, picture coverage and audible/visible playback. No titles or URLs.
 
 ### VQ-1.37 · Fullscreen picture and controls
 - Change: Make the picture fill the screen and reveal/hide chrome without trapping the exit or keyboard focus; keep one player.
-- Gate: Owner report has viewport/card 2560×1440 and stage/browser 2552×1307 (133 px shorter); head 34 px, controls 30 px. Owner moved over the strip above the video on the first run and the embedded title on the second; the second run had zero head events. Provider-picture coverage remains unconfirmed. Exit and keyboard access must remain reachable; do not infer safe autohide solely from counts.
+- Gate: Owner report has viewport/card 2560×1440 and stage/browser 2552×1307 (133 px shorter); head 34 px, controls 30 px. Owner moved over the strip above the video on the first run and the embedded title on the second; the second run had zero head events. Owner confirms first test movement and reports the picture did not fill the window: much UI remained visible and the player was Big in the middle, not fullscreen. The card/browser boxes do not prove provider picture size. Exit, keyboard access and safe remote autohide remain unverified.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
 - Owner check: In Big fullscreen, check picture coverage, hover reveal, keyboard focus and exit while playback continues.
 
@@ -346,7 +346,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### VQ-3.4 · Autoplay and audible start
 - Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
-- Gate: Owner previously saw muted Zentral playback and a click needed for the next item. Both reports show advancing clock, paused=no, muted=no, autoplay=no-media, entry=ok and controller audible=yes. Owner clicked Embed to play; actual sound and provider were not confirmed. Source intentionally retains the opening autoplay result; it is not current playback state. Activation and audio cause remain unestablished.
+- Gate: Owner previously saw muted Zentral playback and a click needed for the next item. Both reports show advancing clock, paused=no, muted=no, autoplay=no-media, entry=ok and controller audible=yes. Owner clicked Embed and confirms hearing audio; provider was not confirmed. Source intentionally retains the opening autoplay result; it is not current playback state. Activation and audio cause remain unestablished.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
