@@ -4170,6 +4170,9 @@
           // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
           // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
           try { queueRememberClear(); } catch (_) {}
+          // Offers belong to this queue, not the next queue opened in this window.
+          queueDropRemoveOffer();
+          queueDropShuffleUndo();
           // VQ-6.10/VQ-8.2: a closed queue has no timers, so the sleep timer dies with it.
           try { queueSleepCancel(); } catch (_) {}
           // Order matters: the panel is closed while its host still exists, so nothing is left

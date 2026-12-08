@@ -1906,6 +1906,11 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   interpretation, not an automatic fix. The phase/privacy/cleanup guards are proven by fake only, not Gecko persistence.
 - **VQ-8.2** [done 2026-12-02] Fake queue timer contract: one recurring poll while playing, sleep deadline and poll
   cancelled on close. No separate countdown timer was found in the inspected sleep code; Gecko wake-ups remain unproven.
+  Follow-up fake-only: close now also cancels and discards both removal and shuffle undo offers. Previously their
+  timers and saved entries survived close, so a new queue could inherit an old undo. `video-queue-offer-close-lifecycle`
+  drives real offer/close functions, including ordinary undo before close and protection of the next queue. In Zen,
+  with a disposable queue, remove and shuffle, close, then open a different disposable queue and check its undo does
+  not bring back the old entries; do not share URLs or titles. Real timers and UI remain unverified.
 - **VQ-8.3 status:** HALTED: Tier 2 is incomplete. The existing live check can replace an owner poster queue and
   `watchQueue.start()` clears the remembered queue preference; public state cannot restore the full queue. Do not run it
   against an owner window or extend queue-mutating checks until a safe isolated queue/restoration contract is proven.
@@ -2047,6 +2052,13 @@ Rules for the whole phase:
   The accounting test now controls its fake wall clock: two records over two seconds must yield 60 per minute, and a
   zero-duration observation must omit rates. This corrects its timing-dependent measurement without weakening the
   existing assertions; actual Zen observer delivery and costs remain unverified.
+  Static timer inventory: the queue clock is the rearming `watchPoll` timeout; sleep, advance, remove-undo and
+  shuffle-undo are separate one-shot deadlines. Closing clears those five; fake lifecycle tests cover them, not a complete
+  live census. Discovery, source-visibility and caption intervals belong to the wider Video feature, while startup
+  remember, source handoff waits, section-label resets, player retries, compact checks and probe timeouts have distinct
+  lifetimes. An already-installed window wrapper sees only later handles and has no reliable origin/owner metadata;
+  callback names, stack strings or timer delay are not an ownership contract. Queue-only thresholds remain halted until
+  explicit ownership and pre-install handle coverage exist, and no unrelated timers may be counted as queue leaks.
 - **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,

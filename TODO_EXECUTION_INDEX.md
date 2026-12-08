@@ -511,7 +511,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 5. A–B marks across document replacement: fake counterexample recorded; same-video reload versus changed-video policy remains halted.
 6. Inspection/seek diagnostic stale-document reply audit: fake-tested ownership and refusal guard; real Zen remains unverified.
 7. Isolation contract designed; legacy poster/unknown-state/race guards fake-tested, but remembered-pref and cross-window isolation remain halted. Independent saved-index defect fixed fake-only under OW-157.
-8. Queue timer ownership/attribution inventory.
+8. Queue timer inventory: fake-tested close clears remove/shuffle offers alongside poll, sleep and advance; live queue-only attribution remains halted.
 9. Video-side snapshot feasibility, separate from restricted Notes attachment.
 10. Twitch/YouTube chat identity, privacy and lifetime design, no second player.
 

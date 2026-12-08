@@ -22,6 +22,7 @@ const scope = {
   watchPoll: null, watchMedia: null, watchPollBusy: false, watchPollCount: 0, watchOpenedAt: 0,
   watchAutoplay: null, watchAutoplayReads: 0, watchActivationFor: null, watchPosterWarned: false, watchEnded: false,
   queueSleepTimer: null, queueSleepMode: 'off', queueAdvanceTimer: null, queueAdvanceDeadline: 0, queueAdvanceTarget: null,
+  queueRemoveOffer: null, queueShuffleUndoTimer: null, queueShuffleUndo: null,
   Services: { prefs: { getIntPref: () => 3 } }, disposed: false, queueAdvanceChain() {},
   refreshQueueClock() {}, watchControls() {}, queueSleepFire() {},
   sleepOffer: null, playQueue: null, watchCard: { hasAttribute: () => false, remove() {} }, watchPicture: null,
@@ -30,7 +31,7 @@ const scope = {
   setTimeout(callback, delay) { const id = ++next; timers.set(id, { callback, delay }); return id; },
   clearTimeout(id) { timers.delete(id); }, Date,
 };
-const script = ['detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'closeWatch']
+const script = ['detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueDropRemoveOffer', 'queueDropShuffleUndo', 'closeWatch']
   .map(fn).join('\n') + '\n({ attachTransport, detachTransport, queueSleepArm, queueAdvanceSchedule, closeWatch })';
 const api = vm.runInNewContext(script, scope);
 scope.unloadWatch = () => { api.detachTransport(); scope.watchBrowser = null; scope.watchLease = null; };
