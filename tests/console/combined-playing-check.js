@@ -1,8 +1,11 @@
 /* Combined playing-window check — paste in Zen Browser Console in a normal
- * window, with the sidebar visible and a disposable queue video ALREADY playing.
+ * window. For the playing sample, keep the sidebar visible and a disposable
+ * queue video ALREADY playing. For the idle candidate sample, leave no selected
+ * Video source or queue player. Run the same paste separately for each setup.
  * One 60-second sample; you may leave it unattended. It never starts/stops media,
  * changes settings or permissions, navigates, closes tabs, or reads titles, URLs
- * or Notes text. Cancel ends sampling without changing playback. A changed queue
+ * or Notes text in its report. The player principal is classified by host
+ * without reporting the host or address. Cancel ends sampling without changing playback. A changed queue
  * document invalidates the clock result. Audio and visual output need your own
  * confirmation. Missing APIs and counter resets are reported as unknown.
  */
@@ -29,6 +32,8 @@
   const fields = ['discoveryTimerTicks','visibilityTimerTicks','captionTimerTicks','paintWakeups'];
   const first = read(() => w.ZentralVideoPreview?.diagnostics?.());
   const initialCounters = fields.map(k => read(() => first?.performance?.[k]));
+  const previousCounters = initialCounters.slice();
+  const counterValid = initialCounters.map(n => Number.isSafeInteger(n) && n >= 0);
   const snap = read(() => (w.ZentralRuntime || w.__zentralStandaloneRuntime)?.snapshot?.());
   const features = Array.isArray(snap?.features) ? snap.features : null;
   const stateCount = key => features ? count(features.filter(x => x?.state === key).length) : 'unknown';
@@ -47,7 +52,37 @@
     ' video=' + present('zentral-video-preview') + ' game-mode=' + yesno(game?.on) +
     ' restore-panels=' + count(game?.snapshot?.panels) + ' restore-tabs=' + count(game?.snapshot?.tabs) +
     ' media-owner=' + ownerWord;
+  const principal = read(() => global?.documentPrincipal);
+  const host = read(() => principal?.URI?.scheme === 'https' ? principal.URI.host : null);
+  const provider = host === 'www.youtube-nocookie.com' ? 'youtube' :
+    host === 'player.twitch.tv' || host === 'clips.twitch.tv' ? 'twitch' : 'other-or-unavailable';
+  const preference = read(() => Services.prefs.getIntPref('media.autoplay.default'));
+  const autoDefault = [0,1,5].includes(preference) ? String(preference) : 'unknown';
+  const perm = provider === 'youtube' || provider === 'twitch'
+    ? read(() => Services.perms.testPermissionFromPrincipal(principal, 'autoplay-media')) : null;
+  const permission = Number.isInteger(perm) && perm >= 0 && perm <= 5 ? String(perm) : 'unknown';
+  const retrySetting = read(() => Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_retry_autoplay', true));
+  const nextSetting = read(() => Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true));
   const token = {}; let panel = null, timer = null, done = false;
+  let sampleCount = 0, invalid = false, pausedSamples = 0, stalledIntervals = 0, clockIntervals = 0;
+  let previousTime = Number.isFinite(before?.time) ? before.time : null;
+  const idleAt = d => {
+    if (!w.ZentralMediaPlayer || typeof d?.active !== 'boolean' || !Number.isSafeInteger(d?.sources) || d.sources < 0) return null;
+    const media = read(() => w.ZentralMediaPlayer.current == null);
+    return typeof media === 'boolean' ? media && d.active === false && d.sources === 0 : null;
+  };
+  let idleStable = idleAt(first);
+  const mergeIdle = next => { idleStable = idleStable === false || next === false ? false :
+    idleStable === true && next === true ? true : null; };
+  const samePlayer = state => initialQueue && read(() => w.ZentralMediaPlayer?.current === lease && browser.isConnected === true &&
+    browser.browsingContext === context && context.currentWindowGlobal === global &&
+    state?.session === before.session && state?.index === before.index && state?.playing === true) === true;
+  const dim = node => {
+    const r = read(() => node?.getBoundingClientRect());
+    return Number.isFinite(r?.width) && r.width >= 0 && Number.isFinite(r?.height) && r.height >= 0
+      ? Math.round(r.width) + 'x' + Math.round(r.height) : 'unknown';
+  };
+  const fixed = (value, values) => values.includes(value) ? value : 'unknown';
   const cleanup = () => {
     if (timer !== null) { w.clearTimeout(timer); timer = null; }
     try { panel?.remove(); } catch (_) {}
@@ -59,36 +94,88 @@
   const sample = () => {
     timer = null;
     const after = read(() => queue?.state?.());
-    const same = initialQueue && read(() => w.ZentralMediaPlayer?.current === lease && browser.isConnected === true &&
-      browser.browsingContext === context && context.currentWindowGlobal === global &&
-      after?.session === before.session && after?.index === before.index && after?.playing === true) === true;
+    const same = !invalid && samePlayer(after);
     const liveness = !initialQueue ? 'unavailable' : same ? 'same-document' : 'changed';
     const clock = same && Number.isFinite(before?.time) && Number.isFinite(after?.time)
       ? (after.time > before.time + 0.25 ? 'advancing' : 'not-advancing') : 'unknown';
     const last = read(() => w.ZentralVideoPreview?.diagnostics?.());
     const deltas = fields.map((k,i) => {
       const a = initialCounters[i], b = read(() => last?.performance?.[k]);
-      return Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b >= a ? count(b-a) : 'unknown';
+      return counterValid[i] && Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b >= a ? count(b-a) : 'unknown';
     });
-    finish(initialText + ' liveness=' + liveness + ' remote=' + (same ? yesno(browser.isRemoteBrowser) : 'unknown') +
+    const card = same ? read(() => w.document.getElementById('zentral-video-watch-queue')) : null;
+    const cardMatches = card && read(() => card.querySelector('.zvp-queue-browser')) === browser;
+    const fullscreen = cardMatches ? yesno(read(() => card.hasAttribute('data-enlarged-fullscreen'))) : 'unknown';
+    const stage = cardMatches ? read(() => card.querySelector('.zvp-queue-stage')) : null;
+    const level = same && Number.isFinite(after?.volume) ? (after.volume > 0 ? 'positive' : 'zero') : 'unknown';
+    const controller = same ? read(() => context.mediaController) : null;
+    const keys = read(() => controller?.supportedKeys ? Array.from(controller.supportedKeys) : null);
+    const supported = name => Array.isArray(keys) ? yesno(keys.includes(name)) : 'unknown';
+    const auto = same ? fixed(after?.autoplay?.result, ['playing','paused-at-start','no-media']) : 'unknown';
+    const entry = same ? fixed(after?.entryState?.kind, ['poster','ok','live','ad','paused-at-start','stalled',
+      'failed:no-media','failed:unreachable','failed:unavailable','failed:private','failed:embedding-disabled',
+      'failed:region','failed:age','failed:live-expired']) : 'unknown';
+    finish(initialText + ' provider=' + (same ? provider : 'unknown') +
+      ' autoplay-default=' + autoDefault + ' permission=' + (same ? permission : 'unknown') +
+      ' retry-setting=' + yesno(retrySetting) + ' next-setting=' + yesno(nextSetting) +
+      ' autoplay=' + auto + ' entry=' + entry + ' browser-size=' + (same ? dim(browser) : 'unknown') +
+      ' queue-fullscreen=' + fullscreen + ' queue-card=' + dim(cardMatches ? card : null) +
+      ' queue-stage=' + dim(stage) + ' volume=' + level +
+      ' controller=' + (same ? (controller ? 'present' : 'absent') : 'unknown') +
+      ' controller-active=' + yesno(read(() => controller?.isActive)) + ' controller-audible=' + yesno(read(() => controller?.isAudible)) +
+      ' next-supported=' + supported('nexttrack') + ' previous-supported=' + supported('previoustrack') +
+      ' samples=' + sampleCount + ' paused-samples=' + (same ? pausedSamples : 'unknown') +
+      ' stalled-intervals=' + (same && clockIntervals === sampleCount ? stalledIntervals : 'unknown') +
+      ' liveness=' + liveness + ' remote=' + (same ? yesno(browser.isRemoteBrowser) : 'unknown') +
       ' clock=' + clock + ' paused=' + (same ? yesno(after?.paused) : 'unknown') +
       ' muted=' + (same ? yesno(after?.muted) : 'unknown') +
+      ' idle-candidate=' + yesno(idleStable === false || idleAt(last) === false ? false :
+        idleStable === true && idleAt(last) === true ? true : null) +
+      ' active-before=' + yesno(read(() => first?.active)) + ' active-after=' + yesno(read(() => last?.active)) +
+      ' sources-before=' + count(read(() => first?.sources)) +
+      ' video-enabled=' + yesno(read(() => last?.enabled)) + ' discovery-running=' + yesno(read(() => last?.running)) +
+      ' actor-registered=' + yesno(read(() => last?.actorRegistered)) + ' sources=' + count(read(() => last?.sources)) +
       ' discovery=' + deltas[0] + ' visibility=' + deltas[1] + ' caption=' + deltas[2] + ' paint=' + deltas[3] +
-      '; sample=60s endpoints-only; owner-confirm-picture-and-sound; not-a-performance-verdict');
+      '; sample=60s periodic-observations; idle-candidate-not-proof; permission=top-principal-only; owner-confirm-picture-and-sound; not-a-performance-verdict');
+  };
+  const tick = () => {
+    timer = null; if (done) return;
+    const current = read(() => queue?.state?.());
+    if (initialQueue && !samePlayer(current)) invalid = true;
+    if (!invalid && initialQueue && samePlayer(current)) {
+      if (current.paused === true) pausedSamples++;
+      if (previousTime !== null && Number.isFinite(current.time)) {
+        clockIntervals++; if (current.time <= previousTime + 0.25) stalledIntervals++;
+      }
+      previousTime = Number.isFinite(current.time) ? current.time : null;
+    }
+    const diagnostics = read(() => w.ZentralVideoPreview?.diagnostics?.());
+    mergeIdle(idleAt(diagnostics));
+    fields.forEach((key, i) => {
+      const value = read(() => diagnostics?.performance?.[key]);
+      if (!Number.isSafeInteger(value) || value < 0 || !Number.isSafeInteger(previousCounters[i]) || value < previousCounters[i]) counterValid[i] = false;
+      previousCounters[i] = value;
+    });
+    sampleCount++;
+    if (sampleCount === 4) { sample(); return; }
+    console.log('Zentral combined playing check: ' + ((4-sampleCount)*15) + ' seconds remaining');
+    try { timer = w.setTimeout(tick, 15000); } catch (_) { finish('SKIP=timer-unavailable'); }
   };
   try {
     const doc = w.document, ns = 'http://www.w3.org/1999/xhtml';
     panel = doc.createElementNS(ns, 'div');
     Object.assign(panel.style, {position:'fixed',top:'16px',right:'16px',zIndex:'2147483647',
       background:'#222',color:'#fff',padding:'12px',border:'2px solid #fff',font:'14px sans-serif'});
-    panel.textContent = 'Sampling existing player for 60 seconds. No playback changes. ';
+    panel.textContent = initialQueue ? 'Sampling existing queue player for 60 seconds. No playback changes. ' :
+      'Sampling current Video idle candidate for 60 seconds. No playback changes. ';
     const cancel = doc.createElementNS(ns, 'button'); cancel.textContent = 'Cancel';
     panel.appendChild(cancel);
     cancel.addEventListener('click', () => finish('cancelled=owner'));
     w.__zentralCombinedPlayingCheck = token;
     w.addEventListener('unload', onUnload);
     doc.documentElement.appendChild(panel);
-    timer = w.setTimeout(sample, 60000);
-    report('ready=60-second-sample; keep-the-same-video-playing');
+    timer = w.setTimeout(tick, 15000);
+    report(initialQueue ? 'ready=60-second-playing-sample; keep-the-same-video-playing' :
+      'ready=60-second-idle-candidate-sample; leave-Video-state-unchanged');
   } catch (_) { cleanup(); report('SKIP=panel-unavailable'); }
 })()
