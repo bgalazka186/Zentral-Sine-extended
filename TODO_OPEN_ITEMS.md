@@ -2380,6 +2380,12 @@ installs must keep working when the other mod is absent; every feature has a pre
   them fake-only. Obtain live Zen checks for both providers, login/typing, disabled or ended chat and layout/teardown;
   never claim embed_domain/parent works in chrome without evidence. Depends on VQ-1.19 provider evidence and the AUD-01
   live browser-move constraints for an attached surface; keep the owner's separate mini-player hold intact.
+  Design follow-up: `docs/video-chat-surface-contract.md` records an admission and lifetime boundary, privacy/container
+  requirements and an identity table. `video-chat-identity-evidence` tests the existing Video canonical parser: Twitch
+  clips/VODs do not yield a channel, and YouTube IDs do not establish live chat. Provider in-page navigation can leave
+  the original embed URL unchanged, so even a false `watchDiverged()` result is not proof of current identity. The
+  separate window is still only a candidate; do not auto-open/navigate it or claim the feature implemented. Owner
+  surface choice, identity verification and Zen private/container behavior remain required before implementation.
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 1. PERFORMANCE PROGRAM (top priority)
