@@ -487,7 +487,11 @@ VQ task below and before any restructure work.
   array, and the three older tests that pinned the array shape were updated to the new contract rather than loosened.
   The pref default moved to **on** (schema, generated prefs, code fallback together — `check-default-drift` is green) with
   the label saying exactly what it stores and what it does not (`never the video's own position`), plus the Polish text.
-  `tests/video-queue-remember-index.test.cjs` (8 passes, red first). **Still open, honestly:** the owner's "reopen on
+  `tests/video-queue-remember-index.test.cjs` (8 passes, red first). Follow-up fake-only: the render/write signature now
+  includes the active index, so changing items without changing the list writes the new saved index; unchanged polls
+  still cause no preference writes (`video-queue-remember-index-touch`). This does not save the video's clock position.
+  A Zen restart with a disposable queue is still needed to verify the persisted active item.
+  **Still open, honestly:** the owner's "reopen on
   demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
   video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open
   a panel at startup.

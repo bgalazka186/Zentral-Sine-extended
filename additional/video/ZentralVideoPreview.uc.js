@@ -4644,11 +4644,11 @@
         // and a remember that some edits write and others do not silently restores a queue that never existed.
         //
         // The cost of that choke point would be a preference write per second (the clock poll renders too), so it is
-        // gated on the list being DIFFERENT: one small string per render, no write unless something changed. The same
+        // gated on the list or active index being DIFFERENT: one small string per render, no write unless something changed. The same
         // "nothing unchanged is written" rule the attributes on this card follow.
         let queueRememberSeen = '';
         function queueRememberSignature() {
-          let text = '';
+          let text = String(watchIndex) + '\u0004';
           for (const entry of watchItems) {
             text += (entry?.url || '') + '\u0000' + String(entry?.title || '') +
               (entry?.watched ? '\u0001' : '') + (entry?.skipped ? '\u0002' : '') + '\u0003';
