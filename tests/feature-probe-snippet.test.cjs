@@ -239,7 +239,7 @@ async function runDeadline(options = {}, { stallMs = 0 } = {}) {
 /** The probe's own summary code, lifted out of the file so a hand-written row list can be summarised by it. */
 function summarizeForTest(rows) {
   // Everything from the summary helpers to the end of the cost list, with the two inputs it closes over.
-  const source = src.slice(src.indexOf("  const med = (key, get) => median(byLabel.get(key)?.map(get));"));
+  const source = src.slice(src.indexOf("  const med = (key, get) => median((byLabel.get(key) || []).map(get));"));
   // Up to the paragraph the cost list ends with — not to the "state handed back" line, which belongs to a later block
   // and would leave the cost loop's closing braces behind (the first version of this helper did, and the summary threw).
   const end = source.indexOf("// Rows that produced no number at all");

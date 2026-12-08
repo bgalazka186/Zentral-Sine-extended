@@ -747,7 +747,7 @@ var __pasteLog = __zentralAutoClipboard();
     if (!byLabel.has(key)) byLabel.set(key, []);
     byLabel.get(key).push(row);
   }
-  const med = (key, get) => median(byLabel.get(key)?.map(get));
+  const med = (key, get) => median((byLabel.get(key) || []).map(get));
   const baseline = med("baseline", (row) => row.cpu?.process ?? null);
   const medLine = (key) => {
     const rowsOf = byLabel.get(key) || [];

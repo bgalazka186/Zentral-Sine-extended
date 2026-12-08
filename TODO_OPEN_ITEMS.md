@@ -3938,6 +3938,11 @@ now drives a controlled 0.6-second clock despite a deliberately late callback an
 rates and summary rows. Restoring wall-clock measurement under that delay reproduces the named failure. Other idle probe
 checks remain. This is test reliability, not evidence about live Zen performance.
 
+**§14.7 neighboring probe defect, fake-only:** setting `baseline: false` made the report's missing-baseline median
+throw after the features were restored. The real probe now treats the absent baseline as an empty sample and omits the
+cost comparison instead of inventing savings; `feature-probe-no-baseline` also checks restoration and report generation.
+No real Zen result is claimed. The separate first-baseline warm-up label remains open.
+
 **What is already fixed from this run (14.6, `dcde743`+):** a row that cannot serve its own wait is flagged with its
 overrun; a "saving" larger than the whole baseline is printed as `IMPOSSIBLE` instead of as good news; a row whose own
 passes disagree by more than the baseline spread is marked as noise; and the report says which of its two "suspended"
