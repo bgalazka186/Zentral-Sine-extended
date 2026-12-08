@@ -1295,7 +1295,10 @@
 }
 
 #zentral-video-watch-queue { max-height: min(72vh, 560px); overflow: hidden; }
-#zentral-video-watch-queue .zvp-card-head { order: 0; padding: 1px 2px; }
+#zentral-video-watch-queue .zvp-card-head { order: 0; padding: 3px 2px; font: 600 12px/1.3 system-ui; }
+/* The drag strip and scale controls are absolutely positioned at the top of Big.
+   Reserve their own band rather than painting them over the title and position. */
+#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head { padding-top: 24px; }
 /* ONE LINE, AND THE POSITION IS NEVER THE THING THAT GIVES. `1/1` is one short token; if it
    is the flex item that shrinks it is crushed to nothing and wraps to one character per line
    ("1 / 1"), which is what the owner saw under a long title. So: the position takes whatever
@@ -1305,7 +1308,7 @@
   text-transform: none; letter-spacing: normal; font-weight: 600;
 }
 #zentral-video-watch-queue .zvp-card-head .zvp-card-meta {
-  flex: 0 0 auto; white-space: nowrap; overflow: visible;
+  flex: 0 0 auto; white-space: nowrap; overflow: visible; opacity: 1;
 }
 #zentral-video-watch-queue .zvp-queue-title[hidden] { display: none !important; }
 #zentral-video-watch-queue .zvp-queue-item:empty { display: none !important; }
@@ -1381,8 +1384,8 @@
    negative-margin overlay. */
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head {
   order: 0; position: relative; z-index: 9; flex: 0 0 auto;
-  padding: 6px 10px; font-size: 11px;
-  color: #fff; background: linear-gradient(color-mix(in srgb, #000 62%, transparent), transparent);
+  padding: 6px 10px; font-size: 14px;
+  color: #fff; background: #111;
   text-shadow: 0 1px 2px #000;
 }
 /* The one control that leaves fullscreen. 22 px, hittable, and never opacity-hidden: an exit the owner has to find by

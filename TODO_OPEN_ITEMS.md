@@ -985,6 +985,15 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   establish rendered readability. Owner Zen visual check is required, without sharing titles or screenshots containing
   private content.
 
+  **VQ-1.36 source/fake subset:** the queue-owned header used 10px text, 11px in fullscreen, and Big's absolute
+  drag strip and size controls were positioned over that same top band; provider chrome is a separate remote document
+  with independent `applyQueueZoom` (0.62 sidebar / 0.75 Big, subject to size/zoom), and its actual appearance is not
+  established. The queue header now uses 12px text, reserves a 24px Big drag/size band, and uses 14px white on opaque
+  #111 in fullscreen; title truncation/full title and unbroken position remain. No browser or provider controls moved.
+  CSS/source tests and neighboring Big placement/fullscreen/one-slot tests are **proven by fake only**. Owner: check the
+  queue header and provider's own header separately in normal, narrow, Big and fullscreen, including drag/exit and long
+  titles; report which surface is unreadable without sharing titles, URLs or private screenshots. Remains open for Zen.
+
 - **VQ-1.37** [BUG, ME] Embedded video player in fullscreen should take the whole screen; current UI is too visible
   (owner report). Hide fullscreen chrome/controls when not needed and reveal them on hover, while preserving playback and
   one managed video player. Investigate actual fullscreen geometry and the existing fullscreen owner first; do not guess
