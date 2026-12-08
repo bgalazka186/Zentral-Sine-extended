@@ -495,6 +495,15 @@ VQ task below and before any restructure work.
   not identify whether progress came from the queue, Notes or the provider; avoid inferring persistence ownership.
   The later same-queue reopen fix was not part of that build. Owner also asks about space after 50,000 watched videos;
   investigate each accessible store's caps and lifetime without reading the restricted Notes monolith or owner data.
+  **[50,000-video storage assessment; fake-only]** The actual queue cap and remembered-list save each retain at most
+  200 entries; the saved list contains its current index, not video clock positions. The shared player keeps at most
+  256 resume points in a window-scoped in-memory map, evicting older points; it does not itself persist them across a
+  restart. The separately readable `ZentralNotesResume.js` helper cleans its per-note position table to 200 entries;
+  Notes store integration and total `meta.json` contents are not verified under the monolith restriction. A synthetic
+  50,000-item fake exercises all three bounds (`video-storage-50k-bounds`); it is not a Zen disk/RAM benchmark and does
+  not cover provider or browser history/cache. An oversized raw Notes table is traversed before it is truncated, so the
+  output bound does not imply bounded transient work for corrupted or externally enlarged inputs. No owner data read.
+  The source of the observed post-restart progress remains unknown; ask which surface retained it before attributing it.
   Another fake-only follow-up resets the write signature after close has unloaded the old queue: reopening an identical
   queue now saves it again, without an extra write on unchanged polls. `video-queue-remember-reopen` exercises the real
   close/remember functions with a fake preference store, including the unload-time render. On a disposable Zen profile,

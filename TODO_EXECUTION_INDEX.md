@@ -509,7 +509,9 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 - Fullscreen viewport/card 2560×1440, stage/browser 2552×1269, header 34, controls 30. Owner sees full-screen window
   but a reduced video due to UI; pointer/reveal, touch and cost are still unknown.
 - Queue persisted after a PC restart and progress appeared saved; the persistence source is unknown. The owner requests
-  a 50,000-video storage assessment. `dc47691`'s later reopen fix was not in this tested build.
+  a 50,000-video storage assessment. `dc47691`'s later reopen fix was not in this tested build. Synthetic fake test:
+  queue/save cap 200, per-window session resume map cap 256, separate Notes helper output cap 200; browser/provider
+  history, actual disk/RAM and restricted Notes storage integration are not measured. See OW-157 for caveats.
 
 ### Owner-requested currently startable work (2026-12-02; sequential loop)
 
