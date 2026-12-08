@@ -507,7 +507,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 1. Icon audit — clear-watched ✗ versus close ✕ now uses ✓−, fake-tested; Zen legibility still pending.
 2. Queue-owned header CSS audit: no additional static defect established; rendered queue/provider observations remain needed.
 3. Muted handoff: rejection and idempotent source-mute writes fake-tested; session-volume ordering and Zen audio remain open.
-4. Settings-write response ordering investigation and fake regression if supported.
+4. Settings-write response ordering: fake counterexample recorded; Gecko interleaving and bounded settlement unresolved (halted).
 5. A–B marks across actor-document replacement, without guessing desired semantics.
 6. Inspection/seek diagnostic stale-document reply audit.
 7. Non-destructive remembered-queue isolation contract investigation.

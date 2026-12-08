@@ -885,6 +885,14 @@ VQ task below and before any restructure work.
 
   Separate fake-only hardening: the best-effort settings applier now consumes asynchronous actor rejections as well as
   synchronous exceptions, without retrying on every poll. This does not prove audible playback.
+  **[HALTED: settings-write ordering]** A deliberately red fake timing prototype
+  `tests/audit-prototypes/video-settings-ack-order.cjs` shows that a first write acknowledgement can admit a read
+  taken before the second write and overwrite the carried rate. This is a counterexample under the fake's chosen
+  interleaving, not evidence that Gecko can deliver that interleaving. The actor processes each control synchronously,
+  but the available JSActor implementation inspected sends distinct queries and resolves individual promises; no
+  conclusion about Zen's message ordering follows. A fix must also avoid permanently suppressing owner changes if a
+  write never settles; do not guess a timeout or add a polling retry. The source-mute/session-volume ordering remains
+  separately unverified.
 
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
