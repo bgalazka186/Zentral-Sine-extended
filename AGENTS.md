@@ -139,7 +139,9 @@ The video standalone bootstrap mirrors source/construction contracts. Keep both 
 
 `TODO.md` (repo root) is the only work list. Old lists are in `docs/archive/todo-2026-12-08/` and are never work.
 Finished tasks are deleted from `TODO.md` and appended as ONE line to `docs/LEGACY_done_rows.md`.
-Follow the 'Working contract' at the top of `TODO.md`.
+Follow the 'Working contract' at the top of `TODO.md`. The root list is the authoritative order and status; linked
+`work/` files hold only overflow details. Run `node tools/check-todo.cjs` after any work-list change; it checks structural
+integrity and size, not whether an item is true or live-verified.
 
 ## .git folder
 

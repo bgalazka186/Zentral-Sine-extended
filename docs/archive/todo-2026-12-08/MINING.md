@@ -1,0 +1,32 @@
+# Mining in progress — not the new work list
+
+The archive is frozen. These are preliminary candidate dispositions, not a complete count or a ready NOW queue.
+The owner-provided prompt remains the authority for the remaining mining and TODO template.
+
+| Candidate | Disposition so far | Evidence / next check |
+|---|---|---|
+| Tab Groups playlist button | ALREADY-DONE in code; live acceptance not established | `additional/video/ZentralVideoPreview.uc.js`: `SITE_GROUPS` and `Play YouTube group` / `Play Twitch group`; archive `TODO_OPEN_ITEMS.md` §2.2. |
+| Per-app keybinds | ALREADY-DONE in code; live acceptance not established | `docs/LEGACY_done_rows.md` grep `T3.10`; `extension/panels/interaction/ZentralAppShortcuts.js`. |
+| Big embedded fullscreen / on-screen lag | UNCLEAR | Owner reported it; archived §16.12 and §16.14 require measurement before attributing a cause. No safe code change yet established. |
+| Sidebar reveal lag and hide-too-fast | UNCLEAR | Archived §1.10 requires a live measurement and owner choice; do not guess. |
+| Playlist duration check button | UNCLEAR | Archived VQ-11.14: reliable identity, freshness and ad-safe metadata path not established. |
+| Next video requires click / starts muted | UNCLEAR | Archived VQ-3.4 and VQ-3.5 preserve owner observations; provider activation and permission cause not established. |
+| Polish Video/RSS/Library labels | UNCLEAR | Archived §5 asks for the exact remaining labels in Zen; no specific unfixed label verified. |
+| Notes extraction and Notes integration ideas | BLOCKED | Standing owner instruction prohibits reading `additional/notes/ZentralNotes.uc.js`; isolated extraction regions and integrations cannot be verified under that restriction. |
+| Settings diet | UNCLEAR | `docs/settings-audit.md` is a declaration/read audit, not proof that any particular visible control is developer-only or unused. Identify a safe set before proposing changes. |
+| Notes discoverability | No verified new change yet | `docs/NOTES_DISCOVERABILITY.md` §7 lists fixes, accepted placement and a deferred product decision. |
+
+Remaining: mine the requested owner reports and tagged rows; check each candidate against source and history without
+reading the restricted Notes monolith; deduplicate, record dispositions and counts; draft `TODO.md` only from supported
+candidates. Do not invent ten ready tasks or present fake-only evidence as a live fix.
+
+## Reconciliation progress
+- The 144 VQ blocks were parsed using their full row boundaries and done markers. All 48 uncancelled marker-open IDs
+  now have unique queue entries; VQ-12.2 remains cancelled. Partially delivered VQ-11.6 navigation work is listed separately.
+- The prior roadmap master table has five `OPEN`/`PARTIAL` rows; OW-66, OW-123, OW-125, OW-126 and OW-137 are carried.
+  T3.3's partial drag gesture is also carried, along with the explicitly parked Notes proposals and gated separation plan.
+- Several current owner checks and non-VQ performance gates are listed. This is not yet an exhaustive non-VQ count:
+  historical prose, follow-up checks and stale done claims use inconsistent units. MIG-1 remains open to prevent this
+  limitation from being mistaken for a complete migration.
+- The structural validator checks list/detail links, unique IDs, state/flag agreement, required fields and file limits;
+  it does not assess semantics, completeness, safety, ordering correctness or real Zen behavior.
