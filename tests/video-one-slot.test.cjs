@@ -485,6 +485,9 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   q.watchQueue.poll?.(); await drain();
   const cancel = card().querySelector('.zvp-queue-cancel-advance');
   assert.ok(cancel && !cancel.hidden, 'countdown exposes its cancel icon');
+  assert.notEqual(cancel.textContent, byAction('close').textContent, 'cancel-next icon differs from close-queue icon');
+  assert.equal(cancel.title, 'Cancel next video');
+  assert.equal(cancel.getAttribute('aria-label'), cancel.title);
   assert.equal([...timers.map.values()].filter(timer => timer.ms === 3000).length, 1);
   cancel.click();
   assert.equal([...timers.map.values()].filter(timer => timer.ms === 3000).length, 0, 'cancel removes the deadline');

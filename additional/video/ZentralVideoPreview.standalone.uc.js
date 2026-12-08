@@ -16282,7 +16282,7 @@ __zentralShim.register = function (def) {
             else if (queueRemovePending()) queueUndoRemove();
             else undoQueueStart();
           });
-          const cancelAdvance = el('button','zvp-queue-cancel-advance','✕');
+          const cancelAdvance = el('button','zvp-queue-cancel-advance','⊘');
           cancelAdvance.type = 'button'; cancelAdvance.hidden = true;
           cancelAdvance.title = t("Cancel next video");
           cancelAdvance.setAttribute('aria-label', cancelAdvance.title);

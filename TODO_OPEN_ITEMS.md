@@ -971,9 +971,9 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   In Big, the card's return-to-sidebar icon was ⤢, visually similar to fullscreen ⛶; it now matches the separate
   queue view's ⇤ for the same return action. The sidebar Big entry still uses ⛶; Big's fullscreen entry uses ⛶,
   but they are not the same state/action. Poster and toolbar ▶ both play; the fullscreen head exit and fullscreen
-  switch exit share one state machine. Queue close, per-item remove and cancel-next use ✕ in different regions and
-  have distinct labels; owner identification and real legibility remain open rather than assuming every collision is
-  resolved. `tests/video-one-slot.test.cjs` checks glyphs, accessible names, seek and lease in a fake; speed and
+  switch exit share one state machine. Queue close and per-item remove use ✕ in different regions with distinct labels;
+  cancel-next now uses ⊘ instead of the same ✕ as close, keeping its existing translated tooltip and accessible name.
+  Owner identification and real legibility remain open rather than assuming every collision is resolved. `tests/video-one-slot.test.cjs` checks glyphs, accessible names, seek and lease in a fake; speed and
   fullscreen neighboring tests cover their actions. **Proven by fake only.** Owner: in Zen report remaining confusing
   icons by function and mode (no titles, URLs or screenshots with private content).
 
