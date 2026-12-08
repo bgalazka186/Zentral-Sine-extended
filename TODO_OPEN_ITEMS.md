@@ -3938,6 +3938,11 @@ now drives a controlled 0.6-second clock despite a deliberately late callback an
 rates and summary rows. Restoring wall-clock measurement under that delay reproduces the named failure. Other idle probe
 checks remain. This is test reliability, not evidence about live Zen performance.
 
+**§14.7 first-baseline label, fake-only:** the first measured baseline is flagged `POSSIBLE WARM-UP`, and the report
+header says it remains in the summary and should be compared with later baselines. No measurement is discarded; no
+feature-only run claims a nonexistent baseline. The fake probe replay checks the warning, exactly one flagged row, both
+baseline rows in the summary and the no-baseline neighbor. This is not evidence of an actual Zen startup effect.
+
 **§14.7 neighboring probe defect, fake-only:** setting `baseline: false` made the report's missing-baseline median
 throw after the features were restored. The real probe now treats the absent baseline as an empty sample and omits the
 cost comparison instead of inventing savings; `feature-probe-no-baseline` also checks restoration and report generation.

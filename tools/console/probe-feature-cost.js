@@ -610,6 +610,8 @@ var __pasteLog = __zentralAutoClipboard();
     const row = await measure("baseline (" + where + ", pass " + pass + ")");
     row.kind = "baseline";
     row.pass = pass;
+    // Startup can contaminate the first baseline; retain it in summaries but identify the limitation.
+    row.possibleWarmup = pass === 1 && where === "all on";
     rows.push(row);
   };
   const measureFeature = async (id, pass) => {
@@ -707,6 +709,8 @@ var __pasteLog = __zentralAutoClipboard();
   lines.push(`zen=${Services.appinfo.version}  zentral=${runtime.version || "none"}  window=${w.innerWidth}x${w.innerHeight}  cores=${cores}  cpu=${cpu ? "kernel32 GetProcessTimes + GetThreadTimes" : "n/a"}`);
   lines.push(`mode=one feature suspended at a time${probeHold ? " (pause hold taken instead)" : ""}  features=${available.join(",")}${missing.length ? "  missing=" + missing.join(",") : ""}`);
   lines.push("the probe's own cost (one rAF loop, one 100 ms timer, one document observer) is inside every number");
+  if (rows.some(row => row.possibleWarmup))
+    lines.push("first baseline is a possible warm-up and remains included in the summary; compare it with later baselines");
   lines.push("cpu = the parent process (browser UI) and its main thread; processes = every process requestProcInfo reports, from its own cpuTime");
   // The 2026-12-05 run had a reader ask why `applied.suspended` was `[]` on a row that was suspended. Both blocks are
   // true and they answer different questions; the report has to say which is which, or the cheaper-looking answer wins.
@@ -720,6 +724,7 @@ var __pasteLog = __zentralAutoClipboard();
     }
     const title = row.kind === "baseline" ? `== ${row.label} ==` : `== ${row.feature} off ==  (pass ${row.pass})`;
     lines.push("", `${title}  (${r1(row.seconds)} s)` +
+      (row.possibleWarmup ? "  [POSSIBLE WARM-UP]" : "") +
       (row.overrun > Math.max(0.5, CONFIG.seconds * 0.1) ? `  [OVERRAN its ${CONFIG.seconds} s window by ${r1(row.overrun)} s: the wait is a timer, and the row was too busy to serve it]` : ""));
     if (row.kind === "off") {
       lines.push(`  switched: ${row.applied} → ${row.back}  · state now: ${row.stateAfter}  · state while measured: ${row.stateWhile}`);

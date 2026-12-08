@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const src = fs.readFileSync(path.join(__dirname, "..", "tools/console/probe-feature-cost.js"), "utf8");
+const src = fs.readFileSync(process.env.FEATURE_PROBE_SOURCE || path.join(__dirname, "..", "tools/console/probe-feature-cost.js"), "utf8");
 // The real probe measures 12 s per row over three passes; the replay measures 0.1 s over one pass.
 const fast = src
   .replace("seconds: 12,", "seconds: 0.1,")
@@ -275,6 +275,23 @@ async function run(options = {}, source = fast) {
 }
 
 (async () => {
+  await test("first baseline is flagged as possible warm-up without changing summary membership", async () => {
+    const { report } = await run();
+    assert.match(report, /first baseline is a possible warm-up and remains included in the summary/,
+      "header warns that the first baseline remains in the calculation");
+    assert.match(report, /== baseline \(all on, pass 1\) ==[^\n]*\[POSSIBLE WARM-UP\]/,
+      "first baseline is visibly flagged as possible warm-up");
+    assert.doesNotMatch(report, /== baseline \(all on, after, pass 1\) ==[^\n]*\[POSSIBLE WARM-UP\]/,
+      "the later baseline is not flagged");
+    assert.equal(count(report, /\[POSSIBLE WARM-UP\]/g), 1, "only one row is flagged");
+    assert.match(report, /^baseline \|.*\| 2$/m, "both baseline rows still enter the summary");
+    const without = fast.replace("baseline: true,", "baseline: false,");
+    assert.notEqual(without, fast, "the no-baseline neighbor exercises the actual option");
+    const noBaseline = await run({}, without);
+    assert.doesNotMatch(noBaseline.report, /POSSIBLE WARM-UP|first baseline is a possible warm-up/,
+      "no nonexistent baseline is labeled");
+  });
+
   await test("the probe is valid JavaScript, does its work in passes, and says how to run it", () => {
     assert.doesNotThrow(() => new vm.Script(src));
     assert.notEqual(fast, src);
