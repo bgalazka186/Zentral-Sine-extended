@@ -79,7 +79,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-1.35** · WAIT · Distinguish similar Video icons
 - [ ] **VQ-1.36** · WAIT · Readable embedded-player top bar
 - [ ] **VQ-3.6-3.8** · WAIT · Check queue advance and countdown in Zen
-- [ ] **VQ-3.4** · WAIT · Autoplay and audible start
 - [ ] **VQ-3.5** · HOLD · Autoplay permission option
 - [ ] **VQ-4.10** · WAIT · Missing seek strips
 - [ ] **VQ-5.3** · BLOCKED · Live-stream waiting limit
@@ -341,12 +340,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Gate: Fake tests are green; no real Zen acceptance is established. Use a disposable queue and restore the setting after the check.
 - Where: additional/video/; tests/video-autoplay-next.test.cjs; tests/video-background-end-poll.test.cjs
 - Owner check: Let a short VOD end, cancel once with ⊘, then let another advance; separately check off shows a silent poster and a backgrounded window advances when enabled.
-
-### VQ-3.4 · Autoplay and audible start
-- Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
-- Gate: Owner reports playlist embeds always require a click and wants automatic playback. Earlier manual Embed click produced audible sound; the opening autoplay result is historical, not current playback state. YouTube delayed media did not start; the trusted-click control did start audibly. Unattended behavior remains unproven. See work/video-reconcile.md for the guarded play-only plan and decisions.
-- Where: additional/video/; work/video-reconcile.md
-- Owner check: After a safe fix, check initial open and automatic advance without per-video clicks, including pause and mute.
 
 ### VQ-3.5 · Autoplay permission option
 - Change: Consider a reversible autoplay permission only if the owner still needs it after playback investigation.

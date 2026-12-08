@@ -1511,6 +1511,13 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     const before = { volume: media.volume, rate: media.playbackRate };
     let looped = false;
     switch (action) {
+      case "playIfPausedAtStart":
+        // Recheck at execution time: the provider or owner may have started the video since State.
+        // Never pause, unmute or fall back to a muted start if Gecko refuses the request.
+        if (media.paused === true && media.ended === false && Number.isFinite(media.currentTime) &&
+            media.currentTime >= 0 && media.currentTime <= 0.25 && !adShowingIn(media.ownerDocument))
+          media.play().catch(() => {});
+        break;
       case "toggle":
         if (!media.paused) { media.pause(); break; }
         // A message carries no user activation into this document, so an AUDIBLE play() is

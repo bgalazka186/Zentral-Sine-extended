@@ -160,6 +160,7 @@
     "zen.workspace.zentral.video_preview.queue_advance_delay",
     "zen.workspace.zentral.video_preview.skip_failed_after",
     "zen.workspace.zentral.video_preview.queue_autoplay_next",
+    "zen.workspace.zentral.video_preview.queue_retry_autoplay",
     "zen.workspace.zentral.video_preview.queue_copy_short_link",
     "zen.workspace.zentral.video_preview.queue_notify_hidden",
     "zen.workspace.zentral.video_preview.queue_captions",

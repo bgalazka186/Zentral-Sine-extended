@@ -18,7 +18,7 @@ const scope = {queueSettings:null,settingsAnswered:new Set(),settingsApplied:new
   watchPollCount:0,watchClockFailures:0,watchState:{},watchAutoplay:null,watchAutoplayReads:0,watchActivationFor:null,
   watchPosterWarned:false,watchEnded:false,watchOpenedAt:0,queueRatePending:null,queueVolumePending:null,queueVolumeUntil:0,queueLoopState:null,
   clearTimeout(){},queueGlobal:()=>currentGlobal,queueMedia:()=>scope.watchMedia,carryUserActivation(){},recordAutoplay(){},
-  queueStartMuteApply(){},announceEntryState(){},watchControls(){},
+  queueStartMuteApply(){},maybeStartQueuePlayback(){},announceEntryState(){},watchControls(){},
   actorQuery(name, data){if(name==='State') return Promise.resolve({...media}); writes.push(data);return new Promise((resolve,reject)=>pending.push({resolve,reject}));},
   Number,Math,Set,Promise};
 const api = vm.runInNewContext(base.map(n=>functionBlock(source,n).text).join('\n')+

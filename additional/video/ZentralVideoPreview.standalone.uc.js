@@ -12165,6 +12165,7 @@ __zentralShim.register = function (def) {
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
         // VQ-3.3: the browser whose context was already told about the owner's activation, so it is asked once per player.
         let watchActivationFor = null;
+        let watchAutoStartFor = null; // one initial observation per opened browser
         // VQ-5.1/VQ-5.3: when this entry's player opened, for the live limit (a stream has no clock to be late against).
         let watchOpenedAt = 0;
         // VQ-5.2: the first read that saw THIS entry fail, and when. Reset by playWatch (a new entry is a new decision).
@@ -15794,6 +15795,23 @@ __zentralShim.register = function (def) {
             return true;
           } catch (_) { return false; }
         }
+        // One bounded, play-only retry on the first observed media in a newly opened queue browser.
+        // Never use toggle here: the provider could start between State and Control. Do not retry
+        // after an ad, explicit playback, an unknown state or a later pause. Restored/poster
+        // queues have no browser until explicitly opened; autoplay-next-off remains a poster.
+        function maybeStartQueuePlayback(media, browser, global) {
+          if (!browser || browser !== watchBrowser || !watchLease || global !== queueGlobal() || watchAutoStartFor === browser) return;
+          watchAutoStartFor = browser;
+          try {
+            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_retry_autoplay', true)) return;
+            if (queueSettings.learned && ((typeof queueSettings.muted === 'boolean' && media?.muted !== queueSettings.muted) ||
+                (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media?.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01)))) return;
+            if (media?.paused !== true || media.adShowing !== false || media.ended !== false ||
+                !Number.isFinite(media.currentTime) || media.currentTime > 0.25 || media.currentTime < 0) return;
+            actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
+              currentSrc: media.currentSrc, action: 'playIfPausedAtStart' }).catch(() => {});
+          } catch (_) { /* optional retry must not disrupt playback or clock */ }
+        }
         function recordAutoplay(result, blocked) {
           if (watchAutoplay) return;
           const reads = ++watchAutoplayReads;
@@ -15847,6 +15865,7 @@ __zentralShim.register = function (def) {
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
             watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            maybeStartQueuePlayback(media, browser, global);
             watchObservedAudio = {
               muted: typeof media.muted === 'boolean' ? media.muted : null,
               volume: Number.isFinite(media.volume) ? media.volume : null,
@@ -16023,7 +16042,7 @@ __zentralShim.register = function (def) {
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
-          watchActivationFor = null;
+          watchActivationFor = null; watchAutoStartFor = null;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
