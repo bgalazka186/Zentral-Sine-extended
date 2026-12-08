@@ -787,6 +787,7 @@ on it.
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
 | **VQ-1.19 Twitch parent** | owner probe reports advancing clock with stale no-media/failed label; investigate recovery, do not infer refusal. Offline behavior and parent cause remain unverified |
+| **[WAITING FOR TEST RESULT] VQ-3.3 delayed-media action** | optional active `tests/console/video-delayed-autoplay-probe.js`: paste on a paused disposable YouTube queue, then choose Start (may play sound) or Cancel. Share copied report and whether sound played. No permission write; see row for safeguards |
 | **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: our silent play muted=yes, provider click muted=no. Big-mode probe says gesture-method=no delayed-method=yes; availability is not proof that invoking it fixes playback. Investigate scoped user-gesture play without permission mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
