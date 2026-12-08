@@ -526,6 +526,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 7. Isolation contract designed; legacy poster/unknown-state/race guards fake-tested, but remembered-pref and cross-window isolation remain halted. Independent saved-index defect fixed fake-only under OW-157.
    Follow-up: the remember write gate also resets after queue close, so an identical reopened queue is saved again (fake-only; Zen restart pending).
    Re-enabling remembering now saves an unchanged poster queue through the settings observer (fake-only; Zen restart pending).
+   Fake-only saved-reader fix maps a valid current row past non-HTTP rows; later allow-list filtering and watched/skipped mark restoration need investigation.
 8. Queue timer inventory: fake-tested close clears remove/shuffle offers alongside poll, sleep and advance; live queue-only attribution remains halted.
 9. Snapshot feasibility: one owner-observed visible preview, fake-tested stale-document guard; full PNG/Notes integration and broader Gecko coverage remain open.
 10. Chat identity/privacy/lifetime design documented and parser evidence fake-tested; provider identity, owner surface choice and Zen container behavior remain halted; no second player.

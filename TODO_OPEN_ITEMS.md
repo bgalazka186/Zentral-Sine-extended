@@ -513,6 +513,11 @@ VQ task below and before any restructure work.
   write or delete a stored queue, and unrelated settings do not cause a queue render. `video-queue-remember-preference-change`
   drives the real observer and save functions with fake preferences. In a disposable Zen profile, turn remembering off,
   create a poster queue, turn it on, restart and check whether it returns; do not share URLs or titles.
+  Filtered-index follow-up, fake-only: when a damaged saved queue has a non-HTTP row before a valid current row, the
+  reader now maps the current row to its surviving index instead of selecting the next video. Existing fallback when the
+  current row itself is invalid is unchanged. Later allow-list/deduplication filtering in `start()` is a separate step;
+  its index identity and restoration of watched/skipped marks still require investigation. Do not infer a full restart
+  proof from the reader test. In a disposable profile, check the restored current item without sharing addresses/titles.
   **Still open, honestly:** the owner's "reopen on
   demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
   video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open

@@ -4623,10 +4623,15 @@
           // OW-157: where the owner was. Read before the rows are filtered, then re-clamped against what survived, so a
           // saved index can never point past the end of the list or at a hole a refusal left behind.
           const wanted = Number(parsed?.index);
+          const wantedIndex = Number.isFinite(wanted) && wanted > 0 ? Math.floor(wanted) : 0;
           const clean = [];
-          for (const row of items) {
+          let mappedIndex = null;
+          for (let i = 0; i < items.length; i += 1) {
+            const row = items[i];
             const url = String(row?.url || '').trim();
             if (!/^https?:\/\//i.test(url)) continue;
+            // Map the saved row before inserting it: invalid earlier rows must not select a different surviving item.
+            if (i === wantedIndex) mappedIndex = clean.length;
             // Restored in the same shape it was stored: a missing mark is absent, not false, so save and load agree on
             // one representation instead of two that have to be kept in step.
             const entry = { url, title: String(row.title || '') };
@@ -4635,9 +4640,7 @@
             clean.push(entry);
             if (clean.length >= QUEUE_REMEMBER_MAX) break;
           }
-          const index = Number.isFinite(wanted) && wanted > 0
-            ? Math.min(Math.floor(wanted), Math.max(0, clean.length - 1))
-            : 0;
+          const index = mappedIndex ?? Math.min(wantedIndex, Math.max(0, clean.length - 1));
           return { items: clean, index: clean.length ? index : 0 };
         }
         function queueRememberClear() {
