@@ -33,10 +33,12 @@ The separate first-baseline warm-up reporting subset is also done fake-only.
 §14.7 is now implemented fake-only: the first measured baseline is flagged as possible warm-up, remains in the summary,
 and the header states this; no-baseline mode does not invent a flag. Real Zen measurements remain unverified.
 
-1. **§7 deferred boot coverage — inventory and first untested feature:** `widgets-boot-no-create-failures` exists;
-   identify feature-level boot contracts already covered, choose one independently bootable untested feature, and
-   write one fake-scoped test. Do not count the sentence "one per feature" as a known number of missing tests or read
-   the restricted Notes monolith. Subsequent features are individually scheduled only after the inventory.
+1. **§7 deferred boot coverage — continue inventory:** the initial sampled inventory and a fake `tab-unload` registration,
+   boot and gesture-listener disposal contract now exist. It does not check all teardown; the window-unload listener is a
+   separate lifecycle surface requiring investigation before any fix. Widgets, tab-unload, RSS, Video and Boost have
+   different boot/init fake subsets, not complete feature coverage. Inspect remaining catalog entries and existing real-init
+   tests without reading the restricted Notes monolith, then identify a specific untested contract and test it; do not
+   count "one per feature" as a known number of missing tests or assume a missing filename means no coverage.
 
 **Count:** 1 independent ready task above; these are work units, not a promise that an entire
 VQ feature is ready. §14.7 and §7 are non-VQ rows. Do not add broad repeat audits to pad this list.
@@ -75,7 +77,7 @@ the full row and halted notes retain all blockers and prerequisites. Counts do n
 
 AUD rows and §16 fixes have shipped or been rejected in scoped subsets; live move, timer, observer, drag and fullscreen
 cost claims remain evidence-gated as listed below. §14.1–14.6/14.8 have partial fixes or need fresh measurements; §14.7's reporting subset is done fake-only. §15's 30-task separation plan retains its explicit prerequisites and owner go/stop
-gates; its T0.1 is not moved ahead of those gates. §7's wider boot-coverage sentence is one inventory task until actual
+gates; its T0.1 is not moved ahead of those gates. §7's wider boot-coverage sentence remains one inventory task until actual
 feature gaps are established. Proposals, parked decisions, owner checks, cancelled items and unrestricted historical
 narratives are not counted as ready tasks. No repository-wide numeric total is asserted for those differently structured
 sections; do not add the 48 VQ rows to the one work unit above as though they use the same unit of counting.

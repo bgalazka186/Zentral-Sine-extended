@@ -2801,6 +2801,13 @@ For the remaining machine-specific work, use the same first paste with two norma
 - Lazy-loading Notes: the saving (about 40-60 ms once per start) does not justify the risk; the test-reader groundwork stays (`tests/helpers/read-notes-source.cjs`).
 - Compare the reported `loader/ZentralRuntime.js` own-load timing with the historical 49 ms; a Gecko startup profile is needed for a call breakdown.
 - One boot test per feature (like `tests/widgets-boot-no-create-failures.test.cjs`).
+  **Inventory started, fake-only:** widgets have a create-failure boot test; `tab-unload-successor` already called the real
+  initializer for successor behavior, but did not check registration and gesture-listener teardown. The new
+  `tab-unload-boot-lifecycle` checks registration-only loading, six capture listeners, duplicate init and disposal of those
+  listeners. It does not establish real Zen startup or complete teardown: `start` also registers a window-unload listener,
+  whose explicit removal on disposal is not tested by this subset. RSS `rss-reader-lifecycle`, Video `boot-video` and Boost
+  `w5-widget-pref-migration` also initialize real module subsets in fakes, with different guarantees; do not count them
+  as universal boot proofs. Catalog-wide coverage, dependency-coordinator startup, and restricted Notes remain unaudited.
 - Multiple windows: only the popup gate and the optional "first window only" mode exist; de-duplicating timers across normal windows needs real multi-window testing.
 
 ---------------------------------------------------------------------------------------------------------------------------
