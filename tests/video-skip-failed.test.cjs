@@ -797,7 +797,7 @@ test("VQ-6.2: bulk clear-watched, and a hide-watched filter that hides rows but 
   assert.equal(api.queueWatchedGlyph(), "◎");
   api.queueSetHideWatched(true);
   assert.equal(api.queueWatchedGlyph(), "◉");
-  assert.match(file, /const clearWatched = button\('','✗',\(\) => clearWatchedEntries\(\),'clear-watched'\)/, "one icon clears the marks");
+  assert.match(file, /const clearWatched = button\('','✓−',\(\) => clearWatchedEntries\(\),'clear-watched'\)/, "one icon clears the marks");
   assert.match(file, /const hideWatched = button\('','◎',\(\) => queueSetHideWatched\(!queueHideWatched\),'hide-watched'\)/, "and one toggles the filter");
   assert.match(file, /setFlag\(ui\.clearWatched, 'hidden', !watchItems\.some/, "the clear button hides when there is nothing to clear");
   assert.match(file, /for \(const i of queueVisibleIndices\(\)\)/, "the list is built from the visible indices");

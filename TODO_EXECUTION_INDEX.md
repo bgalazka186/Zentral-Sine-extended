@@ -502,9 +502,25 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 
 ## Tier 1 — the bugs and the issues (do these first)
 
+### Owner-requested currently startable work (2026-12-02; sequential loop)
+
+1. Icon audit — clear-watched ✗ versus close ✕ now uses ✓−, fake-tested; Zen legibility still pending.
+2. Queue-owned header CSS audit, without inferring provider appearance.
+3. Muted handoff asynchronous rejection test and fix if reproduced.
+4. Settings-write response ordering investigation and fake regression if supported.
+5. A–B marks across actor-document replacement, without guessing desired semantics.
+6. Inspection/seek diagnostic stale-document reply audit.
+7. Non-destructive remembered-queue isolation contract investigation.
+8. Queue timer ownership/attribution inventory.
+9. Video-side snapshot feasibility, separate from restricted Notes attachment.
+10. Twitch/YouTube chat identity, privacy and lifetime design, no second player.
+
+An item may be partially executable even when its complete feature remains halted; record evidence and skip any
+unverified or owner-gated remainder. Continue to other ready rows after this list, one item per commit.
+
 ### Next ten autonomous attempts (blocked work is skipped, not guessed)
 
-1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls. Fake subset: speed vs seek, Big return vs fullscreen and cancel-next vs close glyphs clarified; Zen collision/legibility check pending.
+1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls. Fake subset: speed vs seek, Big return vs fullscreen and cancel-next vs close and clear-watched vs close glyphs clarified; Zen collision/legibility check pending.
 2. **VQ-1.36** — investigate and fix top-bar readability in normal, Big and fullscreen views. Queue-owned header readability subset implemented; provider appearance and real Zen layout remain unverified.
 3. **VQ-1.37** — fullscreen coverage and low-cost auto-hide/reveal; preserve focus, input and the single player. Halted for geometry and pointer delivery; passive probe ready.
 4. **VQ-3.4 / VQ-3.5** — investigate audible start after the opt-in VQ-3.3 owner probe; skip implementation until evidence

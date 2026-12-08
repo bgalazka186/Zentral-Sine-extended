@@ -16185,7 +16185,7 @@ __zentralShim.register = function (def) {
           const sleep = button('','☾',() => queueSleepCycle(),'sleep');
           // VQ-6.2: clear every ✓, and a filter that hides the marked rows (never the playing one). The glyph is the
           // filter's state and its title names the press, so neither button needs a label.
-          const clearWatched = button('','✗',() => clearWatchedEntries(),'clear-watched');
+          const clearWatched = button('','✓−',() => clearWatchedEntries(),'clear-watched');
           clearWatched.dataset.zvpAction = 'clear-watched';
           clearWatched.title = t("Clear watched marks");
           clearWatched.setAttribute('aria-label', clearWatched.title);

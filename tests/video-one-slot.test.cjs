@@ -179,6 +179,14 @@ assert.equal(more.getAttribute('aria-expanded'), 'true', 'expanded state is acce
 more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in sidebar');
 assert.equal(more.getAttribute('aria-expanded'), 'false');
 assert.ok(more.parent.children[more.parent.children.length - 1] === more, 'More stays the final primary-row button');
+// Clear watched marks is not queue close: keep the mark visible in its glyph.
+const clearWatchedIcon = byAction('clear-watched'), closeIcon = byAction('close');
+assert.equal(clearWatchedIcon.textContent, '✓−', 'clear watched uses the mark-minus glyph, not a close-like cross');
+assert.notEqual(clearWatchedIcon.textContent, closeIcon.textContent, 'clear watched differs from close queue');
+assert.equal(clearWatchedIcon.title, 'Clear watched marks');
+assert.equal(clearWatchedIcon.getAttribute('aria-label'), clearWatchedIcon.title);
+assert.equal(closeIcon.title, 'Close queue');
+assert.equal(closeIcon.getAttribute('aria-label'), closeIcon.title);
 // VQ-1.35: speed changes must not look like the seek edge arrows.
 const slow = byAction('rate-down'), fast = byAction('rate-up');
 assert.notEqual(slow.textContent, card().querySelector('.zvp-queue-edge-back').textContent, 'speed down differs from seek back');
