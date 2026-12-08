@@ -483,7 +483,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 
 ### Next ten autonomous attempts (blocked work is skipped, not guessed)
 
-1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls.
+1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls. Fake subset: speed vs seek glyphs and Big return vs fullscreen clarified; Zen collision/legibility check pending.
 2. **VQ-1.36** — investigate and fix top-bar readability in normal, Big and fullscreen views.
 3. **VQ-1.37** — fullscreen coverage and low-cost auto-hide/reveal; preserve focus, input and the single player.
 4. **VQ-3.4 / VQ-3.5** — investigate audible start after the opt-in VQ-3.3 owner probe; skip implementation until evidence

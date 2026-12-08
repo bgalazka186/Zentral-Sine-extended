@@ -966,6 +966,17 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   neighboring same-action path; fake-only checks do not prove visual legibility. Owner Zen verification should identify
   remaining collisions by control function, without video titles or URLs.
 
+  **VQ-1.35 investigation/fake subset:** the shared queue card uses ‹/› for both ten-second edge seek and speed
+  stepping, different actions. Speed now uses −×/+×; their existing translated speed titles and aria labels remain.
+  In Big, the card's return-to-sidebar icon was ⤢, visually similar to fullscreen ⛶; it now matches the separate
+  queue view's ⇤ for the same return action. The sidebar Big entry still uses ⛶; Big's fullscreen entry uses ⛶,
+  but they are not the same state/action. Poster and toolbar ▶ both play; the fullscreen head exit and fullscreen
+  switch exit share one state machine. Queue close, per-item remove and cancel-next use ✕ in different regions and
+  have distinct labels; owner identification and real legibility remain open rather than assuming every collision is
+  resolved. `tests/video-one-slot.test.cjs` checks glyphs, accessible names, seek and lease in a fake; speed and
+  fullscreen neighboring tests cover their actions. **Proven by fake only.** Owner: in Zen report remaining confusing
+  icons by function and mode (no titles, URLs or screenshots with private content).
+
 - **VQ-1.36** [BUG, ME] Embedded video player's top bar is unreadable, even more so in fullscreen (owner report).
   Investigate actual top bar, styles, zoom, clipping, contrast and layout in normal, Big and fullscreen; distinguish our
   header from provider-drawn controls rather than assuming the cause. Improve readable text and controls at narrow and
@@ -1709,7 +1720,7 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   **Owner task 0 update:** the former flex `nowrap` prevented the claimed separate line. The toolbar now uses
   explicit grid columns for the primary groups and a full-width optional More row, with horizontally scrollable
   fixed-size extra buttons on narrow cards. Sleep, clear/hide watched, A–B, YouTube UI, repeat, both copy actions,
-  update note and add join More; transport, Big, close, audio and volume stay visible. Sidebar and Big share this UI.
+  copy-at-time and speed join More; transport, Big, close, audio, volume and add stay visible. Sidebar and Big share this UI.
   `tests/video-queue-more-layout.test.cjs` checks CSS contracts and `tests/video-one-slot.test.cjs` checks toggle,
   aria state and player lease: **proven by fake only**. Owner: in Zen check collapsed/expanded rows, narrow sidebar
   horizontal access and Big view, including keyboard focus and the continuing player. No real Gecko geometry claimed.

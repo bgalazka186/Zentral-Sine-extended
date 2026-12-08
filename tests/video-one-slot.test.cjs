@@ -178,6 +178,14 @@ more.click(); assert.equal(extra.hidden, false, 'More opens secondary tools in s
 assert.equal(more.getAttribute('aria-expanded'), 'true', 'expanded state is accessible');
 more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in sidebar');
 assert.equal(more.getAttribute('aria-expanded'), 'false');
+// VQ-1.35: speed changes must not look like the seek edge arrows.
+const slow = byAction('rate-down'), fast = byAction('rate-up');
+assert.notEqual(slow.textContent, card().querySelector('.zvp-queue-edge-back').textContent, 'speed down differs from seek back');
+assert.notEqual(fast.textContent, card().querySelector('.zvp-queue-edge-forward').textContent, 'speed up differs from seek forward');
+assert.equal(slow.title, 'Decrease playback speed');
+assert.equal(slow.getAttribute('aria-label'), slow.title);
+assert.equal(fast.title, 'Increase playback speed');
+assert.equal(fast.getAttribute('aria-label'), fast.title);
 const poster = card().querySelector('.zvp-queue-poster');
 assert.ok(poster && !poster.hidden, 'the poster is the visible surface');
 assert.match(poster.textContent, /Title 0/, 'the poster names the entry');
@@ -251,6 +259,9 @@ assert.equal(byAction('big').hidden, false, 'Big picture is offered while the em
 assert.equal(sources.length, 0);
 byAction('big').click();
 assert.equal(card().getAttribute('data-enlarged'), 'true', 'Big picture falls back to the fixed card');
+assert.equal(byAction('big').textContent, '⇤', 'Big exit is distinct from fullscreen entry');
+assert.equal(byAction('big').title, 'Back to sidebar');
+assert.equal(byAction('big').getAttribute('aria-label'), byAction('big').title);
 more.click(); assert.equal(extra.hidden, false, 'More opens secondary tools in Big');
 assert.equal(more.getAttribute('aria-expanded'), 'true');
 more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in Big');

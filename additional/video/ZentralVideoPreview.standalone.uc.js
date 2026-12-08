@@ -16164,8 +16164,8 @@ __zentralShim.register = function (def) {
           copyTime.setAttribute('aria-label', copyTime.title);
           const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
           loopButton.title = t("Mark loop start"); loopButton.setAttribute('aria-label', loopButton.title);
-          const rateDown = button('','‹',() => queueRateStep(-1),'rate-down');
-          const rateUp = button('','›',() => queueRateStep(1),'rate-up');
+          const rateDown = button('','−×',() => queueRateStep(-1),'rate-down');
+          const rateUp = button('','+×',() => queueRateStep(1),'rate-up');
           rateDown.title = t("Decrease playback speed"); rateDown.setAttribute('aria-label', rateDown.title);
           rateUp.title = t("Increase playback speed"); rateUp.setAttribute('aria-label', rateUp.title);
           const volumeButton = button('','🔊',() => { if (!queueVolumePending) sendTransport({ action:'mute' }); },'volume');
@@ -16619,7 +16619,7 @@ __zentralShim.register = function (def) {
             ui.big.title = bigTitle;
             setIfChanged(ui.big, 'aria-label', bigTitle);
           }
-          const bigGlyph = watchCard.hasAttribute('data-enlarged') ? '⤢' : '⛶';
+          const bigGlyph = watchCard.hasAttribute('data-enlarged') ? '⇤' : '⛶';
           if (ui.big.textContent !== bigGlyph) ui.big.textContent = bigGlyph;
           setFlag(ui.audio, 'hidden', !ready);
           setIfChanged(ui.audio, 'aria-pressed', String(watchAudioOnly || watchState.muted));
