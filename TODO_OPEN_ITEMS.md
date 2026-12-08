@@ -1029,6 +1029,10 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   CSS/source tests and neighboring Big placement/fullscreen/one-slot tests are **proven by fake only**. Owner: check the
   queue header and provider's own header separately in normal, narrow, Big and fullscreen, including drag/exit and long
   titles; report which surface is unreadable without sharing titles, URLs or private screenshots. Remains open for Zen.
+  Follow-up static audit: the queue title ellipsizes with its full text in a tooltip; position does not shrink; Big
+  reserves its drag band; fullscreen sets explicit white text on opaque #111. The existing tests check declarations, not
+  rendered contrast, clipping or provider pixels. No further safe CSS change is established from source alone; wait for
+  the separate queue-header and provider-header observations above rather than changing zoom or overlay behavior blindly.
 
 - **VQ-1.37** [BUG, ME] Embedded video player in fullscreen should take the whole screen; current UI is too visible
   (owner report). Hide fullscreen chrome/controls when not needed and reveal them on hover, while preserving playback and
