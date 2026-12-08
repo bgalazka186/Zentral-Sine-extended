@@ -2626,7 +2626,9 @@
         }
       }
       // A teardown that runs without an exit (a window closing in a game) must not leave the mount point dirty either.
-      window.addEventListener("unload", () => holdHardcoreLevel(false), { once: true });
+      const onHardcoreUnload = () => { if (!disposed) holdHardcoreLevel(false); };
+      window.addEventListener("unload", onHardcoreUnload, { once: true });
+      onCleanup(() => window.removeEventListener("unload", onHardcoreUnload));
 
       /* P6 — the rest of "everything heavy" (§1.9): the Light profile, and the one thing a game cannot take. */
 

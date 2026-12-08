@@ -62,6 +62,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **AUD-08** · WAIT · Idle Video scheduler
 - [ ] **AUD-11** · WAIT · Player liveness detection
 - [ ] **AUD-12** · BLOCKED · Notes browser-reparent inventory
+- [ ] **BOOST-TEARDOWN** · WAIT · Check Game Mode after Boost reinitialization · [details](work/boost-lifecycle.md#boost-teardown)
 - [ ] **BOOST-LIVE** · WAIT · Boost widget, Game Mode and Restore owner checks
 - [ ] **CLONING-DIAG** · WAIT · Native-cloning diagnostics and retry placement
 - [ ] **OWNER-CHECKS** · WAIT · Check shipped UI and lifecycle changes in Zen

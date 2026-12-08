@@ -21,7 +21,7 @@ const vm = require("node:vm");
 
 const REPO = path.resolve(__dirname, "..");
 const HARDCORE_SRC = fs.readFileSync(path.join(REPO, "extension/performance/ZentralHardcore.uc.js"), "utf8");
-const BOOST_SRC = fs.readFileSync(path.join(REPO, "additional/boost/ZentralBoost.uc.js"), "utf8");
+const BOOST_SRC = fs.readFileSync(process.env.BOOST_SOURCE || path.join(REPO, "additional/boost/ZentralBoost.uc.js"), "utf8");
 const SWITCH_SRC = fs.readFileSync(path.join(REPO, "loader/ZentralPerformanceSwitch.js"), "utf8");
 const POLICY_SRC = fs.readFileSync(path.join(REPO, "loader/ZentralTabPolicy.js"), "utf8");
 const PREF = "zen.workspace.zentral.hardcore_level";
@@ -343,6 +343,11 @@ function boot({ level = "off", startupLevel = 0 } = {}) {
     document,
     body,
     root,
+    winListeners,
+    restartBoost() {
+      definitions.get("boost").init({ lifecycle: scope(), runtime, shared: null, services: {} });
+      return win.ZentralBoost;
+    },
     startHardcore() {
       const s = startHardcore();
       hardcoreScopes.push(s);
@@ -365,6 +370,36 @@ function boot({ level = "off", startupLevel = 0 } = {}) {
 }
 
 /* ------------------------------------------------------------------ the contract */
+test("a disposed Boost cannot release a replacement game's Hardcore hold", () => {
+  const world = boot();
+  const old = [...(world.winListeners.get("unload") || [])];
+  assert.equal(old.length, 2, "initial Boost registers its two unload callbacks");
+  world.boost.destroy();
+  assert.equal(world.winListeners.get("unload").size, 0, "Boost disposal removes both unload callbacks");
+  world.startHardcore();
+  const replacement = world.restartBoost();
+  replacement.setGameMode(true);
+  assert.equal(world.level(), 2, "replacement game holds level 2");
+  for (const fn of old) fn({ type: "unload" });
+  assert.equal(world.level(), 2, "late old unload callbacks cannot release replacement game hold");
+  assert.equal(world.win.ZentralBoost, replacement, "late old callbacks cannot unpublish replacement Boost");
+  replacement.destroy();
+  assert.equal(world.level(), 0, "replacement teardown still releases its own level");
+  world.destroy();
+});
+
+test("active Boost unload releases Hardcore and removes its callbacks", () => {
+  const world = boot();
+  world.startHardcore();
+  world.boost.setGameMode(true);
+  assert.equal(world.level(), 2);
+  world.win.dispatchEvent({ type: "unload" });
+  assert.equal(world.level(), 0, "active unload hands back the game minimum");
+  assert.equal(world.win.ZentralBoost, undefined, "active unload destroys Boost");
+  assert.equal(world.winListeners.get("unload").size, 0, "active unload detaches Boost callbacks");
+  world.destroy();
+});
+
 test("switching Game Mode on applies Hardcore 2 in the same window, with no restart", () => {
   const world = boot();
   world.startHardcore();
