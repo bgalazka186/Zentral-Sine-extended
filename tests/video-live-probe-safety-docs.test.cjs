@@ -11,4 +11,9 @@ const readme = fs.readFileSync(path.join(root,'additional/video/README.md'),'utf
 const checklist = fs.readFileSync(path.join(root,'docs/video-audit-checklist.md'),'utf8');
 assert.doesNotMatch(readme, /writes no preference/i, 'README must not promise the legacy test never writes a preference');
 assert.doesNotMatch(checklist, /writes no preference/i, 'checklist must not promise the legacy test never writes a preference');
+const contract = fs.readFileSync(path.join(root, 'docs/video-live-isolation-contract.md'), 'utf8');
+assert.match(contract, /design only; not established in Zen/i, 'the contract is not a claim of implemented isolation');
+assert.match(contract, /remembered queue preference[\s\S]*concurrent changes/i, 'remembered values and concurrent windows remain protected');
+assert.match(contract, /state\(\)\.length === 0[\s\S]*not a profile isolation proof/i, 'an empty public queue is not isolation');
+assert.match(contract, /disposable Zen profile/i, 'live validation is limited to a disposable profile');
 console.log('VQ-8.3: legacy probe warning documentation guarded');

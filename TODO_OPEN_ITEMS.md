@@ -1909,6 +1909,11 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 - **VQ-8.3 status:** HALTED: Tier 2 is incomplete. The existing live check can replace an owner poster queue and
   `watchQueue.start()` clears the remembered queue preference; public state cannot restore the full queue. Do not run it
   against an owner window or extend queue-mutating checks until a safe isolated queue/restoration contract is proven.
+  Follow-up: `docs/video-live-isolation-contract.md` defines the required profile/queue/pref/concurrency and cleanup
+  boundaries. The legacy check now fake-tests refusing a present poster, an unreadable queue state, and a poster opened
+  during sampling; these are partial defenses only, not an implementation or proof of profile isolation. Its start still
+  clears the remembered preference, so run it only in a disposable Zen profile with no queue data to keep. The requested
+  non-destructive isolation and expanded active scenarios remain halted; no owner profile or live probe was touched.
 - **VQ-8.3** [ME] Extend `tests/console/live-video-test.js` with: autoplay result (VQ-3.2), send-active-tab, add and
   remove with undo, repeat, failed-item skip. Keep it opening no tab, writing no pref, stopping after 90 s.
 - **VQ-8.4** [ME] `README.md` of `additional/video`: update the "Watch queue" section for all of the above. Keep the

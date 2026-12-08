@@ -131,12 +131,14 @@
       return true;
     });
 
-    if (!startState.lease && startState.queue?.length) record("queue", "starting a test queue", "skip", "a queue was already open; it is left untouched");
-
-    const canOpen = !!q && !!owner && !startState.lease && !audioBusy && videoOn;
+    // Public state can establish an empty current queue, not that the remembered queue is empty or restorable.
+    // This gate is only an additional safeguard; a disposable profile is still required.
+    const emptyQueue = (state) => !!state && state.length === 0;
+    const canOpen = !!q && !!owner && emptyQueue(startState.queue) && !startState.lease && !audioBusy && videoOn;
     if (!canOpen) {
       record("queue", "test queue", "skip", !q ? "no watch queue in this window" : !owner ? "no shared player"
-        : startState.lease ? "another player is playing; close it first" : audioBusy ? "a tab is playing audio; stop it first" : "Video is off");
+        : startState.lease ? "another player is playing; close it first" : !emptyQueue(startState.queue) ? "queue exists or its state is unavailable"
+        : audioBusy ? "a tab is playing audio; stop it first" : "Video is off");
     } else {
       const atRest = await sample(3000);
       cpuRows = { atRest };
@@ -147,11 +149,18 @@
         { url: "https://www.youtube.com/watch?v=eRsGyueVLvQ", title: "Live test C" },
       ];
       check("queue", "the queue starts through its public API", () => {
-        // The public start shows the poster; the test asks for autoplay explicitly so one
-        // run covers the player as well. Real owner clicks are the poster's own button.
+        // Sampling yielded to the owner; re-check immediately before the synchronous start.
+        // A replacement elsewhere or unknown state is never permission to start.
+        if (!emptyQueue(safe(() => q.state(), null)) || owner.current ||
+            safe(() => [...gb.tabs].some((tab) => tab.soundPlaying), true)) {
+          record("queue", "test queue", "skip", "player or queue changed during sampling");
+          return { skip: "player or queue changed during sampling" };
+        }
         const ok = q.start(clips, { autoplay: true });
-        openedSession = safe(() => q.state().session, null);
-        openedLease = owner.current || null;
+        if (ok) {
+          openedSession = safe(() => q.state().session, null);
+          openedLease = owner.current || null;
+        }
         return ok || "watchQueue.start() refused the list";
       });
       if (openedSession != null) {
@@ -269,11 +278,14 @@
     } catch (_) {}
     const nowLease = owner?.current || null;
     // Same lease as before (nothing was playing, or the same player still is) and no queue left behind.
-    const unchanged = nowLease === startState.lease && !safe(() => q?.state()?.length, 0);
-    if (unchanged) record("cleanup", "the window is back to how it started", "pass",
-      nowLease ? "the player that was already live is untouched" : "");
+    const endState = safe(() => q?.state(), null);
+    if (openedSession == null && (!startState.queue || startState.queue.length !== 0 || !endState || endState.length !== 0))
+      record("cleanup", "the window is back to how it started", "skip", "pre-existing or unverified queue was not restored by this check");
+    else if (nowLease === startState.lease && endState?.length === 0)
+      record("cleanup", "the window is back to how it started", "pass",
+        nowLease ? "the player that was already live is untouched" : "");
     else record("cleanup", "the window is back to how it started", "fail",
-      "player=" + (nowLease?.owner || "none") + ", queue=" + safe(() => q?.state()?.length, 0));
+      "player=" + (nowLease?.owner || "none") + ", queue=" + (endState?.length ?? "unknown"));
   }
 
   // ---- 5. the performance row ----------------------------------------------------------------

@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const src = fs.readFileSync(path.join(__dirname, 'console', 'live-video-test.js'), 'utf8');
+const src = fs.readFileSync(process.env.VQ83_SNIPPET || path.join(__dirname, 'console', 'live-video-test.js'), 'utf8');
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed += 1; console.log('ok -', name); };
 
@@ -33,9 +33,9 @@ const el = (tag) => {
   return node;
 };
 
-function world({ busy = false, refuse = false, doomed = false, playing = false, restart = false, startAt = 0 } = {}) {
+function world({ busy = false, refuse = false, doomed = false, playing = false, restart = false, startAt = 0, poster = false, posterDuringWait = false, unknownState = false } = {}) {
   const logs = [], tabs = [], prefs = new Map([['zen.workspace.zentral.video_preview.enabled', true]]);
-  let session = 0, live = busy ? { owner: 'notes', browser: el('browser') } : null;
+  let session = poster ? 42 : 0, starts = 0, samples = 0, live = busy ? { owner: 'notes', browser: el('browser') } : null;
   // Set once the fake big view has destroyed the picture: the clock then runs from 0, like a fresh element.
   let restarted = false;
   const removals = [];
@@ -55,9 +55,10 @@ function world({ busy = false, refuse = false, doomed = false, playing = false, 
   // owner's "the video starts over when it comes back" report. `startAt` is the position the media element is already
   // at when the row reads it, so a restart is a drop of many seconds and not a rounding accident.
   const q = {
-    state: () => ({ session, length: session ? 3 : 0, index: 0, playing: !!live,
+    state: () => unknownState ? null : ({ session, length: session ? 3 : 0, index: 0, playing: !!live,
       time: playing ? (restarted ? tick / 1000 : startAt + tick / 1000) : NaN }),
     start(list) {
+      starts++;
       if (refuse || !Array.isArray(list) || !list.length) return false;
       session += 1; live = { owner: 'queue', browser: el('browser') }; doomed && (live.owner = 'notes');
       return true;
@@ -102,7 +103,7 @@ function world({ busy = false, refuse = false, doomed = false, playing = false, 
   var tick = 0;
   const sandbox = {
     window: win, globalThis: win, document: doc, console: { log: (...a) => logs.push(a.join(' ')) },
-    setTimeout: (fn, ms) => { tick += ms; fn(); return 0; }, clearTimeout() {},
+    setTimeout: (fn, ms) => { tick += ms; if (ms === 3000) samples++; if (posterDuringWait && ms === 3000) session = 42; fn(); return 0; }, clearTimeout() {},
     performance: { now: () => tick },
     Services: { wm: { getMostRecentWindow: () => win }, appinfo: { version: '161.0' }, prefs: { getBoolPref: (k, f) => (prefs.has(k) ? prefs.get(k) : f) } },
     ChromeUtils: { async requestProcInfo() { return { pid: 1, memory: 400 * 1048576, cpuTime: tick * 2, children: [] }; } },
@@ -112,7 +113,7 @@ function world({ busy = false, refuse = false, doomed = false, playing = false, 
     Date, JSON, Math, Number, String, Object, Array, Promise, Map, Set, RegExp, Boolean, Error, encodeURIComponent,
   };
   vm.createContext(sandbox);
-  return { run: () => vm.runInContext(src, sandbox, { filename: 'live-video-test.js' }), logs, removals, win, q };
+  return { run: () => vm.runInContext(src, sandbox, { filename: 'live-video-test.js' }), logs, removals, win, q, get starts() { return starts; }, get samples() { return samples; } };
 }
 
 (async () => {
@@ -137,6 +138,24 @@ function world({ busy = false, refuse = false, doomed = false, playing = false, 
     const report = w.logs.join('\n');
     assert.match(report, /SKIP  queue +test queue — another player is playing/);
     assert.equal(w.win.ZentralMediaPlayer.current.owner, 'notes', 'the playing lease is untouched');
+  });
+
+  await test('a poster queue is never replaced, including one opened during sampling', async () => {
+    for (const options of [{ poster: true }, { posterDuringWait: true }]) {
+      const w = world(options);
+      await w.run();
+      assert.equal(w.starts, 0, 'an existing or newly opened poster queue must never be replaced');
+      if (options.poster) assert.equal(w.samples, 0, 'an existing poster queue must skip active sampling');
+      assert.equal(w.q.state().session, 42, 'the existing poster session stays intact');
+      assert.match(w.logs.join('\n'), /SKIP +queue +test queue/);
+      assert.doesNotMatch(w.logs.join('\n'), /PASS +cleanup +the window is back to how it started/, 'a preexisting queue must not be claimed restored');
+    }
+  });
+
+  await test('unknown queue state fails closed before any start', async () => {
+    const w = world({ unknownState: true });
+    await w.run();
+    assert.equal(w.starts, 0, 'an unknown queue state must not authorize starting a queue');
   });
 
   await test('a second player or a queue that refuses to start is red, not silent', async () => {
