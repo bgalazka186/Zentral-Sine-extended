@@ -1180,7 +1180,7 @@
    of relying on flex wrapping; the hidden row consumes no space. This uses the
    same layout in sidebar and Big view and never moves the managed browser. */
 #zentral-video-watch-queue .zvp-queue-controls {
-  order: 3; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  order: 3; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
   gap: 4px; align-items: center; min-width: 0;
 }
 #zentral-video-watch-queue .zvp-queue-row-main,

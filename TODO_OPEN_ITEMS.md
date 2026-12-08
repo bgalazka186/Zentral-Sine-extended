@@ -1740,14 +1740,17 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   **Owner task 0 update:** the former flex `nowrap` prevented the claimed separate line. The toolbar now uses
   explicit grid columns for the primary groups and a full-width optional More row, with horizontally scrollable
   fixed-size extra buttons on narrow cards. Sleep, clear/hide watched, A–B, YouTube UI, repeat, both copy actions,
-  copy-at-time and speed join More; transport, Big, close, audio, volume and add stay visible. Sidebar and Big share this UI.
+  copy-at-time, speed and add-from-clipboard join More; transport, Big, close, audio and volume stay visible. Sidebar and Big share this UI.
   `tests/video-queue-more-layout.test.cjs` checks CSS contracts and `tests/video-one-slot.test.cjs` checks toggle,
   aria state and player lease: **proven by fake only**. Owner: in Zen check collapsed/expanded rows, narrow sidebar
   horizontal access and Big view, including keyboard focus and the continuing player. No real Gecko geometry claimed.
   Narrow-width follow-up: the first grid gave the second primary group its max-content width, potentially starving
-  the five-button transport group. Both grid tracks now have shrinkable widths proportional to their maximum 5/4
+  the five-button transport group. Both grid tracks now have shrinkable widths proportional to their current maximum 5/3
   buttons, and More itself can shrink with its peers. This is a CSS contract check, **proven by fake only**; actual
   minimum-size usability, clipping and icon legibility still need the narrow-sidebar Zen check above.
+  Add-from-clipboard now also lives behind More: it is less frequent than transport and previously followed ⋯ in the
+  primary group, contradicting the intended final-position rule. More remains the last primary button and add retains its
+  existing click handler; one-slot fake and clipboard neighbor tests cover routing and function, not Gecko layout.
   Follow-up: the read-only embed-geometry diagnostic previously treated every second row as a defect; it now accepts
   only the explicitly separated More row and still flags wrapped primary/extra groups. `tests/embed-geometry-snippet.test.cjs`
   proves report classification in a fake, not the real geometry; neighboring video-check behavior remains unchanged.

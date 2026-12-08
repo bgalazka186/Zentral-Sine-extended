@@ -170,7 +170,7 @@ const extra = card().querySelector('.zvp-queue-row-extra');
 const more = byAction('more');
 assert.ok(extra && more, 'More and the extra group exist');
 assert.equal(extra.hidden, true, 'additional tools start collapsed');
-for (const action of ['sleep', 'clear-watched', 'hide-watched', 'youtube-ui', 'repeat', 'copy-urls', 'copy-markdown'])
+for (const action of ['sleep', 'clear-watched', 'hide-watched', 'youtube-ui', 'repeat', 'copy-urls', 'copy-markdown', 'add-clipboard'])
   assert.equal(byAction(action).parent, extra, action + ' is behind More');
 for (const action of ['previous', 'play', 'next', 'big', 'close', 'audio-only', 'volume', 'more'])
   assert.notEqual(byAction(action).parent, extra, action + ' remains on the primary row');
@@ -178,6 +178,7 @@ more.click(); assert.equal(extra.hidden, false, 'More opens secondary tools in s
 assert.equal(more.getAttribute('aria-expanded'), 'true', 'expanded state is accessible');
 more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in sidebar');
 assert.equal(more.getAttribute('aria-expanded'), 'false');
+assert.ok(more.parent.children[more.parent.children.length - 1] === more, 'More stays the final primary-row button');
 // VQ-1.35: speed changes must not look like the seek edge arrows.
 const slow = byAction('rate-down'), fast = byAction('rate-up');
 assert.notEqual(slow.textContent, card().querySelector('.zvp-queue-edge-back').textContent, 'speed down differs from seek back');

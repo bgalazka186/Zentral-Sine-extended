@@ -7629,7 +7629,7 @@
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' ||
+              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
               name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
