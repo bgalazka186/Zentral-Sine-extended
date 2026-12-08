@@ -491,6 +491,10 @@ VQ task below and before any restructure work.
   includes the active index, so changing items without changing the list writes the new saved index; unchanged polls
   still cause no preference writes (`video-queue-remember-index-touch`). This does not save the video's clock position.
   A Zen restart with a disposable queue is still needed to verify the persisted active item.
+  [owner result on bc0d83d] Queue was remembered after a PC restart, and video progress appeared saved. The report does
+  not identify whether progress came from the queue, Notes or the provider; avoid inferring persistence ownership.
+  The later same-queue reopen fix was not part of that build. Owner also asks about space after 50,000 watched videos;
+  investigate each accessible store's caps and lifetime without reading the restricted Notes monolith or owner data.
   Another fake-only follow-up resets the write signature after close has unloaded the old queue: reopening an identical
   queue now saves it again, without an extra write on unchanged polls. `video-queue-remember-reopen` exercises the real
   close/remember functions with a fake preference store, including the unload-time render. On a disposable Zen profile,
@@ -1066,6 +1070,11 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   keyboard, audio-only and player ownership; they are not Gecko or performance proof. Verify full-screen coverage,
   reveal/hide, focus/touch and idle/hover cost in Zen with privacy-safe observations.
 
+  **[owner result on bc0d83d]** Viewport/card 2560×1440; stage/browser 2552×1269; header 34 px, controls 30 px.
+  The owner confirms the window fills the screen but the video does not because UI remains visible. These are element
+  boxes, not provider-picture pixels. This establishes the chrome-space issue on that run; pointer delivery, touch/focus
+  reveal, autohide safety and idle/hover cost are still unmeasured. Do not hide the only reliable exit by guessing.
+
   **VQ-1.37 placement subset; proven by fake only:** entering fullscreen removes `data-big-moved` because its
   more-specific placed-window CSS would override the fullscreen rectangle. `applyQueueBigRect` could set it again from
   Reset or a delayed geometry callback while fullscreen was active. It now refuses all placement writes in that state;
@@ -1252,6 +1261,9 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   actor's existing `toggle` already retries a rejected audible `play()` muted; that is a plausible mechanism, not proven
   to be the cause of this run. A default-on automatic muted fallback could make the reported silent experience worse;
   investigate activation, observed mute and policy first, keep user mute/volume choices intact, and do not claim a fix.
+  [owner result on bc0d83d] Our play button starts the video muted; the owner can then press our speaker button to
+  restore audio. This confirms a manual recovery path for that run, not that automatic audible autoplay works or why the
+  browser/provider muted it. Keep automatic unmute and permission changes unimplemented without further evidence.
 - **VQ-3.5** [ME] Only if the owner still reports blocked autoplay after 3.3 and 3.4: an `autoplay-media` allow
   permission for `youtube-nocookie.com` and `player.twitch.tv` through `Services.perms`, behind a pref, default off,
   removed again when the pref turns off or the mod is uninstalled. **Write it as a TODO item only; do not build it before
@@ -2258,6 +2270,9 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   to describe just the first/current video, rather than the full playlist as expected. This is consistent with the present
   implementation summing known durations only while other entries are unknown; it is not a full-playlist estimate. The
   result does not establish what happens after later durations are learned. Track the requested improvement in VQ-11.14.
+  [owner result on bc0d83d] The duration total collects correctly as each video loads; currently every video must be
+  loaded to learn all lengths. This confirms the observed gradual accumulation, not a safe way to fetch unknown durations
+  in advance; the requested one-button check remains VQ-11.14.
 - **VQ-11.13** [ME] Duplicate cleanup across lists: one icon removes items that also exist in Watch later, are already
   watched, or are failed. Shows a count and a 5 s undo (VQ-6.1).
 

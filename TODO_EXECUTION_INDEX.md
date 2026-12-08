@@ -41,8 +41,8 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
 - **VQ-11.14 metadata:** tab/clipboard plans do not supply durations; discovery numbers alone do not prove current
   item identity, freshness or absence of an ad. Halt metadata import until a verified provenance contract exists; do
   not wake tabs, fetch from chrome or invent durations. Known-only labels and their owner Zen check remain available.
-- **VQ-1.37 fullscreen:** card CSS covers the viewport but its flex stage competes with visible chrome; actual provider
-  picture geometry and remote pointer delivery are unknown. Do not hide the accessible exit or intercept the player
+- **VQ-1.37 fullscreen:** owner reports a 2560×1440 fullscreen card with a 2552×1269 stage/browser and visibly reduced
+  picture due to UI; exact provider-picture geometry and remote pointer delivery remain unknown. Do not hide the accessible exit or intercept the player
   without a verified reveal/focus/touch mechanism. Owner: in queue Big fullscreen paste
   `tests/console/video-fullscreen-geometry-probe.js`, share its numbers and picture/reveal observations; compare the
   existing fullscreen-cost phases. Probe report/skip safety is fake-only, not a Gecko or performance result.
@@ -501,6 +501,15 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 ---
 
 ## Tier 1 — the bugs and the issues (do these first)
+
+### Owner observations on bc0d83d (follow-up)
+
+- Duration totals grow correctly as videos are loaded; a user-initiated unknown-duration check remains open.
+- Our play starts muted, and our speaker button restores audio; no autoplay-policy cause is established.
+- Fullscreen viewport/card 2560×1440, stage/browser 2552×1269, header 34, controls 30. Owner sees full-screen window
+  but a reduced video due to UI; pointer/reveal, touch and cost are still unknown.
+- Queue persisted after a PC restart and progress appeared saved; the persistence source is unknown. The owner requests
+  a 50,000-video storage assessment. `dc47691`'s later reopen fix was not in this tested build.
 
 ### Owner-requested currently startable work (2026-12-02; sequential loop)
 
