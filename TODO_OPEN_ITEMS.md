@@ -1997,6 +1997,9 @@ Rules for the whole phase:
   Timer wrappers are verified after assignment, including silent rejection; a missing or partially installed sensor
   reports accounting unavailable rather than zero timer counts, and restores any wrappers it installed. This is
   fake-only and does not establish ownership of window timers or detect handles that predate installation.
+  The accounting test now controls its fake wall clock: two records over two seconds must yield 60 per minute, and a
+  zero-duration observation must omit rates. This corrects its timing-dependent measurement without weakening the
+  existing assertions; actual Zen observer delivery and costs remain unverified.
 - **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,

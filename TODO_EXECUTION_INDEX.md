@@ -697,6 +697,9 @@ It restores wrappers without clearing anyone's timers, does not overwrite a late
 mutations, restoration and conflict; keeping a fired timeout pending in `/tmp` fails the named assertion. Runner,
 process, report, console-sensor and clipboard tests are neighboring checks. These window-wide counts include other
 features and miss pre-existing handles; no queue leak verdict or real Zen performance claim is made. Row remains open.
+The accounting test previously relied on millisecond wall-clock progression and could fail correctly when elapsed was
+zero. It now advances a controlled fake clock, checks the exact 60/minute rate for two records in two seconds, and checks
+that zero-duration rates are omitted. This is a test-measurement correction, not a claim about real Zen delivery.
 
 **[done 2026-12-02] VQ-10.3 — fake-only human preamble.** Before sensors/scenarios, the snippet gives a countdown,
 checks the selected tab's sound flag or a matching unpaused Video scan entry, records a code without URL/title, and
