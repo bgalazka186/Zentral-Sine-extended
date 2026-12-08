@@ -12345,7 +12345,7 @@ __zentralShim.register = function (def) {
             const hit = queueMedia();
             if (!hit) { queueMuteApplied.delete(entry); return false; }
             actorQuery('Control', {
-              id: hit.id, action: 'mute', value: undefined,
+              id: hit.id, action: 'mute', value: true,
               pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
             }).catch(() => {}); // Refusal is best-effort, including asynchronous actor rejection.
             // The card shows the state it just asked for, so the mute button does not read "unmuted" over a silent embed.

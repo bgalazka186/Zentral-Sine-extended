@@ -1527,7 +1527,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         media.muted = false;
         break;
       case "mute":
-        media.muted = !media.muted;
+        // A source-mute handoff is an absolute request; an ordinary button remains a toggle.
+        media.muted = typeof value === "boolean" ? value : !media.muted;
         break;
       case "volumeRelative":
         if (Number.isFinite(value)) {

@@ -1394,10 +1394,13 @@ vanishes with no explanation.
   tests were corrected where the row changed their subject: `video-why-no-handoff` (two rows became the allowed shapes,
   and the vocabulary list is now what the function can still answer), `video-handoff-reason` (two sentences are
   deliberately unreachable now, and the test names them), `tab-close-continue` (four rules in the gate, not six).
-  Follow-up fake-only: asynchronous rejection of the one-shot source-mute actor request is consumed, without retrying
-  on each poll; this does not prove the embed was muted. Separate safety concern for immediate follow-up: actor `mute`
-  toggles rather than sets, so an already-muted destination may be unmuted by that request. Reproduce against the actual
-  actor and verify ordering with session-volume writes before changing the behavior; Zen audio remains unverified.
+  Follow-up fake-only: asynchronous rejection of the one-shot source-mute request is consumed, without retrying on each
+  poll; this does not prove the embed was muted. The actor's `mute` action previously toggled an already-muted
+  destination to unmuted; it now accepts an explicit boolean for idempotent source-mute writes, while value-less user
+  presses still toggle. `video-source-mute-idempotent` drives real actor and applier functions on fake elements, including
+  a later owner unmute. Ordering versus the separate session-volume write and real Zen audio are still unverified; this
+  is not proof of uninterrupted silence during handoff. On a disposable queue with volume low, check whether a muted
+  source remains muted after handoff and share only the observed mute state, not URLs or titles.
 - **VQ-4.5** [ME] "Send active tab" works without discovery: it reads `gBrowser.selectedTab`, builds the entry with
   `watchEntry`, reads the current time from that tab's browser through the actor, then `queueAdd` plus play. It must work
   when the Video card is hidden or the discovery cache is stale. Entry points: the ↪ button, the tab context menu item
