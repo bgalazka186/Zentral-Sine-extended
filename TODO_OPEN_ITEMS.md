@@ -853,6 +853,13 @@ VQ task below and before any restructure work.
   A muted element keeps the owner's volume (the provider writes 0 into it), so one muted item cannot mute the rest.
   `tests/video-settings-per-item.test.cjs` (11 checks) lifts the real functions and drives two entries; without the applier
   5 of 11 pass. VQ-12.6 (the wheel and the volume icon) is the UI on top of this and is still open.
+  [stale transport reply subset; proven by fake only] `sendTransport` used to apply a delayed control reply to whatever
+  player was current, including clock, pause/mute and session settings, or display an old refusal on the new entry.
+  Replies and rejections now check the captured lease and browser before updating state or notices; synchronous
+  optimistic control and valid current replies are unchanged. `video-transport-stale-reply.test.cjs` covers replacement,
+  current success/refusal and stale failure; autoplay, single-player and volume/rate settings tests are neighbors.
+  This is not an audible-autoplay fix. Owner Zen check: on a disposable queue issue a transport command and promptly
+  change items, then check the new item's state and volume; do not share URLs or titles. Cross-process timing is unproven.
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".

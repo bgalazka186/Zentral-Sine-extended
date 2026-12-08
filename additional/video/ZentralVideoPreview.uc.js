@@ -7135,6 +7135,10 @@
               : t("No player yet: press play first"));
             return false;
           }
+          // A reply belongs to the player that received the command, not whichever
+          // entry happens to be current when the remote promise settles.
+          const lease = watchLease, browser = watchBrowser;
+          const current = () => !!lease && !!browser && watchLease === lease && watchBrowser === browser;
           if (command.action === 'seek' && Number.isFinite(command.value)) {
             watchState.time = command.value;
           } else if (command.action === 'toggle') {
@@ -7150,6 +7154,7 @@
             id: hit.id, action: command.action, value: command.value,
             pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
           }).then(data => {
+            if (!current()) return;
             if (!data) { notifyQueue(t("The player refused that control")); return; }
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
@@ -7162,7 +7167,7 @@
             // and only when it has them: a `toggle` reply that omits volume must not erase a known level.
             try { queueSettingsLearnReply(data); } catch (_) {}
             watchControls();
-          }).catch(() => { notifyQueue(t("The player refused that control")); });
+          }).catch(() => { if (current()) notifyQueue(t("The player refused that control")); });
           return true;
         }
         // The embed's own media element, as the actor last described it. Its id is stable for
