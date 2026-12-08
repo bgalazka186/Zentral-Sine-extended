@@ -491,6 +491,10 @@ VQ task below and before any restructure work.
   includes the active index, so changing items without changing the list writes the new saved index; unchanged polls
   still cause no preference writes (`video-queue-remember-index-touch`). This does not save the video's clock position.
   A Zen restart with a disposable queue is still needed to verify the persisted active item.
+  Another fake-only follow-up resets the write signature after close has unloaded the old queue: reopening an identical
+  queue now saves it again, without an extra write on unchanged polls. `video-queue-remember-reopen` exercises the real
+  close/remember functions with a fake preference store, including the unload-time render. On a disposable Zen profile,
+  reopen the same queue after closing it and check it is remembered after restart; do not share URLs or titles.
   **Still open, honestly:** the owner's "reopen on
   demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
   video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open

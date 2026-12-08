@@ -12682,6 +12682,8 @@ __zentralShim.register = function (def) {
           // was set for a different playlist hours ago.
           queueSettingsReset();
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          // Reset after unload renders the old queue, so reopening an identical queue is saved again without resurrecting it on close.
+          queueRememberSeen = '';
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
           // The playlist panel and the big queue card belong to this queue only.
           playQueue?.close();
