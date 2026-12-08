@@ -346,7 +346,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
 - Gate: Owner reports playlist embeds always require a click and wants automatic playback. Earlier manual Embed click produced audible sound; the opening autoplay result is historical, not current playback state. YouTube delayed-media probe left paused=yes, muted=no and clock not advancing; owner heard no sound and saw the standard embed screen. It did not establish the rejection cause or automatic-next behavior; preserve explicit pause, mute and restore behavior.
 - Where: additional/video/ and the named integration surface
-- Owner check: After a safe fix, test a newly loaded disposable playlist and automatic advance; confirm playback and audio without extra clicks.
+- Owner check: Run tests/console/video-autoplay-methods.js on a disposable paused YouTube queue; share the result and confirm actual audio. After a fix, check automatic advance too.
 
 ### VQ-3.5 · Autoplay permission option
 - Change: Consider a reversible autoplay permission only if the owner still needs it after playback investigation.
