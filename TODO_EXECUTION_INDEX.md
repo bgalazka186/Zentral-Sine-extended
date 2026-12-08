@@ -38,6 +38,9 @@ Continue with the ten owner-prioritized attempts in their existing order below; 
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-11.14 metadata:** tab/clipboard plans do not supply durations; discovery numbers alone do not prove current
+  item identity, freshness or absence of an ad. Halt metadata import until a verified provenance contract exists; do
+  not wake tabs, fetch from chrome or invent durations. Known-only labels and their owner Zen check remain available.
 - **VQ-1.37 fullscreen:** card CSS covers the viewport but its flex stage competes with visible chrome; actual provider
   picture geometry and remote pointer delivery are unknown. Do not hide the accessible exit or intercept the player
   without a verified reveal/focus/touch mechanism. Owner: in queue Big fullscreen paste

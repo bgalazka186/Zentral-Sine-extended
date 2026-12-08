@@ -2139,6 +2139,14 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   Playlist with all unknown entries, one learned duration and all learned durations; report the wording/counts only, not
   URLs or titles. Gecko/provider behavior remains unverified.
 
+  [metadata investigation; halted pending verifiable evidence] `planTabPlay` supplies only URL and title, including
+  the non-waking selected-tabs route; pasted addresses likewise have no duration. `watchEntry` reconstructs entries from
+  the validated URL/title/start time, and `acceptQueueItems` invokes it on both start and add. Discovery can contain a
+  duration but a directly inspected source does not establish that it is not an ad or that the media identity still
+  matches the requested queue entry after navigation. Do not copy this number merely because the tab URL matches.
+  An explicit metadata shape, its provenance and freshness/identity/ad/live contract would need to be verified before
+  reuse. The owner can still check known-only labels in Zen; no extra network, waking or second player was added.
+
 ### Phase 12. Integrations and light nice-to-have (independent; the owner deletes what he does not want)
 
 Rules: no network request from browser chrome; communication between mods is by window custom events with a reply
