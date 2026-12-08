@@ -1943,6 +1943,9 @@ Rules for the whole phase:
   the listener in cleanup and reports this count separately from script warnings because event overlap is unknown.
   An unavailable interface is explicitly reported without an invented zero warning count. Zen interface availability, event delivery, overhead, new windows and
   content-process coverage remain unverified; this is not a complete warning/rejection sensor.
+  If the script listener, source root or every rejection listener is unavailable, their corresponding error/rejection
+  counts are omitted rather than reported as zero; source-independent script warnings remain counted if their listener
+  exists. A partial window enumeration still cannot prove complete coverage. These checks are fake-only.
 - **VQ-10.6** [ME] Accounting sensors, installed for the run and restored in cleanup: (a) wrapper around
   `window.setTimeout/clearTimeout/setInterval/clearInterval` that counts created, cleared and still-pending handles (any
   pending interval at idle is a PROBLEM; more than 1 pending recurring timer while playing is a PROBLEM; timers left

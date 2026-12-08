@@ -450,7 +450,8 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   // full runtime exposes its root URI. Window rejection events do not cover
   // content processes or windows opened later. Never report event contents.
   const installConsoleSensor = () => {
-    let scriptErrors = 0, videoWarnings = 0, apiWarnings = 0, rejections = 0, apiObserved = false;
+    let scriptErrors = 0, videoWarnings = 0, apiWarnings = 0, rejections = 0;
+    let apiObserved = false, scriptObserved = false, rejectionObservers = 0;
     const windows = [], roots = new Set();
     try {
       const enumerator = Services.wm.getEnumerator('navigator:browser');
@@ -464,8 +465,12 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     measurements.push('console-rejection-coverage-window-only', 'console-script-coverage-full-root-only');
     // Registered first so it runs last, after the listeners are detached.
     api.cleanup(() => {
-      measurements.push('zentral-script-errors ' + scriptErrors, 'zentral-video-warnings ' + videoWarnings,
-        'window-unhandled-rejections ' + rejections);
+      if (scriptObserved) {
+        if (roots.size) measurements.push('zentral-script-errors ' + scriptErrors);
+        measurements.push('zentral-video-warnings ' + videoWarnings);
+      }
+      if (rejectionObservers) measurements.push('window-unhandled-rejections ' + rejections);
+      else measurements.push('console-rejection-observers-unavailable');
       if (apiObserved) measurements.push('zentral-video-console-api-warnings ' + apiWarnings);
     });
     const inTree = source => typeof source === 'string' && [...roots].some(root => {
@@ -497,6 +502,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     for (const browser of windows) {
       try {
         browser.addEventListener('unhandledrejection', rejection);
+        rejectionObservers++;
         api.cleanup(() => browser.removeEventListener('unhandledrejection', rejection));
       } catch (_) { measurements.push('console-window-rejection-listener-unavailable'); }
     }
@@ -516,6 +522,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         } catch (_) { /* Other console messages are not nsIScriptError. */ }
       } };
       Services.console.registerListener(listener);
+      scriptObserved = true;
       api.cleanup(() => Services.console.unregisterListener(listener));
     } catch (_) { measurements.push('console-script-listener-unavailable'); }
   };
