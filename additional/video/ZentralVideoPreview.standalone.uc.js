@@ -12488,6 +12488,19 @@ __zentralShim.register = function (def) {
           }
           return { entries, reasons, offered: Array.isArray(items) ? items.length : 0 };
         }
+        // A remembered queue alone carries saved marks; the planner keeps the first entry of each canonical key.
+        function queueRestoreMarks(items, kept) {
+          const marks = new Map();
+          for (const item of items) {
+            const key = canonicalMediaKey(item?.url);
+            if (key && !marks.has(key)) marks.set(key, item);
+          }
+          for (const entry of kept) {
+            const item = marks.get(canonicalMediaKey(entry?.url));
+            if (item?.watched === true) entry.watched = true;
+            if (item?.skipped === true) entry.skipped = true;
+          }
+        }
         // VQ-2.9: where an insert goes, and what it does to the queue's own index.
         //
         // Insertion never restarts the player. `'end'` appends; `'next'` puts the entries after the playing one. When
@@ -17369,6 +17382,7 @@ __zentralShim.register = function (def) {
             // ceiling, not items that were never playable in the first place.
             const plan = planQueueAdd([], accepted, arguments[1]);
             if (!plan.kept.length || !enabled()) return false;
+            if (opts.restored === true) queueRestoreMarks(items, plan.kept);
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;

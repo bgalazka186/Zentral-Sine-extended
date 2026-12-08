@@ -169,7 +169,7 @@ test("B3: start() honours startIndex, clamped to the list it actually kept", () 
   // lifted from the source rather than stubbed, so the test keeps running real code and a rename breaks it loudly.
   const notice = functionBody("noteQueueNotice");
   scope.canonicalMediaKey = (url) => String(url);
-  const api = vm.runInNewContext(notice + "\n" + fnText + "\n({ start })", scope);
+  const api = vm.runInNewContext(notice + "\n" + functionBody("queueRestoreMarks") + "\n" + fnText + "\n({ start })", scope);
   api.start([{ url: "https://youtu.be/aaaaaaaaaaa" }, { url: "https://youtu.be/bbbbbbbbbbb" }],
     { autoplay: false, restored: true, startIndex: 1 });
   assert.deepEqual(played, [1], "the restored position is the one that opens");

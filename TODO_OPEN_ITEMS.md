@@ -516,8 +516,13 @@ VQ task below and before any restructure work.
   Filtered-index follow-up, fake-only: when a damaged saved queue has a non-HTTP row before a valid current row, the
   reader now maps the current row to its surviving index instead of selecting the next video. Existing fallback when the
   current row itself is invalid is unchanged. Later allow-list/deduplication filtering in `start()` is a separate step;
-  its index identity and restoration of watched/skipped marks still require investigation. Do not infer a full restart
-  proof from the reader test. In a disposable profile, check the restored current item without sharing addresses/titles.
+  its index identity still requires investigation. In a disposable profile, check the restored current item without
+  sharing addresses/titles; the reader test does not prove real restart behavior.
+  **Watched/skipped restoration follow-up; fake-only:** the reader kept these marks but the queue entry builder dropped
+  them. Restored queues now apply only true marks from the first matching canonical entry after filtering/deduplication;
+  ordinary new queues still start without incoming marks. `video-queue-remember-marks-restore` drives the real reader,
+  parser, planner and start with fake prefs/DOM. Owner: in a disposable Zen profile mark one item watched and another
+  skipped, restart, and check both marks and that the queue remains a poster; share no URLs or titles.
   **Still open, honestly:** the owner's "reopen on
   demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
   video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open
