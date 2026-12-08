@@ -556,14 +556,15 @@ one decision function, and a sentence with the count — an empty queue now says
 videos in this group". **Phase 1 has one row left, and it is a measurement, not code:** the `[OWNER-PASTE]` counts for
 VQ-1.31 are still requested in its row.
 
-**VQ-1.29 follow-up — HALTED, actor-local settings identity.** `ZentralVideoBridgeChild.state()` initializes
-`nextId` per actor; the queue's session sets and settle guard currently compare that actor-local number across fresh
-players. `tests/audit-prototypes/video-settings-actor-id-collision.cjs` is deliberately red: two fake actors both return
-ID 1, and the later default overwrites the carried session. This is a fake counterexample, not proof that it explains
-Zen audio. A safe implementation must distinguish actor lifetimes and late setting replies while preserving same-player
-reattachment and owner changes; investigation remains open rather than resetting state on every detach by guesswork.
-Separately, fake asynchronous refusals are now consumed by the best-effort settings applier rather than escaping as
-unhandled promise rejections; writes remain one-shot. The identity collision and real Zen playback are still open.
+**VQ-1.29 follow-up — actor-local settings identity; fake-only.** Each actor starts its own media IDs at 1, so queue
+settings previously confused fresh documents with the same number. The queue poll now scopes settings marks to the
+WindowGlobal via a weak map, preserves same-document reattachment/return, and accepts a settings reply only for the
+settle object it created. `video-settings-actor-document` drives the real poll and settings functions across fake actor
+collisions, reattach/return, session reset, and delayed replies. The older deliberately red audit prototype is a
+historical unscoped lift and does not exercise this integration. Actor/window lifetime in Zen and the owner's audio cause
+remain unproven: in a disposable queue, set volume and speed, advance, and report whether they carry without sharing
+URLs or titles. Separately, asynchronous settings refusals are consumed rather than escaping as unhandled rejections;
+writes remain one-shot. This is not an autoplay fix.
 
 **VQ-1.29 — the owner's settings reset per item.** Done 2026-12-03: `setVolume`/`setRate` in the actor, one queue-level
 session in the card, applied once per player. **VQ-12.6** (wheel and volume icon) is the UI on top and is still open.

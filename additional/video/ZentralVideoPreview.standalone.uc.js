@@ -12197,6 +12197,8 @@ __zentralShim.register = function (def) {
         //                     restarts the picture's smooth path.
         let settingsAnswered = new Set();
         let settingsApplied = new Set();
+        // Actor media IDs are document-local; the queue session itself survives documents.
+        let settingsGlobal = null, settingsDocuments = new WeakMap();
         // VQ-4.4: the entries whose source was muted and whose mute has already been written to the embed. Per ENTRY,
         // because an entry can be played twice and must not be re-muted after the owner unmutes it.
         const queueMuteApplied = new WeakSet();
@@ -12212,6 +12214,27 @@ __zentralShim.register = function (def) {
           settingsAnswered = new Set();
           settingsApplied = new Set();
           settingsSettle = null;
+          settingsGlobal = null;
+          settingsDocuments = new WeakMap();
+        }
+        // A WindowGlobal owns an actor whose numeric IDs can collide with other documents.
+        // Keep its marks weakly keyed so a reattached or restored document is not rewritten.
+        function queueSettingsDocument(global) {
+          if (!global || global === settingsGlobal) return;
+          if (settingsGlobal) {
+            const previous = settingsDocuments.get(settingsGlobal);
+            if (previous) previous.seededFrom = queueSettings.seededFrom;
+          }
+          let local = settingsDocuments.get(global);
+          if (!local) {
+            local = { answered: new Set(), applied: new Set(), seededFrom: null };
+            settingsDocuments.set(global, local);
+          }
+          settingsGlobal = global;
+          settingsAnswered = local.answered;
+          settingsApplied = local.applied;
+          settingsSettle = null;
+          queueSettings.seededFrom = local.seededFrom;
         }
         // Is there a player talking to this card right now? An answer read during a hand-off, or for a player whose lease
         // has already gone, describes something that is not this queue and must never seed or overwrite the session.
@@ -12281,6 +12304,7 @@ __zentralShim.register = function (def) {
           const hit = queueMedia();
           if (!hit) return false;
           settingsApplied.add(media.id);
+          const settling = { id: media.id, notBefore: 0 };
           let wrote = false;
           const send = (action, value) => {
             try {
@@ -12288,8 +12312,8 @@ __zentralShim.register = function (def) {
                 id: hit.id, action, value,
                 pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
               }).then(reply => {
-                if (reply && Number.isFinite(reply.selfActionAt) && settingsSettle?.id === media.id && !settingsSettle.notBefore)
-                  settingsSettle = { id: media.id, notBefore: reply.selfActionAt };
+                if (reply && Number.isFinite(reply.selfActionAt) && settingsSettle === settling && !settling.notBefore)
+                  settling.notBefore = reply.selfActionAt;
               }).catch(() => {}); // An asynchronous actor refusal is best-effort too.
               wrote = true;
             } catch (_) {}
@@ -12299,7 +12323,7 @@ __zentralShim.register = function (def) {
           if (!wrote) { settingsApplied.delete(media.id); return false; }
           // Armed HERE, synchronously, and not in the reply's `.then`: the read this guards may be the very next poll, and
           // a guard that waits for a promise is a guard that can arrive too late.
-          settingsSettle = { id: media.id, notBefore: 0 };
+          settingsSettle = settling;
           return true;
         }
         // VQ-4.4: THE EMBED OPENS MUTED WHEN THE ORIGINAL WAS.
@@ -15809,6 +15833,7 @@ __zentralShim.register = function (def) {
             // change made on THIS entry available to the next one. Both live before the ad/live early returns below --
             // an ad-playing or live entry has a volume and a rate like any other, and returning early would quietly
             // exclude exactly the entries the row was written about.
+            queueSettingsDocument(global);
             try { queueSettingsLearn(media); queueSettingsApply(media); queueStartMuteApply(media); } catch (_) {}
             // VQ-1.26: WHOSE CLOCK IS THIS?
             //
