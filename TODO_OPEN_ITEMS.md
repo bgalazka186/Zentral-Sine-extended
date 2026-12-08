@@ -3931,6 +3931,13 @@ changes a preference: every item is diagnosis first.
 | **14.7** | baseline row 1: 21 % of a core, 155 mutations/s; the same row later: 6.2 %, 7.7/s | the first row after a paste measures page load and probe start-up. `settleMs` covers the switch, not the paste | drop or mark the first row as warm-up, and say so in the header |
 | **14.8** | `rss` row: 45 mutations/s against 4.7 baseline (`@value` 72, `@bgalazka-fc-layers` 60, `@bgalazka-folder-colors` 54, `@zsg-group` 48, agenda days 18 each), for ~0 CPU | why is a *suspended* feature writing 45 attributes a second, and is it writing the same values? | same writer test as 14.1; if the values are unchanged, the fix is the comparison, not the feature |
 
+**§14 verification neighbor (fake-only):** the idle-probe rate test assumed wall-clock callbacks always finished within
+one second. A `/tmp` delayed-callback replay reproduced its `0 !== 3` rate assertion; that is a plausible cause of the
+suite-only failure, but the old suite output did not retain enough detail to prove it was the same occurrence. The test
+now drives a controlled 0.6-second clock despite a deliberately late callback and asserts exactly 3.3/s for both event
+rates and summary rows. Restoring wall-clock measurement under that delay reproduces the named failure. Other idle probe
+checks remain. This is test reliability, not evidence about live Zen performance.
+
 **What is already fixed from this run (14.6, `dcde743`+):** a row that cannot serve its own wait is flagged with its
 overrun; a "saving" larger than the whole baseline is printed as `IMPOSSIBLE` instead of as good news; a row whose own
 passes disagree by more than the baseline spread is marked as noise; and the report says which of its two "suspended"

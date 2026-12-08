@@ -24,6 +24,9 @@ regression, record it and its failing test rather than re-running a broad audit 
 
 ### Ready or in progress, ordered
 
+§14 verification neighbor: the fake idle-probe rate test now uses a controlled clock under a deliberately delayed callback;
+the old suite-only failure lacked details, so the reproduced delayed-callback failure is a plausible cause, not proven identity.
+
 1. **§14.7 — feature-cost first baseline:** the requested mark/drop-first-warm-up remains in the detailed TODO and
    the current probe does not label a warm-up. Read the full probe/report and existing tests first, establish whether
    excluding or explicitly flagging the first row preserves comparisons, then test first. This is a measurement/tool

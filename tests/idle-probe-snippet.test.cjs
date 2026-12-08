@@ -22,7 +22,9 @@ const test = async (name, fn) => {
   console.log("ok -", name);
 };
 
-function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks = false } = {}) {
+function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks = false, deterministicRates = false, rateDelayMs = 0 } = {}) {
+  let fakeNow = 0, frameNow = 0, rateTarget = 600;
+  const clockNow = () => deterministicRates ? fakeNow : performance.now();
   const writes = [], logs = [], clipboard = [], warns = [], observers = [], perfObservers = [], paints = [], calls = [];
   const prefs = new Map();
   if (saved !== null) prefs.set(PREF, { type: typeof saved === "string" ? 32 : typeof saved === "number" ? 64 : 128, value: saved });
@@ -74,7 +76,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
       declare: (name, abi, ret, ...args) => (...params) => {
         calls.push({ dll, name, abi, ret: ret.t, args: args.map((a) => a.t) });
         if (!(name in SHARE)) return { handle: name };
-        const units = Math.round(performance.now() * SHARE[name] * 10000); // 100 ns units
+        const units = Math.round(clockNow() * SHARE[name] * 10000); // 100 ns units
         // GetProcessTimes(handle, creation, exit, kernel, user): the fourth argument is the kernel time.
         const kernel = params[3].self;
         kernel.low = units % 4294967296;
@@ -89,7 +91,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
     innerWidth: 2560,
     innerHeight: 1440,
     navigator: { hardwareConcurrency: 8 },
-    performance: { now: () => performance.now() },
+    performance: { now: clockNow },
     // The probe asks whether the Notes card is on screen (OW-144/OW-146): a document with no `querySelector` cannot
     // answer, and that threw out of the row loop. No sheet is the honest answer here — this window has none.
     document: {
@@ -98,11 +100,20 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
       querySelector: () => null,
       getElementById: () => null,
     },
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    setTimeout: (fn, ms) => {
+      if (deterministicRates && ms === 600) rateTarget = fakeNow + 600;
+      return setTimeout(() => {
+        if (deterministicRates && ms === 600) fakeNow = rateTarget;
+        fn();
+      }, ms === 600 ? ms + rateDelayMs : ms);
+    },
     clearTimeout: (id) => clearTimeout(id),
-    setInterval: (fn, ms) => setInterval(fn, ms),
+    setInterval: (fn, ms) => setInterval(() => {
+      if (deterministicRates) fakeNow = Math.min(fakeNow + ms, rateTarget - 100);
+      fn();
+    }, ms),
     clearInterval: (id) => clearInterval(id),
-    requestAnimationFrame: (fn) => setTimeout(() => fn(performance.now()), 16),
+    requestAnimationFrame: (fn) => setTimeout(() => fn(deterministicRates ? (frameNow += 16) : performance.now()), 16),
     cancelAnimationFrame: (id) => clearTimeout(id),
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
@@ -279,13 +290,16 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
   });
 
   await test("a full window reports rates; the summary repeats them", async () => {
-    const w = world({});
+    // A delayed callback must not make the test fixture's measurement depend on a busy machine.
+    // The fake clock advances exactly 600 ms per measurement even though each real wait is delayed.
+    const w = world({ deterministicRates: true, rateDelayMs: 550 });
     await vm.runInNewContext(withRates, w.sandbox);
     const report = w.logs[0];
-    // Two events in a window of 0.6 s or a little more: between 2.0 and 3.3 per second.
-    assert.equal(count(report, /paints: 2 \([23]\.\d\/s\)/g), 3);
-    assert.equal(count(report, /mutations: 2 \([23]\.\d\/s\) {2}attributes 1 {2}childList 1 {2}characterData 0/g), 3);
-    assert.equal(count(report, /^(?:off|1|2) \| 6\.3 \| 3\.1 \| [23]\.\d \| 0 \| [\d.]+ \| [\d.]+ \| [23]\.\d$/gm), 3);
+    assert.equal(count(report, /paints: 2 \(3\.3\/s\)/g), 3, "two paints in each controlled 0.6 s window");
+    assert.equal(count(report, /mutations: 2 \(3\.3\/s\) {2}attributes 1 {2}childList 1 {2}characterData 0/g), 3,
+      "two mutations in each controlled 0.6 s window");
+    assert.equal(count(report, /^(?:off|1|2) \| 6\.3 \| 3\.1 \| 3\.3 \| 0 \| [\d.]+ \| [\d.]+ \| 3\.3$/gm), 3,
+      "summary repeats the exact controlled rates for every level");
     assert.match(report, /SUMMARY {2}level \| process % of machine \| main thread % of machine \| paints\/s \| frames over 50 ms \| max frame ms \| timer max late ms \| mutations\/s/);
   });
 
