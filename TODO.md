@@ -158,7 +158,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### COMPACT-1 · Compact sidebar reveal and hold
 - Change: Fix or retire the experimental window-entry reveal after measuring lag and hide timing; prefer Zen native behavior.
-- Gate: Needs a live compact-reveal measurement and owner choice: keep, shorten/extend hold, or retire.
+- Gate: Owner says the whole-browser performance issue appears fixed; do not equate that with a specific compact-reveal measurement. Verify whether any reveal/hold symptom remains before changing behavior.
 - Where: additional/tabs/compact-hover/ZentralCompactHover.uc.js; tools/console/measure-compact-reveal.min.js
 - Owner check: Move pointer into/out of the window in compact mode; check reveal and hold.
 
@@ -344,9 +344,9 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### VQ-3.4 · Autoplay and audible start
 - Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
-- Gate: Owner previously saw muted Zentral playback and a click needed for the next item. Both reports show advancing clock, paused=no, muted=no, autoplay=no-media, entry=ok and controller audible=yes. Owner clicked Embed and confirms hearing audio; provider was not confirmed. Source intentionally retains the opening autoplay result; it is not current playback state. Activation and audio cause remain unestablished.
+- Gate: Owner reports playlist embeds always require a click and wants automatic playback. Earlier manual Embed click produced audible sound; the opening autoplay result is historical, not current playback state. Provider and precise pause/activation cause remain unestablished; preserve explicit pause, mute and restore behavior.
 - Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
+- Owner check: On a disposable paused YouTube queue, run tests/console/video-delayed-autoplay-probe.js and report the result and whether audio played.
 
 ### VQ-3.5 · Autoplay permission option
 - Change: Consider a reversible autoplay permission only if the owner still needs it after playback investigation.
