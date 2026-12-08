@@ -184,14 +184,14 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   with no video selected and share its counter output. See index for the fake-only proof and remaining work.
 - **[done 2026-12-02] AUD-09** One queue clock read per tick; undecided autoplay re-arms within 400 ms. Proven by fake
   only; **[WAITING FOR TEST RESULT]** autoplay and next-item behavior in Zen remain unverified. Neighbor end-of-item,
-  autoplay and queue timer tests pass; see index. The legacy live test can clear the remembered queue and replace an
-  existing poster queue; do not run it in an owner profile. Restrict it to a disposable Zen profile with no queue data to keep.
+  autoplay and queue timer tests pass; see index. The legacy live test can clear the remembered queue; poster protection
+  is fake-tested only. Do not run it in an owner profile. Restrict it to a disposable Zen profile with no queue data to keep.
   Follow-up: a previous actor reply could clear the single-flight flag for a newer read after player replacement or
   transport reattachment. `refreshQueueClock` now ties completion to its request token and player lease; stale resolves
   and rejects cannot unlock a newer query or report a failure against it. `video-poll-stale-reply` proves the branches
   with fake deferred promises; a follow-up checks the document global as well as lease and browser, so navigation within
-  the same browser cannot apply an old document's reply or refusal. Gecko timing remains unverified. The old `live-video-test.js` can replace a queue and
-  clear its remembered copy (VQ-8.3), so do not run it on an owner's queue; use a disposable queue and a safe probe.
+  the same browser cannot apply an old document's reply or refusal. Gecko timing remains unverified. The old `live-video-test.js` can still
+  clear the remembered copy (VQ-8.3); poster protection is fake-tested only, so use a disposable Zen profile instead of an owner profile.
 - **[done 2026-12-02] AUD-10** Scoped move, lease and top-layer catch reporting; fake-only cleanup, fallback and
   counting proofs. **[WAITING FOR TEST RESULT]** Paste `tests/console/preview-atomic-move.js` with enlarged preview,
   sidebar open then hidden, and report output and whether playback advances. Notes monolith remains excluded; see index.
@@ -308,7 +308,7 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 1. **Playback and visibility [OWNER].** Open **Watch queue demo** in Read/Split (the optional handoff check runs in paste 2 below). Confirm opening, leaving and returning keeps one player. Scroll it partially and fully out of view, then close/reopen Notes. When you can hear it, confirm Video still lists it. After **Unload video**, confirm silence. Automated DOM checks cannot establish audibility.
 2. **Groups [OWNER].** Use **Play YouTube group** on a group containing sleeping YouTube tabs and a non-video URL. Confirm order, no wakeups, Next/Previous, and automatic advance at the end of a VOD. Expand **Playlist** to jump, reorder the current queue, shuffle the upcoming items or mark watched. Reordering must not reload the active player; nothing should remove or reorder tabs in the source group.
 3. **Game Mode [OWNER].** Enter and exit with a playing video; repeat with an unloaded queue. The playing source stays available in Video, the idle queue stays idle, and controls keep working while periodic discovery is suspended.
-4. **Resource acceptance [OWNER, after functional checks].** The legacy live test is unsafe for an owner profile: it can replace a poster queue and clear the remembered queue preference. Its performance row is available only in a disposable Zen profile with no queue data to keep. The two-paste runbook in `additional/video/README.md` describes `live-check.js` for UI and window state, then `video-ab.js` for the automated idle, site/embed, embed/site and unloaded sequence. Exclude blocked, paused or different-quality runs. Keep §1.11 (Task Manager discrepancy) separate. Do not claim savings from DOM counts.
+4. **Resource acceptance [OWNER, after functional checks].** The legacy live test is unsafe for an owner profile: poster protection is fake-tested only, and it can clear the remembered queue preference. Its performance row is available only in a disposable Zen profile with no queue data to keep. The two-paste runbook in `additional/video/README.md` describes `live-check.js` for UI and window state, then `video-ab.js` for the automated idle, site/embed, embed/site and unloaded sequence. Exclude blocked, paused or different-quality runs. Keep §1.11 (Task Manager discrepancy) separate. Do not claim savings from DOM counts.
 
    The same run covers the big-video UI: **Playlist** in the enlarged Video card, **Big queue view** with its own **Back to sidebar**, and the `zent` console filter showing this feature's failures.
 
@@ -1911,7 +1911,7 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   drives real offer/close functions, including ordinary undo before close and protection of the next queue. In Zen,
   with a disposable queue, remove and shuffle, close, then open a different disposable queue and check its undo does
   not bring back the old entries; do not share URLs or titles. Real timers and UI remain unverified.
-- **VQ-8.3 status:** HALTED: Tier 2 is incomplete. The existing live check can replace an owner poster queue and
+- **VQ-8.3 status:** HALTED: Tier 2 is incomplete. Poster protection is fake-tested only, and the existing live check's
   `watchQueue.start()` clears the remembered queue preference; public state cannot restore the full queue. Do not run it
   against an owner window or extend queue-mutating checks until a safe isolated queue/restoration contract is proven.
   Follow-up: `docs/video-live-isolation-contract.md` defines the required profile/queue/pref/concurrency and cleanup

@@ -6,6 +6,8 @@ for (const file of ['tests/console/live-video-test.js','additional/video/README.
   const text = fs.readFileSync(path.join(root,file),'utf8');
   assert.match(text, /(?:legacy|old) live (?:test|check|probe)[\s\S]{0,400}(?:remembered|saved) queue/i, file + ': warns about legacy probe clearing remembered queue');
   assert.match(text, /(?:disposable|isolated) (?:Zen )?profile/i, file + ': confines destructive legacy test to a disposable profile');
+  const warning = text.slice(text.search(/(?:legacy|old) live (?:test|check|probe)/i), text.search(/(?:legacy|old) live (?:test|check|probe)/i) + 400);
+  assert.match(warning, /poster[\s\S]{0,160}(?:fake-tested|fake.only)/i, file + ': describes poster protection as fake-tested, not verified Zen isolation');
 }
 const readme = fs.readFileSync(path.join(root,'additional/video/README.md'),'utf8');
 const checklist = fs.readFileSync(path.join(root,'docs/video-audit-checklist.md'),'utf8');

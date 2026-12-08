@@ -110,7 +110,7 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   cannot be inspected under the Notes monolith restriction. Resume with an allowed public contract or revised scope;
   do not dispatch an invented write event or guess parsing/escaping.
 - **VQ-8.3 live-check extension:** explicitly follows Tier 2, which still has halted bug and queue-state work. The
-  existing live check can start a new queue over an existing poster queue and `start()` clears the remembered queue pref;
+  existing live check has fake-tested poster protection, but `start()` clears the remembered queue pref;
   its safety comments do not establish restoration. Do not run it on an owner window until a non-destructive isolated
   queue/restoration contract is proven; the requested extension remains open.
 - **VQ-7.4 generated Notes playlist round-trip:** its writer/reader implementation is in the restricted Notes monolith.
@@ -378,7 +378,7 @@ lease loss. The `/tmp` old implementation fails the named opening assertion (thr
 `video-autoplay-diagnostics` explicitly drives later reads and retains the three-read no-media and settled-answer
 assertions; `video-advance-failure-chain`, `video-finished-pause`, `video-autoplay-audio`, `video-actor-contract`,
 `video-watch-queue`, and the queue timer contract pass as neighboring surfaces. Gecko message timing and end-of-item
-behavior remain unproven. The legacy live test can replace a poster queue and clear the remembered queue preference;
+behavior remain unproven. The legacy live test has poster protection proven by fake only but can clear the remembered queue preference;
 do not run it in an owner profile. Its active check is suitable only for a disposable Zen profile with no queue data to
 keep. Autoplay and next-item behavior still need an owner-approved live observation.
 

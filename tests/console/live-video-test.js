@@ -1,7 +1,8 @@
 /* ZENTRAL LIVE TEST — legacy probe; DO NOT run in a profile containing an owner's queue.
  *
- * The legacy live test can replace an open poster queue, and watchQueue.start() clears the remembered queue
- * preference even when no queue is currently visible. Closing the test queue does not restore it. Run only in a
+ * The legacy live test previously could replace an open poster queue; poster and late-open checks are fake-tested only.
+ * watchQueue.start() still clears the remembered queue preference even when no queue is currently visible.
+ * Closing the test queue does not restore it. Run only in a
  * disposable Zen profile with no queue data to keep; otherwise do not paste this file. Audio and network playback may
  * start. The 90-second guard is checked between operations, not a guarantee that every wait can be interrupted.
  *
