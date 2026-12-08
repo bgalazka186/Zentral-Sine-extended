@@ -47,7 +47,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **LANG-2** · HOLD · Additional language
 - [ ] **HW-Q2-Q4** · WAIT · Display and monitor context for performance
 - [ ] **TRIPLE-1** · REVIEW · Triple View startup and Notes height
-- [ ] **AGENDA-1** · REVIEW · Agenda row icon color
+- [ ] **AGENDA-1** · WAIT · Agenda row icon color
 - [ ] **OWNER-WINDOWS** · WAIT · Window, language, status and Triple View checks
 - [ ] **VIDEO-PROCESSES** · WAIT · Compare Video receiver process counts
 - [ ] **ICS-SYNC** · HOLD · Calendar external sync
@@ -68,6 +68,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-1.19** · WAIT · Twitch provider health
 - [ ] **VQ-1.35** · WAIT · Distinguish similar Video icons
 - [ ] **VQ-1.36** · WAIT · Readable embedded-player top bar
+- [ ] **VQ-3.6-3.8** · WAIT · Check queue advance and countdown in Zen
 - [ ] **VQ-3.4** · WAIT · Autoplay and audible start
 - [ ] **VQ-3.5** · HOLD · Autoplay permission option
 - [ ] **VQ-4.10** · WAIT · Missing seek strips
@@ -337,6 +338,12 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
+### VQ-3.6-3.8 · Check queue advance and countdown in Zen
+- Change: Verify the already-implemented end-of-item countdown, cancel, autoplay-next off/on behavior and background near-end advancement without a second player.
+- Gate: Fake tests are green; no real Zen acceptance is established. Use a disposable queue and restore the setting after the check.
+- Where: additional/video/; tests/video-autoplay-next.test.cjs; tests/video-background-end-poll.test.cjs
+- Owner check: Let a short VOD end, cancel once with ⊘, then let another advance; separately check off shows a silent poster and a backgrounded window advances when enabled.
+
 ### VQ-3.4 · Autoplay and audible start
 - Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
 - Gate: Owner previously saw muted Zentral playback and a click needed for the next item. Latest report says clock advancing, paused=no, muted=no, autoplay=no-media and entry=ok, controller audible=yes; actual sound and provider were not confirmed. Source intentionally retains the opening autoplay result; it is not current playback state. Activation and audio cause remain unestablished.
@@ -471,14 +478,14 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### TRIPLE-1 · Triple View startup and Notes height
 - Change: Check the owner-reported startup auto-open/autoload and remembered lower Notes height; make any required fix in loader so it works without the optional Startup mod.
-- Gate: Current status is not verified; reproduce in Zen first and do not read the restricted Notes monolith.
-- Where: loader/; extension/panels/secondary-views/
+- Gate: Secondary Views has a native-ready self-restore path and fake geometry tests, but startup and Notes-height persistence in real Zen remain unverified. Reproduce before changing code; do not read the restricted Notes monolith.
+- Where: loader/; extension/panels/secondary-views/; tests/notes-triple-view-startup.test.cjs
 - Owner check: Restart with Triple View enabled and check auto-open and the Notes height.
 
 ### AGENDA-1 · Agenda row icon color
 - Change: Check whether Agenda sidebar favicons follow reminder/event colors; repair only a reproduced remaining mismatch.
-- Gate: Old report may already be addressed; verify source and real Zen, without opening the Notes monolith.
-- Where: additional/notes/calendar/; additional/notes/zen/
+- Gate: `agendaFaviconUri` and the live-colour projection exist; `notes-agenda-icons` and `ow-148-agenda-colour-sync` cover fake reconciliation. Actual Zen icons and the restricted Notes integration remain unverified.
+- Where: additional/notes/calendar/; additional/notes/zen/; tests/notes-agenda-icons.test.cjs; tests/ow-148-agenda-colour-sync.test.cjs
 - Owner check: Set a reminder color and check its sidebar icon.
 
 ### OWNER-WINDOWS · Window, language, status and Triple View checks
