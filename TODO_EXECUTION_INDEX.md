@@ -30,9 +30,9 @@ finished.
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
-- **VQ-1.19 provider health:** a passive five-second Twitch probe is ready; the owner must supply the observation before
-  a provider-health policy or refusal cause is inferred. It records only fixed codes and clock advancement, and does not
-  start/close a queue. A no-media result alone does not prove a parent mismatch.
+- **VQ-1.19 provider health:** owner reports advancing Twitch clock while the latched autoplay result says no-media and
+  the entry says failed:no-media. This unlocks investigation of recovery from a stale failure label, not a refusal claim;
+  offline behavior and parent mismatch remain unverified. Do not mark a playing provider suspect from the stale label.
 - **VQ-8.1 zoom persistence:** a read-only phased probe is ready, but the owner must operate a disposable queue and
   fresh same-origin/container tab. Closing the queue may clear its remembered copy; the probe does not close, open or
   change anything itself. Fake tests prove phase/privacy guards, not whether Gecko persists zoom.
@@ -56,12 +56,11 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
 - **VQ-11.9 floating mini player:** the owner's explicit §2.1 hold says not to start or design the mini player or
   add a preference. That includes this proposed PiP spike. Do not infer feasibility or drop the row; resume only if the
   owner lifts the hold.
-- **VQ-11.8 media controls:** a passive queue-controller probe is ready, but controller method presence does not prove
-  hardware key interception, OS metadata quality or compatibility with Zen's sidebar. Await owner observations before
-  implementing or dropping; no provider-page injection or native command is performed by the probe.
-- **VQ-11.3 snapshot attachment:** a read-only capture probe is ready, but feasibility waits for the owner's visual
-  observation and note attachment integration cannot be verified while the Notes monolith is restricted. The fake only
-  proves the probe's ownership, cleanup and report shape; no claim that video pixels are captured or writable to Notes.
+- **VQ-11.8 media controls:** owner probe reports active/audible controller with next/previous methods but neither key
+  supported. Hardware routing, OS overlay and duplicate controls were not observed; method presence does not prove routing.
+- **VQ-11.3 snapshot attachment:** owner observed visible picture in one Zen capture, unlocking further feasibility work;
+  do not drop as blank. Cross-provider/hardware reliability and attachment integration remain unverified; the Notes
+  monolith restriction still blocks confirming the Notes writer contract.
 - **VQ-7.3 Notes embed labels:** `noteWatchEntries` and its parsed-node label handling are in the restricted Notes
   monolith. Existing tests demonstrate some line labels and placeholder titles, not the embed-label contract. Resume
   with an allowed implementation contract or revised scope; don't alter a Video-side fallback in place of the Notes reader.
@@ -781,13 +780,13 @@ on it.
 | what | why it is waiting |
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
-| **[WAITING FOR TEST RESULT] VQ-1.19 Twitch parent** | paste `tests/console/video-twitch-health-probe.js` while a known live stream is already in the queue; share only its copied report and picture/audio observation |
-| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received; passive `tests/console/video-autoplay-policy-probe.js` reports bounded top-principal policy and state before/after our play button. Share only copied lines and picture/audio observations. Mute and effective nested policy remain unknown; no permission mutation |
+| **VQ-1.19 Twitch parent** | owner probe reports advancing clock with stale no-media/failed label; investigate recovery, do not infer refusal. Offline behavior and parent cause remain unverified |
+| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: default=1, permission=0; provider click plays audio, our button does not. Probe does not identify mute, nested policy or cause; investigate click paths without permission mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
-| **[WAITING FOR TEST RESULT] VQ-11.3 snapshot** | paste `tests/console/video-snapshot-probe.js` with a visible queue VOD; inspect locally and share only its copied answer, never the image, URL or title |
-| **[WAITING FOR TEST RESULT] VQ-11.8 media controls** | paste `tests/console/video-media-keys-probe.js` with a queue VOD playing; share the boolean report and hardware/overlay observations without titles or URLs |
+| **VQ-11.3 snapshot** | owner reports picture visible in one Zen capture; Notes attachment contract remains restricted and untested |
+| **[WAITING FOR TEST RESULT] VQ-11.8 media controls** | owner probe received; hardware Next/Previous, OS overlay and duplicate Zen controls still need separate observations, without titles or URLs |
 | **VQ-11.9** | halted by the owner's explicit mini-player hold; no spike until lifted |
 
 ---

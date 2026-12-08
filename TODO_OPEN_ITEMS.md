@@ -675,6 +675,10 @@ VQ task below and before any restructure work.
   `tests/console/video-twitch-health-probe.js` and share its copied five-second report plus whether picture/audio worked;
   omit the stream name, URL, title and screenshot. The probe never starts or closes the queue. Its privacy/identity guards
   are fake-only; no Twitch embed, refusal cause or provider-health implementation is claimed from this observation.
+  [owner result received] `clock=advancing playing=yes paused=no autoplay=no-media entry=failed:no-media`.
+  Live clock advancement contradicts the stale no-media/failure label; do not infer refusal or parent mismatch. Investigate
+  recovery from an initially empty actor read before using this label for provider health or failed-item decisions. This
+  report does not independently state whether picture or audio worked, or how offline/unavailable Twitch behaves.
 - **VQ-1.20** [ME] Provider error class. The actor `State` query returns a best-effort `providerError` taken from the
   embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
   sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
@@ -1116,6 +1120,11 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   It reads only the autoplay default, the active queue's top-principal lookup and bounded queue state; it does not change
   permissions or playback. It cannot establish the effective nested-frame policy, muted state, rejection cause, or whether
   an exception would fix playback. Fake-only tests cover privacy/ownership; real Zen output is still needed.
+  [owner result received] YouTube before click: `provider=youtube default=1 permission=0 autoplay=paused-at-start paused=yes clock=zero`.
+  After provider click: `provider=youtube default=1 permission=0 autoplay=paused-at-start paused=no clock=positive`;
+  owner reports audio plays. After our play button: the same bounded output; owner reports no audio. The autoplay result
+  is the first-read classification, not a current playing/mute status. The lookup alone does not prove the cause, the
+  media mute state, or nested-frame policy; investigate the contrasting click paths without changing permissions.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;
@@ -1919,6 +1928,9 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   do not share the image, URL or title. A dark scene or player controls without a visible video are inconclusive. The
   probe's lifecycle/privacy are proven by fake only. Note attachment integration remains blocked by the restricted Notes
   monolith; a successful snapshot alone does not establish it.
+  [owner result received] `VQ-11.3 snapshot probe: picture visible (owner observation; attachment integration not tested)`.
+  This confirms visible pixels for that observed Zen run, so do not drop the snapshot as infeasible based on blank video.
+  Capture reliability across providers/hardware and writing an attachment to the restricted Notes implementation remain open.
 - **VQ-11.4** [ME] Copy link at the current time: icon copies `https://youtu.be/<id>?t=<s>` or the Twitch VOD `?t=`
   form. Short or long form is a pref.
   **[done 2026-12-02; proven by fake only]** ◷ in More copies a canonical YouTube or Twitch VOD link using the
@@ -1960,6 +1972,9 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   whether the OS overlay title is sensible, and whether Zen shows duplicate controls; report observations only, not titles
   or URLs. The paste itself invokes no controls and fake tests prove only report filtering and lease ownership. Method
   presence or supported keys alone do not establish a way to intercept or route hardware keys.
+  [owner result received] `controller=present zen-sidebar-pref=on active=yes playing=yes audible=yes next-method=yes previous-method=yes next-supported=no previous-supported=no`.
+  The owner supplied the probe result only; hardware key routing, OS overlay quality and duplicate controls were not observed
+  in this report. The unavailable supported keys do not by themselves prove that implementing queue routing is impossible.
 - **VQ-11.9** [ME] Floating mini player (investigate first): a pop-out of the queue's picture using Firefox's own
   picture-in-picture, with "closing the window keeps the sound" like the other Zen PiP mods. Must not create a second
   player or lease. If the embed cannot be put into PiP, mark "dropped". see also §2.1 (the owner's hold on the mini
