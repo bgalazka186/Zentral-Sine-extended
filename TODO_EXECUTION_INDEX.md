@@ -128,6 +128,8 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   and observe rejection events on browser windows present at installation; it cannot establish standalone source
   attribution or all content-process/new-window unhandled rejections. Need verified Zen event/source shapes and a
   cross-process observation method before claiming full coverage; no message text or private paths should be shared.
+  A separate optional current-process console-API warning count is fake-tested and cleanup-guarded; overlap with script
+  warnings, Zen delivery and process coverage are not established. No warning arguments enter reports.
 - **Fullscreen CPU report / VQ-3b.4:** await the three labelled `tools/console/fullscreen-cost.js` phases with audio-only
   on and off; no cause or fix is inferred from the incomplete runs.
 - **VQ-4.10:** owner must choose always-create-and-hide strips or tolerate missing strips before changing layout;

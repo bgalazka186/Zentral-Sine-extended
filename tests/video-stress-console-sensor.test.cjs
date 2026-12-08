@@ -8,23 +8,31 @@ const code = src.slice(src.indexOf('(async () => {')).replace('const scenarios =
   __emit({ sourceName: 'file:///private/zentral/additional/video/test.js', flags: 1, message: '[Zentral video] secret canary' });
   __emit({ sourceName: 'file:///private/other.js', flags: 0, message: 'outside canary' });
   __emit({ sourceName: 'file:///private/zentral/additional/../outside.js', flags: 0, message: 'outside canary' });
+  __api({level:'warn', arguments:['[Zentral video] watch queue · private warning', {secret:'private'}]});
+  __api({level:'log', arguments:['[Zentral video] not a warning']});
+  __api({level:'warn', arguments:['unrelated private warning']});
+  __api({level:'warn', arguments:[{toString(){throw Error('must not stringify');}}]});
   __reject({ reason: 'private rejection' });
   return { state: 'pass' }; } }];`);
 (async () => {
-  let listener, removed = 0, rejectionHandler, rejectionRemoved = 0; const copies = [];
+  let listener, apiListener, removed = 0, apiRemoved = 0, rejectionHandler, rejectionRemoved = 0; const copies = [];
+  const apiStorage = { addLogEventListener(fn) { apiListener = fn; }, removeLogEventListener(fn) { if (fn === apiListener) apiRemoved++; } };
   const browser = { ZentralRuntime: { rootURI: 'file:///private/zentral/', version: '1.0' },
     addEventListener: (name, fn) => { if (name === 'unhandledrejection') rejectionHandler = fn; },
     removeEventListener: (name, fn) => { if (name === 'unhandledrejection' && fn === rejectionHandler) rejectionRemoved++; } };
-  const Services = { appinfo: {version:'1',OS:'Linux'}, wm: {getMostRecentWindow: () => browser, getEnumerator: () => { let pending = true; return { hasMoreElements: () => pending, getNext: () => { pending = false; return browser; } }; } },
+  const Services = { appinfo: {version:'1',OS:'Linux'}, scriptSecurityManager: { getSystemPrincipal: () => ({}) }, wm: {getMostRecentWindow: () => browser, getEnumerator: () => { let pending = true; return { hasMoreElements: () => pending, getNext: () => { pending = false; return browser; } }; } },
     console: { registerListener: l => { listener = l; }, unregisterListener: l => { if (l === listener) removed++; } } };
-  const context = { window: {}, Services, Ci: {nsIScriptError: {warningFlag: 1, infoFlag: 2}, nsIClipboardHelper: {}},
-    Cc: {'@mozilla.org/widget/clipboardhelper;1': {getService: () => ({copyString: x => copies.push(x)})}},
+  const context = { window: {}, Services, Ci: {nsIScriptError: {warningFlag: 1, infoFlag: 2}, nsIClipboardHelper: {}, nsIConsoleAPIStorage: {}},
+    Cc: {'@mozilla.org/widget/clipboardhelper;1': {getService: () => ({copyString: x => copies.push(x)})}, '@mozilla.org/consoleAPI-storage;1': {getService: () => apiStorage}},
     console: {log() {}}, setTimeout, clearTimeout, Date, Promise, __pasteLog: {restore() {}},
-    __emit: event => listener.observe({ ...event, QueryInterface: () => event }), __reject: event => rejectionHandler(event) };
+    __emit: event => listener.observe({ ...event, QueryInterface: () => event }), __api: event => apiListener(event), __reject: event => rejectionHandler(event) };
   await vm.runInNewContext(code, context);
+  assert.equal(apiRemoved, 1, 'console API listener unregisters at cleanup');
   assert.equal(removed, 1, 'console listener unregisters at cleanup'); assert.equal(rejectionRemoved, 1, 'window event listener unregisters');
   const report = copies[0]; assert.match(report, /zentral-script-errors 1/); assert.match(report, /zentral-video-warnings 1/); assert.match(report, /window-unhandled-rejections 1/);
   assert.match(report, /PROBLEM \[high\] zentral-script-error: 1 vs 0 scenario console/); assert.match(report, /1 problems/); assert.match(report, /console-rejection-coverage-window-only/); assert.match(report, /console-script-coverage-full-root-only/);
+  assert.match(report, /zentral-video-console-api-warnings 1/, 'console API warning is counted separately');
+  assert.match(report, /console-api-coverage-current-process-only/, 'coverage boundary is stated');
   assert.doesNotMatch(report, /secret canary|outside canary|private|file:\/\//, 'report contains no message or path');
   console.log('VQ-10.5: partial console classification and cleanup passed (fake only)');
 })().catch(e => { console.error(e); process.exitCode = 1; });

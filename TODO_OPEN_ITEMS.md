@@ -1937,6 +1937,12 @@ Rules for the whole phase:
   during cleanup. It observes rejection events only in already-open browser windows; standalone source attribution and
   cross-process/new-window rejections are not established. Report labels those limits. Need verified Zen event/source
   shapes and a cross-process method before claiming the requested coverage; do not share messages or private paths.
+  [additional fake-only console API subset] Gecko's upstream `nsIConsoleAPIStorage.addLogEventListener` supports a
+  current-process listener distinct from `Services.console`: when available, the stress tool counts `warn` events
+  whose first primitive string starts `[Zentral video]`, without serializing arguments or copying content. It removes
+  the listener in cleanup and reports this count separately from script warnings because event overlap is unknown.
+  An unavailable interface is explicitly reported. Zen interface availability, event delivery, overhead, new windows and
+  content-process coverage remain unverified; this is not a complete warning/rejection sensor.
 - **VQ-10.6** [ME] Accounting sensors, installed for the run and restored in cleanup: (a) wrapper around
   `window.setTimeout/clearTimeout/setInterval/clearInterval` that counts created, cleared and still-pending handles (any
   pending interval at idle is a PROBLEM; more than 1 pending recurring timer while playing is a PROBLEM; timers left
