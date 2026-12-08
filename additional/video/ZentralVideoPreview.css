@@ -1368,6 +1368,40 @@
   margin: 0 !important; border-radius: 0 !important; border: 0 !important;
   transform: none !important; transition: none !important; animation: none !important;
 }
+/* Outside fullscreen these wrappers do not change the established card layout. */
+#zentral-video-watch-queue .zvp-queue-fullscreen-dock,
+#zentral-video-watch-queue .zvp-queue-fullscreen-panel,
+#zentral-video-watch-queue .zvp-queue-fullscreen-content { display: contents; }
+#zentral-video-watch-queue .zvp-queue-fullscreen-handle { display: none; }
+/* The left edge is a separate strip, never an overlay on the remote browser. Opening the
+   side panel narrows the stage like a push web panel. The independent exit stays visible. */
+#zentral-video-watch-queue[data-enlarged-fullscreen] {
+  padding: 0 !important; gap: 0; display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock {
+  grid-column: 1; grid-row: 2; display: flex; flex-direction: row; min-width: 0; min-height: 0;
+  background: rgba(0, 0, 0, 0.6); color: #fff;
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-panel {
+  display: block; width: 0; min-width: 0; overflow: hidden;
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-content {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; box-sizing: border-box;
+  max-height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden;
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-panel,
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:focus-within .zvp-queue-fullscreen-panel {
+  width: min(40vw, 360px);
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-content,
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:focus-within .zvp-queue-fullscreen-content {
+  padding: 10px 6px;
+}
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-handle {
+  display: block; order: -1; flex: 0 0 12px; width: 12px; height: 100%; padding: 0;
+  color: #fff; background: transparent; line-height: 1; cursor: pointer;
+}
 /* VQ-6.12: WHAT FOLLOWS. One line, truncated, in the card's own quiet type; it is a status, not a control. */
 #zentral-video-watch-queue .zvp-queue-next {
   order: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -1375,7 +1409,7 @@
 }
 #zentral-video-watch-queue .zvp-queue-next[hidden] { display: none; }
 /* Fullscreen is a picture surface: the move/grip furniture would be invisible edges on a window with no frame. */
-#zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover) { display: none !important; }
+#zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover, .zvp-queue-bigscale) { display: none !important; }
 /* 16.13 (owner: "cant exit the embeded full screen big picture with a button have to click esc key"). The head is the
    one piece of furniture fullscreen keeps: it is a sibling of the picture (order 0), so the picture taking the rest of
    the column cannot cover it, and the exit control lives there. It stays quiet -- a status line and one small button,
@@ -1383,7 +1417,7 @@
    stage in paint order is not needed: `order: 0` already places it, and its own z-index keeps it above the stage's
    negative-margin overlay. */
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head {
-  order: 0; position: relative; z-index: 9; flex: 0 0 auto;
+  order: 0; position: relative; z-index: 9; flex: 0 0 auto; grid-column: 1 / -1; grid-row: 1;
   padding: 6px 10px; font-size: 14px;
   color: #fff; background: #111;
   text-shadow: 0 1px 2px #000;
@@ -1399,7 +1433,7 @@
 }
 #zentral-video-watch-queue .zvp-queue-exit-fullscreen:hover { background: color-mix(in srgb, #fff 22%, transparent); }
 #zentral-video-watch-queue .zvp-queue-exit-fullscreen[hidden] { display: none !important; }
-#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-stage { max-height: none; flex: 1 1 auto; aspect-ratio: auto; }
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-stage { grid-column: 2; grid-row: 2; height: 100%; max-height: none; min-width: 0; min-height: 0; aspect-ratio: auto; }
 /* The ⛶ beside − / Fit / + : a small icon button, the same shape as its neighbours. */
 #zentral-video-watch-queue .zvp-queue-bigscale button.zvp-queue-fullscreen {
   width: 18px; height: 18px; min-width: 0; padding: 0; font: 600 11px/1 system-ui;

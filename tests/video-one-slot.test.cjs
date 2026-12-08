@@ -13,8 +13,8 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const { document, Ev } = require('./helpers/fake-dom.cjs')();
 
-const previewSrc = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
-const css = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.css'), 'utf8');
+const previewSrc = fs.readFileSync(process.env.VIDEO_SOURCE || require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
+const css = fs.readFileSync(process.env.VIDEO_CSS || require.resolve('../additional/video/ZentralVideoPreview.css'), 'utf8');
 const sidebarSrc = fs.readFileSync(require.resolve('../additional/video/controllers/ZentralVideoSidebar.js'), 'utf8');
 
 // ---- 1. the sidebar card is icons again -------------------------------------------------
@@ -162,6 +162,24 @@ const items = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'].map((id, i) =>
 assert.equal(q.watchQueue.start(items), true);
 const card = () => root.all().find((el) => el.id === 'zentral-video-watch-queue');
 assert.ok(card(), 'the queue card is mounted under the Video card');
+// Fullscreen dock contains only chrome controls; the browser stays in its own stage.
+const dock = card().querySelector('.zvp-queue-fullscreen-dock');
+const dockContent = card().querySelector('.zvp-queue-fullscreen-content');
+const dockHandle = card().querySelector('.zvp-queue-fullscreen-handle');
+assert.ok(dock && dockContent && dockHandle, 'fullscreen has a focusable left-edge controls dock');
+for (const cls of ['zvp-queue-seek-row', 'zvp-queue-controls', 'zvp-queue-notice', 'zvp-queue-details'])
+  assert.ok(dockContent.all().includes(card().querySelector('.' + cls)), cls + ' remains reachable in the dock');
+assert.ok(!dock.all().includes(card().querySelector('.zvp-queue-stage')), 'stage and managed browser stay outside the dock');
+assert.equal(dockHandle.tag, 'button', 'edge handle is keyboard-focusable');
+assert.ok(dockHandle.getAttribute('aria-label'), 'edge handle has an accessible name');
+assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:focus-within/, 'keyboard focus reveals controls');
+assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:hover/, 'hovering the left dock reveals controls');
+assert.match(css, /\.zvp-queue-fullscreen-panel\s*\{[^}]*width:\s*0(?:px)?\s*;/, 'fullscreen side panel collapses when not hovered or focused');
+assert.match(css, /\.zvp-queue-fullscreen-panel\s*\{[^}]*width:\s*min\(40vw,\s*360px\)/, 'hover and focus expand the side panel');
+assert.match(css, /\.zvp-queue-fullscreen-content\s*\{[^}]*max-height:\s*100%;[^}]*overflow-y:\s*auto/, 'expanded controls stay bounded and scroll');
+assert.match(css, /\[data-enlarged-fullscreen\]\s*\{[^}]*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)/, 'left dock pushes the stage rather than overlaying it');
+assert.match(css, /\.zvp-queue-fullscreen-handle\s*\{[^}]*display:\s*none/, 'the fullscreen handle is absent in normal views');
+assert.match(css, /background:\s*(?:rgba\(0,\s*0,\s*0,\s*0?\.6\)|#0009\b)/, 'fullscreen dock uses a sixty-percent black background');
 assert.equal(starts, 0, 'start() loads no player');
 assert.equal(card().getAttribute('data-has-player'), 'false', 'the slot is in its poster state');
 const byAction = (name) => card().all().find((el) => el.dataset?.zvpAction === name);

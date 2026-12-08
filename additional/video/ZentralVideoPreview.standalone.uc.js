@@ -16406,7 +16406,19 @@ __zentralShim.register = function (def) {
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
           details.append(summary, filterBox, removeRows, list, rowEdit);
-          card.append(head, stage, seekRow, row, notice, label, nextLine, details);
+          // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
+          // In normal/Big layout its wrappers use display:contents, preserving the existing flex order.
+          const dock = el('div','zvp-queue-fullscreen-dock');
+          const dockPanel = el('div','zvp-queue-fullscreen-panel');
+          const dockContent = el('div','zvp-queue-fullscreen-content');
+          const dockHandle = el('button','zvp-queue-fullscreen-handle','›');
+          dockHandle.type = 'button';
+          dockHandle.title = t("Show video controls");
+          dockHandle.setAttribute('aria-label', dockHandle.title);
+          dockContent.append(seekRow, row, notice, label, nextLine, details);
+          dockPanel.append(dockContent);
+          dock.append(dockPanel, dockHandle);
+          card.append(head, stage, dock);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
