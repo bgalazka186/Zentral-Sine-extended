@@ -1140,6 +1140,12 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   comparison, paste the updated probe after a provider click with sound and separately after our play button without sound,
   waiting for the clock poll first; share copied lines and sound observations, not URLs or titles. It adds no control,
   permission write or timer and does not change playback. Zen audio behavior and cause still need verification.
+  [owner follow-up] The owner pasted the updated probe against the older installed mod, without updating the mod. Before
+  clicking it reported `paused=yes clock=positive muted=unknown volume=unknown`; after our silent play button and after
+  the provider click with sound both reported `paused=no clock=positive muted=unknown volume=unknown`. The unknown values
+  are expected when the older mod does not expose those fields, not evidence that the media is unmuted or volume is zero.
+  To compare observed audio state, update the Video mod to the new source/standalone build and restart Zen, then repeat
+  both click paths after the queue clock has polled. Probe-only updates cannot provide the new state fields.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;

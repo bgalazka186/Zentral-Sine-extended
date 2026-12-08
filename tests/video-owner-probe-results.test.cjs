@@ -6,6 +6,7 @@ const a=row('VQ-3.5'),t=row('VQ-1.19'),s=row('VQ-11.3'),m=row('VQ-11.8');
 assert.match(a,/default=1 permission=0 autoplay=paused-at-start paused=yes clock=zero/,'initial autoplay result saved');
 assert.match(a,/provider click[\s\S]*audio plays[\s\S]*our play button[\s\S]*no audio/i,'contrasting click observations saved');
 assert.match(a,/not prove[\s\S]*cause/i,'permission result does not prove cause');
+assert.match(a,/older installed mod[\s\S]*muted=unknown volume=unknown/i,'old mod probe limitation recorded');
 assert.match(t,/clock=advancing playing=yes paused=no autoplay=no-media entry=failed:no-media/,'contradictory Twitch output saved');
 assert.match(t,/not.*refus/i,'do not infer provider refusal from playback');
 assert.match(s,/picture visible \(owner observation; attachment integration not tested\)/,'owner snapshot result saved');
