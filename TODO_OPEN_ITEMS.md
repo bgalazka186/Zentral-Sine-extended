@@ -1946,6 +1946,11 @@ Rules for the whole phase:
   `api.refreshAccounting()` when creating/replacing cards. Window-wide timers include unrelated features and omit
   pre-existing handles, so no queue-specific leak threshold is asserted without a verified ownership method. Real Zen
   accounting and attribution remain unproven.
+  [additional fake-only accounting] Every child-list record is now counted and reported separately (including per-minute
+  rate), so element replacement is not invisible just because its direct nodes are not text. Text mutations still count
+  `characterData` and direct text-node child-list records; structural and text totals can overlap and do not claim to
+  identify nested text changes. Rates use the whole sensor lifetime, not only time when a particular card existed.
+  Observer delivery, CPU cost and queue-owned timer attribution remain unverified in Zen.
 - **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,

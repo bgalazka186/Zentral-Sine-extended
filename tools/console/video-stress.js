@@ -345,7 +345,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     if (!browser || !document) { measurements.push('accounting-window-unavailable'); return { sample() {} }; }
     measurements.push('window-timer-coverage-since-install', 'window-timers-include-other-features');
     const pending = new Map(), counters = { created: 0, cleared: 0 };
-    const totals = { video: { attribute: 0, text: 0 }, queue: { attribute: 0, text: 0 } };
+    const totals = { video: { attribute: 0, text: 0, childList: 0 }, queue: { attribute: 0, text: 0, childList: 0 } };
     const observers = new Map(), began = Date.now();
     api.cleanup(() => {
       measurements.push('window-timers-created ' + counters.created, 'window-timers-cleared ' + counters.cleared,
@@ -353,9 +353,11 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         'window-intervals-pending ' + [...pending.values()].filter(x => x === 'interval').length);
       const elapsed = Date.now() - began;
       for (const [name, count] of Object.entries(totals)) {
-        measurements.push(name + '-attribute-mutations ' + count.attribute, name + '-text-mutations ' + count.text);
+        measurements.push(name + '-attribute-mutations ' + count.attribute, name + '-text-mutations ' + count.text,
+          name + '-child-list-mutations ' + count.childList);
         if (elapsed > 0) measurements.push(name + '-attribute-mutations-per-minute ' + Math.round(count.attribute * 60000 / elapsed),
-          name + '-text-mutations-per-minute ' + Math.round(count.text * 60000 / elapsed));
+          name + '-text-mutations-per-minute ' + Math.round(count.text * 60000 / elapsed),
+          name + '-child-list-mutations-per-minute ' + Math.round(count.childList * 60000 / elapsed));
       }
     });
     try {
@@ -394,6 +396,9 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     } catch (_) { measurements.push('window-timer-accounting-unavailable'); }
     const countRecords = (name, records) => {
       for (const record of records) {
+        // A structural replacement can carry an entire text subtree: count the
+        // record separately without reading content or claiming its text changed.
+        if (record.type === 'childList') totals[name].childList++;
         if (record.type === 'attributes') totals[name].attribute++;
         else if (record.type === 'characterData' || (record.type === 'childList' &&
           [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node => node.nodeType === 3))) totals[name].text++;

@@ -18,10 +18,11 @@ const code = source.slice(source.indexOf('(async () => {')).replace('const scena
   const browser = { document, MutationObserver:Observer, setTimeout:nativeTimeout, setInterval:nativeInterval, clearTimeout:nativeClear, clearInterval:nativeClear, addEventListener(){}, removeEventListener(){} };
   const context = {window:{}, Services:{wm:{getMostRecentWindow:()=>browser,getEnumerator:()=>({hasMoreElements:()=>false})}},
     console:{log(){}}, Date, Promise, setTimeout, clearTimeout, __browser:browser,
-    __mutate:()=>{for (const obs of listeners) obs.fn([{type:'attributes'}, {type:'characterData'}]);}, __fire:id=>{const h=handles.get(id); handles.delete(id); h.fn.apply({marker:'context'},h.args);}, __seen:(a,b)=>seen.push([a,b]),
+    __mutate:()=>{for (const obs of listeners) obs.fn([{type:'attributes'}, {type:'characterData'}, {type:'childList', addedNodes:[{nodeType:1}], removedNodes:[]}, {type:'childList', addedNodes:[{nodeType:3}], removedNodes:[]}]);}, __fire:id=>{const h=handles.get(id); handles.delete(id); h.fn.apply({marker:'context'},h.args);}, __seen:(a,b)=>seen.push([a,b]),
     Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:x=>copies.push(x)})}}, Ci:{nsIClipboardHelper:{}}, __pasteLog:{restore(){}}};
   await vm.runInNewContext(code, context); const report=copies[0];
-  for (const token of ['window-timers-created 3','window-timers-cleared 1','window-timeouts-pending 0','window-intervals-pending 1','dom-baseline-window-nodes 6','dom-baseline-video-nodes 2','dom-baseline-queue-nodes 3','dom-baseline-queue-browsers 1','video-attribute-mutations 1','queue-text-mutations 1']) assert.ok(report.includes(token), token);
+  for (const token of ['window-timers-created 3','window-timers-cleared 1','window-timeouts-pending 0','window-intervals-pending 1','dom-baseline-window-nodes 6','dom-baseline-video-nodes 2','dom-baseline-queue-nodes 3','dom-baseline-queue-browsers 1','video-attribute-mutations 1','queue-text-mutations 2','video-child-list-mutations 2','queue-child-list-mutations 2']) assert.ok(report.includes(token), token);
+  assert.match(report, /video-child-list-mutations-per-minute \d+/, 'child-list mutation rate is reported');
   assert.deepEqual(seen, [['context',7]], 'wrapped timeout preserves callback context and arguments');
   assert.equal(browser.setTimeout,nativeTimeout,'original timeout restored'); assert.equal(browser.setInterval,nativeInterval,'original interval restored');
   assert.equal(handles.size,1,'cleanup does not clear owner timers'); assert.equal(removed,1,'only caller cleared a timer');
