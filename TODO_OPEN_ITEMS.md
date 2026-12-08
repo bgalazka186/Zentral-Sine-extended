@@ -1146,6 +1146,18 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   are expected when the older mod does not expose those fields, not evidence that the media is unmuted or volume is zero.
   To compare observed audio state, update the Video mod to the new source/standalone build and restart Zen, then repeat
   both click paths after the queue clock has polled. Probe-only updates cannot provide the new state fields.
+  [owner updated-mod result] Before clicking: `paused=yes clock=zero muted=no volume=positive`. Our play button produces
+  `paused=no clock=positive muted=yes volume=positive` and no sound; a click on the provider player produces
+  `paused=no clock=positive muted=no volume=positive` and normal sound. This establishes a mute-state difference in these
+  observations, not the exact cause. The actor's `toggle` retries a rejected `play()` muted, a matching code path, but the
+  rejection itself was not observed. The opening autoplay result remains `paused-at-start` by design.
+  Research: current upstream Gecko's chrome BrowsingContext WebIDL exposes `notifyStartDelayedAutoplayMedia`, not the
+  existing `notifyUserGestureActivation` method; its implementation activates a WindowContext and starts delayed media:
+  https://github.com/mozilla/gecko-dev/blob/master/dom/chrome-webidl/BrowsingContext.webidl and
+  https://github.com/mozilla/gecko-dev/blob/master/docshell/base/CanonicalBrowsingContext.cpp. This is upstream source,
+  not proof of the owner's Zen API or behavior; starting delayed media or granting activation is not a read-only action.
+  Updated passive probe reports only whether those two methods exist, without calling either. Verify Zen and evaluate
+  user-gesture scope, other delayed media, explicit mute, queue advance, policy and teardown before a playback change.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;

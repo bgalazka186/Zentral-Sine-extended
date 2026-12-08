@@ -784,7 +784,7 @@ on it.
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
 | **VQ-1.19 Twitch parent** | owner probe reports advancing clock with stale no-media/failed label; investigate recovery, do not infer refusal. Offline behavior and parent cause remain unverified |
-| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: provider click plays audio, our button does not; updated probe on the older mod returns unknown mute/volume. Update Video mod and restart before comparing both click paths after a poll. Nested policy and cause remain unknown; no permission mutation |
+| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received, updated mod: before click muted=no, our silent play muted=yes, provider click with audio muted=no. Cause still unproven; updated probe passively checks activation-method availability. No permission or activation mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |

@@ -7,6 +7,7 @@ assert.match(a,/default=1 permission=0 autoplay=paused-at-start paused=yes clock
 assert.match(a,/provider click[\s\S]*audio plays[\s\S]*our play button[\s\S]*no audio/i,'contrasting click observations saved');
 assert.match(a,/not prove[\s\S]*cause/i,'permission result does not prove cause');
 assert.match(a,/older installed mod[\s\S]*muted=unknown volume=unknown/i,'old mod probe limitation recorded');
+assert.match(a,/muted=no volume=positive[\s\S]*muted=yes volume=positive[\s\S]*muted=no volume=positive/i,'updated mod audio observations retained in order');
 assert.match(t,/clock=advancing playing=yes paused=no autoplay=no-media entry=failed:no-media/,'contradictory Twitch output saved');
 assert.match(t,/not.*refus/i,'do not infer provider refusal from playback');
 assert.match(s,/picture visible \(owner observation; attachment integration not tested\)/,'owner snapshot result saved');

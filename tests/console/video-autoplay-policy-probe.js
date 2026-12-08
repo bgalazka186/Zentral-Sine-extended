@@ -39,6 +39,10 @@
         browser.browsingContext?.currentWindowGlobal?.documentPrincipal !== principal) {
       report('SKIP: player changed'); return;
     }
+    // Method presence only. Calling either here would change activation/playback.
+    const context = browser.browsingContext;
+    const gestureMethod = typeof context?.notifyUserGestureActivation === 'function' ? 'yes' : 'no';
+    const delayedMethod = typeof context?.notifyStartDelayedAutoplayMedia === 'function' ? 'yes' : 'no';
     const result = ['playing','paused-at-start','no-media'].includes(state?.autoplay?.result)
       ? state.autoplay.result : 'unknown';
     const paused = typeof state?.paused === 'boolean' ? (state.paused ? 'yes' : 'no') : 'unknown';
@@ -47,6 +51,7 @@
     const volume = Number.isFinite(state?.volume) ? (state.volume > 0 ? 'positive' : 'zero') : 'unknown';
     report('provider=' + provider + ' default=' + pref + ' permission=' + permission +
       ' autoplay=' + result + ' paused=' + paused + ' clock=' + clock + ' muted=' + muted + ' volume=' + volume +
+      ' gesture-method=' + gestureMethod + ' delayed-method=' + delayedMethod +
       '; last observed audio state, top-principal lookup only, cause unknown');
   } catch (_) { report('SKIP: sample unavailable'); }
 })()
