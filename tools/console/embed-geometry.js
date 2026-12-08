@@ -217,16 +217,23 @@ var __pasteLog = __zentralAutoClipboard();
     say(true, 'the provider video is not reachable from here (cross-process); the element size is the check');
   }
 
-  // 5. one row, per the owner\'s rule: the toolbar must never be two rows at any width.
+  // 5. Primary stays on one row; More may explicitly open one separate row.
   const controls = queue.querySelector('.zvp-queue-controls');
   if (controls) {
     // Hidden controls are not a row. They report top 0 and were counted as one, which is why
     // this said "2 rows" for a single row with one `hidden` button in it.
     const buttons = [...controls.querySelectorAll('button')]
       .filter((b) => !b.hidden && (b.getClientRects ? b.getClientRects().length > 0 : true));
-    const rows = new Set(buttons.map((b) => round(b.getBoundingClientRect().top))).size;
+    const tops = list => new Set(list.map((b) => round(b.getBoundingClientRect().top)));
+    const primary = buttons.filter(b => !b.closest?.('.zvp-queue-row-extra'));
+    const extra = buttons.filter(b => !!b.closest?.('.zvp-queue-row-extra'));
+    const primaryTops = tops(primary), extraTops = tops(extra), rows = tops(buttons).size;
+    const extraTop = [...extraTops][0], primaryTop = [...primaryTops][0];
+    const separated = !extra.length || (primary.length && extraTop > primaryTop);
+    const valid = primaryTops.size <= 1 && extraTops.size <= 1 && separated;
     const tallest = round(Math.max(0, ...buttons.map((b) => b.getBoundingClientRect().height)));
-    say(rows <= 1, buttons.length + ' controls in ' + rows + ' row(s), tallest ' + tallest + ' px');
+    say(valid, buttons.length + ' controls in ' + rows + ' row(s), tallest ' + tallest + ' px' +
+      (extra.length ? ' (More row ' + (separated ? 'separate' : 'not separate') + ')' : ''));
   }
 
   const problems = out.filter((line) => line.startsWith('  !!')).length;

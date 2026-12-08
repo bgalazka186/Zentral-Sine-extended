@@ -13,7 +13,7 @@ const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'tools', 'console', 'embed-geometry.js'), 'utf8');
 
-function world({ stage = { width: 300, height: 170 }, browser = { width: 484, height: 274 }, inline = '', zoom = 0.62, rows = 1, hiddenButtons = 0 } = {}) {
+function world({ stage = { width: 300, height: 170 }, browser = { width: 484, height: 274 }, inline = '', zoom = 0.62, rows = 1, hiddenButtons = 0, moreOpen = false, extraWrap = false } = {}) {
   const el = (box, extra = {}) => ({ getBoundingClientRect: () => ({ left: 0, top: 0, ...box }), style: {}, ...extra });
   // A `display: none` button reports top 0 and no client rects, while the visible row sits at
   // the container's real offset (40 here). That difference IS the phantom row: counting every
@@ -36,7 +36,13 @@ function world({ stage = { width: 300, height: 170 }, browser = { width: 484, he
   // `rows: 1` models a single row AFTER the hidden ones are dropped: five visible buttons plus
   // as many hidden ones as the case asks for. Passing only five buttons total made the
   // hidden-button assertion vacuous -- there was never a hidden button in the set.
+  const extra = { hidden: !moreOpen };
+  if (moreOpen) {
+    for (const button of buttons.slice(5)) button.closest = (sel) => sel === '.zvp-queue-row-extra' ? extra : null;
+    if (extraWrap) buttons[7].getBoundingClientRect = () => ({ left: 0, top: 92, width: 26, height: 26 });
+  }
   const controls = el({ width: 300, height: 26 }, {
+    querySelector: (sel) => sel === '.zvp-queue-row-extra' ? extra : null,
     querySelectorAll: () => (rows === 1 ? buttons.slice(0, hiddenButtons + 5) : buttons),
   });
   const queue = { querySelector: (sel) => (sel === '.zvp-queue-stage' ? stageEl : sel === 'browser' ? browserEl : sel === '.zvp-queue-controls' ? controls : null) };
@@ -76,6 +82,15 @@ function world({ stage = { width: 300, height: 170 }, browser = { width: 484, he
   const { lines } = world({ browser: { width: 300, height: 170 }, rows: 2 });
   assert.match(lines, /controls in 2 row\(s\)/);
   console.log('ok - a second row is measured as a second row');
+}
+// The owner's task 0 explicitly allows the optional More row, but only that row.
+{
+  const { lines, result } = world({ browser: { width: 300, height: 170 }, rows: 2, moreOpen: true });
+  assert.match(lines, /controls in 2 row\(s\)/, 'both rows are still measured');
+  assert.match(result, /^RESULT: \d+ ok, 0 problems$/, 'an intentional More row is not a wrapping defect');
+  console.log('ok - explicit More row is not reported as accidental wrapping');
+  const broken = world({ browser: { width: 300, height: 170 }, rows: 2, moreOpen: true, extraWrap: true });
+  assert.match(broken.result, /1 problems$/, 'a third row still fails the wrapping check');
 }
 // A hidden control is not a row. It reports top 0, so counting every button made a single row
 // with one hidden button read as "2 rows" -- the owner was told the toolbar wrapped when it did

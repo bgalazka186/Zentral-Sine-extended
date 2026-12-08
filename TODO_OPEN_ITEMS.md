@@ -1744,6 +1744,9 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   `tests/video-queue-more-layout.test.cjs` checks CSS contracts and `tests/video-one-slot.test.cjs` checks toggle,
   aria state and player lease: **proven by fake only**. Owner: in Zen check collapsed/expanded rows, narrow sidebar
   horizontal access and Big view, including keyboard focus and the continuing player. No real Gecko geometry claimed.
+  Follow-up: the read-only embed-geometry diagnostic previously treated every second row as a defect; it now accepts
+  only the explicitly separated More row and still flags wrapped primary/extra groups. `tests/embed-geometry-snippet.test.cjs`
+  proves report classification in a fake, not the real geometry; neighboring video-check behavior remains unchanged.
 - **VQ-6.16** [done 2026-12-06] [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
   like the video-preview big picture's fullscreen (VQ-3b.3/3b.4: the same element, the same exit, the same
   `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which
