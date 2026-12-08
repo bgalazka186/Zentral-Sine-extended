@@ -679,6 +679,11 @@ VQ task below and before any restructure work.
   Live clock advancement contradicts the stale no-media/failure label; do not infer refusal or parent mismatch. Investigate
   recovery from an initially empty actor read before using this label for provider health or failed-item decisions. This
   report does not independently state whether picture or audio worked, or how offline/unavailable Twitch behaves.
+  [recovery subset 2026-12-02; proven by fake only] Historical autoplay remains `no-media`, but `entryState` no longer
+  treats it as current failure once this player's actor has reported media; a late paused element offers play. A pending
+  failed skip clears on recovery. This is not the provider-health flag and does not diagnose offline Twitch. Owner: repeat
+  the passive Twitch health probe on a playing disposable queue; report whether entry now reads `ok` (or `live`) instead of
+  failed:no-media, without URLs/titles. The actual Gecko result is not yet established.
 - **VQ-1.20** [ME] Provider error class. The actor `State` query returns a best-effort `providerError` taken from the
   embed's own error element: `unavailable | age | embedding-disabled | private | region | unknown`. Only the class is
   sent, never the page text; if the selectors stop matching it returns `unknown`. Feeds VQ-5.1 and the notice text. Test
@@ -1090,6 +1095,10 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   existing self-rescheduling read (it continues while the answer is open, so it is one read at a time and stops on its
   own); no new timer. `tests/video-autoplay-diagnostics.test.cjs` (7 passes, registered in `fake-vs-real`; red when the
   three-read rule is removed).
+  [current-state recovery 2026-12-02; proven by fake only] The initial autoplay answer is deliberately retained, while
+  current entry state uses observed late media and current pause/clock instead of showing a stale no-media or paused-at-start
+  notice. `video-autoplay-diagnostics` and `video-skip-failed` cover late media, user-started playback and cancelled skip;
+  real Zen needs confirmation. This does not fix audible playback or change autoplay policy.
 - **VQ-3.3** [ME] Carry user activation to the embed's browsing context: when the embed first reports media, call
   `browser.browsingContext?.notifyUserGestureActivation?.()` inside try/catch. Test with a fake context that records the
   call. The result shows in VQ-3.2's field.

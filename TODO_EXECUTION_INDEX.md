@@ -33,6 +33,9 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
 - **VQ-1.19 provider health:** owner reports advancing Twitch clock while the latched autoplay result says no-media and
   the entry says failed:no-media. This unlocks investigation of recovery from a stale failure label, not a refusal claim;
   offline behavior and parent mismatch remain unverified. Do not mark a playing provider suspect from the stale label.
+  [recovery subset; fake only] Entry state clears an opening no-media error when actor media later arrives, without
+  rewriting the historical autoplay result; a pending failed skip is cancelled. Repeat the Twitch probe in Zen to verify
+  current label recovery. Provider health and offline behavior remain open.
 - **VQ-8.1 zoom persistence:** a read-only phased probe is ready, but the owner must operate a disposable queue and
   fresh same-origin/container tab. Closing the queue may clear its remembered copy; the probe does not close, open or
   change anything itself. Fake tests prove phase/privacy guards, not whether Gecko persists zoom.

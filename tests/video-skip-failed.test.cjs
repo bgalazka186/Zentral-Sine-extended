@@ -49,7 +49,9 @@ function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, lengt
     // A playing fixture must look like a playing video, or `entryState()` (correctly) calls it unreachable: no clock, no
     // duration and a read budget spent is exactly VQ-5.1's stalled case. The object, not a getter: the module assigns
     // into `watchState`, and a getter would silently drop every write.
-    watchState: { time: state.kind === "failed:unreachable" ? 0 : 42, duration: state.kind === "failed:live-expired" ? Infinity : 120 },
+    watchState: { time: state.kind === "failed:unreachable" || state.kind === "paused-at-start" ? 0 : 42,
+      paused: state.kind === "paused-at-start", duration: state.kind === "failed:live-expired" ? Infinity : 120 },
+    watchMedia: state.kind === "failed:no-media" ? null : { id: 1 },
     watchBrowser: { id: "b" }, watchLease: { browser: { id: "b" } }, watchOpenedAt: 0, watchPollCount: 10,
     // The fixture sets the variables the REAL `entryState()` reads, so the rule is tested against the same function the
     // card uses (a stub could answer "failed" while the product never would).
@@ -89,6 +91,19 @@ function world({ state = { kind: "failed:no-media" }, pref = 0, index = 0, lengt
   const api = vm.runInNewContext(block + "\n({ queueSkipFailedSeconds, maybeSkipFailed, markEntrySkipped, entryState, clearSkippedEntries })", scope);
   return { api, scope, items };
 }
+
+test("late observed media cancels a pending no-media skip", () => {
+  const w = world({ pref: 2 });
+  w.api.maybeSkipFailed();
+  w.scope.advance(3000);
+  w.scope.watchMedia = { id: 1 };
+  w.scope.watchState.paused = false;
+  w.scope.watchState.time = 4;
+  assert.equal(w.api.entryState().kind, "ok", "recovered player is not failed");
+  assert.equal(w.api.maybeSkipFailed(), false, "recovered player is not skipped");
+  assert.equal(w.scope.played, undefined, "no next item opened after recovery");
+  assert.equal(w.scope.watchFailedSkipFor, null, "pending failed skip is cleared");
+});
 
 test("VQ-5.2: the switch is off by default and 0 means off, not 'immediately'", () => {
   const { api } = world({ pref: 0 });

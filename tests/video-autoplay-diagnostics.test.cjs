@@ -115,6 +115,34 @@ test("once decided, later reads never rewrite the answer for that entry", () => 
   assert.equal(w.queue.state().autoplay.result, "paused-at-start", "the entry's opening answer stands");
 });
 
+test("late media clears the current failure while preserving opening diagnostics", () => {
+  const w = world((n) => n <= 3 ? null : media({ currentTime: 5, paused: false }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  w.queue.poll(); w.queue.poll();
+  assert.equal(w.queue.state().entryState.kind, "failed:no-media", "three empty reads report no media");
+  w.queue.poll();
+  assert.equal(w.queue.state().autoplay.result, "no-media", "opening diagnostic stays historical");
+  assert.equal(w.queue.state().entryState.kind, "ok", "late playing media clears stale failed state");
+});
+
+test("late paused media offers play instead of a stale no-media error", () => {
+  const w = world((n) => n <= 3 ? null : media({ paused: true, currentTime: 0 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  w.queue.poll(); w.queue.poll(); w.queue.poll();
+  assert.equal(w.queue.state().autoplay.result, "no-media");
+  assert.equal(w.queue.state().entryState.kind, "paused-at-start", "late paused media can be started by user");
+});
+
+test("a player started by click clears only the current paused-at-start notice", () => {
+  let paused = true;
+  const w = world(() => media({ paused, currentTime: paused ? 0 : 4 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  assert.equal(w.queue.state().entryState.kind, "paused-at-start");
+  paused = false; w.queue.poll();
+  assert.equal(w.queue.state().autoplay.result, "paused-at-start", "opening diagnostic remains available");
+  assert.equal(w.queue.state().entryState.kind, "ok", "playing clears stale paused-at-start notice");
+});
+
 test("a poster queue (nothing opened) has no autoplay answer at all", () => {
   const w = world(() => media());
   w.queue.start(w.entries, { poster: true });

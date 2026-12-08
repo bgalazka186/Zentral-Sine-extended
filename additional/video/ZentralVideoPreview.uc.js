@@ -5990,8 +5990,14 @@
           // this card did before the classes existed.
           const providerKind = providerErrorKind(watchState.providerError);
           if (providerKind) return { kind: providerKind, reason: String(watchState.providerError) };
-          if (autoplay === 'no-media') return { kind: 'failed:no-media', reason: 'no-media' };
-          if (autoplay === 'paused-at-start') return { kind: 'paused-at-start', reason: null };
+          // Autoplay is a historical opening diagnosis, not the present player state. A slow
+          // provider can produce media after the three-read budget; a click can also start a
+          // player that was initially paused. Never turn either into a permanent notice or
+          // failed-skip merely because its first answer is retained for diagnostics.
+          if (autoplay === 'no-media' && !watchMedia) return { kind: 'failed:no-media', reason: 'no-media' };
+          if ((autoplay === 'paused-at-start' || (autoplay === 'no-media' && watchMedia)) &&
+              watchState.paused === true && !(Number(watchState.time) > 0))
+            return { kind: 'paused-at-start', reason: null };
           const duration = Number(watchState.duration);
           // An element that says it is playing while its clock never moves is the old `> 6 polls` case, and it is a
           // failure — but the count is a settling signal HERE, inside the one function that decides, not a message
