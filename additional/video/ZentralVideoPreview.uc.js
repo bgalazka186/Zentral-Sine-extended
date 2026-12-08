@@ -9801,6 +9801,12 @@
             }
             const changes = new Set(changedVideoPrefs);
             changedVideoPrefs.clear();
+            if (changes.has(QUEUE_REMEMBER_PREF)) {
+              // A disabled save may already have marked this list seen. Save the current queue once on re-enable,
+              // including a poster with no clock poll; disabling does not write or clear the existing preference.
+              queueRememberSeen = '';
+              if (queueRememberOn()) queueRememberTouch();
+            }
             heightPx = Math.max(0, Math.min(800, readInt(HEIGHT_PREF, 0)));
             radiusPx = Math.max(0, Math.min(24, readInt(RADIUS_PREF, 0)));
             widthPercent = Math.max(

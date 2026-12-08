@@ -508,6 +508,11 @@ VQ task below and before any restructure work.
   queue now saves it again, without an extra write on unchanged polls. `video-queue-remember-reopen` exercises the real
   close/remember functions with a fake preference store, including the unload-time render. On a disposable Zen profile,
   reopen the same queue after closing it and check it is remembered after restart; do not share URLs or titles.
+  Additional fake-only fix: turning remembering on now saves the current queue once even if it is a poster and no clock
+  poll occurs. The coalesced settings observer invalidates the previous write signature; turning the setting off does not
+  write or delete a stored queue, and unrelated settings do not cause a queue render. `video-queue-remember-preference-change`
+  drives the real observer and save functions with fake preferences. In a disposable Zen profile, turn remembering off,
+  create a poster queue, turn it on, restart and check whether it returns; do not share URLs or titles.
   **Still open, honestly:** the owner's "reopen on
   demand" means the card is still closed after a restart; the list is remembered and restored as a poster only when the
   video card is opened by the owner. A row that reopens the card by itself was considered and refused: nothing should open
