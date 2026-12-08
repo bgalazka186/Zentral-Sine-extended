@@ -15520,7 +15520,7 @@ __zentralShim.register = function (def) {
           const pending = queueRatePending = { lease, hit };
           const stillCurrent = () => {
             const current = queueMedia();
-            return queueRatePending === pending && watchLease === lease && current?.id === hit.id &&
+            return queueRatePending === pending && watchLease === lease && current?.id === hit.id && current?.global === hit.global &&
               current?.browser === hit.browser && current?.pageMediaKey === hit.pageMediaKey && current?.currentSrc === hit.currentSrc;
           };
           let request;
@@ -15554,7 +15554,7 @@ __zentralShim.register = function (def) {
           const pending = queueVolumePending = { lease, hit };
           const stillCurrent = () => {
             const current = queueMedia();
-            return queueVolumePending === pending && watchLease === lease && current?.id === hit.id &&
+            return queueVolumePending === pending && watchLease === lease && current?.id === hit.id && current?.global === hit.global &&
               current?.browser === hit.browser && current?.pageMediaKey === hit.pageMediaKey && current?.currentSrc === hit.currentSrc;
           };
           let request;
@@ -15623,7 +15623,7 @@ __zentralShim.register = function (def) {
           const current = () => {
             const now = queueMedia();
             return queueLoopState === state && state.lease === watchLease && state.entry === watchItems[watchIndex] &&
-              now?.id === hit.id && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
+              now?.id === hit.id && now?.global === hit.global && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
           };
           let request;
           try { request = actorQuery('Control', { id: hit.id, action: 'loopSeek', value: state.a, end: state.b,
@@ -15661,7 +15661,7 @@ __zentralShim.register = function (def) {
           const current = () => {
             const now = queueMedia();
             return !!lease && !!browser && watchLease === lease && watchBrowser === browser &&
-              now?.id === hit.id && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
+              now?.id === hit.id && now?.global === hit.global && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
           };
           if (command.action === 'seek' && Number.isFinite(command.value)) {
             watchState.time = command.value;
@@ -15700,7 +15700,7 @@ __zentralShim.register = function (def) {
           const browser = watchBrowser;
           if (!browser?.browsingContext) return null;
           const hit = watchMedia;
-          if (!hit || hit.browser !== browser) return null;
+          if (!hit || hit.browser !== browser || !hit.global || hit.global !== queueGlobal()) return null;
           return hit;
         }
         // The one top document of the queue browser; never a scan and never a URL disclosure.
@@ -15819,7 +15819,7 @@ __zentralShim.register = function (def) {
             // VQ-1.21: an answer is an answer, whatever it says about the video. Clearing the count here is also what
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
-            watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
             watchObservedAudio = {
               muted: typeof media.muted === 'boolean' ? media.muted : null,
               volume: Number.isFinite(media.volume) ? media.volume : null,

@@ -869,6 +869,9 @@ VQ task below and before any restructure work.
   change items, then check the new item's state and volume; do not share URLs or titles. Cross-process timing is unproven.
   A same-lease media change is also checked by the existing media id/browser/key/source identity contract used by rate
   and volume controls; a refreshed descriptor for the same media still accepts its reply. This remains fake-only.
+  The media descriptor now also belongs to its actor document: after navigation it cannot target the replacement until
+  a fresh poll, and transport, speed, volume and A–B seek replies from the former document cannot update current state.
+  Colliding media IDs and identical URL keys are covered by deferred fake replies; actual Gecko navigation remains unverified.
   **[actor-local ID collision: fake-only fix; WAITING FOR TEST RESULT]** Each actor starts media IDs at 1; comparing
   only those numbers across players could learn a new player's default over the session and skip its settings write.
   Polling now scopes the answered/applied marks and seed identity to the actor's WindowGlobal, weakly retaining marks for

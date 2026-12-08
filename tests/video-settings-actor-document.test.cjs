@@ -27,6 +27,7 @@ const drain = async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
 (async()=>{
   api.queueSettingsReset(); api.refreshQueueClock(); await drain();
   assert.equal(scope.queueSettings.volume,0.35,'first document seeds the session');
+  assert.equal(scope.watchMedia.global,firstGlobal,'poll attaches the actor document to the media descriptor');
   assert.equal(writes.length,0,'seeding media is not written back');
   // A transport reattach to the same actor must preserve its identity and learn a later owner change.
   api.detachTransport(); media={...media,volume:0.45}; api.refreshQueueClock(); await drain();

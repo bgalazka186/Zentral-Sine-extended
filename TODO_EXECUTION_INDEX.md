@@ -571,6 +571,9 @@ session in the card, applied once per player. **VQ-12.6** (wheel and volume icon
 A fake-tested follow-up rejects transport replies and refusals from a replaced lease/browser before they can alter the
 next item's clock, pause/mute or settings; Zen cross-process timing remains unverified. This is not an autoplay fix.
 The same guard also checks media identity within a lease, matching the existing speed/volume control contract (fake-only).
+A follow-up scopes the current descriptor to its actor document and rejects old-document transport, rate, volume and
+A–B seek replies even when a new document reports identical media IDs and keys; fake-only. This does not prove Gecko
+navigation, and does not decide whether existing A–B marks should survive a provider navigation.
 
 **VQ-1.20 — provider error class.** Done 2026-12-03. The row said "the actor already returns `providerError`"; it did
 not — the classifier was built from scratch (pure, over a fake document) and now gives `unavailable`/`private`/
