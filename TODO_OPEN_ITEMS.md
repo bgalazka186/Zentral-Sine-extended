@@ -958,6 +958,34 @@ surface switch resumes at 300; two videos keep two positions; a Twitch VOD resum
 stores nothing; the 0-in-the-window read is ignored while a real 0 after it clears the point; and six duration
 boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the end).
 
+- **VQ-1.35** [BUG, ME] Video UI uses duplicated-looking icons for different actions (owner report): inventory the
+  actual queue/card controls in normal, Big and fullscreen states, including tooltips and accessible names. Do not assume
+  which icons or remove an action from the report alone; distinguish intentional same-action affordances from different
+  functions sharing a glyph. Give distinct actions distinguishable icons and accurate, translated accessible names and
+  tooltips, preserving actions, keyboard access, enabled/disabled states and layout. Test the affected controls and a
+  neighboring same-action path; fake-only checks do not prove visual legibility. Owner Zen verification should identify
+  remaining collisions by control function, without video titles or URLs.
+
+- **VQ-1.36** [BUG, ME] Embedded video player's top bar is unreadable, even more so in fullscreen (owner report).
+  Investigate actual top bar, styles, zoom, clipping, contrast and layout in normal, Big and fullscreen; distinguish our
+  header from provider-drawn controls rather than assuming the cause. Improve readable text and controls at narrow and
+  fullscreen sizes without hiding needed status, losing title/accessibility semantics, intercepting the provider player,
+  or adding a second playback surface. Test layout/style logic and neighboring Big/fullscreen controls; fake tests do not
+  establish rendered readability. Owner Zen visual check is required, without sharing titles or screenshots containing
+  private content.
+
+- **VQ-1.37** [BUG, ME] Embedded video player in fullscreen should take the whole screen; current UI is too visible
+  (owner report). Hide fullscreen chrome/controls when not needed and reveal them on hover, while preserving playback and
+  one managed video player. Investigate actual fullscreen geometry and the existing fullscreen owner first; do not guess
+  that browser toolbar, provider UI or queue chrome is the cause or forcibly move a live browser. Provide discoverable
+  keyboard/focus and touch access, Escape/exit fullscreen, and keep controls visible while focused or interacted with.
+  Preserve normal/Big layout, audio-only, captions, pointer delivery over the remote browser, and owner-selected state.
+  Performance is an acceptance criterion: no continuous polling, animation or per-frame JavaScript; reuse existing
+  mechanisms where safe, measure idle and hover costs against the existing fullscreen baseline (VQ-3b.4), and clean up any
+  bounded listener/timer on exit, unload and close. Fake tests cover layout/state/cleanup and neighboring fullscreen,
+  keyboard, audio-only and player ownership; they are not Gecko or performance proof. Verify full-screen coverage,
+  reveal/hide, focus/touch and idle/hover cost in Zen with privacy-safe observations.
+
 ### Phase 2. One parser, one add model
 
 - **VQ-2.1** [ME] Pure function `canonicalMediaKey(url)` in Video and in Notes (two copies) plus a contract test that runs

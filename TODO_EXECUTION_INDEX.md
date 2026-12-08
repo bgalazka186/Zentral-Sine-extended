@@ -474,6 +474,24 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 
 ## Tier 1 — the bugs and the issues (do these first)
 
+### Next ten autonomous attempts (blocked work is skipped, not guessed)
+
+1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls.
+2. **VQ-1.36** — investigate and fix top-bar readability in normal, Big and fullscreen views.
+3. **VQ-1.37** — fullscreen coverage and low-cost auto-hide/reveal; preserve focus, input and the single player.
+4. **VQ-3.4 / VQ-3.5** — investigate audible start after the opt-in VQ-3.3 owner probe; skip implementation until evidence
+   supports a safe gesture-scoped design, and do not change site permissions without the explicit authorization in the row.
+5. **VQ-11.14** — investigate reliable already-available playlist duration metadata; never invent unknown durations.
+6. **VQ-1.19** — investigate provider health and recovery using owner Twitch evidence; offline/refusal cause remains unproven.
+7. **VQ-10.5** — investigate safe console/rejection coverage; keep unsupported process/source claims halted.
+8. **VQ-10.6** — investigate queue-timer attribution and accounting without treating whole-window timers as queue leaks.
+9. **VQ-9.3** — investigate a safe isolated native-playlist probe without weakening the managed-player gate.
+10. **VQ-12.12** — investigate opt-in chat surfaces and provider identity/ownership constraints without adding a second player.
+
+If any attempt needs owner data, restricted Notes access or an unverified Gecko behavior, keep it halted and proceed to
+another independent row in the established order. Each implementation is test-first, one item per commit, with fake and
+live results distinguished; the list is an attempt order, not a promise that blocked features can be completed unattended.
+
 **VQ-1.23 — a failed auto-advance leaves the queue stuck.** Closest neighbour to the work just finished (OW-156/157 touched
 the same clock path). *Split:* `a)` reproduce in a test: `ended` → `playWatch(next)` returns false → what state is the queue
 left in (playing? poster? notice?); `b)` one notice and one state, never a spinner; `c)` the retry must not double-advance.
@@ -802,7 +820,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 95 of 141 done, 46 open — 49 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 95 of 144 done, 49 open — 52 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
