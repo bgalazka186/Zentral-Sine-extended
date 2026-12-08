@@ -27,6 +27,7 @@ unfinished migration, not a license to repeat broad audits or feature work. Sort
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
+- [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
@@ -68,16 +69,16 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-3.5** · HOLD · Autoplay permission option
 - [ ] **VQ-4.10** · WAIT · Missing seek strips
 - [ ] **VQ-5.3** · BLOCKED · Live-stream waiting limit
-- [ ] **VQ-7.1** · BLOCKED · Queue links from Notes
-- [ ] **VQ-7.2** · BLOCKED · Notes play-embeds count
-- [ ] **VQ-7.3** · BLOCKED · Use Notes link labels
-- [ ] **VQ-7.4** · BLOCKED · Notes playlist round-trip
-- [ ] **VQ-8.1** · WAIT · Video zoom persistence
-- [ ] **VQ-8.3** · BLOCKED · Safe live Video checks
-- [ ] **VQ-8.4** · BLOCKED · Complete queue documentation
-- [ ] **VQ-9.1** · BLOCKED · Native YouTube playlist input
-- [ ] **VQ-9.2** · BLOCKED · Native playlist queue behavior
-- [ ] **VQ-9.3** · BLOCKED · Native playlist capability check
+- [ ] **VQ-7.1** · BLOCKED · Queue links from Notes · [details](work/video-notes.md#vq-7.1)
+- [ ] **VQ-7.2** · BLOCKED · Notes play-embeds count · [details](work/video-notes.md#vq-7.2)
+- [ ] **VQ-7.3** · BLOCKED · Use Notes link labels · [details](work/video-notes.md#vq-7.3)
+- [ ] **VQ-7.4** · BLOCKED · Notes playlist round-trip · [details](work/video-notes.md#vq-7.4)
+- [ ] **VQ-8.1** · WAIT · Video zoom persistence · [details](work/video-notes.md#vq-8.1)
+- [ ] **VQ-8.3** · BLOCKED · Safe live Video checks · [details](work/video-notes.md#vq-8.3)
+- [ ] **VQ-8.4** · BLOCKED · Complete queue documentation · [details](work/video-notes.md#vq-8.4)
+- [ ] **VQ-9.1** · BLOCKED · Native YouTube playlist input · [details](work/video-notes.md#vq-9.1)
+- [ ] **VQ-9.2** · BLOCKED · Native playlist queue behavior · [details](work/video-notes.md#vq-9.2)
+- [ ] **VQ-9.3** · BLOCKED · Native playlist capability check · [details](work/video-notes.md#vq-9.3)
 - [ ] **VQ-10.5** · BLOCKED · Stress report console coverage · [details](work/video-stress.md#vq-10.5)
 - [ ] **VQ-10.6** · BLOCKED · Stress report ownership sensors · [details](work/video-stress.md#vq-10.6)
 - [ ] **VQ-10.7** · BLOCKED · Queue idle matrix · [details](work/video-stress.md#vq-10.7)
@@ -116,6 +117,12 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Gate: Migration is incomplete; this row is administrative, not feature work.
 - Where: docs/archive/todo-2026-12-08/MINING.md and frozen lists
 - Owner check: Review the resulting inventory against the source lists; do not assert an exhaustive count before completion.
+
+### OWNER-GENERAL-PROBE · General read-only owner check
+- Change: Use a second single paste for bounded window/tab and feature-state counts, widget presence, current media owner and Game Mode snapshot counts. It never controls the browser or reads page titles, URLs or note text.
+- Gate: Snapshot is not proof of visual placement, actual performance, independent installs, or successful restore. Fake coverage validates output shape and privacy only; run before Restore to capture its counts.
+- Where: tests/console/owner-general-check.js; tests/owner-general-probe.test.cjs
+- Owner check: Paste in the normal Zen Browser Console and share the copied line. When relevant, paste again immediately before Restore; describe separately what you saw.
 
 ### OWNER-VIDEO-PROBE · Combined fullscreen Video check
 - Change: Use one privacy-bounded paste to collect fullscreen boxes, two pointer phases, sampled queue clock/audio state and media-controller capability while an existing queue video plays. It does not start, stop, navigate or close media.
@@ -330,66 +337,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 ### VQ-5.3 · Live-stream waiting limit
 - Change: Provide a live-item limit without repurposing saved values or stopping actively playing streams unexpectedly.
 - Gate: Needs VQ-1.19 provider evidence and a safe preference/migration decision.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-7.1 · Queue links from Notes
-- Change: Offer Add to queue, Play next and queue all eligible links in a block from the Notes link menu.
-- Gate: Notes menu/selection contract is restricted; do not invent an event.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-7.2 · Notes play-embeds count
-- Change: Show playable count and a disabled reason in the Notes play-embeds menu.
-- Gate: Needs the restricted Notes menu and eligibility contract.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-7.3 · Use Notes link labels
-- Change: Prefer a parsed link label to a generic video title for noteWatchEntries.
-- Gate: Notes embed-label parsing contract is restricted.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-7.4 · Notes playlist round-trip
-- Change: Round-trip titles with brackets, slashes, pipes, emoji, newlines and long titles through the real playlist writer and reader.
-- Gate: Writer and reader are in the restricted Notes monolith.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-8.1 · Video zoom persistence
-- Change: Check whether queue embed zoom leaks to ordinary same-origin tabs and correct only if confirmed.
-- Gate: Use tests/console/video-zoom-persistence-probe.js in a disposable queue and same-origin/container tabs; queue close may clear remembered data.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-8.3 · Safe live Video checks
-- Change: Extend the live Video check for autoplay, handoff and queue operations without destructive preference changes.
-- Gate: Existing start can clear remembered data; use disposable Zen profiles only until isolation/restoration is proven.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-8.4 · Complete queue documentation
-- Change: Document completed queue behavior, retaining the one-slot and one-clock guarantees.
-- Gate: Wait for the relevant bug rows and live evidence; do not document unverified behavior as complete.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-9.1 · Native YouTube playlist input
-- Change: If safe, support opt-in native playlist IDs with a tightly gated allow-list; reject mixes and keep default off.
-- Gate: Requires VQ-9.3 safe isolated surface and reviewed provider interface.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-9.2 · Native playlist queue behavior
-- Change: Represent a native playlist as one row and avoid advancing on each internal video end.
-- Gate: Depends on VQ-9.3 and VQ-9.1; no unsupported URL-gate bypass.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-9.3 · Native playlist capability check
-- Change: Find a safe way to check playlist position and length without bypassing player URL restrictions.
-- Gate: Current actor exposes no list position and current player rejects videoseries/list; this does not prove impossibility.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
