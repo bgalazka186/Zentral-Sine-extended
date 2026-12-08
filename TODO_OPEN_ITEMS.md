@@ -1158,6 +1158,15 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   not proof of the owner's Zen API or behavior; starting delayed media or granting activation is not a read-only action.
   Updated passive probe reports only whether those two methods exist, without calling either. Verify Zen and evaluate
   user-gesture scope, other delayed media, explicit mute, queue advance, policy and teardown before a playback change.
+  [owner Zen result] With a YouTube video playing audibly in Big mode, the passive probe reports
+  `gesture-method=no delayed-method=yes` (also `default=1 permission=0 autoplay=paused-at-start paused=no clock=positive
+  muted=no volume=positive`). This confirms availability in that observed context, not what invoking the delayed-media
+  method would start or whether it would make a fresh entry audible. The old activation method is absent in this run, so
+  the existing optional call cannot carry activation there. The replacement is not interchangeable with a no-op: Gecko's
+  implementation starts delayed media, and calling it before a toggle can race playback and turn a play into pause.
+  Investigate a user-gesture-only, identity-guarded play path with explicit mute preservation, no global permission writes,
+  no unsolicited resume, and no extra player. Keep queued next/advance behavior and intentional pause/mute tests adjacent;
+  verify in Zen before claiming the audio issue fixed. The owner cautions to make playback changes carefully.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;
@@ -2030,8 +2039,21 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   Reordering keeps entry durations; no network or new timer. Provider ad and divergence detection have existing
   limitations, so live accuracy is not established. Owner: in Zen play two known VODs, open Playlist and paste/report
   the header before and after each is learned, after seeking and reordering; do not include titles or URLs.
+  [owner observation] In Zen the header showed `19 m` total, `9 m` remaining and `częściowo (? 5)`; the numbers appeared
+  to describe just the first/current video, rather than the full playlist as expected. This is consistent with the present
+  implementation summing known durations only while other entries are unknown; it is not a full-playlist estimate. The
+  result does not establish what happens after later durations are learned. Track the requested improvement in VQ-11.14.
 - **VQ-11.13** [ME] Duplicate cleanup across lists: one icon removes items that also exist in Watch later, are already
   watched, or are failed. Shows a count and a 5 s undo (VQ-6.1).
+
+- **VQ-11.14** [ME] Full playlist duration expectation (owner report): investigate whether trustworthy durations already
+  available from queue source items, existing discovery, or explicit user-provided metadata can be retained without waking
+  sleeping tabs, opening extra players, injecting provider scripts, or adding chrome network requests. `watchEntry` currently
+  constructs entries without copying duration; never trust arbitrary or stale duration without identity/live/ad validation.
+  Explore safe sources and explain limitations before implementing; unknown lengths cannot honestly be calculated from a URL
+  alone. Keep the partial count for unknowns and avoid presenting the known-only subtotal as the full playlist. Test mixed,
+  all-unknown, stale, ad/live, reordered and duplicate entries and the existing clock-learnt-duration neighbor; any new metadata
+  path needs fake tests plus a privacy-safe live Zen check. Respect the restricted Notes monolith and one-managed-player rule.
 
 ### Phase 12. Integrations and light nice-to-have (independent; the owner deletes what he does not want)
 

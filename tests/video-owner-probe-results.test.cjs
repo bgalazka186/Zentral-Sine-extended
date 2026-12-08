@@ -8,6 +8,10 @@ assert.match(a,/provider click[\s\S]*audio plays[\s\S]*our play button[\s\S]*no 
 assert.match(a,/not prove[\s\S]*cause/i,'permission result does not prove cause');
 assert.match(a,/older installed mod[\s\S]*muted=unknown volume=unknown/i,'old mod probe limitation recorded');
 assert.match(a,/muted=no volume=positive[\s\S]*muted=yes volume=positive[\s\S]*muted=no volume=positive/i,'updated mod audio observations retained in order');
+assert.match(a,/gesture-method=no delayed-method=yes/i,'Zen activation method observation retained');
+const d=row('VQ-11.12');
+assert.match(d,/19 m[\s\S]*9 m[\s\S]*\? 5/,'owner playlist header observation retained');
+assert.match(d,/known durations[\s\S]*unknown/i,'partial total limitation is explicit');
 assert.match(t,/clock=advancing playing=yes paused=no autoplay=no-media entry=failed:no-media/,'contradictory Twitch output saved');
 assert.match(t,/not.*refus/i,'do not infer provider refusal from playback');
 assert.match(s,/picture visible \(owner observation; attachment integration not tested\)/,'owner snapshot result saved');

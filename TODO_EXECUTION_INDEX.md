@@ -761,6 +761,9 @@ instead of the owner describing a symptom.
 (a pref, default off, one call into the media controller) and exporting the queue as `.m3u8`. Both want **VQ-11.5**'s list
 shape first, because neither can export or reconcile a list that has no named form.
 
+**VQ-11.14 — full playlist duration:** owner reports the partial subtotal looks like only the first video. Investigate
+validated, already available source metadata without new network, waking tabs or extra players; unknown items stay partial.
+
 **VQ-12.12 — optional Twitch/YouTube live chat:** investigate separate popout versus another browser attached to the
 queue, with the separate user-opened window as a lower-risk candidate, not an approved implementation. Validate provider
 identity, login/container/privacy, costs, ownership and live Zen behavior; VQ-1.19 evidence and AUD-01 move constraints
@@ -784,7 +787,7 @@ on it.
 | --- | --- |
 | **[WAITING FOR TEST RESULT] big-embed-visibility** | does the sidebar-hide fix hold, and does the reparent interrupt playback |
 | **VQ-1.19 Twitch parent** | owner probe reports advancing clock with stale no-media/failed label; investigate recovery, do not infer refusal. Offline behavior and parent cause remain unverified |
-| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received, updated mod: before click muted=no, our silent play muted=yes, provider click with audio muted=no. Cause still unproven; updated probe passively checks activation-method availability. No permission or activation mutation |
+| **VQ-3.4 / VQ-3.5 blocked autoplay** | owner report received: our silent play muted=yes, provider click muted=no. Big-mode probe says gesture-method=no delayed-method=yes; availability is not proof that invoking it fixes playback. Investigate scoped user-gesture play without permission mutation |
 | **[WAITING FOR TEST RESULT] VQ-8.1 zoom persistence** | paste `tests/console/video-zoom-persistence-probe.js` and follow its three phases with a disposable queue; share only copied values, no URLs or titles |
 | **VQ-9.3 list index** | halted: no safe supported playlist test surface or paste yet; see halted section |
 | **[WAITING FOR TEST RESULT] VQ-10.15 zoom check** | a step inside the stress snippet, so it waits for Tier 2's snippet |
@@ -796,7 +799,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 95 of 140 done, 45 open — 48 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 95 of 141 done, 46 open — 49 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own
