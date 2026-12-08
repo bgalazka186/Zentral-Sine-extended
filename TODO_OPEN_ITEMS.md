@@ -865,6 +865,8 @@ VQ task below and before any restructure work.
   current success/refusal and stale failure; autoplay, single-player and volume/rate settings tests are neighbors.
   This is not an audible-autoplay fix. Owner Zen check: on a disposable queue issue a transport command and promptly
   change items, then check the new item's state and volume; do not share URLs or titles. Cross-process timing is unproven.
+  A same-lease media change is also checked by the existing media id/browser/key/source identity contract used by rate
+  and volume controls; a refreshed descriptor for the same media still accepts its reply. This remains fake-only.
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".

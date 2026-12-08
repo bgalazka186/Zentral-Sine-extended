@@ -558,6 +558,7 @@ VQ-1.31 are still requested in its row.
 session in the card, applied once per player. **VQ-12.6** (wheel and volume icon) is the UI on top and is still open.
 A fake-tested follow-up rejects transport replies and refusals from a replaced lease/browser before they can alter the
 next item's clock, pause/mute or settings; Zen cross-process timing remains unverified. This is not an autoplay fix.
+The same guard also checks media identity within a lease, matching the existing speed/volume control contract (fake-only).
 
 **VQ-1.20 — provider error class.** Done 2026-12-03. The row said "the actor already returns `providerError`"; it did
 not — the classifier was built from scratch (pure, over a fake document) and now gives `unavailable`/`private`/

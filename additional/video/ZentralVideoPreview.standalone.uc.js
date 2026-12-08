@@ -15634,7 +15634,11 @@ __zentralShim.register = function (def) {
           // A reply belongs to the player that received the command, not whichever
           // entry happens to be current when the remote promise settles.
           const lease = watchLease, browser = watchBrowser;
-          const current = () => !!lease && !!browser && watchLease === lease && watchBrowser === browser;
+          const current = () => {
+            const now = queueMedia();
+            return !!lease && !!browser && watchLease === lease && watchBrowser === browser &&
+              now?.id === hit.id && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
+          };
           if (command.action === 'seek' && Number.isFinite(command.value)) {
             watchState.time = command.value;
           } else if (command.action === 'toggle') {
