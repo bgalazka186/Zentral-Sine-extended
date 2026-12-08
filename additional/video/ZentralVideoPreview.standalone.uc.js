@@ -17406,8 +17406,15 @@ __zentralShim.register = function (def) {
             // OW-157: a restored queue opens where the owner left it, not on the first entry. Clamped to the list that
             // actually survived the allow-list above, so a start can never be pointed off the end by its own caller.
             const wantedStart = Math.floor(Number(arguments[1]?.startIndex));
-            const startAt = Number.isFinite(wantedStart) && wantedStart > 0
+            let startAt = Number.isFinite(wantedStart) && wantedStart > 0
               ? Math.min(wantedStart, watchItems.length - 1) : 0;
+            // On restore, startIndex addresses the saved rows, before allow-list filtering and deduplication.
+            // If that row has a surviving canonical entry, keep the same video; otherwise keep the clamped fallback.
+            if (opts.restored === true && Number.isInteger(wantedStart) && wantedStart >= 0 && wantedStart < items.length) {
+              const key = canonicalMediaKey(items[wantedStart]?.url);
+              const mapped = key ? watchItems.findIndex(entry => canonicalMediaKey(entry.url) === key) : -1;
+              if (mapped >= 0) startAt = mapped;
+            }
             const ok = playWatch(startAt, startWantsPlayback(arguments[1]) ? undefined : false);
             // VQ-2.4: one sentence, once, and only when a playlist link was actually part of what was queued. A batch
             // from a site group is not a playlist link, so only the first entry's own address is asked.

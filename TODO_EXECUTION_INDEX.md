@@ -15,6 +15,69 @@ finished.
 
 ---
 
+## Reconciled work queue — current order (2026-12-02)
+
+**Use this section ahead of the historical tier narratives below.** Those narratives retain original dependency
+reasoning and completed work; an old bare heading is not an instruction to repeat it. Before taking any item, read
+its full row and recent commits. Do not relabel a fake result as live verification. If new evidence reveals a distinct
+regression, record it and its failing test rather than re-running a broad audit merely because its parent row is open.
+
+### Ready or in progress, ordered
+
+1. **§14.7 — feature-cost first baseline:** the requested mark/drop-first-warm-up remains in the detailed TODO and
+   the current probe does not label a warm-up. Read the full probe/report and existing tests first, establish whether
+   excluding or explicitly flagging the first row preserves comparisons, then test first. This is a measurement/tool
+   task, not proof of a live performance cause.
+2. **§7 deferred boot coverage — inventory and first untested feature:** `widgets-boot-no-create-failures` exists;
+   identify feature-level boot contracts already covered, choose one independently bootable untested feature, and
+   write one fake-scoped test. Do not count the sentence "one per feature" as a known number of missing tests or read
+   the restricted Notes monolith. Subsequent features are individually scheduled only after the inventory.
+
+**Count:** 2 independent ready tasks above; these are work units, not a promise that an entire
+VQ feature is ready. §14.7 and §7 are non-VQ rows. Do not add broad repeat audits to pad this list.
+
+### Open VQ reconciliation (exclusive primary category)
+
+The 144 VQ rows are counted using the same row-block marker rule as `tests/todo-execution-index.test.cjs`: 95 have a
+`[done]` marker, 49 do not. One of the 49, VQ-12.2, was cancelled; **48 uncancelled rows remain open**. A done marker
+means the row records delivered work, not that every related live check is complete. Partially delivered rows remain
+open if they lack the marker. Categories below are a prioritization aid, not claims that each row has only one blocker;
+the full row and halted notes retain all blockers and prerequisites. Counts do not include non-VQ tasks or probes.
+
+<!-- VQ-RECONCILIATION-BEGIN -->
+- **Owner / Zen observation (10):** `VQ-1.19`, `VQ-1.35`, `VQ-1.36`, `VQ-1.37`, `VQ-3.4`, `VQ-3.5`, `VQ-8.1`, `VQ-11.3`, `VQ-11.8`, `VQ-12.12`.
+- **Decision or explicit hold (3):** `VQ-4.10`, `VQ-5.3`, `VQ-11.9`.
+- **Restricted Notes contract (8):** `VQ-7.1`, `VQ-7.2`, `VQ-7.3`, `VQ-7.4`, `VQ-11.2`, `VQ-11.5`, `VQ-11.7`, `VQ-12.4`.
+- **Unverified safety or attribution (6):** `VQ-9.3`, `VQ-10.5`, `VQ-10.6`, `VQ-11.14`, `VQ-12.7`, `VQ-12.9`.
+- **Prerequisites / dependent work (21):** `VQ-8.3`, `VQ-8.4`, `VQ-9.1`, `VQ-9.2`, `VQ-10.7`, `VQ-10.9`, `VQ-10.10`, `VQ-10.11`, `VQ-10.12`, `VQ-10.13`, `VQ-10.14`, `VQ-10.15`, `VQ-10.20`, `VQ-10.21`, `VQ-11.10`, `VQ-11.11`, `VQ-11.13`, `VQ-12.1`, `VQ-12.3`, `VQ-12.8`, `VQ-12.11`.
+<!-- VQ-RECONCILIATION-END -->
+
+- **Owner / Zen observation:** delivered subsets wait for real input or observations; VQ-3.5 also requires explicit
+  authorization before any permission change. VQ-11.3 additionally needs an allowed Notes attachment contract.
+- **Decision or explicit hold:** VQ-4.10 needs a strip-layout choice; VQ-5.3 also needs provider evidence and a safe
+  preference decision; VQ-11.9 is explicitly held by the owner.
+- **Restricted Notes contract:** do not read the restricted monolith or invent its interfaces. VQ-11.5 unlocks several
+  dependent rows, but is not an instruction to start them without the contract.
+- **Unverified safety or attribution:** do not substitute a generic re-audit for a missing provenance, identity, event,
+  ownership or isolated-provider contract. See the halted section for the concrete evidence required for each row.
+- **Prerequisites / dependent work:** VQ-8.3, VQ-10.7 and VQ-10.9–10.15, VQ-10.20–10.21 need safe isolated queue
+  scenarios or their earlier sensors/observations; VQ-8.4 follows the bug rows. VQ-9.1/9.2 follow 9.3; VQ-12.1/12.3
+  follow the native-playlist ordering in this index (12.3 also needs a Notes contract). VQ-11.10/11.11/11.13 and
+  VQ-12.8 follow 11.5; VQ-12.11 needs provider/timer/failure contracts. A dependency is not evidence the later feature
+  is already designed or safe.
+
+### Non-VQ scope and stop gates
+
+AUD rows and §16 fixes have shipped or been rejected in scoped subsets; live move, timer, observer, drag and fullscreen
+cost claims remain evidence-gated as listed below. §14.1–14.6/14.8 have partial fixes or need fresh measurements; §14.7
+is the independent ready unit above. §15's 30-task separation plan retains its explicit prerequisites and owner go/stop
+gates; its T0.1 is not moved ahead of those gates. §7's wider boot-coverage sentence is one inventory task until actual
+feature gaps are established. Proposals, parked decisions, owner checks, cancelled items and unrestricted historical
+narratives are not counted as ready tasks. No repository-wide numeric total is asserted for those differently structured
+sections; do not add the 48 VQ rows to the two work units above as though they use the same unit of counting.
+
+---
+
 ## The rules this order follows
 
 1. **Bugs before features.** A broken thing in the owner's hands outranks a new thing he has not asked for twice.
@@ -33,7 +96,7 @@ Implemented for sidebar and Big by the shared queue card; primary transport rema
 ⋯ on an explicit scrollable second row, including the clipboard-add action. Layout and ownership checks are fake-only. **Waiting for Zen:** verify both
 views, narrow-width scrolling, keyboard focus, aria state and uninterrupted playback before claiming real layout success.
 The embed-geometry diagnostic distinguishes the intentional More row from accidental wrapping (fake-only). Primary grid tracks are proportioned to keep both groups shrinkable; narrow Gecko layout remains unverified.
-Continue with the ten owner-prioritized attempts in their existing order below; blocked items remain halted.
+The reconciled queue above supersedes the historical ten-attempt list below; blocked items remain halted.
 
 ## Halted: owner data or restricted scope required
 
@@ -515,7 +578,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
   queue/save cap 200, per-window session resume map cap 256, separate Notes helper output cap 200; browser/provider
   history, actual disk/RAM and restricted Notes storage integration are not measured. See OW-157 for caveats.
 
-### Owner-requested currently startable work (2026-12-02; sequential loop)
+### Historical owner-requested attempts (completed subsets and remaining gates)
 
 1. Icon audit — clear-watched ✗ versus close ✕ now uses ✓−, fake-tested; Zen legibility still pending.
 2. Queue-owned header CSS audit: no additional static defect established; rendered queue/provider observations remain needed.
@@ -526,15 +589,15 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 7. Isolation contract designed; legacy poster/unknown-state/race guards fake-tested, but remembered-pref and cross-window isolation remain halted. Independent saved-index defect fixed fake-only under OW-157.
    Follow-up: the remember write gate also resets after queue close, so an identical reopened queue is saved again (fake-only; Zen restart pending).
    Re-enabling remembering now saves an unchanged poster queue through the settings observer (fake-only; Zen restart pending).
-   Fake-only saved-reader fix maps a valid current row past non-HTTP rows; restored watched/skipped marks survive the entry builder (fake-only). Later allow-list index mapping and Zen restart still need verification.
+   Fake-only saved-reader and post-filter fixes preserve current video through invalid/duplicate saved rows; restored watched/skipped marks survive the entry builder. Zen restart still needs verification.
 8. Queue timer inventory: fake-tested close clears remove/shuffle offers alongside poll, sleep and advance; live queue-only attribution remains halted.
 9. Snapshot feasibility: one owner-observed visible preview, fake-tested stale-document guard; full PNG/Notes integration and broader Gecko coverage remain open.
 10. Chat identity/privacy/lifetime design documented and parser evidence fake-tested; provider identity, owner surface choice and Zen container behavior remain halted; no second player.
 
-An item may be partially executable even when its complete feature remains halted; record evidence and skip any
-unverified or owner-gated remainder. Continue to other ready rows after this list, one item per commit.
+Historical note: an item may be partially executable even when its complete feature remains halted. Do not treat this
+list as a current work queue; use the reconciled order above and require a specific unaddressed acceptance condition.
 
-### Next ten autonomous attempts (blocked work is skipped, not guessed)
+### Historical ten autonomous attempts (do not repeat without new evidence)
 
 1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls. Fake subset: speed vs seek, Big return vs fullscreen and cancel-next vs close and clear-watched vs close glyphs clarified; Zen collision/legibility check pending.
 2. **VQ-1.36** — investigate and fix top-bar readability in normal, Big and fullscreen views. Queue-owned header readability subset implemented; provider appearance and real Zen layout remain unverified.
@@ -904,7 +967,7 @@ on it.
 
 ## The counts this plan is built on
 
-- **VQ: 95 of 144 done, 49 open — 52 real.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
+- **VQ: 95 of 144 done, 49 open — 48 uncancelled.** VQ-12.2 is cancelled by the owner but has no `[done]` marker, so every count
   that greps the markers includes it; it is not work.
 - **HOW TO COUNT (learned the hard way today, twice).** `grep -c '^- \*\*VQ-'` gives the total, but
   `grep '\[done'` gives **26** where the truth is **54**: most rows carry `[done yyyy-mm-dd]` at the start of their own

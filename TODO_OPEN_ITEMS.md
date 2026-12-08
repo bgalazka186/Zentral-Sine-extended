@@ -325,6 +325,9 @@ ids**; that file is an index over them, not a replacement. Its counts are checke
 
 ## Next up: VQ, video queue: embedded video and playlist hardening (owner request 2026-12-05)
 
+**Current status note:** the following status sentence is historical. Many rows now have completion markers or partial
+results; consult the reconciled execution index and each row rather than treating the whole section as unimplemented.
+
 **Status: nothing in this section is implemented.** It is a plan, written by the owner, kept verbatim in order and with
 his ids. Each task is one commit; each logic-bearing function gets a red unit test first. Nothing here replaces an
 existing item: where this tree already covers a task, the task says "see also".
@@ -515,9 +518,11 @@ VQ task below and before any restructure work.
   create a poster queue, turn it on, restart and check whether it returns; do not share URLs or titles.
   Filtered-index follow-up, fake-only: when a damaged saved queue has a non-HTTP row before a valid current row, the
   reader now maps the current row to its surviving index instead of selecting the next video. Existing fallback when the
-  current row itself is invalid is unchanged. Later allow-list/deduplication filtering in `start()` is a separate step;
-  its index identity still requires investigation. In a disposable profile, check the restored current item without
-  sharing addresses/titles; the reader test does not prove real restart behavior.
+  current row itself is invalid is unchanged. A fake-only follow-up maps the saved current video's canonical identity
+  after `start()` applies its allow-list and deduplication, retaining the clamped fallback if no matching video survives;
+  ordinary new-queue index semantics are unchanged. `video-queue-remember-postfilter-index` exercises the real reader,
+  entry builder and planner with fake prefs/DOM, including unsupported HTTPS and duplicate rows. In a disposable profile,
+  check the restored current item without sharing addresses/titles; fake tests do not prove real restart behavior.
   **Watched/skipped restoration follow-up; fake-only:** the reader kept these marks but the queue entry builder dropped
   them. Restored queues now apply only true marks from the first matching canonical entry after filtering/deduplication;
   ordinary new queues still start without incoming marks. `video-queue-remember-marks-restore` drives the real reader,
