@@ -30,3 +30,8 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   limitation from being mistaken for a complete migration.
 - The structural validator checks list/detail links, unique IDs, state/flag agreement, required fields and file limits;
   it does not assess semantics, completeness, safety, ordering correctness or real Zen behavior.
+- A further targeted pass over historical `OWNER GATE`, `LEFT` and `still open` hits found live Boost tile/Game Mode/Restore
+  checks and the native-cloning retry-placement decision; these now have queue rows. The Notes file actions were already
+  implemented, so their old HOLD label was corrected to a real-disk verification gate; additional file ideas remain held.
+  Old reports may be superseded by later fixes, and this keyword pass does not prove every non-VQ item was found. MIG-1
+  therefore remains READY rather than asserting an exhaustive inventory.

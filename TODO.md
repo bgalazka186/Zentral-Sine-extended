@@ -41,7 +41,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **SEP-P3** · HOLD · Off-chrome technical-tab program
 - [ ] **VIDEO-AB** · BLOCKED · Keep A–B marks across a replaced player document
 - [ ] **VIDEO-RESTORE** · WAIT · Clarify what disappeared after restart
-- [ ] **NOTES-FILES** · HOLD · Notes file integration ideas
+- [ ] **NOTES-FILES** · WAIT · Check existing Notes file actions
+- [ ] **NOTES-FILE-IDEAS** · HOLD · Additional Notes file options
 - [ ] **NOTES-IDEAS** · HOLD · Other parked Notes and Agenda proposals
 - [ ] **LANG-2** · HOLD · Additional language
 - [ ] **HW-Q2-Q4** · WAIT · Display and monitor context for performance
@@ -61,6 +62,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **AUD-08** · WAIT · Idle Video scheduler
 - [ ] **AUD-11** · WAIT · Player liveness detection
 - [ ] **AUD-12** · BLOCKED · Notes browser-reparent inventory
+- [ ] **BOOST-LIVE** · WAIT · Boost widget, Game Mode and Restore owner checks
+- [ ] **CLONING-DIAG** · WAIT · Native-cloning diagnostics and retry placement
 - [ ] **OWNER-CHECKS** · WAIT · Check shipped UI and lifecycle changes in Zen
 - [ ] **VQ-1.19** · WAIT · Twitch provider health
 - [ ] **VQ-1.35** · WAIT · Distinguish similar Video icons
@@ -202,11 +205,17 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Where: additional/video/
 - Owner check: Restart with a disposable queue and report exactly which visible state disappeared, without titles or URLs.
 
-### NOTES-FILES · Notes file integration ideas
-- Change: Show in folder, open in Obsidian, delete to OS Trash, choose filename form and offer real tabs as separate shippable changes if approved.
-- Gate: These ideas require product decisions and an allowed Notes contract; do not delete files or invent OS integration.
+### NOTES-FILES · Check existing Notes file actions
+- Change: Verify the existing Show in folder, Open in Obsidian, Windows system-Trash action and filename changes on real disk; do not infer live success from fake filesystems.
+- Gate: The Windows Trash fix is not live-verified; macOS/Linux system Trash support is absent. Avoid touching real notes; test only a disposable note and its known location.
+- Where: additional/notes/; tools/console/trash-probe.js
+- Owner check: With a disposable note, verify each action and Windows Recycle Bin recovery. Do not share paths or note contents.
+
+### NOTES-FILE-IDEAS · Additional Notes file options
+- Change: Retain requested filename form choices and real-tab options as separate shippable work if not already covered.
+- Gate: Verify current behavior first; integration work needs an allowed Notes contract and any required owner choice.
 - Where: additional/notes/
-- Owner check: For an approved action, use a disposable note and verify the file and undo behavior.
+- Owner check: For an approved option, use a disposable note and verify the file and undo behavior.
 
 ### NOTES-IDEAS · Other parked Notes and Agenda proposals
 - Change: Retain the unapproved offline natural-language tasks, nested subtasks, overdue rollover, Agenda drag/reschedule and offline voice memo ideas.
@@ -291,6 +300,18 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Gate: Restricted Notes monolith remains excluded; obtain allowed scope before claiming complete coverage.
 - Where: additional/notes/; shared browser move helper
 - Owner check: With an active embedded browser, change surfaces and check that playback survives.
+
+### BOOST-LIVE · Boost widget, Game Mode and Restore owner checks
+- Change: Verify Boost tile placement, Settings/migration, actions and standalone installs; check Game Mode with audible media, Restore tab-versus-panel ownership, selection and rapid cancellation.
+- Gate: Existing fake tests are not live acceptance. Do not put a real user's tabs at risk; use a disposable profile for sleep/Restore actions. The general paste reports snapshot counts only.
+- Where: additional/boost/; docs/PLAN_CODING_AGENT_FOLLOWUP_RESTORE.md; tests/console/owner-general-check.js
+- Owner check: In a disposable profile, test a tab-only app and a panel app; before Restore use the general paste, then verify the tab remains a tab, panel returns, original selection returns and no parking tab remains.
+
+### CLONING-DIAG · Native-cloning diagnostics and retry placement
+- Change: Retain the two requested diagnostic fields and Retry native cloning menu action as separate UI work.
+- Gate: The original placement decision is unresolved; do not invent a menu location or retry behavior.
+- Where: Video transport/diagnostic UI
+- Owner check: After choosing the location, verify diagnostics and retry on a disposable test player.
 
 ### OWNER-CHECKS · Check shipped UI and lifecycle changes in Zen
 - Change: Validate the delivered sidebar/Big More row, Video icon labels and top-bar readability, RSS and tab-unload lifecycle and other already-coded subsets; log distinct failures as new tasks.
