@@ -2804,8 +2804,10 @@ For the remaining machine-specific work, use the same first paste with two norma
   **Inventory started, fake-only:** widgets have a create-failure boot test; `tab-unload-successor` already called the real
   initializer for successor behavior, but did not check registration and gesture-listener teardown. The new
   `tab-unload-boot-lifecycle` checks registration-only loading, six capture listeners, duplicate init and disposal of those
-  listeners. It does not establish real Zen startup or complete teardown: `start` also registers a window-unload listener,
-  whose explicit removal on disposal is not tested by this subset. RSS `rss-reader-lifecycle`, Video `boot-video` and Boost
+  listeners. A subsequent fake-only regression showed disposal left a window-unload listener, and invoking an old disposer
+  after reinitialization could erase the new published owner. Disposal now unregisters its own listener, is idempotent and
+  only removes its own published owner; `tab-unload-reinit-lifecycle` tests both. Real Zen startup/teardown remains
+  unverified. RSS `rss-reader-lifecycle`, Video `boot-video` and Boost
   `w5-widget-pref-migration` also initialize real module subsets in fakes, with different guarantees; do not count them
   as universal boot proofs. Catalog-wide coverage, dependency-coordinator startup, and restricted Notes remain unaudited.
 - Multiple windows: only the popup gate and the optional "first window only" mode exist; de-duplicating timers across normal windows needs real multi-window testing.

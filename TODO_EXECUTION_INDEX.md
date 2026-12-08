@@ -34,8 +34,8 @@ The separate first-baseline warm-up reporting subset is also done fake-only.
 and the header states this; no-baseline mode does not invent a flag. Real Zen measurements remain unverified.
 
 1. **§7 deferred boot coverage — continue inventory:** the initial sampled inventory and a fake `tab-unload` registration,
-   boot and gesture-listener disposal contract now exist. It does not check all teardown; the window-unload listener is a
-   separate lifecycle surface requiring investigation before any fix. Widgets, tab-unload, RSS, Video and Boost have
+   boot and gesture-listener disposal contract now exist. A separate fake-only fix removes its window-unload listener and
+   prevents stale disposers erasing a new owner; Zen startup/teardown remains unverified. Widgets, tab-unload, RSS, Video and Boost have
    different boot/init fake subsets, not complete feature coverage. Inspect remaining catalog entries and existing real-init
    tests without reading the restricted Notes monolith, then identify a specific untested contract and test it; do not
    count "one per feature" as a known number of missing tests or assume a missing filename means no coverage.

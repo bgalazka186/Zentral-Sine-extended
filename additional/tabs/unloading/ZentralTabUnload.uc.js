@@ -335,12 +335,16 @@
         clearNormalTabMmbGesture();
       });
 
+      let destroyed = false;
       const destroy = () => {
+        if (destroyed) return;
+        destroyed = true;
+        window.removeEventListener("unload", destroy);
         cleanups
           .splice(0)
           .reverse()
           .forEach((fn) => fn());
-        delete window.ZentralTabUnload;
+        if (window.ZentralTabUnload?.destroy === destroy) delete window.ZentralTabUnload;
       };
       window.ZentralTabUnload = { destroy };
       window.addEventListener("unload", destroy, { once: true });
