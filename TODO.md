@@ -136,8 +136,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: In disposable queue Big fullscreen paste it; move over the header 8 seconds, then the picture 8 seconds. Share its report and confirm both movements, picture coverage and audible/visible playback. No titles or URLs.
 
 ### VQ-1.37 · Fullscreen picture and controls
-- Change: Adjust the queue embed fullscreen design so the picture fills the screen and chrome reveals/hides safely, without trapping exit or keyboard focus; keep one player. Do not change the separate clone/PiP-style fullscreen.
-- Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove picture size. Exit, keyboard access and remote autohide remain unverified.
+- Change: Redesign queue embed fullscreen so the picture fills the screen, with controls revealed at the bottom edge on a 60%-opaque dark background. Keep a safe, reachable exit, keyboard access and one player; leave clone/PiP fullscreen unchanged.
+- Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove provider picture size. Remote browser may composite over controls; hover delivery and safe overlay/exit remain unverified. Do not hide the only exit or intercept the player based on fake tests.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
 - Owner check: In Big fullscreen, check picture coverage, hover reveal, keyboard focus and exit while playback continues.
 
