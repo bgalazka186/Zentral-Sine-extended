@@ -388,7 +388,8 @@ VQ-1.23, VQ-1.28, VQ-3.8 own the end-of-item rule in the same function — all t
 `a)` one read per tick; `b)` a shorter re-arm (`min(delay, 400)`) while the autoplay answer is open. *Acceptance:*
 `tests/video-poll-single-read.test.cjs` — open + 3 ticks ⇒ 4 reads, not 7.
   **Follow-up, fake-only:** request-token and lease guards prevent old actor replies from unlocking newer polls or
-  attributing failures to the next player. `video-poll-stale-reply` covers resolve/reject and same-lease reattachment;
+  attributing failures to the next player. `video-poll-stale-reply` covers resolve/reject, same-lease reattachment and
+  a replaced document global within the same lease; real actor/navigation timing remains unverified.
   poll cadence, queue timers, autoplay and one-slot are neighbors. Real Gecko timing is unproven. Do not run the legacy
   live check on an owner's queue: VQ-8.3 documents its destructive replacement/remembered-queue risk.
 

@@ -15763,7 +15763,8 @@ __zentralShim.register = function (def) {
           if (watchPollBusy) return;
           // A released player may still have an actor query in flight. Its reply
           // must not release the guard for a newer read, even on the same lease.
-          const request = {}, browser = watchBrowser, lease = watchLease;
+          // A navigation can also replace the actor document without changing that lease.
+          const request = {}, browser = watchBrowser, lease = watchLease, global = queueGlobal();
           let accepted = false;
           watchPollBusy = request;
           // `State` answers for a finished player and for a hidden/audio-only one; `List`
@@ -15771,7 +15772,7 @@ __zentralShim.register = function (def) {
           actorQuery('State').then(media => {
             if (watchPollBusy !== request) return;
             watchPollBusy = false; accepted = true;
-            if (browser !== watchBrowser || lease !== watchLease) return;
+            if (browser !== watchBrowser || lease !== watchLease || global !== queueGlobal()) return;
             if (!media) {
               // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
               recordAutoplay('no-media', false);
@@ -15914,7 +15915,7 @@ __zentralShim.register = function (def) {
             if (!accepted) watchPollBusy = false;
             // VQ-1.21: count only a failure belonging to the current player.
             if (browser === watchBrowser) {
-              if (lease !== watchLease) return;
+              if (lease !== watchLease || global !== queueGlobal()) return;
               watchClockFailures += 1;
               try { watchControls(); } catch (_) {}
             }
