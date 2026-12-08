@@ -27,8 +27,8 @@ unfinished migration, not a license to repeat broad audits or feature work. Sort
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
-- [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check
-- [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check
+- [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
+- [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
 - [ ] **OW-123** · WAIT · Duplicated Notes rows after restart
@@ -40,7 +40,16 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **NOTES-P3** · BLOCKED · Split the Notes monolith into safe pieces
 - [ ] **SEP-P3** · HOLD · Off-chrome technical-tab program
 - [ ] **VIDEO-AB** · BLOCKED · Keep A–B marks across a replaced player document
+- [ ] **VIDEO-SETTINGS-RACE** · BLOCKED · Queue settings reply order · [details](work/video-reconcile.md#video-settings-race)
+- [ ] **VIDEO-CLOSE-SOURCE** · HOLD · Transfer video and close its source · [details](work/video-reconcile.md#video-close-source)
 - [ ] **VIDEO-RESTORE** · WAIT · Clarify what disappeared after restart
+- [ ] **NOTES-SLOT-LIVE** · WAIT · Notes sheet and panel geometry in Zen · [details](work/notes-live.md#notes-slot-live)
+- [ ] **NOTES-PARK-LIVE** · WAIT · Notes/Agenda parked sidebar rows · [details](work/notes-live.md#notes-park-live)
+- [ ] **NOTES-IDLE** · WAIT · Calendar work while Notes is closed · [details](work/notes-live.md#notes-idle)
+- [ ] **NOTES-DESIGN** · HOLD · Notes privacy and Settings layout choices · [details](work/notes-live.md#notes-design)
+- [ ] **BOOST-MEMORY** · WAIT · Compare Boost and OS memory readings · [details](work/notes-live.md#boost-memory)
+- [ ] **SINE-INPUTS** · WAIT · Verify Sine text fields and standalone installs · [details](work/notes-live.md#sine-inputs)
+- [ ] **NOTES-EXPORT-LIVE** · WAIT · Export notes with pictures · [details](work/notes-live.md#notes-export-live)
 - [ ] **NOTES-FILES** · WAIT · Check existing Notes file actions
 - [ ] **NOTES-FILE-IDEAS** · HOLD · Additional Notes file options
 - [ ] **NOTES-IDEAS** · HOLD · Other parked Notes and Agenda proposals
@@ -123,18 +132,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Where: docs/archive/todo-2026-12-08/MINING.md and frozen lists
 - Owner check: Review the resulting inventory against the source lists; do not assert an exhaustive count before completion.
 
-### OWNER-GENERAL-PROBE · General read-only owner check
-- Change: Use a second single paste for bounded window/tab and feature-state counts, widget presence, current media owner and Game Mode snapshot counts. It never controls the browser or reads page titles, URLs or note text.
-- Gate: Owner snapshot: 55 tabs, 25 active / 0 failed features, widgets/Boost/Video present, Game Mode off, zero Restore counts and queue media owner. This does not prove layout, performance, independent installs or Restore; sample again before Restore for that scenario.
-- Where: tests/console/owner-general-check.js; tests/owner-general-probe.test.cjs
-- Owner check: Paste in the normal Zen Browser Console and share the copied line. When relevant, paste again immediately before Restore; describe separately what you saw.
-
-### OWNER-VIDEO-PROBE · Combined fullscreen Video check
-- Change: Use one privacy-bounded paste to collect fullscreen boxes, two pointer phases, sampled queue clock/audio state and media-controller capability while an existing queue video plays. It does not start, stop, navigate or close media.
-- Gate: First report: 3134/3966 events, including head and stage paths; owner moved over the strip above the video. Second report (1920×1080): 1053/5103 events, all on stage/browser and none on head; owner moved across the embedded video title. Both clocks advanced, muted=no, controller audible=yes; owner confirms hearing audio. Hardware routing remains unconfirmed.
-- Where: tests/console/owner-video-check.js; tests/owner-video-combined-probe.test.cjs
-- Owner check: In disposable queue Big fullscreen paste it; move over the header 8 seconds, then the picture 8 seconds. Share its report and confirm both movements, picture coverage and audible/visible playback. No titles or URLs.
-
 ### VQ-1.37 · Fullscreen picture and controls
 - Change: Redesign queue embed fullscreen so the picture fills the screen, with controls revealed at the left edge on a 60%-opaque dark background. Keep a safe, reachable exit, keyboard access and one player; leave clone/PiP fullscreen unchanged.
 - Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove provider picture size. A fake-tested sibling dock now reveals controls from a left strip, shrinking rather than covering the browser; exit stays visible. Real Zen sizing, hover, keyboard access and provider picture remain unverified.
@@ -214,7 +211,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: With a disposable note, verify each action and Windows Recycle Bin recovery. Do not share paths or note contents.
 
 ### NOTES-FILE-IDEAS · Additional Notes file options
-- Change: Retain requested filename form choices and real-tab options as separate shippable work if not already covered.
+- Change: Retain filename forms, real-tab option, external-edit reload, selection toolbar, Library view and update-repair ideas as separate work if not already covered.
 - Gate: Verify current behavior first; integration work needs an allowed Notes contract and any required owner choice.
 - Where: additional/notes/
 - Owner check: For an approved option, use a disposable note and verify the file and undo behavior.
@@ -226,16 +223,16 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: For a promoted idea, specify a safe disposable-note check before implementation.
 
 ### LANG-2 · Additional language
-- Change: Add a second language only if the owner wants it; keep Polish and English coverage intact.
-- Gate: Owner decision required.
+- Change: Keep third-party language addition possible without code edits; consider an additional language only if requested.
+- Gate: Owner explicitly said no additional language now; preserve Polish and English coverage.
 - Where: docs/ADDING_A_LANGUAGE.md
 - Owner check: Switch languages in an open Settings window and check translated labels.
 
 ### HW-Q2-Q4 · Display and monitor context for performance
 - Change: Record display refresh rate and whether another monitor borders the Zen window for interpreting performance and pointer observations.
-- Gate: Hardware answers do not block unrelated work.
+- Gate: The 2026-12-03 owner answer recorded 2560×1440 at 180 Hz and a second monitor. Recheck only if the setup changed; the later 1920×1080 report does not identify its display.
 - Where: tools/console/measure-idle.js
-- Owner check: Report refresh rate and whether a second monitor borders the window.
+- Owner check: Only update these facts if the display setup has changed.
 
 ### OW-66 · Live checks for earlier sidebar fixes
 - Change: Check the previously shipped OW-58–65, OW-73–76 and OW-80–86 behavior in a real Zen sidebar.

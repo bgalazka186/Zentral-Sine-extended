@@ -35,3 +35,16 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   implemented, so their old HOLD label was corrected to a real-disk verification gate; additional file ideas remain held.
   Old reports may be superseded by later fixes, and this keyword pass does not prove every non-VQ item was found. MIG-1
   therefore remains READY rather than asserting an exhaustive inventory.
+- Another bounded pass compared non-VQ handoff gates, the roadmap master and parking lot, the execution index's halted/live
+  sections, owner answers, and the Notes discoverability findings against the active index. Added explicit gates for
+  Notes slot geometry, placeholder parking, closed-calendar idle work, export-with-pictures, Boost/OS memory comparison,
+  and Sine input/standalone behavior. Optional Notes privacy/layout and source-tab closure remain decisions, not bug fixes.
+  Settings reply ordering retains its Gecko safety blocker. The older proposed tab-menu action is already present; do not
+  duplicate it. The old floating-reserve claim is superseded in part by the floating panel's `notesReserve()` reader,
+  not proof of complete/live behavior. Existing OW-88 tests do not prove Zen behavior.
+- The historical 2560×1440/180 Hz display and second-monitor answers were already recorded in §7b; do not ask again
+  unless the setup changed. The owner also explicitly declined another language for now; third-party extensibility is
+  a separate requirement. `NOTES-DESIGN` preserves the Reminders-tab decision as design, not a missing-feature defect.
+- Current-user screenshot uploads are unavailable; live gates can use descriptive observations and bounded reports.
+  The non-VQ reconciliation is still not exhaustive: additional old owner-round prose, settings findings and §7 boot
+  contracts remain to be checked. Do not close MIG-1 or imply all archived work has been reconciled.
