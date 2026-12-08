@@ -509,7 +509,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 3. Muted handoff: rejection and idempotent source-mute writes fake-tested; session-volume ordering and Zen audio remain open.
 4. Settings-write response ordering: fake counterexample recorded; Gecko interleaving and bounded settlement unresolved (halted).
 5. A–B marks across document replacement: fake counterexample recorded; same-video reload versus changed-video policy remains halted.
-6. Inspection/seek diagnostic stale-document reply audit.
+6. Inspection/seek diagnostic stale-document reply audit: fake-tested ownership and refusal guard; real Zen remains unverified.
 7. Non-destructive remembered-queue isolation contract investigation.
 8. Queue timer ownership/attribution inventory.
 9. Video-side snapshot feasibility, separate from restricted Notes attachment.

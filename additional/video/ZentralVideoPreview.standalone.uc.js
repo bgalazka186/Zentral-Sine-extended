@@ -18975,7 +18975,10 @@ __zentralShim.register = function (def) {
           // (there is no separate console for a <browser> inside the chrome window) and
           // returns what the embed's own media element reports.
           inspectQueueMedia: async () => {
+            const browser = watchBrowser, lease = watchLease, global = queueGlobal();
             const list = await actorQuery('List', { requireAudio: false, cacheAudio: false });
+            if (browser !== watchBrowser || lease !== watchLease || global !== queueGlobal())
+              return { found: false, reason: 'player changed during inspection' };
             const media = Array.isArray(list) ? list.find(entry => entry.kind === 'video') : null;
             if (!media) return { found: false, reason: 'the actor reported no video in the embed' };
             return {
@@ -18995,16 +18998,25 @@ __zentralShim.register = function (def) {
             const hit = queueMedia();
             if (!hit) return { ok: false, reason: 'no media id yet (open the player first)' };
             const target = Math.max(0, Number(seconds) || 0);
-            const started = Date.now();
+            const started = Date.now(), lease = watchLease;
+            const current = () => {
+              const now = queueMedia();
+              return watchLease === lease && now?.global === hit.global && now?.browser === hit.browser &&
+                now?.id === hit.id && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
+            };
+            const changed = () => ({ ok: false, target, landed: null, ms: Date.now() - started,
+              reply: 'player changed during probe' });
             const reply = await actorQuery('Control', {
               id: hit.id, action: 'seek', value: target,
               pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
             });
+            if (!current()) return changed();
             const after = await actorQuery('List', { requireAudio: false, cacheAudio: false });
+            if (!current()) return changed();
             const media = (after || []).find(entry => entry.kind === 'video');
             const landed = Number.isFinite(media?.currentTime) ? Math.round(media.currentTime * 10) / 10 : null;
             return {
-              ok: landed != null && Math.abs(landed - target) < 3,
+              ok: !!reply && landed != null && Math.abs(landed - target) < 3,
               target, landed, ms: Date.now() - started,
               reply: reply ? 'actor answered' : 'actor answered null (validation refused)',
             };

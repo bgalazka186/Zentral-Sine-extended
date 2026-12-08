@@ -872,6 +872,10 @@ VQ task below and before any restructure work.
   The media descriptor now also belongs to its actor document: after navigation it cannot target the replacement until
   a fresh poll, and transport, speed, volume and A–B seek replies from the former document cannot update current state.
   Colliding media IDs and identical URL keys are covered by deferred fake replies; actual Gecko navigation remains unverified.
+  The separate `inspectQueueMedia` and `probeSeek` diagnostic seams now reject old-document answers; seek readback does
+  not query a replacement player, and a null actor refusal cannot pass merely because the observed clock already equals
+  the target. `video-diagnostic-document-ownership` tests deferred replacement and honest refusal with fake actors;
+  a real Zen check is still needed, and the active seek probe must be used only on an owner-approved disposable queue.
   **[actor-local ID collision: fake-only fix; WAITING FOR TEST RESULT]** Each actor starts media IDs at 1; comparing
   only those numbers across players could learn a new player's default over the session and skip its settings write.
   Polling now scopes the answered/applied marks and seed identity to the actor's WindowGlobal, weakly retaining marks for
