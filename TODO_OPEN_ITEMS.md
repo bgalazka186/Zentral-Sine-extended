@@ -1083,6 +1083,13 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   The owner confirms the window fills the screen but the video does not because UI remains visible. These are element
   boxes, not provider-picture pixels. This establishes the chrome-space issue on that run; pointer delivery, touch/focus
   reveal, autohide safety and idle/hover cost are still unmeasured. Do not hide the only reliable exit by guessing.
+  **[WAITING FOR TEST RESULT: pointer delivery]** In a disposable queue's Big fullscreen, paste
+  `tests/console/video-fullscreen-pointer-probe.js` in Browser Console. Move over the queue header during HEADER, then
+  over the picture after PICTURE is printed (8 seconds each); do not click. Share the copied count-only line and whether
+  you could perform both phases. The probe installs one passive window listener and unload cleanup for at most 16 s,
+  does not log coordinates or titles, and can be cancelled with the command in its header. Fake tests cover counts,
+  cleanup, replacement, abort and privacy, not Gecko event delivery or performance. Zero counts alone cannot prove that
+  a movement occurred or that a reveal control would work. Separately observe keyboard/touch access and fullscreen cost.
 
   **VQ-1.37 placement subset; proven by fake only:** entering fullscreen removes `data-big-moved` because its
   more-specific placed-window CSS would override the fullscreen rectangle. `applyQueueBigRect` could set it again from

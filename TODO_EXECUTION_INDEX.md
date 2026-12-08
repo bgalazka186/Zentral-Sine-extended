@@ -42,7 +42,9 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   item identity, freshness or absence of an ad. Halt metadata import until a verified provenance contract exists; do
   not wake tabs, fetch from chrome or invent durations. Known-only labels and their owner Zen check remain available.
 - **VQ-1.37 fullscreen:** owner reports a 2560×1440 fullscreen card with a 2552×1269 stage/browser and visibly reduced
-  picture due to UI; exact provider-picture geometry and remote pointer delivery remain unknown. Do not hide the accessible exit or intercept the player
+  picture due to UI; exact provider-picture geometry and remote pointer delivery remain unknown. Fake-tested bounded
+  pointer-delivery probe: `tests/console/video-fullscreen-pointer-probe.js` (HEADER then PICTURE, 8 s each); owner must
+  report whether movements were actually performed. Counts alone are not a reveal or performance proof. Do not hide the accessible exit or intercept the player
   without a verified reveal/focus/touch mechanism. Owner: in queue Big fullscreen paste
   `tests/console/video-fullscreen-geometry-probe.js`, share its numbers and picture/reveal observations; compare the
   existing fullscreen-cost phases. Probe report/skip safety is fake-only, not a Gecko or performance result.
