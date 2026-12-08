@@ -304,6 +304,10 @@ URL text and tabs.
 position now: the frame-script listener the old code used does not exist on current Gecko, which is why resume never
 worked). Switching between Notes embeds and queue items releases the old browser; seekable YouTube videos and Twitch VODs resume at their last reported whole second (the provider may seek to a nearby keyframe). Finishing clears that item's checkpoint. Live channels reopen at the live edge. A Notes embed reports its own position (5 s, 10 s, 20 s, then every 30 s until it gets an answer, then every 5 s), so it resumes where you stopped even after a slow start, a pre-roll or a minimised window. The last 256 positions belong to this window only: no disk writes, account sync, or history shared with regular tabs. Playing a normal tab does not take the managed player slot or seek either video; both may play until you pause one.
 
+The Playlist duration summary learns durations only when entries play; it makes no background metadata requests. While
+some entries are unknown it labels totals as **known** subtotals and shows the unknown count, so it is not a full-playlist
+estimate. With no known durations it says so rather than estimating zero; the summary fills in as entries are played.
+
 Expand **Playlist** to jump to an item, mark it watched/unwatched, or shuffle only the upcoming entries. Reaching the end of a video marks it watched; skipping does not. Marks and order are local to this queue, never written into source tabs or the note. Closing the queue discards them.
 
 **Continue here / Continue live.** While a supported YouTube or Twitch video is playing in an ordinary tab, open **Video controls** to transfer it. The original is paused only after the embed is observed advancing at the expected position and with matching audio settings. Live sources join at the live edge. An existing Notes player or even an unloaded playlist takes priority and is never replaced. Switch away from the paused original to use **Sleep original tab**. It is optional; the handoff never closes the tab.

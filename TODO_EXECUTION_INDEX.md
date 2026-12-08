@@ -761,8 +761,10 @@ instead of the owner describing a symptom.
 (a pref, default off, one call into the media controller) and exporting the queue as `.m3u8`. Both want **VQ-11.5**'s list
 shape first, because neither can export or reconcile a list that has no named form.
 
-**VQ-11.14 — full playlist duration:** owner reports the partial subtotal looks like only the first video. Investigate
-validated, already available source metadata without new network, waking tabs or extra players; unknown items stay partial.
+**VQ-11.14 — full playlist duration:** owner reports the partial subtotal looks like only the first video. [label subset;
+proven by fake only] Partial amounts now say known-only, all-unknown says no durations known; complete labels are unchanged.
+This does not discover additional lengths. Investigate validated, already available source metadata without new network,
+waking tabs or extra players; unknown items stay partial. Owner Zen label/count verification pending.
 
 **VQ-12.12 — optional Twitch/YouTube live chat:** investigate separate popout versus another browser attached to the
 queue, with the separate user-opened window as a lower-risk candidate, not an approved implementation. Validate provider

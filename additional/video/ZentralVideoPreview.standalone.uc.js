@@ -16039,8 +16039,15 @@ __zentralShim.register = function (def) {
             const minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60);
             return hours ? hours + ' h ' + (minutes % 60) + ' m' : minutes + ' m';
           };
-          return t("Playlist") + ' · ≈ ' + format(result.total) + ' ' + t("total") + ' · ≈ ' + format(result.remaining) +
-            ' ' + t("left") + (result.unknown ? ' · ' + t("partial") + ' (? ' + result.unknown + ')' : '');
+          if (result.unknown) {
+            // Unknown durations are not zero: label any subtotal as known-only and
+            // do not present an all-unknown queue as a zero-minute playlist.
+            const subtotal = result.total > 0
+              ? '≈ ' + format(result.total) + ' ' + t("known total") + ' · ≈ ' + format(result.remaining) + ' ' + t("known left")
+              : t("No durations known");
+            return t("Playlist") + ' · ' + subtotal + ' · ' + t("partial") + ' (? ' + result.unknown + ')';
+          }
+          return t("Playlist") + ' · ≈ ' + format(result.total) + ' ' + t("total") + ' · ≈ ' + format(result.remaining) + ' ' + t("left");
         }
         function clock(seconds) {
           const s = Math.max(0, Math.floor(seconds || 0)), m = Math.floor(s / 60);

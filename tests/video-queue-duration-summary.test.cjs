@@ -23,9 +23,16 @@ assert.equal(learn(c, {duration:Infinity}, false), false);
 let sum = totals([a,b,c], 0, 30);
 assert.equal(sum.total, 180); assert.equal(sum.remaining, 150); assert.equal(sum.unknown, 1);
 assert.match(label(sum), /partial/i); assert.match(label(sum), /\?/);
+assert.match(label(sum), /known total/, 'partial total is explicitly known-only');
+assert.match(label(sum), /known left/, 'partial remaining is explicitly known-only');
+const unknownOnly = label(totals([{}, {}], 0, 0));
+assert.match(unknownOnly, /No durations known/, 'all-unknown queue is not a zero-length estimate');
+assert.doesNotMatch(unknownOnly, /≈ 0 m/, 'all-unknown queue does not claim zero minutes');
+
 sum = totals([a,b], 1, 15);
 assert.equal(sum.total, 180); assert.equal(sum.remaining, 45); assert.equal(sum.unknown, 0);
 assert.doesNotMatch(label(sum), /partial/i);
+assert.doesNotMatch(label(sum), /known total|known left/, 'complete totals retain the normal labels');
 assert.equal(totals([a], 0, 999).remaining, 0, 'remaining never goes negative');
 assert.equal(totals([b, a], 0, 15).remaining, 165, 'reordered entries keep their own durations');
 assert.equal(learn(c, {duration:0}, false), false, 'zero is not a known duration');

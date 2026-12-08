@@ -2062,6 +2062,11 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   alone. Keep the partial count for unknowns and avoid presenting the known-only subtotal as the full playlist. Test mixed,
   all-unknown, stale, ad/live, reordered and duplicate entries and the existing clock-learnt-duration neighbor; any new metadata
   path needs fake tests plus a privacy-safe live Zen check. Respect the restricted Notes monolith and one-managed-player rule.
+  [label subset 2026-12-02; proven by fake only] Partial summaries identify both amounts as known-only; when every entry
+  is unknown the header says no durations are known instead of implying zero. Complete summaries retain total/remaining
+  labels. This does not discover any new lengths or satisfy the full-playlist request. Owner: after updating Video, inspect
+  Playlist with all unknown entries, one learned duration and all learned durations; report the wording/counts only, not
+  URLs or titles. Gecko/provider behavior remains unverified.
 
 ### Phase 12. Integrations and light nice-to-have (independent; the owner deletes what he does not want)
 
