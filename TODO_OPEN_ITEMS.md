@@ -1241,6 +1241,8 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;
   one one-shot plus the existing poll, cancelled on close/unload/new playback or ✕. Proven by fake only; real Gecko
   playback and cancel need owner verification. See the execution index for stale callback and neighbor coverage.
+  VQ-1.35 later changed the cancel icon from ✕ to ⊘ to distinguish it from close; its label and cancellation behavior
+  remain the same. Use ⊘ in the current Zen check rather than the historical glyph in the original requirement.
 - **VQ-3.7** [ME] Pref `video.queue.autoplay_next`, default on. Off means the next item shows as a poster.
   [done 2026-12-02] The exposed `zen.workspace.zentral.video_preview.queue_autoplay_next` defaults on; off selects a
   poster rather than opening the next item. Fake-only proof; owner check of real playback remains outstanding.

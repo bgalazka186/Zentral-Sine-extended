@@ -13,4 +13,5 @@ assert.match(full,/keyboard/i,'keyboard accessibility retained');
 assert.match(full,/performance/i,'fullscreen performance guarded');
 assert.match(full,/no .*?(?:poll|timer|animation)/i,'no gratuitous recurring work');
 for(const id of ['VQ-1.35','VQ-1.36','VQ-1.37'])assert.ok(plan.includes(id),id+' planned');
+assert.match(plan,/three-second notice and ⊘/, 'live countdown instructions name the current cancel icon');
 console.log('owner video UI planning guard passed');

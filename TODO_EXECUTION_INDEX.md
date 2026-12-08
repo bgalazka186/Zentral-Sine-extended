@@ -599,13 +599,13 @@ thing left in each.
 cleanup) and VQ-12.4 (watched marks that survive) all assume it exists.
 
 **[done 2026-12-02] VQ-3.6 — proven by fake only; live playback result pending.** End-of-item schedules one cancellable
-one-shot (default 3 s, clamped 0–10), while the existing poll updates the notice and the ✕ cancels it. Close, unload and
+one-shot (default 3 s, clamped 0–10), while the existing poll updates the notice and ⊘ cancels it. Close, unload and
 new playback cancel; source/entry identity guards reject stale callbacks, and a failed-item skip cannot bypass a pending
 countdown. VQ-8.2 checks poll, sleep and countdown cleanup together; `video-one-slot` exercises the real cancel icon,
 countdown and advancing single player; `video-advance-countdown` tests expiry, cancellation, replacement and 0/10 bounds.
 Restoring direct end-to-chain in `/tmp` fails the named scheduling assertion. A new notice-button append contains only
 new UI controls, never a browser; the AUD-12 inventory was updated. VQ-3.7 (autoplay-next switch) remains open.
-**[WAITING FOR TEST RESULT]** In Zen play a queue VOD to its end, observe the three-second notice and ✕, cancel once,
+**[WAITING FOR TEST RESULT]** In Zen play a queue VOD to its end, observe the three-second notice and ⊘, cancel once,
 then repeat without cancel; report whether exactly one next item starts and playback remains audible.
 
 **[done 2026-12-02] VQ-3.7 — fake-only proof, live result pending.** `queue_autoplay_next` defaults on. With it off,
