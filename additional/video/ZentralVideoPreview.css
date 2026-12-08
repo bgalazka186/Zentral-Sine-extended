@@ -1391,17 +1391,19 @@
   max-height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden;
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-panel,
-#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:focus-within .zvp-queue-fullscreen-panel {
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-panel {
   width: min(40vw, 360px);
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-content,
-#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:focus-within .zvp-queue-fullscreen-content {
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-content {
   padding: 10px 6px;
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-handle {
-  display: block; order: -1; flex: 0 0 12px; width: 12px; height: 100%; padding: 0;
-  color: #fff; background: transparent; line-height: 1; cursor: pointer;
+  display: block; order: -1; flex: 0 0 8px; width: 8px; height: 100%; padding: 0;
+  color: rgba(255, 255, 255, 0.25); background: transparent; line-height: 1; cursor: pointer;
 }
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-handle,
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-handle:focus-visible { color: #fff; }
 /* VQ-6.12: WHAT FOLLOWS. One line, truncated, in the card's own quiet type; it is a status, not a control. */
 #zentral-video-watch-queue .zvp-queue-next {
   order: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -1410,15 +1412,11 @@
 #zentral-video-watch-queue .zvp-queue-next[hidden] { display: none; }
 /* Fullscreen is a picture surface: the move/grip furniture would be invisible edges on a window with no frame. */
 #zentral-video-watch-queue[data-enlarged-fullscreen] :is(.zvp-queue-grip, .zvp-queue-mover, .zvp-queue-bigscale) { display: none !important; }
-/* 16.13 (owner: "cant exit the embeded full screen big picture with a button have to click esc key"). The head is the
-   one piece of furniture fullscreen keeps: it is a sibling of the picture (order 0), so the picture taking the rest of
-   the column cannot cover it, and the exit control lives there. It stays quiet -- a status line and one small button,
-   over the picture rather than a bar around it -- so the surface is still the picture. `position: relative` after the
-   stage in paint order is not needed: `order: 0` already places it, and its own z-index keeps it above the stage's
-   negative-margin overlay. */
+/* Keep the exit in a compact, always-visible row above the player. Never cover the
+   remote browser or make leaving fullscreen depend on finding the hover strip. */
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head {
   order: 0; position: relative; z-index: 9; flex: 0 0 auto; grid-column: 1 / -1; grid-row: 1;
-  padding: 6px 10px; font-size: 14px;
+  padding: 1px 6px; font-size: 12px;
   color: #fff; background: #111;
   text-shadow: 0 1px 2px #000;
 }

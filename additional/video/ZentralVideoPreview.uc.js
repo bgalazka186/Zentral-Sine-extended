@@ -6482,6 +6482,9 @@
               stage: card.style?.getPropertyValue?.('--zvp-big-stage-h') || '',
             };
             card.removeAttribute('data-big-moved');
+            // Fullscreen starts with the playlist expanded, but must not change the normal view's preference.
+            const playlist = card.querySelector?.('.zvp-queue-details');
+            if (playlist) { card._zvpFsPlaylistWasOpen = !!playlist.open; playlist.open = true; }
             card.setAttribute("data-enlarged-fullscreen", "true");
             if (!delegated) {
               card._zvpFsOwned = !window.fullScreen;
@@ -6507,6 +6510,9 @@
             }
           } catch (_) {}
           card.removeAttribute("data-enlarged-fullscreen");
+          const playlist = card.querySelector?.('.zvp-queue-details');
+          if (playlist && typeof card._zvpFsPlaylistWasOpen === 'boolean') playlist.open = card._zvpFsPlaylistWasOpen;
+          delete card._zvpFsPlaylistWasOpen;
           // VQ-6.16: the placement comes back exactly as it was, attribute included -- fullscreen borrows the geometry,
           // it does not consume it, so the next drag starts from the rect the owner left.
           const placement = card._zvpFsPlacement;

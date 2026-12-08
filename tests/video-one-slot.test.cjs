@@ -172,13 +172,15 @@ for (const cls of ['zvp-queue-seek-row', 'zvp-queue-controls', 'zvp-queue-notice
 assert.ok(!dock.all().includes(card().querySelector('.zvp-queue-stage')), 'stage and managed browser stay outside the dock');
 assert.equal(dockHandle.tag, 'button', 'edge handle is keyboard-focusable');
 assert.ok(dockHandle.getAttribute('aria-label'), 'edge handle has an accessible name');
-assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:focus-within/, 'keyboard focus reveals controls');
+assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:has\(:focus-visible\)/, 'keyboard focus visibly reveals controls');
+assert.doesNotMatch(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:focus-within/, 'mouse focus does not pin the panel open');
 assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-dock:hover/, 'hovering the left dock reveals controls');
 assert.match(css, /\.zvp-queue-fullscreen-panel\s*\{[^}]*width:\s*0(?:px)?\s*;/, 'fullscreen side panel collapses when not hovered or focused');
 assert.match(css, /\.zvp-queue-fullscreen-panel\s*\{[^}]*width:\s*min\(40vw,\s*360px\)/, 'hover and focus expand the side panel');
 assert.match(css, /\.zvp-queue-fullscreen-content\s*\{[^}]*max-height:\s*100%;[^}]*overflow-y:\s*auto/, 'expanded controls stay bounded and scroll');
 assert.match(css, /\[data-enlarged-fullscreen\]\s*\{[^}]*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)/, 'left dock pushes the stage rather than overlaying it');
 assert.match(css, /\.zvp-queue-fullscreen-handle\s*\{[^}]*display:\s*none/, 'the fullscreen handle is absent in normal views');
+assert.match(css, /\[data-enlarged-fullscreen\] \.zvp-queue-fullscreen-handle\s*\{[^}]*width:\s*8px[^}]*color:\s*rgba\(255,\s*255,\s*255,\s*0?\.25\)/, 'edge handle is slim and quiet before hover');
 assert.match(css, /background:\s*(?:rgba\(0,\s*0,\s*0,\s*0?\.6\)|#0009\b)/, 'fullscreen dock uses a sixty-percent black background');
 assert.equal(starts, 0, 'start() loads no player');
 assert.equal(card().getAttribute('data-has-player'), 'false', 'the slot is in its poster state');

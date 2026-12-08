@@ -134,9 +134,9 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### VQ-1.37 · Fullscreen picture and controls
 - Change: Redesign queue embed fullscreen so the picture fills the screen, with controls revealed at the left edge on a 60%-opaque dark background. Keep a safe, reachable exit, keyboard access and one player; leave clone/PiP fullscreen unchanged.
-- Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove provider picture size. A fake-tested sibling dock now reveals controls from a left strip, shrinking rather than covering the browser; exit stays visible. Real Zen sizing, hover, keyboard access and provider picture remain unverified.
+- Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove provider picture size. Owner says the left push panel works; requested a smaller head, quieter edge and an expanded playlist that does not prevent auto-hide. Adjustments are fake-tested; the new version still needs Zen validation, including keyboard access.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
-- Owner check: In queue Big fullscreen, move to the left strip, use controls, move away, try Tab and exit; confirm picture size and uninterrupted playback.
+- Owner check: In queue Big fullscreen, check the smaller head and edge; reveal the expanded playlist, move away, try Tab and exit; confirm playback.
 
 ### VQ-3b.4 · Big-picture lag, edge glitches and fullscreen cost
 - Change: Resolve the reported Big-picture lag, edge glitches and screen blinking; decide whether to fix or remove the unstable part only after isolating its cause.

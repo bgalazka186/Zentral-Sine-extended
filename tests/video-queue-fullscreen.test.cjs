@@ -29,7 +29,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
-const file = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.uc.js"), "utf8");
+const file = fs.readFileSync(process.env.VIDEO_SOURCE || path.join(ROOT, "additional/video/ZentralVideoPreview.uc.js"), "utf8");
 const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
 
 const tests = [];
@@ -92,6 +92,29 @@ function world({ controller = "auto", windowFullscreen = false, audioOnly = fals
   const api = vm.runInNewContext(block + "\n({ queueFullscreen, queueExitFullscreen, syncQueueFullscreenButton, queueFullscreenLabel })", scope);
   return { api, watchCard, calls, get refused() { return refused; }, scope };
 }
+
+test("fullscreen opens the playlist only for its session and restores its previous state", () => {
+  for (const initial of [false, true]) {
+    const w = world({ controller: "none" });
+    const details = { open: initial };
+    w.watchCard.querySelector = s => s === '.zvp-queue-details' ? details : null;
+    assert.equal(w.api.queueFullscreen(true), true);
+    assert.equal(details.open, true, "playlist opens when entering fullscreen");
+    assert.equal(w.api.queueFullscreen(true), true, "repeated entry is harmless");
+    details.open = false; // fullscreen interactions do not change the pre-fullscreen state
+    assert.equal(w.api.queueExitFullscreen(), true);
+    assert.equal(details.open, initial, "the pre-fullscreen state is restored");
+    assert.equal(w.api.queueFullscreen(true), true);
+    assert.equal(details.open, true, "a later fullscreen session opens again");
+    assert.equal(w.api.queueExitFullscreen(), true);
+    assert.equal(details.open, initial, "the second exit also restores the previous state");
+  }
+  const refused = world({ audioOnly: true });
+  const details = { open: false };
+  refused.watchCard.querySelector = s => s === '.zvp-queue-details' ? details : null;
+  assert.equal(refused.api.queueFullscreen(true), false);
+  assert.equal(details.open, false, "a refused entry cannot alter the playlist");
+});
 
 test("VQ-3b.3: entering delegates to the one controller that owns window.fullScreen", () => {
   const w = world();
