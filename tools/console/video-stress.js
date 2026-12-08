@@ -346,13 +346,15 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     measurements.push('window-timer-coverage-since-install', 'window-timers-include-other-features');
     const pending = new Map(), counters = { created: 0, cleared: 0 };
     const totals = { video: { attribute: 0, text: 0, childList: 0 }, queue: { attribute: 0, text: 0, childList: 0 } };
-    const observers = new Map(), began = Date.now();
+    const observers = new Map(), observed = { video: false, queue: false }, began = Date.now();
     api.cleanup(() => {
       measurements.push('window-timers-created ' + counters.created, 'window-timers-cleared ' + counters.cleared,
         'window-timeouts-pending ' + [...pending.values()].filter(x => x === 'timeout').length,
         'window-intervals-pending ' + [...pending.values()].filter(x => x === 'interval').length);
       const elapsed = Date.now() - began;
       for (const [name, count] of Object.entries(totals)) {
+        if (!observed[name]) { measurements.push(name + '-mutations-unavailable'); continue; }
+        measurements.push(name + '-mutation-coverage-observed');
         measurements.push(name + '-attribute-mutations ' + count.attribute, name + '-text-mutations ' + count.text,
           name + '-child-list-mutations ' + count.childList);
         if (elapsed > 0) measurements.push(name + '-attribute-mutations-per-minute ' + Math.round(count.attribute * 60000 / elapsed),
@@ -421,7 +423,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         try {
           const observer = new browser.MutationObserver(records => countRecords(name, records));
           observer.observe(card, { subtree: true, attributes: true, characterData: true, childList: true });
-          observers.set(name, { card, observer });
+          observers.set(name, { card, observer }); observed[name] = true;
         } catch (_) { measurements.push(name + '-mutation-observer-unavailable'); }
       }
     };

@@ -1959,6 +1959,9 @@ Rules for the whole phase:
   `characterData` and direct text-node child-list records; structural and text totals can overlap and do not claim to
   identify nested text changes. Rates use the whole sensor lifetime, not only time when a particular card existed.
   Observer delivery, CPU cost and queue-owned timer attribution remain unverified in Zen.
+  Cards that were never observed (absent or observer installation failed) now report mutations unavailable instead of
+  zero. `mutation-coverage-observed` only means at least one observer was installed, not complete coverage throughout
+  the run. Replacement still requires explicit refresh. Fake tests cover absent/failing observers and cleanup only.
 - **VQ-10.7** [ME] Idle matrix, 20 s each (full mode): no queue; queue with a poster; player playing; player paused;
   player in audio-only; queue big view open. Report CPU %, mutations per minute and pending timers per state.
   Thresholds in VQ-10.16. A poster-state or paused card that writes attributes while idle is a PROBLEM. See also §6k,

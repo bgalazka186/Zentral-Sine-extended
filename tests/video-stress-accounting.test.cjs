@@ -28,10 +28,25 @@ const code = source.slice(source.indexOf('(async () => {')).replace('const scena
   assert.equal(handles.size,1,'cleanup does not clear owner timers'); assert.equal(removed,1,'only caller cleared a timer');
   assert.ok(listeners.every(x=>x.disconnected), 'observers disconnect');
   assert.match(report, /window-timer-coverage-since-install/);
+  assert.match(report, /queue-mutation-coverage-observed/, 'observed card coverage is labeled');
+  const originalGet = document.getElementById;
+  document.getElementById = id => id === 'zentral-video-watch-queue' ? null : originalGet(id);
+  const absent = source.slice(source.indexOf('(async () => {')).replace('const scenarios = parserScenarios();',
+    `const scenarios = [{name:'empty',run:async()=>({state:'pass'})}];`);
+  await vm.runInNewContext(absent, context);
+  const absentReport = copies[1];
+  assert.match(absentReport, /queue-mutations-unavailable/, 'missing queue is explicitly unobserved');
+  assert.doesNotMatch(absentReport, /queue-attribute-mutations 0/, 'unobserved queue is not reported as zero mutations');
+  document.getElementById = originalGet;
+  browser.MutationObserver = class { constructor() { throw Error('observer unavailable'); } };
+  await vm.runInNewContext(absent, context);
+  assert.match(copies[2], /video-mutations-unavailable/, 'failed observer cannot claim no mutations');
+  assert.doesNotMatch(copies[2], /video-attribute-mutations 0/);
+  browser.MutationObserver = Observer;
   const external = () => 88; context.__external = external;
   const conflict = source.slice(source.indexOf('(async () => {')).replace('const scenarios = parserScenarios();', `const scenarios = [{name:'replace',run:async()=>{__browser.setTimeout=__external;return {state:'pass'};}}];`);
   await vm.runInNewContext(conflict, context);
   assert.equal(browser.setTimeout, external, 'cleanup does not overwrite a later timer wrapper');
-  assert.match(copies[1], /window-timer-restore-conflict/);
+  assert.match(copies[3], /window-timer-restore-conflict/);
   console.log('VQ-10.6: partial window accounting and DOM observations passed (fake only)');
 })().catch(e=>{console.error(e);process.exitCode=1;});
