@@ -1006,6 +1006,17 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   keyboard, audio-only and player ownership; they are not Gecko or performance proof. Verify full-screen coverage,
   reveal/hide, focus/touch and idle/hover cost in Zen with privacy-safe observations.
 
+  **VQ-1.37 halted pending live evidence:** `queueFullscreenSwitch` delegates to the existing enlarged controller or
+  uses its ownership-aware fallback; it restores placement on exit. CSS gives the card 100vw × 100vh, but the header,
+  stage, seek and toolbar remain flex siblings, so a full-window card does not prove a full-window *picture*. A remote
+  browser may consume pointer movement; hiding the existing always-visible exit or overlaying the browser would risk
+  making exit/reveal inaccessible, especially for keyboard/touch. Do not implement a guessed hover mechanism before
+  actual delivery, geometry and cost evidence. `tests/console/video-fullscreen-geometry-probe.js` is a passive one-shot
+  measurement of viewport/card/stage/browser and chrome boxes; test is **proven by fake only**. Owner: with an existing
+  queue in Big fullscreen, paste it and share the copied numbers plus whether the picture fills the screen; no titles,
+  URLs or private screenshots. Also report whether moving over the player reaches queue controls and whether touch/focus
+  can reveal them. Compare with the pending `tools/console/fullscreen-cost.js` phases; no performance claim yet.
+
 ### Phase 2. One parser, one add model
 
 - **VQ-2.1** [ME] Pure function `canonicalMediaKey(url)` in Video and in Notes (two copies) plus a contract test that runs

@@ -37,6 +37,11 @@ Continue with the ten owner-prioritized attempts in their existing order below; 
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
+- **VQ-1.37 fullscreen:** card CSS covers the viewport but its flex stage competes with visible chrome; actual provider
+  picture geometry and remote pointer delivery are unknown. Do not hide the accessible exit or intercept the player
+  without a verified reveal/focus/touch mechanism. Owner: in queue Big fullscreen paste
+  `tests/console/video-fullscreen-geometry-probe.js`, share its numbers and picture/reveal observations; compare the
+  existing fullscreen-cost phases. Probe report/skip safety is fake-only, not a Gecko or performance result.
 - **VQ-1.19 provider health:** owner reports advancing Twitch clock while the latched autoplay result says no-media and
   the entry says failed:no-media. This unlocks investigation of recovery from a stale failure label, not a refusal claim;
   offline behavior and parent mismatch remain unverified. Do not mark a playing provider suspect from the stale label.
@@ -485,7 +490,7 @@ land, write the extraction plan as `AUD-15a…` rows (one controller per row, "m
 
 1. **VQ-1.35** — inventory duplicated-looking Video icons, then distinguish different actions without removing controls. Fake subset: speed vs seek glyphs and Big return vs fullscreen clarified; Zen collision/legibility check pending.
 2. **VQ-1.36** — investigate and fix top-bar readability in normal, Big and fullscreen views. Queue-owned header readability subset implemented; provider appearance and real Zen layout remain unverified.
-3. **VQ-1.37** — fullscreen coverage and low-cost auto-hide/reveal; preserve focus, input and the single player.
+3. **VQ-1.37** — fullscreen coverage and low-cost auto-hide/reveal; preserve focus, input and the single player. Halted for geometry and pointer delivery; passive probe ready.
 4. **VQ-3.4 / VQ-3.5** — investigate audible start after the opt-in VQ-3.3 owner probe; skip implementation until evidence
    supports a safe gesture-scoped design, and do not change site permissions without the explicit authorization in the row.
 5. **VQ-11.14** — investigate reliable already-available playlist duration metadata; never invent unknown durations.
