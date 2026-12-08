@@ -12159,6 +12159,7 @@ __zentralShim.register = function (def) {
         let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
+        let watchObservedAudio = null; // Last State reply only; null before any media.
         // VQ-3.2: what the embed did in the first reads after it was opened. `null` means no player was opened (a poster
         // queue, or nothing yet), so "no answer" is never confused with "no media". Set once per entry, within 3 reads.
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
@@ -15779,6 +15780,10 @@ __zentralShim.register = function (def) {
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
             watchMedia = { browser, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            watchObservedAudio = {
+              muted: typeof media.muted === 'boolean' ? media.muted : null,
+              volume: Number.isFinite(media.volume) ? media.volume : null,
+            };
             // VQ-1.29: THE OWNER'S SETTINGS FOLLOW THE LISTENING, NOT THE ENTRY.
             //
             // This is the first read of this entry (a new player, a new id), which is the moment the row asks for: the
@@ -15944,7 +15949,7 @@ __zentralShim.register = function (def) {
         }
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
-          watchPoll = null; watchMedia = null; watchPollBusy = false; watchPollCount = 0;
+          watchPoll = null; watchMedia = null; watchObservedAudio = null; watchPollBusy = false; watchPollCount = 0;
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
@@ -17377,6 +17382,10 @@ __zentralShim.register = function (def) {
           state: () => ({ session: watchSession, length: watchItems.length, index: watchIndex,
             playing: !!watchBrowser, poster: !watchBrowser,
             time: watchState.time, duration: watchState.duration, paused: watchState.paused,
+            // Last actor-observed values, not proof that sound reached the speakers. Before media
+            // exists the initial UI mute value is only a placeholder and must not be reported.
+            muted: watchObservedAudio?.muted ?? null,
+            volume: watchObservedAudio?.volume ?? null,
             quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
             // Which of the two surfaces was ASKED for. The live paste compares this with the
             // URL the player actually loaded: the round-10 bug was a button that changed this

@@ -1127,13 +1127,19 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   A passive owner probe is ready: paste `tests/console/video-autoplay-policy-probe.js` with the queue player open before
   clicking, then again after our play button; share both copied lines and picture/audio observations, not titles or URLs.
   It reads only the autoplay default, the active queue's top-principal lookup and bounded queue state; it does not change
-  permissions or playback. It cannot establish the effective nested-frame policy, muted state, rejection cause, or whether
-  an exception would fix playback. Fake-only tests cover privacy/ownership; real Zen output is still needed.
+  permissions or playback. Its updated report includes last actor-observed mute and zero/positive volume, not a guarantee
+  of audible output. It cannot establish the effective nested-frame policy, rejection cause, or whether an exception would
+  fix playback. Fake-only tests cover privacy/ownership; real Zen output of the updated probe is still needed.
   [owner result received] YouTube before click: `provider=youtube default=1 permission=0 autoplay=paused-at-start paused=yes clock=zero`.
   After provider click: `provider=youtube default=1 permission=0 autoplay=paused-at-start paused=no clock=positive`;
   owner reports audio plays. After our play button: the same bounded output; owner reports no audio. The autoplay result
   is the first-read classification, not a current playing/mute status. The lookup alone does not prove the cause, the
   media mute state, or nested-frame policy; investigate the contrasting click paths without changing permissions.
+  [diagnostic subset 2026-12-02; proven by fake only] Public queue state now exposes last observed muted/volume values
+  only after media is observed, otherwise null; the updated probe emits only mute and zero/positive/unknown level. For
+  comparison, paste the updated probe after a provider click with sound and separately after our play button without sound,
+  waiting for the clock poll first; share copied lines and sound observations, not URLs or titles. It adds no control,
+  permission write or timer and does not change playback. Zen audio behavior and cause still need verification.
 - **VQ-3.6** [ME] Auto-advance countdown: after `ended`, the next item starts after `video.queue.advance_delay` seconds
   (default 3, range 0 to 10) with a ✕ icon notice that cancels. One one-shot timer, cancelled on close.
   [done 2026-12-02] Implemented as `zen.workspace.zentral.video_preview.queue_advance_delay`, default 3, range 0–10;

@@ -4,8 +4,8 @@
  * omit titles, URLs, channel names, screenshots and console output around them.
  * Does not change permissions or playback or send an actor command. The numeric
  * permission is the top-level principal lookup, not proof of effective media
- * policy for nested frames; mute/volume and rejection cause are not exposed by
- * the queue's public state. Use a disposable queue; the probe won't start one.
+ * policy for nested frames; mute/volume are last observed values, not proof of
+ * audible output or rejection cause. Use a disposable queue; it won't start one.
  */
 (() => {
   const report = text => {
@@ -43,8 +43,10 @@
       ? state.autoplay.result : 'unknown';
     const paused = typeof state?.paused === 'boolean' ? (state.paused ? 'yes' : 'no') : 'unknown';
     const clock = Number.isFinite(state?.time) ? (state.time > 0 ? 'positive' : 'zero') : 'unknown';
+    const muted = typeof state?.muted === 'boolean' ? (state.muted ? 'yes' : 'no') : 'unknown';
+    const volume = Number.isFinite(state?.volume) ? (state.volume > 0 ? 'positive' : 'zero') : 'unknown';
     report('provider=' + provider + ' default=' + pref + ' permission=' + permission +
-      ' autoplay=' + result + ' paused=' + paused + ' clock=' + clock +
-      '; top-principal lookup only, mute and cause unknown');
+      ' autoplay=' + result + ' paused=' + paused + ' clock=' + clock + ' muted=' + muted + ' volume=' + volume +
+      '; last observed audio state, top-principal lookup only, cause unknown');
   } catch (_) { report('SKIP: sample unavailable'); }
 })()

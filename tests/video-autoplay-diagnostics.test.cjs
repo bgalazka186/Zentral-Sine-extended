@@ -143,6 +143,28 @@ test("a player started by click clears only the current paused-at-start notice",
   assert.equal(w.queue.state().entryState.kind, "ok", "playing clears stale paused-at-start notice");
 });
 
+test("public queue state exposes observed mute and level without changing playback", () => {
+  const w = world(() => media({ muted: true, volume: 0.6, paused: false, currentTime: 2 }));
+  w.queue.start(w.entries, { source: { group: "g" } });
+  assert.equal(w.queue.state().muted, true, "observed player mute is visible to diagnostics");
+  assert.equal(w.queue.state().volume, 0.6, "observed player volume is visible to diagnostics");
+  w.queue.unload();
+  assert.equal(w.queue.state().muted, null, "unloading forgets the previous player's audio state");
+  assert.equal(w.queue.state().volume, null, "unloading forgets the previous player's level");
+  const absent = world(() => null);
+  absent.queue.start(absent.entries, { source: { group: "g" } });
+  assert.equal(absent.queue.state().muted, null, "mute is unknown before an actor reports media");
+  assert.equal(absent.queue.state().volume, null, "volume is unknown before an actor reports media");
+  const ad = world(() => media({ muted: true, volume: 0, adShowing: true }));
+  ad.queue.start(ad.entries, { source: { group: "g" } });
+  assert.equal(ad.queue.state().muted, true, "ad early-return does not expose the default mute placeholder");
+  assert.equal(ad.queue.state().volume, 0, "ad early-return reports its own observed level");
+  const missing = world(() => media());
+  missing.queue.start(missing.entries, { source: { group: "g" } });
+  assert.equal(missing.queue.state().muted, null, "missing actor mute is not invented");
+  assert.equal(missing.queue.state().volume, null, "missing actor volume is not invented");
+});
+
 test("a poster queue (nothing opened) has no autoplay answer at all", () => {
   const w = world(() => media());
   w.queue.start(w.entries, { poster: true });
