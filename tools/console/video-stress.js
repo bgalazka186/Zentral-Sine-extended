@@ -450,7 +450,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
   // full runtime exposes its root URI. Window rejection events do not cover
   // content processes or windows opened later. Never report event contents.
   const installConsoleSensor = () => {
-    let scriptErrors = 0, videoWarnings = 0, apiWarnings = 0, rejections = 0;
+    let scriptErrors = 0, videoWarnings = 0, apiWarnings = 0, rejections = 0, apiObserved = false;
     const windows = [], roots = new Set();
     try {
       const enumerator = Services.wm.getEnumerator('navigator:browser');
@@ -465,7 +465,8 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     // Registered first so it runs last, after the listeners are detached.
     api.cleanup(() => {
       measurements.push('zentral-script-errors ' + scriptErrors, 'zentral-video-warnings ' + videoWarnings,
-        'zentral-video-console-api-warnings ' + apiWarnings, 'window-unhandled-rejections ' + rejections);
+        'window-unhandled-rejections ' + rejections);
+      if (apiObserved) measurements.push('zentral-video-console-api-warnings ' + apiWarnings);
     });
     const inTree = source => typeof source === 'string' && [...roots].some(root => {
       if (!source.startsWith(root)) return false;
@@ -488,6 +489,7 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
         } catch (_) { /* An inaccessible event cannot be attributed safely. */ }
       };
       storage.addLogEventListener(onLog, principal);
+      apiObserved = true;
       api.cleanup(() => storage.removeLogEventListener(onLog));
       measurements.push('console-api-coverage-current-process-only');
     } catch (_) { measurements.push('console-api-listener-unavailable'); }

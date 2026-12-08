@@ -1941,7 +1941,7 @@ Rules for the whole phase:
   current-process listener distinct from `Services.console`: when available, the stress tool counts `warn` events
   whose first primitive string starts `[Zentral video]`, without serializing arguments or copying content. It removes
   the listener in cleanup and reports this count separately from script warnings because event overlap is unknown.
-  An unavailable interface is explicitly reported. Zen interface availability, event delivery, overhead, new windows and
+  An unavailable interface is explicitly reported without an invented zero warning count. Zen interface availability, event delivery, overhead, new windows and
   content-process coverage remain unverified; this is not a complete warning/rejection sensor.
 - **VQ-10.6** [ME] Accounting sensors, installed for the run and restored in cleanup: (a) wrapper around
   `window.setTimeout/clearTimeout/setInterval/clearInterval` that counts created, cleared and still-pending handles (any

@@ -34,5 +34,11 @@ const code = src.slice(src.indexOf('(async () => {')).replace('const scenarios =
   assert.match(report, /zentral-video-console-api-warnings 1/, 'console API warning is counted separately');
   assert.match(report, /console-api-coverage-current-process-only/, 'coverage boundary is stated');
   assert.doesNotMatch(report, /secret canary|outside canary|private|file:\/\//, 'report contains no message or path');
+  delete context.Cc['@mozilla.org/consoleAPI-storage;1'];
+  const noApi = src.slice(src.indexOf('(async () => {')).replace('const scenarios = parserScenarios();',
+    `const scenarios = [{ name: 'empty', run: async () => ({state:'pass'}) }];`);
+  await vm.runInNewContext(noApi, context);
+  assert.match(copies[1], /console-api-listener-unavailable/, 'unavailable API is labeled');
+  assert.doesNotMatch(copies[1], /zentral-video-console-api-warnings 0/, 'missing API cannot claim zero warnings');
   console.log('VQ-10.5: partial console classification and cleanup passed (fake only)');
 })().catch(e => { console.error(e); process.exitCode = 1; });
