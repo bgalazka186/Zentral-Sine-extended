@@ -554,6 +554,13 @@ one decision function, and a sentence with the count — an empty queue now says
 videos in this group". **Phase 1 has one row left, and it is a measurement, not code:** the `[OWNER-PASTE]` counts for
 VQ-1.31 are still requested in its row.
 
+**VQ-1.29 follow-up — HALTED, actor-local settings identity.** `ZentralVideoBridgeChild.state()` initializes
+`nextId` per actor; the queue's session sets and settle guard currently compare that actor-local number across fresh
+players. `tests/audit-prototypes/video-settings-actor-id-collision.cjs` is deliberately red: two fake actors both return
+ID 1, and the later default overwrites the carried session. This is a fake counterexample, not proof that it explains
+Zen audio. A safe implementation must distinguish actor lifetimes and late setting replies while preserving same-player
+reattachment and owner changes; investigation remains open rather than resetting state on every detach by guesswork.
+
 **VQ-1.29 — the owner's settings reset per item.** Done 2026-12-03: `setVolume`/`setRate` in the actor, one queue-level
 session in the card, applied once per player. **VQ-12.6** (wheel and volume icon) is the UI on top and is still open.
 A fake-tested follow-up rejects transport replies and refusals from a replaced lease/browser before they can alter the

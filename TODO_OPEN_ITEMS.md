@@ -867,6 +867,13 @@ VQ task below and before any restructure work.
   change items, then check the new item's state and volume; do not share URLs or titles. Cross-process timing is unproven.
   A same-lease media change is also checked by the existing media id/browser/key/source identity contract used by rate
   and volume controls; a refreshed descriptor for the same media still accepts its reply. This remains fake-only.
+  **[HALTED: actor-local ID collision]** A real actor starts its own media IDs at 1, but queue-session
+  `settingsAnswered`, `settingsApplied`, `seededFrom` and `settingsSettle` compare only the numeric ID. The deliberately
+  red fake prototype `tests/audit-prototypes/video-settings-actor-id-collision.cjs` drives two fresh actors both reporting 1:
+  the second default overwrites the session and the carried level is not applied. This is not proof of the owner's Zen
+  audio cause. A safe correction must establish identity across browser/actor lifetimes, deal with asynchronous setting
+  replies and same-lease reattachment without suppressing legitimate owner changes; do not infer autoplay policy from it.
+
 - **VQ-1.30** [ME] Titles taken from tab labels carry noise. `playSiteGroup` and `handoffEntry` use `tab.label`, which can
   have a notification counter prefix like "(3) " and a " - YouTube" or " - Twitch" suffix. Strip those in one pure
   `cleanTabTitle(label)`. Test table including a title that legitimately starts with "(" and ends with "YouTube".
