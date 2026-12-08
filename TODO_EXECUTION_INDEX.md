@@ -842,6 +842,11 @@ instead of the owner describing a symptom.
 (a pref, default off, one call into the media controller) and exporting the queue as `.m3u8`. Both want **VQ-11.5**'s list
 shape first, because neither can export or reconcile a list that has no named form.
 
+**VQ-11.14 owner follow-up — check unknown durations:** add a small button to the right of the playlist total/remaining
+text; an explicit press should check all unknown queue-video lengths and update totals as trustworthy results arrive.
+Plan source, privacy, bounded work, cancellation, queue ownership and stale replies before implementation; existing no
+chrome-network, no extra player and no sleeping-tab wake rules remain. Detailed acceptance is in the open-items row.
+
 **VQ-11.14 — full playlist duration:** owner reports the partial subtotal looks like only the first video. [label subset;
 proven by fake only] Partial amounts now say known-only, all-unknown says no durations known; complete labels are unchanged.
 This does not discover additional lengths. Investigate validated, already available source metadata without new network,

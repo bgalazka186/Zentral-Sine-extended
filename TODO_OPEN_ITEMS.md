@@ -2265,6 +2265,15 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   alone. Keep the partial count for unknowns and avoid presenting the known-only subtotal as the full playlist. Test mixed,
   all-unknown, stale, ad/live, reordered and duplicate entries and the existing clock-learnt-duration neighbor; any new metadata
   path needs fake tests plus a privacy-safe live Zen check. Respect the restricted Notes monolith and one-managed-player rule.
+  **[OWNER REQUEST: playlist duration check button]** Add a small button to the right of the Playlist header's total and
+  remaining-time text (for example, `Playlista · ≈ 6 h 57 m łącznie · ≈ 6 h 52 m pozostało`). On explicit press it should
+  check the lengths of all queue videos whose duration is unknown, update the totals as trustworthy results arrive, and
+  leave inaccessible/live/unknown results clearly marked as unknown. It must not unexpectedly change the playing item,
+  open another player, wake sleeping tabs or misidentify ad durations. Provide bounded work, cancellation/cleanup, clear
+  progress and failure feedback, accessible name, and tests for mixed results, queue changes and stale replies. The source
+  of reliable durations and any external requests must be designed and reviewed: the existing no-network-from-browser-
+  chrome rule still applies, and a button press is not permission to bypass it. No implementation or working provider
+  duration API is established yet; keep this request open alongside the metadata investigation below.
   [label subset 2026-12-02; proven by fake only] Partial summaries identify both amounts as known-only; when every entry
   is unknown the header says no durations are known instead of implying zero. Complete summaries retain total/remaining
   labels. This does not discover any new lengths or satisfy the full-playlist request. Owner: after updating Video, inspect
