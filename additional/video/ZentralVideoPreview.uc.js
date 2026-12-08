@@ -7611,20 +7611,14 @@
           edgeBack.addEventListener('click', () => queueControl('seekRelative', -10));
           edgeForward.addEventListener('click', () => queueControl('seekRelative', 10));
           stage.append(edgeBack, edgeForward);
-          // One icon row under the slot: every action is a small square button whose
-          // whole explanation is its hover title. Never a text label, never over the video.
-          // Two rows: transport plus the two most used actions on the first, everything
-          // else on the second. A 175 px sidebar cannot hold ten 26 px targets in one line.
-          // Two GROUPS inside one controls block. They used to carry `.zvp-queue-controls`
-          // themselves, so every block rule (gap, padding, grid) applied twice and the bar
-          // measured twice its own height.
+          // One toolbar block with a primary row and a separate, initially hidden More row.
+          // No browser subtree moves when More opens: only this group's hidden property changes.
+          // Both compact and Big queue views use these same focusable controls.
           const row = el('div','zvp-queue-controls');
           const rowMain = el('div','zvp-queue-row-main');
           const rowMore = el('div','zvp-queue-row-more');
-          // VQ-6.15: the owner's clutter report. Fourteen 26 px targets in a 175 px sidebar is not a toolbar, it is a
-          // mosaic. The rarely-pressed ones -- YouTube chrome, repeat, the two copy formats -- live in their own group,
-          // collapsed until ⋯ is pressed. Everything pressed WHILE WATCHING (transport, big view, audio, the marks) stays
-          // on the bar: hiding a control the owner reaches for mid-video would trade clutter for hunting.
+          // Task 0: the owner requests a genuinely separate More row in both views.
+          // Less frequent tools live here; transport, audio, Big, close and More stay visible.
           const rowExtra = el('div','zvp-queue-row-extra');
           rowExtra.hidden = true;
           row.append(rowMain, rowMore, rowExtra);
@@ -7635,6 +7629,7 @@
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
+              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' ||
               name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);

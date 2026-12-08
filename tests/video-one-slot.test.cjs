@@ -165,6 +165,19 @@ assert.ok(card(), 'the queue card is mounted under the Video card');
 assert.equal(starts, 0, 'start() loads no player');
 assert.equal(card().getAttribute('data-has-player'), 'false', 'the slot is in its poster state');
 const byAction = (name) => card().all().find((el) => el.dataset?.zvpAction === name);
+// Task 0: one primary row; More explicitly shows a second row in both views.
+const extra = card().querySelector('.zvp-queue-row-extra');
+const more = byAction('more');
+assert.ok(extra && more, 'More and the extra group exist');
+assert.equal(extra.hidden, true, 'additional tools start collapsed');
+for (const action of ['sleep', 'clear-watched', 'hide-watched', 'youtube-ui', 'repeat', 'copy-urls', 'copy-markdown'])
+  assert.equal(byAction(action).parent, extra, action + ' is behind More');
+for (const action of ['previous', 'play', 'next', 'big', 'close', 'audio-only', 'volume', 'more'])
+  assert.notEqual(byAction(action).parent, extra, action + ' remains on the primary row');
+more.click(); assert.equal(extra.hidden, false, 'More opens secondary tools in sidebar');
+assert.equal(more.getAttribute('aria-expanded'), 'true', 'expanded state is accessible');
+more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in sidebar');
+assert.equal(more.getAttribute('aria-expanded'), 'false');
 const poster = card().querySelector('.zvp-queue-poster');
 assert.ok(poster && !poster.hidden, 'the poster is the visible surface');
 assert.match(poster.textContent, /Title 0/, 'the poster names the entry');
@@ -181,6 +194,7 @@ assert.ok(/#zentral-video-watch-queue \.zvp-queue-stage[^{]*\{[^}]*aspect-ratio:
 // ---- 2. the click starts the one player ------------------------------------------------
 byAction('play').click();
 assert.equal(starts, 1, 'the poster/play button opens the only player');
+const leaseAfterOpen = active;
 assert.equal(q.watchQueue.state().playing, true);
 assert.equal(q.watchQueue.state().poster, false);
 assert.ok(poster.hidden, 'the poster yields the slot to the player');
@@ -237,6 +251,10 @@ assert.equal(byAction('big').hidden, false, 'Big picture is offered while the em
 assert.equal(sources.length, 0);
 byAction('big').click();
 assert.equal(card().getAttribute('data-enlarged'), 'true', 'Big picture falls back to the fixed card');
+more.click(); assert.equal(extra.hidden, false, 'More opens secondary tools in Big');
+assert.equal(more.getAttribute('aria-expanded'), 'true');
+more.click(); assert.equal(extra.hidden, true, 'More collapses secondary tools in Big');
+assert.ok(active === leaseAfterOpen, 'opening the toolbar never releases the player');
 // Audio only keeps the lease (the browser stays connected) and collapses the picture.
 byAction('audio-only').click();
 assert.equal(q.watchQueue.state().audioOnly, true);
@@ -390,12 +408,11 @@ sources.length = 0;
   // One block, two groups, ONE ROW. This used to assert `flex-wrap: wrap` on the block — the
   // fix for "the ♪ icon gets pushed out" — but wrapping was itself the defect the owner then
   // reported: the second group moved to its own row and pushed the card's other controls off
-  // screen. The rule now is "shrink the buttons, never wrap"; see
-  // tests/queue-actor-registration.test.cjs for the shrink half.
-  assert.ok(!/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: wrap/.test(css),
-    'the toolbar never wraps to a second row');
-  assert.ok(/#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*flex-wrap: nowrap/.test(css),
-    'it is one row at any width');
+  // The owner now requests an explicit optional second row; the primary groups still do not wrap.
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-controls \{[^}]*display: grid; grid-template-columns:/,
+    'the primary groups occupy explicit grid columns');
+  assert.match(css, /#zentral-video-watch-queue \.zvp-queue-row-extra \{[^}]*grid-column: 1 \/ -1/,
+    'the More group occupies a separate row');
   assert.ok(/#zentral-video-watch-queue \.zvp-queue-row-main,\n#zentral-video-watch-queue \.zvp-queue-row-more \{[^}]*flex-wrap: nowrap/.test(css),
     'a group never wraps inside itself either');
   // (b) the seek must send the argument the actor reads, or nothing moves.

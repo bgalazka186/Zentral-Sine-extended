@@ -112,15 +112,14 @@ const ok = (name) => { passed++; console.log('ok -', name); };
 
 
 // ---- the owner's round-6 rules, each one a defect that shipped ------------------------------
-// (a) ONE ROW: the toolbar must shrink its buttons, never wrap to a second row. The rule used
-// to be `flex-wrap: wrap` on the toolbar and `flex: 0 0 auto` on every button, which is exactly
-// "a second row appears and the row under it is pushed off screen".
+// (a) The primary groups remain on one shrinkable row. The owner now explicitly requests
+// a second row only when More opens, so its placement is an explicit grid track.
 {
   const block = css.slice(css.indexOf(".zvp-queue-controls {"), css.indexOf(".zvp-queue-seek-row {"));
   assert.ok(block.length > 200, "the toolbar rules are where this test can read them");
-  assert.ok(!/flex-wrap:\s*wrap/.test(block),
-    "the toolbar never wraps: a second row pushes the card's other controls off screen");
-  assert.match(block, /flex-wrap:\s*nowrap/, "it is explicitly one row");
+  assert.match(block, /display:\s*grid;\s*grid-template-columns:/, "primary groups share explicit grid columns");
+  assert.match(block, /grid-column:\s*1\s*\/\s*-1/, "only the More group gets its own row");
+  assert.match(block, /row-extra\[hidden\]\s*\{\s*display:\s*none !important/, "collapsed group takes no space");
   const button = css.slice(css.indexOf(".zvp-queue-controls button {"));
   const rule = button.slice(0, button.indexOf("}"));
   assert.match(rule, /flex:\s*0 1 26px/, "the button starts at 26 px and may shrink");
@@ -128,7 +127,7 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   // button for eight buttons and 2 px gaps, so a 16 px floor beside a 26 px `width` still
   // overflowed and wrapped. It is 12 px, which is small but still a target.
   assert.match(rule, /min-width:\s*12px/, "shrink has a floor small enough for the narrowest stage");
-  ok("the toolbar shrinks instead of wrapping to a second row");
+  ok("primary toolbar shrinks; More owns an explicit optional second row");
 }
 // (b) Zoom: the provider's own UI is drawn at the child document's zoom, so the embed is fitted
 // by zooming the browser out (the owner could not click YouTube's own play button at 320 px).

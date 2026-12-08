@@ -1706,6 +1706,13 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
   pressed while watching stayed on the bar on purpose (transport, marks, big view, audio, ＋). The bar still never wraps;
   opening the group does, on purpose, one line. `tests/video-skip-failed.test.cjs` is 17 passes; red when the group
   starts open, red when the routing sends the four to the ordinary row.
+  **Owner task 0 update:** the former flex `nowrap` prevented the claimed separate line. The toolbar now uses
+  explicit grid columns for the primary groups and a full-width optional More row, with horizontally scrollable
+  fixed-size extra buttons on narrow cards. Sleep, clear/hide watched, A–B, YouTube UI, repeat, both copy actions,
+  update note and add join More; transport, Big, close, audio and volume stay visible. Sidebar and Big share this UI.
+  `tests/video-queue-more-layout.test.cjs` checks CSS contracts and `tests/video-one-slot.test.cjs` checks toggle,
+  aria state and player lease: **proven by fake only**. Owner: in Zen check collapsed/expanded rows, narrow sidebar
+  horizontal access and Big view, including keyboard focus and the continuing player. No real Gecko geometry claimed.
 - **VQ-6.16** [done 2026-12-06] [OWNER 2026-12-06] [BUG, ME] **"Pełny ekran" in the big-picture embed does not work.** It must behave exactly
   like the video-preview big picture's fullscreen (VQ-3b.3/3b.4: the same element, the same exit, the same
   `data-enlarged`/top-layer path). Diagnose from the source before changing anything: which element is enlarged, which

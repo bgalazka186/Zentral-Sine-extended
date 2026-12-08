@@ -1176,15 +1176,12 @@
 #zentral-video-watch-queue .zvp-queue-seek-row,
 #zentral-video-watch-queue .zvp-queue-controls { margin: 0; }
 
-/* One icon row under the slot. Small squares, hover titles only. */
-/* ONE toolbar row under the picture: transport, then the secondary actions. The two
-   groups live inside it, so no rule can apply twice and nothing wraps. 26 px targets. */
+/* Primary controls occupy one row. More explicitly reveals a separate row instead
+   of relying on flex wrapping; the hidden row consumes no space. This uses the
+   same layout in sidebar and Big view and never moves the managed browser. */
 #zentral-video-watch-queue .zvp-queue-controls {
-  order: 3; display: flex; gap: 4px; align-items: center;
-  /* ONE ROW, ALWAYS. The owner's rule: when the width runs out the controls must get
-     smaller, not move to a second row that pushes the card down and hides the row under
-     the picture. `nowrap` here and on both groups, and `flex-shrink: 1` on the buttons. */
-  flex-wrap: nowrap;
+  order: 3; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 4px; align-items: center; min-width: 0;
 }
 #zentral-video-watch-queue .zvp-queue-row-main,
 #zentral-video-watch-queue .zvp-queue-row-more {
@@ -1192,17 +1189,15 @@
   flex: 0 1 auto;
 }
 #zentral-video-watch-queue .zvp-queue-row-more { margin-left: auto; }
-/* VQ-6.15: the four rare controls. `flex-basis: 100%` forces a wrap on its own line (the bar itself still never wraps
-    until this group opens), and `hidden` has to win over the flex display, which it would otherwise not. */
+/* Task 0: a real second grid row. Scroll on narrow sidebars instead of
+   shrinking extra tools into unreadable targets or creating a third row. */
 #zentral-video-watch-queue .zvp-queue-row-extra {
   display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0; flex: 0 1 auto;
-  flex-basis: 100%; justify-content: flex-end; margin-top: 2px;
+  flex-basis: 100%; grid-column: 1 / -1; overflow-x: auto; justify-content: flex-start; margin-top: 2px;
 }
 #zentral-video-watch-queue .zvp-queue-row-extra[hidden] { display: none !important; }
 /* The ⋯ is the last thing on the bar, so opening the group never moves it. */
-#zentral-video-watch-queue .zvp-queue-controls > .zvp-queue-row-main > button[data-zvp-action="more"] { flex: 0 0 auto; margin-left: auto; }
-/* The big view is 1280 px wide: there, the whole toolbar is one line again. */
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { flex-wrap: nowrap; }
+#zentral-video-watch-queue .zvp-queue-controls > .zvp-queue-row-more > button[data-zvp-action="more"] { flex: 0 0 auto; margin-left: auto; }
 #zentral-video-watch-queue .zvp-queue-controls button {
   /* Shrinkable, not fixed. A 26 px ideal does not fit a 153 px stage: eight buttons in one row
      need a floor of about (153 - 7*2 gaps) / 8 = 17 px, and the floor used to be 16 beside a
@@ -1217,6 +1212,8 @@
 /* Glyphs stay inside the button instead of spilling out of it when it shrinks, and they get
    smaller with it rather than being clipped away. */
 #zentral-video-watch-queue .zvp-queue-controls button > * { max-width: 100%; overflow: hidden; }
+#zentral-video-watch-queue .zvp-queue-row-extra > button { flex: 0 0 26px; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-row-extra > button { flex-basis: 30px; }
 #zentral-video-watch-queue .zvp-queue-rate { font-size: 10px; white-space: nowrap; }
 #zentral-video-watch-queue .zvp-queue-volume { font-size: 10px; white-space: nowrap; }
 #zentral-video-watch-queue .zvp-queue-controls { font-size: 10px; }
@@ -1549,7 +1546,7 @@
    only a guard against it being left open by a stale attribute. */
 #zentral-video-watch-queue .zentral-video-playlist-panel { display: none !important; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 2; }
-/* The enlarged card is 1280 px wide: the same single row simply has more room. */
+/* The enlarged card keeps the same primary and optional secondary rows. */
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-item { order: 2; white-space: normal; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls { gap: 6px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-controls button { width: 30px; height: 30px; }

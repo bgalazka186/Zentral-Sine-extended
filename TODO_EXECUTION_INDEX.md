@@ -27,6 +27,13 @@ finished.
 
 ---
 
+## Owner task 0 — optional second toolbar row
+
+Implemented for sidebar and Big by the shared queue card; primary transport remains visible, secondary tools open with
+⋯ on an explicit scrollable second row. Layout and ownership checks are fake-only. **Waiting for Zen:** verify both
+views, narrow-width scrolling, keyboard focus, aria state and uninterrupted playback before claiming real layout success.
+Continue with the ten owner-prioritized attempts in their existing order below; blocked items remain halted.
+
 ## Halted: owner data or restricted scope required
 
 Per the owner's autonomous-loop instruction, skip blocked work without guessing and return when evidence arrives.
