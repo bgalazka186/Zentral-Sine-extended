@@ -7,7 +7,9 @@
  * or Notes text in its report. The player principal is classified by host
  * without reporting the host or address. Cancel ends sampling without changing playback. A changed queue
  * document invalidates the clock result. Audio and visual output need your own
- * confirmation. Missing APIs and counter resets are reported as unknown.
+ * confirmation. Missing APIs and counter resets are reported as unknown. A
+ * temporary child-list observer counts sidebar deliveries only, never contents;
+ * it is a proxy, not a CPU measurement, and is disconnected on finish/cancel.
  */
 (() => {
   const report = text => {
@@ -27,8 +29,9 @@
   const browser = lease?.owner === 'queue' ? lease.browser : null;
   const context = read(() => browser?.browsingContext), global = read(() => context?.currentWindowGlobal);
   const before = read(() => queue?.state?.());
-  const initialQueue = !!browser && browser.isConnected === true && !!global && before?.playing === true &&
+  const initialLease = !!browser && browser.isConnected === true && !!context && before?.playing === true &&
     Number.isFinite(before.session) && Number.isInteger(before.index);
+  const initialQueue = initialLease && !!global;
   const fields = ['discoveryTimerTicks','visibilityTimerTicks','captionTimerTicks','paintWakeups'];
   const first = read(() => w.ZentralVideoPreview?.diagnostics?.());
   const initialCounters = fields.map(k => read(() => first?.performance?.[k]));
@@ -63,7 +66,8 @@
   const permission = Number.isInteger(perm) && perm >= 0 && perm <= 5 ? String(perm) : 'unknown';
   const retrySetting = read(() => Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_retry_autoplay', true));
   const nextSetting = read(() => Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true));
-  const token = {}; let panel = null, timer = null, done = false;
+  const token = {}; let panel = null, timer = null, done = false, observer = null;
+  let observerTarget = null, observerCallbacks = 0, observerRecords = 0, observing = false;
   let sampleCount = 0, invalid = false, pausedSamples = 0, stalledIntervals = 0, clockIntervals = 0;
   let previousTime = Number.isFinite(before?.time) ? before.time : null;
   const idleAt = d => {
@@ -74,9 +78,9 @@
   let idleStable = idleAt(first);
   const mergeIdle = next => { idleStable = idleStable === false || next === false ? false :
     idleStable === true && next === true ? true : null; };
-  const samePlayer = state => initialQueue && read(() => w.ZentralMediaPlayer?.current === lease && browser.isConnected === true &&
-    browser.browsingContext === context && context.currentWindowGlobal === global &&
-    state?.session === before.session && state?.index === before.index && state?.playing === true) === true;
+  const sameLease = state => initialLease && read(() => w.ZentralMediaPlayer?.current === lease && browser.isConnected === true &&
+    browser.browsingContext === context && state?.session === before.session && state?.index === before.index && state?.playing === true) === true;
+  const samePlayer = state => initialQueue && sameLease(state) && read(() => context.currentWindowGlobal === global) === true;
   const dim = node => {
     const r = read(() => node?.getBoundingClientRect());
     return Number.isFinite(r?.width) && r.width >= 0 && Number.isFinite(r?.height) && r.height >= 0
@@ -85,6 +89,8 @@
   const fixed = (value, values) => values.includes(value) ? value : 'unknown';
   const cleanup = () => {
     if (timer !== null) { w.clearTimeout(timer); timer = null; }
+    try { observer?.disconnect(); } catch (_) {}
+    observer = null;
     try { panel?.remove(); } catch (_) {}
     try { w.removeEventListener('unload', onUnload); } catch (_) {}
     if (w.__zentralCombinedPlayingCheck === token) delete w.__zentralCombinedPlayingCheck;
@@ -108,6 +114,15 @@
     const fullscreen = cardMatches ? yesno(read(() => card.hasAttribute('data-enlarged-fullscreen'))) : 'unknown';
     const stage = cardMatches ? read(() => card.querySelector('.zvp-queue-stage')) : null;
     const level = same && Number.isFinite(after?.volume) ? (after.volume > 0 ? 'positive' : 'zero') : 'unknown';
+    // Different read-only liveness clues are kept separate. None alone proves playback.
+    const sameLeaseNow = !invalid && sameLease(after);
+    const leaseLive = sameLeaseNow && typeof w.ZentralMediaPlayer?.hasLiveDocument === 'function'
+      ? read(() => w.ZentralMediaPlayer.hasLiveDocument(lease)) : null;
+    const contextClosed = sameLeaseNow ? read(() => context.isClosed) : null;
+    const globalClosed = same ? read(() => global.isClosed) : null;
+    const frameLoader = sameLeaseNow ? read(() => 'frameLoader' in browser ? !!browser.frameLoader : null) : null;
+    const contentDoc = sameLeaseNow ? read(() => 'contentDocument' in browser ? !!browser.contentDocument : null) : null;
+    const observerSame = observing ? read(() => w.document.getElementById('navigator-toolbox') === observerTarget) : null;
     const controller = same ? read(() => context.mediaController) : null;
     const keys = read(() => controller?.supportedKeys ? Array.from(controller.supportedKeys) : null);
     const supported = name => Array.isArray(keys) ? yesno(keys.includes(name)) : 'unknown';
@@ -122,7 +137,15 @@
       ' queue-fullscreen=' + fullscreen + ' queue-card=' + dim(cardMatches ? card : null) +
       ' queue-stage=' + dim(stage) + ' volume=' + level +
       ' controller=' + (same ? (controller ? 'present' : 'absent') : 'unknown') +
+      ' lease-live=' + yesno(leaseLive) + ' context-closed=' + yesno(contextClosed) +
+      ' global-closed=' + yesno(globalClosed) + ' frame-loader=' + yesno(frameLoader) + ' content-document=' + yesno(contentDoc) +
+      ' delayed-method=' + (sameLeaseNow ? yesno(read(() => typeof context.notifyStartDelayedAutoplayMedia === 'function')) : 'unknown') +
+      ' gesture-method=' + (sameLeaseNow ? yesno(read(() => typeof context.notifyUserGestureActivation === 'function')) : 'unknown') +
+      ' snapshot-method=' + (same ? yesno(read(() => typeof global.drawSnapshot === 'function')) : 'unknown') +
       ' controller-active=' + yesno(read(() => controller?.isActive)) + ' controller-audible=' + yesno(read(() => controller?.isAudible)) +
+      ' controller-playing=' + yesno(read(() => controller?.isPlaying)) +
+      ' next-method=' + (controller ? yesno(read(() => typeof controller.nextTrack === 'function')) : 'unknown') +
+      ' previous-method=' + (controller ? yesno(read(() => typeof controller.prevTrack === 'function')) : 'unknown') +
       ' next-supported=' + supported('nexttrack') + ' previous-supported=' + supported('previoustrack') +
       ' samples=' + sampleCount + ' paused-samples=' + (same ? pausedSamples : 'unknown') +
       ' stalled-intervals=' + (same && clockIntervals === sampleCount ? stalledIntervals : 'unknown') +
@@ -135,13 +158,15 @@
       ' sources-before=' + count(read(() => first?.sources)) +
       ' video-enabled=' + yesno(read(() => last?.enabled)) + ' discovery-running=' + yesno(read(() => last?.running)) +
       ' actor-registered=' + yesno(read(() => last?.actorRegistered)) + ' sources=' + count(read(() => last?.sources)) +
-      ' discovery=' + deltas[0] + ' visibility=' + deltas[1] + ' caption=' + deltas[2] + ' paint=' + deltas[3] +
-      '; sample=60s periodic-observations; idle-candidate-not-proof; permission=top-principal-only; owner-confirm-picture-and-sound; not-a-performance-verdict');
+      ' observer-callbacks=' + (observing ? count(observerCallbacks) : 'unknown') +
+      ' observer-records=' + (observing ? count(observerRecords) : 'unknown') +
+      ' observer-same-target=' + yesno(observerSame) + ' discovery=' + deltas[0] + ' visibility=' + deltas[1] + ' caption=' + deltas[2] + ' paint=' + deltas[3] +
+      '; sample=60s periodic-observations; methods=presence-only; idle-candidate-not-proof; observer=proxy-not-cpu; permission=top-principal-only; owner-confirm-picture-and-sound; not-a-performance-verdict');
   };
   const tick = () => {
     timer = null; if (done) return;
     const current = read(() => queue?.state?.());
-    if (initialQueue && !samePlayer(current)) invalid = true;
+    if (initialLease && (!sameLease(current) || (initialQueue && !samePlayer(current)))) invalid = true;
     if (!invalid && initialQueue && samePlayer(current)) {
       if (current.paused === true) pausedSamples++;
       if (previousTime !== null && Number.isFinite(current.time)) {
@@ -173,6 +198,19 @@
     cancel.addEventListener('click', () => finish('cancelled=owner'));
     w.__zentralCombinedPlayingCheck = token;
     w.addEventListener('unload', onUnload);
+    // Count deliveries and record lengths only; never inspect MutationRecord data.
+    try {
+      observerTarget = doc.getElementById('navigator-toolbox');
+      if (observerTarget && typeof w.MutationObserver === 'function') {
+        observer = new w.MutationObserver(records => {
+          if (done) return;
+          observerCallbacks = Math.min(100000, observerCallbacks + 1);
+          const n = read(() => records.length);
+          if (Number.isSafeInteger(n) && n >= 0) observerRecords = Math.min(100000, observerRecords + n);
+        });
+        observer.observe(observerTarget, {childList:true, subtree:true}); observing = true;
+      }
+    } catch (_) { try { observer?.disconnect(); } catch (_) {} observer = null; observing = false; }
     doc.documentElement.appendChild(panel);
     timer = w.setTimeout(tick, 15000);
     report(initialQueue ? 'ready=60-second-playing-sample; keep-the-same-video-playing' :
