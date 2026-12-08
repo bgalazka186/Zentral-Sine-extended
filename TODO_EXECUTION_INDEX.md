@@ -46,6 +46,8 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
   without a verified reveal/focus/touch mechanism. Owner: in queue Big fullscreen paste
   `tests/console/video-fullscreen-geometry-probe.js`, share its numbers and picture/reveal observations; compare the
   existing fullscreen-cost phases. Probe report/skip safety is fake-only, not a Gecko or performance result.
+  A fake-tested placement guard prevents late Big geometry writes from reinstating the selector that overrides fullscreen;
+  owner should check entry, exit and reachable Reset on a disposable queue. Coverage and auto-hide remain halted.
 - **VQ-1.19 provider health:** owner reports advancing Twitch clock while the latched autoplay result says no-media and
   the entry says failed:no-media. This unlocks investigation of recovery from a stale failure label, not a refusal claim;
   offline behavior and parent mismatch remain unverified. Do not mark a playing provider suspect from the stale label.

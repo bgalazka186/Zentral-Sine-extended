@@ -1006,6 +1006,14 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   keyboard, audio-only and player ownership; they are not Gecko or performance proof. Verify full-screen coverage,
   reveal/hide, focus/touch and idle/hover cost in Zen with privacy-safe observations.
 
+  **VQ-1.37 placement subset; proven by fake only:** entering fullscreen removes `data-big-moved` because its
+  more-specific placed-window CSS would override the fullscreen rectangle. `applyQueueBigRect` could set it again from
+  Reset or a delayed geometry callback while fullscreen was active. It now refuses all placement writes in that state;
+  normal Big placement still works. `video-fullscreen-placement-guard` and the existing fullscreen/placement/one-slot
+  neighbors test the branch, exit and single-player logic only. On a disposable queue in Zen, check entering/exiting
+  fullscreen and (if reachable) Reset without losing full-window placement; don't share titles or URLs. This does not
+  prove fullscreen picture coverage, hover reveal or real Gecko performance.
+
   **VQ-1.37 halted pending live evidence:** `queueFullscreenSwitch` delegates to the existing enlarged controller or
   uses its ownership-aware fallback; it restores placement on exit. CSS gives the card 100vw × 100vh, but the header,
   stage, seek and toolbar remain flex siblings, so a full-window card does not prove a full-window *picture*. A remote

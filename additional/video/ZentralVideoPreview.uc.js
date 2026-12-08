@@ -5864,7 +5864,9 @@
         }
         function applyQueueBigRect() {
           const card = watchCard;
-          if (!card || !card.hasAttribute('data-enlarged')) return false;
+          // Fullscreen temporarily removes data-big-moved so its full-viewport
+          // rule can win; a delayed drag or Reset must not restore it early.
+          if (!card || !card.hasAttribute('data-enlarged') || card.hasAttribute('data-enlarged-fullscreen')) return false;
           // No stored rect means "open where the video lives": the sidebar corner. Either way the
           // window is placed by its own variables, so the CSS centre-of-screen rule is only a
           // fallback for a build where this code never ran.
