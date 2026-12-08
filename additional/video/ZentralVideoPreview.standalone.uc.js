@@ -12347,7 +12347,7 @@ __zentralShim.register = function (def) {
             actorQuery('Control', {
               id: hit.id, action: 'mute', value: undefined,
               pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
-            });
+            }).catch(() => {}); // Refusal is best-effort, including asynchronous actor rejection.
             // The card shows the state it just asked for, so the mute button does not read "unmuted" over a silent embed.
             watchState.muted = true;
             return true;
