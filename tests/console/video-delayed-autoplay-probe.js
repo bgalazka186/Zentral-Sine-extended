@@ -1,5 +1,6 @@
 /* VQ-3.3 — active, opt-in test. Use only with a disposable paused YouTube
- * queue player; close other audio in its embed. Pasting shows a temporary panel
+ * queue player in normal (not Big/fullscreen) view; close other audio in its
+ * embed. Pasting shows a temporary panel
  * and does NOT start anything. Pressing its Start button calls Gecko's
  * notifyStartDelayedAutoplayMedia on that queue browser: this may start delayed
  * media in that browsing context, including sound. It does not change site
@@ -35,7 +36,7 @@
     }
   } catch (_) { report('SKIP: player facts unavailable'); return; }
   const token = {}; w.__zentralDelayedAutoplayProbe = token;
-  let panel = null, timer = null;
+  let panel = null, timer = null, started = false;
   const cleanup = () => {
     if (timer !== null) { w.clearTimeout(timer); timer = null; }
     try { panel?.remove(); } catch (_) { /* UI cleanup is best effort */ }
@@ -57,6 +58,7 @@
     panel.appendChild(start); panel.appendChild(cancel);
     cancel.addEventListener('click', () => { cleanup(); report('cancelled; no playback requested'); });
     start.addEventListener('click', event => {
+      if (w.__zentralDelayedAutoplayProbe !== token || started) return;
       if (event?.isTrusted !== true) { report('SKIP: trusted click required'); return; }
       try {
         const now = queue.state();
@@ -64,6 +66,7 @@
           cleanup(); report('SKIP: player changed before start'); return;
         }
         w.clearTimeout(timer); timer = null; panel.remove(); panel = null;
+        started = true; // Even if Gecko throws, the attempted call may have started media.
         context.notifyStartDelayedAutoplayMedia();
         timer = w.setTimeout(() => {
           try {
@@ -77,7 +80,10 @@
           } catch (_) { report('SKIP: state unavailable after start'); }
           finally { cleanup(); }
         }, 5000);
-      } catch (_) { cleanup(); report('SKIP: delayed autoplay unavailable'); }
+      } catch (_) {
+        cleanup();
+        report(started ? 'SKIP: delayed autoplay unavailable; activation attempted, check playback' : 'SKIP: player facts unavailable');
+      }
     });
     doc.documentElement.appendChild(panel);
     timer = w.setTimeout(() => { cleanup(); report('expired; no playback requested'); }, 60000);

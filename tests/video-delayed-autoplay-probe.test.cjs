@@ -19,12 +19,13 @@ function world({paused=true,owner='queue',fail=false}={}) {
 let a=world();a.run();assert.equal(a.calls,0,'pasting alone never starts media');assert.equal(a.nodes.length,1);a.run();assert.match(a.copies.at(-1),/already installed/);
 a.button(0)({isTrusted:false});assert.equal(a.calls,0,'untrusted click cannot activate playback');
 a.button(0)({isTrusted:true});assert.equal(a.calls,1,'explicit trusted start calls method once');assert.equal(a.nodes[0].removed,true,'controls removed after start');
+a.button(0)({isTrusted:true});assert.equal(a.calls,1,'stale click cannot trigger activation twice');assert.ok([...a.timers.values()].some(t=>t.ms===5000),'stale click cannot cancel active sample');
 a.setState({paused:false,time:4,muted:false});a.fireTimer(5000);assert.match(a.copies.at(-1),/before-paused=yes/);assert.match(a.copies.at(-1),/after-paused=no/);assert.doesNotMatch(a.copies.at(-1),/https?:|PRIVATE|youtube-nocookie/i,'no sensitive output');assert.equal(a.timers.size,0);assert.equal(a.w.__zentralDelayedAutoplayProbe,undefined,'all resources released');
 a=world();a.run();a.button(1)({isTrusted:true});assert.equal(a.calls,0,'cancel never starts media');assert.equal(a.timers.size,0);assert.equal(a.w.__zentralDelayedAutoplayProbe,undefined);
 a=world();a.run();a.fireTimer(60000);assert.equal(a.calls,0);assert.equal(a.nodes[0].removed,true,'unanswered probe times out');
 a=world({paused:false});a.run();assert.equal(a.nodes.length,0);assert.match(a.copies.at(-1),/SKIP/,'playing media is not resumed');
 a=world();a.run();a.w.ZentralMediaPlayer.current={};a.button(0)({isTrusted:true});assert.equal(a.calls,0);assert.match(a.copies.at(-1),/changed/,'stale lease never starts');
 a=world();a.run();a.bc.currentWindowGlobal={};a.button(0)({isTrusted:true});assert.equal(a.calls,0);assert.match(a.copies.at(-1),/changed/,'navigated document never starts');
-a=world({fail:true});a.run();a.button(0)({isTrusted:true});assert.equal(a.calls,1);assert.match(a.copies.at(-1),/unavailable/);assert.doesNotMatch(a.copies.at(-1),/PRIVATE/);assert.equal(a.timers.size,0);
+a=world({fail:true});a.run();a.button(0)({isTrusted:true});assert.equal(a.calls,1);assert.match(a.copies.at(-1),/unavailable/);assert.match(a.copies.at(-1),/activation attempted/,'a throw may still have started playback');assert.doesNotMatch(a.copies.at(-1),/PRIVATE/);assert.equal(a.timers.size,0);
 assert.doesNotMatch(src,/addFromPrincipal|set(?:Bool|Int|String)Pref|sendQuery\(|\.start\(|\.close\(/,'no permissions, actor actions or queue replacement');
 console.log('VQ-3.3 delayed-autoplay probe fake-only action and cleanup passed');

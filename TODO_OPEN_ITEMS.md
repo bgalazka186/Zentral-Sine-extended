@@ -1108,13 +1108,15 @@ boundaries (last 10 s, past the end, 95 %, 80 %, exactly 10 s, 11 s before the e
   whether it worked is read from `state().autoplay` (VQ-3.2), not claimed here.
   `tests/video-user-activation.test.cjs` (6 passes, registered in `fake-vs-real`; red when the call is removed).
   [owner test prepared; fake-only guard, not a playback fix] `tests/console/video-delayed-autoplay-probe.js` is an opt-in
-  active probe: open a disposable YouTube queue entry that is paused with observed media; close other audio in that embed,
-  then paste the script. Pasting does not start playback. The temporary panel's **Start delayed media** button invokes
+  active probe: open a disposable YouTube queue entry that is paused with observed media in normal (not Big/fullscreen)
+  view; close other audio in that embed, then paste the script. Pasting does not start playback. The temporary panel's **Start delayed media** button invokes
   `notifyStartDelayedAutoplayMedia()` on that queue browsing context and may start its delayed media, including sound;
   **Cancel** or waiting 60 seconds invokes nothing. Only press Start if willing to allow that playback. Share the copied
   report and whether audio played; no URLs, titles or screenshots. After five seconds it removes itself and reports only
   bounded queue facts; it changes no permission, mute setting or queue. Lease/document/session guards and cleanup are
   fake-tested, not proof of Gecko behavior. It deliberately does not test automatic next-item playback.
+  [probe hardening; fake only] A stale second click cannot cancel the active sample or issue another activation; if the
+  native call throws or sampling cannot be scheduled, the report says activation was attempted and playback must be checked.
 - **VQ-3.4** [ME] If autoplay is still blocked: start muted through the actor and show the existing speaker button as
   "unmute". Pref `video.queue.autoplay_fallback_muted`, default on. Never raise volume automatically.
   [owner observation 2026-12-02] YouTube needs a click to start; our play button starts without audio, whereas a provider video click can correctly initialize and work. At end the queue selects the next video, but that next video again needs a
