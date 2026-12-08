@@ -185,6 +185,11 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
 - **[done 2026-12-02] AUD-09** One queue clock read per tick; undecided autoplay re-arms within 400 ms. Proven by fake
   only; **[WAITING FOR TEST RESULT]** paste `tests/console/live-video-test.js` with a queue open and report its output,
   autoplay and next-item behavior. Neighbor end-of-item, autoplay and queue timer tests pass; see index.
+  Follow-up: a previous actor reply could clear the single-flight flag for a newer read after player replacement or
+  transport reattachment. `refreshQueueClock` now ties completion to its request token and player lease; stale resolves
+  and rejects cannot unlock a newer query or report a failure against it. `video-poll-stale-reply` proves the branches
+  with fake deferred promises; Gecko timing remains unverified. The old `live-video-test.js` can replace a queue and
+  clear its remembered copy (VQ-8.3), so do not run it on an owner's queue; use a disposable queue and a safe probe.
 - **[done 2026-12-02] AUD-10** Scoped move, lease and top-layer catch reporting; fake-only cleanup, fallback and
   counting proofs. **[WAITING FOR TEST RESULT]** Paste `tests/console/preview-atomic-move.js` with enlarged preview,
   sidebar open then hidden, and report output and whether playback advances. Notes monolith remains excluded; see index.

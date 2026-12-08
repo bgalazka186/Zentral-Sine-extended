@@ -386,6 +386,10 @@ does three round trips (`attachTransport` reads once, then `schedulePoll` reads 
 VQ-1.23, VQ-1.28, VQ-3.8 own the end-of-item rule in the same function — all three are done, so this is unblocked. *Split:*
 `a)` one read per tick; `b)` a shorter re-arm (`min(delay, 400)`) while the autoplay answer is open. *Acceptance:*
 `tests/video-poll-single-read.test.cjs` — open + 3 ticks ⇒ 4 reads, not 7.
+  **Follow-up, fake-only:** request-token and lease guards prevent old actor replies from unlocking newer polls or
+  attributing failures to the next player. `video-poll-stale-reply` covers resolve/reject and same-lease reattachment;
+  poll cadence, queue timers, autoplay and one-slot are neighbors. Real Gecko timing is unproven. Do not run the legacy
+  live check on an owner's queue: VQ-8.3 documents its destructive replacement/remembered-queue risk.
 
 **[done 2026-12-02] AUD-10 — critical catch diagnostics, proven by fake only.** Named queue Big, top-layer, open/unload,
 move-card, preview enlarge open/close, sidebar mount and managed-player open/release paths now report empty catches;

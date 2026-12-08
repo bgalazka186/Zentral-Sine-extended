@@ -15757,13 +15757,17 @@ __zentralShim.register = function (def) {
         function refreshQueueClock() {
           if (!watchBrowser || !watchLease) return;
           if (watchPollBusy) return;
-          watchPollBusy = true;
-          const browser = watchBrowser;
+          // A released player may still have an actor query in flight. Its reply
+          // must not release the guard for a newer read, even on the same lease.
+          const request = {}, browser = watchBrowser, lease = watchLease;
+          let accepted = false;
+          watchPollBusy = request;
           // `State` answers for a finished player and for a hidden/audio-only one; `List`
           // deliberately does neither (it feeds Discovery and applies its filters).
           actorQuery('State').then(media => {
-            watchPollBusy = false;
-            if (browser !== watchBrowser) return;
+            if (watchPollBusy !== request) return;
+            watchPollBusy = false; accepted = true;
+            if (browser !== watchBrowser || lease !== watchLease) return;
             if (!media) {
               // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
               recordAutoplay('no-media', false);
@@ -15902,9 +15906,11 @@ __zentralShim.register = function (def) {
             try { if (maybeSkipFailed()) return; } catch (_) {}
             watchControls();
           }).catch(() => {
-            watchPollBusy = false;
-            // VQ-1.21: a rejected read is a fact, not a silence. Counted here, at the one place the rejection arrives.
+            if (!accepted && watchPollBusy !== request) return;
+            if (!accepted) watchPollBusy = false;
+            // VQ-1.21: count only a failure belonging to the current player.
             if (browser === watchBrowser) {
+              if (lease !== watchLease) return;
               watchClockFailures += 1;
               try { watchControls(); } catch (_) {}
             }
