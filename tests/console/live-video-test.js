@@ -1,30 +1,11 @@
-/* ZENTRAL LIVE TEST — ONE paste, one report, safe by construction.
+/* ZENTRAL LIVE TEST — legacy probe; DO NOT run in a profile containing an owner's queue.
  *
- * Paste this whole file into the Browser Console (Ctrl+Shift+J) in a normal Zen window, press Enter.
- * Use the console filter `zent` first if you like: every failure this run provokes is printed under that
- * label, so the filter is part of the test, not an obstacle to it.
+ * The legacy live test can replace an open poster queue, and watchQueue.start() clears the remembered queue
+ * preference even when no queue is currently visible. Closing the test queue does not restore it. Run only in a
+ * disposable Zen profile with no queue data to keep; otherwise do not paste this file. Audio and network playback may
+ * start. The 90-second guard is checked between operations, not a guarantee that every wait can be interrupted.
  *
- * What it proves, without your data leaving the browser:
- *   1. state      — which build/window is loaded and whether Video actually runs here;
- *   2. failure log — the `[Zentral video]` label exists and is emitted (one deliberate probe);
- *   3. playlist UI — Playlist button in the enlarged Video card, queue big view, reorder, mark, shuffle;
- *   4. one player  — the queue, the enlarged card and the player owner agree on ONE browser;
- *   5. invariants  — moving the active entry keeps the player; Next follows array order; close cleans up;
- *   6. cleanup     — everything the run started is returned to the state it found;
- *   7. performance — CPU% and RSS of this window's process tree at rest vs. with the test player live.
- *
- * Safety rules this file follows, so it can be pasted without a second thought:
- *   • it never opens, edits, closes or navigates a tab: the only video it plays is inside the
- *     Zentral queue, and that queue is closed again in every exit path;
- *   • it never writes a preference and never toggles a module;
- *   • it only starts the queue when no player and no audio are already live, and it closes exactly the
- *     queue session it opened;
- *   • it prints no page URL, tab title, page content or file path; the report names counts and timings;
- *   • it is bounded: ~45 s, a hard 90 s stop, and every wait is abortable.
- *
- * How to read it: the last line is `RESULT: n pass, m fail, k skip`. A skip names what was missing
- * (no video card, no shared player, a player already busy) and is an honest gap, not a pass.
- * The report is also copied to the clipboard by the button the console prints.
+ * The report prints counts and timings rather than page URLs or tab titles. Fake tests do not prove Gecko behavior.
  */
 (async () => {
   const w = (() => { try { return Services.wm.getMostRecentWindow("navigator:browser"); } catch (_) { return window; } })();

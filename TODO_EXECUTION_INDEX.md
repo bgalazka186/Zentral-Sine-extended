@@ -378,8 +378,9 @@ lease loss. The `/tmp` old implementation fails the named opening assertion (thr
 `video-autoplay-diagnostics` explicitly drives later reads and retains the three-read no-media and settled-answer
 assertions; `video-advance-failure-chain`, `video-finished-pause`, `video-autoplay-audio`, `video-actor-contract`,
 `video-watch-queue`, and the queue timer contract pass as neighboring surfaces. Gecko message timing and end-of-item
-behavior remain unproven: with a queue open, paste `tests/console/live-video-test.js` and share the output, then report
-whether autoplay and the next item work.
+behavior remain unproven. The legacy live test can replace a poster queue and clear the remembered queue preference;
+do not run it in an owner profile. Its active check is suitable only for a disposable Zen profile with no queue data to
+keep. Autoplay and next-item behavior still need an owner-approved live observation.
 
 **AUD-09 — `schedulePoll` reads the clock twice per tick.** [VERIFIED IN CODE] LOW–MEDIUM (performance). Opening a player
 does three round trips (`attachTransport` reads once, then `schedulePoll` reads twice while `watchAutoplay` is null). *Needs:*

@@ -183,8 +183,9 @@ means the finding is wrong: mark it `[REJECTED: why]` here and do not implement 
   discovery still runs to avoid silently missing media. Paste `tests/console/video-idle-timer-probe.js` for 60 seconds
   with no video selected and share its counter output. See index for the fake-only proof and remaining work.
 - **[done 2026-12-02] AUD-09** One queue clock read per tick; undecided autoplay re-arms within 400 ms. Proven by fake
-  only; **[WAITING FOR TEST RESULT]** paste `tests/console/live-video-test.js` with a queue open and report its output,
-  autoplay and next-item behavior. Neighbor end-of-item, autoplay and queue timer tests pass; see index.
+  only; **[WAITING FOR TEST RESULT]** autoplay and next-item behavior in Zen remain unverified. Neighbor end-of-item,
+  autoplay and queue timer tests pass; see index. The legacy live test can clear the remembered queue and replace an
+  existing poster queue; do not run it in an owner profile. Restrict it to a disposable Zen profile with no queue data to keep.
   Follow-up: a previous actor reply could clear the single-flight flag for a newer read after player replacement or
   transport reattachment. `refreshQueueClock` now ties completion to its request token and player lease; stale resolves
   and rejects cannot unlock a newer query or report a failure against it. `video-poll-stale-reply` proves the branches
@@ -306,7 +307,7 @@ Goal: watch a video without running its full site or waking the other tabs. “G
 1. **Playback and visibility [OWNER].** Open **Watch queue demo** in Read/Split (the optional handoff check runs in paste 2 below). Confirm opening, leaving and returning keeps one player. Scroll it partially and fully out of view, then close/reopen Notes. When you can hear it, confirm Video still lists it. After **Unload video**, confirm silence. Automated DOM checks cannot establish audibility.
 2. **Groups [OWNER].** Use **Play YouTube group** on a group containing sleeping YouTube tabs and a non-video URL. Confirm order, no wakeups, Next/Previous, and automatic advance at the end of a VOD. Expand **Playlist** to jump, reorder the current queue, shuffle the upcoming items or mark watched. Reordering must not reload the active player; nothing should remove or reorder tabs in the source group.
 3. **Game Mode [OWNER].** Enter and exit with a playing video; repeat with an unloaded queue. The playing source stays available in Video, the idle queue stays idle, and controls keep working while periodic discovery is suspended.
-4. **Resource acceptance [OWNER, after functional checks].** First paste `tests/console/live-video-test.js`: one run, no tabs opened, no preference written, ending in `RESULT: n pass, m fail, k skip` plus a CPU/memory row at rest vs. with its test player live. Then use the two-paste runbook in `additional/video/README.md`: `live-check.js` for UI and window state, then `video-ab.js` for the automated idle, site/embed, embed/site and unloaded sequence. Exclude blocked, paused or different-quality runs. Keep §1.11 (Task Manager discrepancy) separate. Do not claim savings from DOM counts.
+4. **Resource acceptance [OWNER, after functional checks].** The legacy live test is unsafe for an owner profile: it can replace a poster queue and clear the remembered queue preference. Its performance row is available only in a disposable Zen profile with no queue data to keep. The two-paste runbook in `additional/video/README.md` describes `live-check.js` for UI and window state, then `video-ab.js` for the automated idle, site/embed, embed/site and unloaded sequence. Exclude blocked, paused or different-quality runs. Keep §1.11 (Task Manager discrepancy) separate. Do not claim savings from DOM counts.
 
    The same run covers the big-video UI: **Playlist** in the enlarged Video card, **Big queue view** with its own **Back to sidebar**, and the `zent` console filter showing this feature's failures.
 
@@ -1897,7 +1898,7 @@ VQ-4b.1 first — it is small, testable, and every later Phase 4 item assumes th
 Goal: one file, `tools/console/video-stress.js`, that the owner pastes into the Browser Console (Ctrl+Shift+J) in real
 Zen. It runs by itself, needs as little interaction as possible, takes careful measurements, finds problems in the whole
 video queue feature (everything in Phases 1 to 9), and copies one report to the clipboard. The existing
-`tests/console/live-video-test.js` stays as the quick, safe check; this one is the long, heavy one.
+`tests/console/live-video-test.js` is the legacy check and is unsafe for a profile containing a remembered queue; this one is the long, heavy one.
 
 Rules for the whole phase:
 - Feature-detect everything from Phases 1 to 9. A scenario whose feature does not exist yet is a SKIP that names the
