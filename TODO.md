@@ -123,19 +123,19 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### OWNER-GENERAL-PROBE · General read-only owner check
 - Change: Use a second single paste for bounded window/tab and feature-state counts, widget presence, current media owner and Game Mode snapshot counts. It never controls the browser or reads page titles, URLs or note text.
-- Gate: Snapshot is not proof of visual placement, actual performance, independent installs, or successful restore. Fake coverage validates output shape and privacy only; run before Restore to capture its counts.
+- Gate: Owner snapshot: 55 tabs, 25 active / 0 failed features, widgets/Boost/Video present, Game Mode off, zero Restore counts and queue media owner. This does not prove layout, performance, independent installs or Restore; sample again before Restore for that scenario.
 - Where: tests/console/owner-general-check.js; tests/owner-general-probe.test.cjs
 - Owner check: Paste in the normal Zen Browser Console and share the copied line. When relevant, paste again immediately before Restore; describe separately what you saw.
 
 ### OWNER-VIDEO-PROBE · Combined fullscreen Video check
 - Change: Use one privacy-bounded paste to collect fullscreen boxes, two pointer phases, sampled queue clock/audio state and media-controller capability while an existing queue video plays. It does not start, stop, navigate or close media.
-- Gate: Fake tests cover cleanup and privacy, not Gecko delivery, audible sound, picture pixels, hardware keys or measured lag. Not a substitute for other scenario-specific probes.
+- Gate: Owner report: header phase 3134 events and picture phase 3966; both include head and stage paths. Clock advanced, muted=no, controller audible=yes; the provider, actual sound and requested movements were not confirmed. This does not establish picture pixels, hardware routing or lag.
 - Where: tests/console/owner-video-check.js; tests/owner-video-combined-probe.test.cjs
 - Owner check: In disposable queue Big fullscreen paste it; move over the header 8 seconds, then the picture 8 seconds. Share its report and confirm both movements, picture coverage and audible/visible playback. No titles or URLs.
 
 ### VQ-1.37 · Fullscreen picture and controls
 - Change: Make the picture fill the screen and reveal/hide chrome without trapping the exit or keyboard focus; keep one player.
-- Gate: Remote pointer delivery and provider picture geometry are unverified. In a disposable queue, paste the pointer probe in Big fullscreen, move over the header for 8 seconds and then the picture for 8 seconds; report counts and confirm both movements. The geometry probe is separate.
+- Gate: Owner report has viewport/card 2560×1440 and stage/browser 2552×1307 (133 px shorter); head 34 px, controls 30 px. Counts reached the browser path in both phases, but movement and provider-picture coverage were not confirmed. Exit and keyboard access must remain reachable; do not infer safe autohide solely from counts.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
 - Owner check: In Big fullscreen, check picture coverage, hover reveal, keyboard focus and exit while playback continues.
 
@@ -339,7 +339,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### VQ-3.4 · Autoplay and audible start
 - Change: Make queue advance and the Zentral play control work with audible user-controlled playback; do not overwrite the user’s audio choice.
-- Gate: Owner saw muted Zentral playback and a click needed for the next item; activation and audio cause are not established.
+- Gate: Owner previously saw muted Zentral playback and a click needed for the next item. Latest report says clock advancing, paused=no, muted=no, autoplay=no-media and entry=ok, controller audible=yes; actual sound and provider were not confirmed. Source intentionally retains the opening autoplay result; it is not current playback state. Activation and audio cause remain unestablished.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
