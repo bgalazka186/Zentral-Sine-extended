@@ -345,10 +345,11 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
     if (!browser || !document) { measurements.push('accounting-window-unavailable'); return { sample() {} }; }
     measurements.push('window-timer-coverage-since-install', 'window-timers-include-other-features');
     const pending = new Map(), counters = { created: 0, cleared: 0 };
+    let timersObserved = false;
     const totals = { video: { attribute: 0, text: 0, childList: 0 }, queue: { attribute: 0, text: 0, childList: 0 } };
     const observers = new Map(), observed = { video: false, queue: false }, began = Date.now();
     api.cleanup(() => {
-      measurements.push('window-timers-created ' + counters.created, 'window-timers-cleared ' + counters.cleared,
+      if (timersObserved) measurements.push('window-timers-created ' + counters.created, 'window-timers-cleared ' + counters.cleared,
         'window-timeouts-pending ' + [...pending.values()].filter(x => x === 'timeout').length,
         'window-intervals-pending ' + [...pending.values()].filter(x => x === 'interval').length);
       const elapsed = Date.now() - began;
@@ -394,7 +395,11 @@ var __pasteLog = __zentralAutoClipboard({ passive: true, quiet: false });
           else if (browser[name] !== original[name]) measurements.push('window-timer-restore-conflict');
         }
       });
-      for (const name of Object.keys(wrappers)) browser[name] = wrappers[name];
+      for (const name of Object.keys(wrappers)) {
+        browser[name] = wrappers[name];
+        if (browser[name] !== wrappers[name]) throw new Error('timer wrapper rejected');
+      }
+      timersObserved = true;
     } catch (_) { measurements.push('window-timer-accounting-unavailable'); }
     const countRecords = (name, records) => {
       for (const record of records) {

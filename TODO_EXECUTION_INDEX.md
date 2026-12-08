@@ -123,7 +123,7 @@ Per the owner's autonomous-loop instruction, skip blocked work without guessing 
 - **VQ-10.6 timer verdicts:** window-wide timer wrappers see only timers created after installation and include other
   browser features. They cannot establish which pending timers belong to the queue or count pre-existing timers; do not
   label those raw counts as queue leaks. Need a verified ownership/attribution method and real Zen measurements. Card
-  observers also need refresh when a scenario creates or replaces a card; observations before refresh are unavailable. Structural child-list records now have a separate fake-tested count and rate; it can overlap direct text-node counts and does not establish nested text changes or Gecko cost. Never-observed cards are explicitly unavailable, not zero; an observed label does not prove continuous coverage.
+  observers also need refresh when a scenario creates or replaces a card; observations before refresh are unavailable. Missing or rejected timer-wrapper installation is labeled unavailable rather than zero, with partial cleanup (fake only). Structural child-list records now have a separate fake-tested count and rate; it can overlap direct text-node counts and does not establish nested text changes or Gecko cost. Never-observed cards are explicitly unavailable, not zero; an observed label does not prove continuous coverage.
 - **VQ-10.5 remaining coverage:** the partial listener can attribute script errors under the full runtime's `rootURI`
   and observe rejection events on browser windows present at installation; it cannot establish standalone source
   attribution or all content-process/new-window unhandled rejections. Need verified Zen event/source shapes and a
