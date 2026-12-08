@@ -2171,6 +2171,12 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   invalid end points and failed seeks are refused; hidden playing loops reuse a 1-second poll, not another timer.
   Owner: in Zen mark A and B on a VOD and check repeated rewind and cleanup after changing item, without sharing URLs
   or titles. Timing and provider seek behavior remain unproven; poll-based precision is approximately one second.
+  **[HALTED: A–B across document navigation]** A fake counterexample in
+  `tests/audit-prototypes/video-loop-document-scope.cjs` keeps the same queue entry and lease, changes the actor document,
+  and has the divergence check return false; the existing loop then sends a seek using the old marks. The fake does not
+  establish whether this is a same-video reload, a different provider video, or reachable in Zen. Determine whether
+  marks should clear or survive same-video reloads, and how to verify video identity without trusting unverified keys,
+  before changing the loop. Do not infer real seek or playback behavior from the prototype.
 - **VQ-11.7** [ME] Per-item trim: optional start and end seconds per entry (skip an intro, stop before an outro). Stored
   in the queue and, when saved, as `?t=` plus an `end=` hint in the playlist note line. The end uses the same single
   clock, so it is accurate to about 1 s. Test the parser and the end-of-trim advance.
