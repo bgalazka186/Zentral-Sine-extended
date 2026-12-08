@@ -2172,6 +2172,12 @@ pref (default off unless it only adds an icon); icons with hover titles, no text
   [owner result received] `VQ-11.3 snapshot probe: picture visible (owner observation; attachment integration not tested)`.
   This confirms visible pixels for that observed Zen run, so do not drop the snapshot as infeasible based on blank video.
   Capture reliability across providers/hardware and writing an attachment to the restricted Notes implementation remain open.
+  Video-side feasibility is limited to that observed 480-pixel-max local drawSnapshot preview: it is evidence of a
+  visible picture in one run, not proof of full-resolution PNG export, DRM support, all providers, timestamp identity,
+  or a safe attachment API. The probe now checks the actor document global as well as the player lease before displaying
+  an asynchronously returned bitmap; a fake same-lease navigation verifies stale frames are closed and not displayed.
+  Repeat the existing snapshot probe on a visible disposable VOD after a same-lease navigation if possible; share only
+  the copied bounded result, never the image or address. Attachment work remains halted by the Notes no-read restriction.
 - **VQ-11.4** [ME] Copy link at the current time: icon copies `https://youtu.be/<id>?t=<s>` or the Twitch VOD `?t=`
   form. Short or long form is a pref.
   **[done 2026-12-02; proven by fake only]** ◷ in More copies a canonical YouTube or Twitch VOD link using the

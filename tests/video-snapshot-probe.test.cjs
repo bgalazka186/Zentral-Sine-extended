@@ -3,8 +3,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const probe = fs.readFileSync('tests/console/video-snapshot-probe.js', 'utf8');
-function world({owner='queue', fail=false, changed=false}={}) {
+const probe = fs.readFileSync(process.env.VQ_SNAPSHOT_PROBE || 'tests/console/video-snapshot-probe.js', 'utf8');
+function world({owner='queue', fail=false, changed=false, navigated=false}={}) {
   const logs=[], copies=[], timers=new Map(), nodes=[]; let next=0, closed=0;
   const make = tag => ({tag,style:{},children:[], listeners:{}, append(...children){this.children.push(...children)},
     addEventListener(type,fn){this.listeners[type]=fn}, remove(){this.removed=true},
@@ -17,6 +17,7 @@ function world({owner='queue', fail=false, changed=false}={}) {
     document:{documentElement:root,createElementNS:(_ns,tag)=>make(tag)},
     setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}};
   if(changed) browser.browsingContext.currentWindowGlobal.drawSnapshot=()=>{ w.ZentralMediaPlayer.current={}; return Promise.resolve({width:480,height:270,close(){closed++}}); };
+  if(navigated) browser.browsingContext.currentWindowGlobal.drawSnapshot=()=>{ browser.browsingContext.currentWindowGlobal={}; return Promise.resolve({width:480,height:270,close(){closed++}}); };
   const context={Services:{wm:{getMostRecentWindow:()=>w}}, Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:s=>copies.push(s)})}}, Ci:{nsIClipboardHelper:{}},
     console:{log:s=>logs.push(s)}, Promise, Number, Math};
   return {run:()=>vm.runInNewContext(probe,context),w,nodes,timers,logs,copies,get closed(){return closed}};
@@ -32,6 +33,7 @@ function world({owner='queue', fail=false, changed=false}={}) {
  a=world({owner:'notes'}); await a.run(); assert.equal(a.nodes.length,0,'other player owners are untouched'); assert.match(a.copies.at(-1),/SKIP/);
  a=world({fail:true}); await a.run(); assert.equal(a.nodes.length,0); assert.doesNotMatch(a.copies.at(-1),/secret/,'errors do not leak content');
  a=world({changed:true}); await a.run(); assert.equal(a.closed,1); assert.equal(a.nodes.length,0,'a stale lease cannot show a picture');
+ a=world({navigated:true}); await a.run(); assert.equal(a.closed,1,'navigated bitmap is released'); assert.equal(a.nodes.length,0,'a stale document cannot show a picture after navigation within the same lease'); assert.match(a.copies.at(-1),/SKIP/);
  a=world(); await a.run(); const cleanup=[...a.timers.values()].find(t=>t.ms===30000); assert.ok(cleanup,'preview has a bounded lifetime'); cleanup.fn(); assert.equal(a.nodes[0].removed,true); assert.match(a.copies.at(-1),/unanswered/);
  console.log('VQ-11.3 snapshot probe fake-only privacy and cleanup passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

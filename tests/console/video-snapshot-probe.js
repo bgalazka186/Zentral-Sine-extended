@@ -37,7 +37,8 @@
       timer = w.setTimeout(() => { expired = true; reject(new Error('timeout')); }, 5000);
     })]);
     w.clearTimeout(timer); timer = null;
-    if (w.ZentralMediaPlayer?.current !== lease || !browser.isConnected) {
+    if (w.ZentralMediaPlayer?.current !== lease || !browser.isConnected ||
+        browser.browsingContext?.currentWindowGlobal !== global) {
       report('SKIP: player changed during capture'); return;
     }
     const doc = w.document, ns = 'http://www.w3.org/1999/xhtml';
