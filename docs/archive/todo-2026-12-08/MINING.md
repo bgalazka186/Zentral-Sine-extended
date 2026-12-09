@@ -59,3 +59,9 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   bounded startup probe and readiness listeners, teardown, reinit and stale callbacks. Timer-cancellation and observer-removal
   mutants fail; no source defect or Zen hover/performance acceptance is inferred. Catalog-wide and coordinator paths remain
   incomplete; this does not close MIG-1 or COMPACT-1.
+- Reconciled Tier 4 delivered-but-fake-only Video checks into `OWNER-VIDEO-EXTRAS`: menu/drop, timestamp copy, rate and
+  A–B, known-duration seek/reorder, captions, wheel/mute and hidden notifications; preserved the already-observed gradual
+  duration accumulation and separate blocked unknown-duration/document-navigation work. Also retained VQ-1.31 group-skip
+  validation without reusing its historical paste: that paste uses group labels as JSON keys, so its “counts only” description
+  is not a privacy guarantee. Owner observations and distinct opt-in setups remain necessary. Boost W1–W7 gates map to
+  BOOST-LIVE/SINE-INPUTS, with narrow-width appearance details to retain explicitly; screenshot uploads are unavailable.

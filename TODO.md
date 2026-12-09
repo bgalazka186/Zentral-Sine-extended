@@ -76,6 +76,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **BOOST-LIVE** · WAIT · Boost widget, Game Mode and Restore owner checks
 - [ ] **CLONING-DIAG** · WAIT · Native-cloning diagnostics and retry placement
 - [ ] **OWNER-CHECKS** · WAIT · Check shipped UI and lifecycle changes in Zen
+- [ ] **OWNER-VIDEO-EXTRAS** · WAIT · Check delivered queue controls and integrations · [details](work/owner-checks.md#owner-video-extras)
 - [ ] **VQ-1.19** · WAIT · Twitch provider health
 - [ ] **VQ-1.35** · WAIT · Distinguish similar Video icons
 - [ ] **VQ-1.36** · WAIT · Readable embedded-player top bar
@@ -304,7 +305,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Change: Verify Boost tile placement, Settings/migration, actions and standalone installs; check Game Mode with audible media, Restore tab-versus-panel ownership, selection and rapid cancellation.
 - Gate: Existing fake tests are not live acceptance. Do not put a real user's tabs at risk; use a disposable profile for sleep/Restore actions. The general paste reports snapshot counts only.
 - Where: additional/boost/; docs/PLAN_CODING_AGENT_FOLLOWUP_RESTORE.md; tests/console/owner-general-check.js
-- Owner check: In a disposable profile, test a tab-only app and a panel app; before Restore use the general paste, then verify the tab remains a tab, panel returns, original selection returns and no parking tab remains.
+- Owner check: Check Boost and Widgets spacing with Video visible, including a narrow ~170 px sidebar in dark/light themes, appearance overrides, buttons, badge and toast readability. In a disposable profile, test a tab-only app and a panel app; before Restore use the general paste, then verify the tab remains a tab, panel returns, original selection returns and no parking tab remains.
 
 ### CLONING-DIAG · Native-cloning diagnostics and retry placement
 - Change: Retain the two requested diagnostic fields and Retry native cloning menu action as separate UI work.
