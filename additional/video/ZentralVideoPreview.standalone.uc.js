@@ -12758,12 +12758,14 @@ __zentralShim.register = function (def) {
           watchControls();
         }
         function closeWatch() {
+          const preserveRemembered = arguments[0]?.preserveRemembered === true;
+          if (preserveRemembered) queueRememberSeen = queueRememberSignature();
+          else { try { queueRememberClear(); } catch (_) {} }
+          // Teardown does not clear the saved queue, and suppresses the final
+          // unloadWatch paint's save so stale windows cannot overwrite it.
           queuePlaylistCancel(); queuePlaylistOffer = null;
           queueDurationCancel();
           queueAdvanceCancel();
-          // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
-          // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
-          try { queueRememberClear(); } catch (_) {}
           // Offers belong to this queue, not the next queue opened in this window.
           queueDropRemoveOffer();
           queueDropShuffleUndo();
@@ -18976,7 +18978,8 @@ __zentralShim.register = function (def) {
           // VQ-4.5: the shortcut listener is window-level and reads a pref, so it must not outlive this instance.
           for (const off of shortcutCleanups.splice(0)) { try { off(); } catch (_) {} }
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
-          closeWatch();
+          // Module/window teardown is not the owner's explicit queue close.
+          closeWatch({preserveRemembered:true});
           tabPlay?.destroy();
           playQueue?.destroy();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the

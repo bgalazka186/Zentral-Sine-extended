@@ -32,7 +32,7 @@
 
 ### VIDEO-QUEUE-RESTART · Playlist queue should survive browser restart
 - Change: Preserve the active playlist and selected item across a normal browser restart, while retaining deliberate queue-close semantics and restoring without unexpectedly starting playback.
-- Gate: Existing remember setting and an earlier owner restart result are not proof of the current behavior. `destroy()` calls `closeWatch()`, which clears the saved queue; verify shutdown/multi-window ownership with red-first lifecycle tests before changing it. Do not conflate saved queue, playback position and autoplay.
+- Gate: Module teardown now preserves the saved preference and suppresses its final paint write, while explicit queue close still clears it. Fake tests cover selected row and idle/stale other-window teardown; real Zen restart, shutdown ordering and multi-window ownership remain unverified. The preference remains shared across windows, so concurrent active queues can still compete; this change does not solve general multi-window arbitration. Restoration remains a poster, not automatic playback; resume time is separate.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/video-queue-remember-reopen.test.cjs
 - Owner check: In a disposable Zen profile, restart with a queue open; verify entries and selected item, then separately check explicit close and playback behavior.
 
