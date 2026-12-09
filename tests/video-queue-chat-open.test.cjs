@@ -4,15 +4,15 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {functionBlock}=require('./helpers/source-blocks.cjs');
 const src=fs.readFileSync(process.env.VIDEO_CHAT_SOURCE||'additional/video/ZentralVideoPreview.uc.js','utf8');
-const names=['queueChatAddress','queueChatIsolation','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
-function world(){
+const names=['queueChatAddress','queueChatIsolation','queueChatContextMatches','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
+function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  const opened=[],notices=[],nodes=[],frames=[];
  const attrs={userContextId:2,privateBrowsingId:1,firstPartyDomain:'',partitionKey:''};
  const b={contentPrincipal:{originAttributes:attrs}},global={},entry={url:'https://youtu.be/abcdefghijk'},lease={browser:b};
  function node(tag){const n={tag,style:{},attrs:{},children:[],listeners:{},hidden:false,disabled:false,isConnected:true,
  setAttribute(k,v){this.attrs[k]=v},append(...items){this.children.push(...items)},remove(){this.isConnected=false},
  addEventListener(k,f){this.listeners[k]=f},showPopover(){this.shown=true},hidePopover(){this.shown=false}};
- if(tag==='browser'){n.webProgress={addProgressListener(v){n.progress=v},removeProgressListener(){n.progress=null}};
+ if(tag==='browser'){n.browsingContext={originAttributes:chatContext};n.webProgress={addProgressListener(v){n.progress=v},removeProgressListener(){n.progress=null}};
  n.loadURI=(uri,options)=>opened.push({uri,options,browser:n});}nodes.push(n);return n;}
  const root=node('root');
  const ctx={watchItems:[entry],watchIndex:0,watchSession:4,watchBrowser:b,watchLease:lease,watchCard:null,disposed:false,queueChatSurface:null,queueChatFrame:null,
@@ -28,6 +28,8 @@ function world(){
  return {ctx,api,entry,b,lease,global,attrs,opened,notices,nodes,frames};
 }
 const trusted={isTrusted:true},synthetic={isTrusted:false};
+let badContext=world({userContextId:0,privateBrowsingId:0});assert.equal(badContext.api.queueOpenChat(trusted),false,'actual chat context mismatch must refuse');assert.equal(badContext.opened.length,0,'mismatch makes no provider request');
+badContext=world(null);assert.equal(badContext.api.queueOpenChat(trusted),false,'unknown actual chat context must refuse');assert.equal(badContext.opened.length,0);
 let w=world();assert.equal(w.api.queueOpenChat(synthetic),false);assert.equal(w.opened.length,0,'synthetic click makes no request');
 assert.equal(w.api.queueOpenChat(trusted),true);assert.equal(w.opened.length,1);assert.equal(w.opened[0].uri,'https://www.youtube.com/live_chat?is_popout=1&v=abcdefghijk');
 let cancelled=false;const bad={QueryInterface(){return {URI:{spec:'https://www.youtube.com/watch?v=abcdefghijk'}}},cancel(){cancelled=true}};
@@ -43,6 +45,7 @@ w=world();w.attrs.firstPartyDomain='isolated.example';assert.equal(w.api.queueOp
 w=world();assert.equal(w.api.queueOpenChat(trusted),true);const surface=w.ctx.queueChatSurface;
 w.ctx.watchItems=[{url:'https://www.twitch.tv/example'}];w.api.queueChatSync();assert.equal(w.opened.length,1,'queue change never navigates chat');assert.equal(surface.switchButton.hidden,false,'old chat is marked stale');
 assert.equal(w.api.queueChatSwitch(synthetic),false);assert.equal(w.opened.length,1,'synthetic switch cannot navigate');
+surface.browser.browsingContext.originAttributes.privateBrowsingId=0;assert.equal(w.api.queueChatSwitch(trusted),false,'switch refuses changed actual context');assert.equal(w.opened.length,1);surface.browser.browsingContext.originAttributes.privateBrowsingId=1;
 assert.equal(w.api.queueChatSwitch(trusted),true);assert.equal(w.opened.length,2,'trusted switch opens current item');
 w.ctx.watchItems=[];w.ctx.watchBrowser=null;w.ctx.watchLease=null;w.api.queueChatSync();assert.equal(w.ctx.queueChatSurface,surface,'queue closure retains chat');assert.equal(surface.switchButton.disabled,true,'no queue means no switch');
 assert.equal(w.api.queueChatTopLevelAllowed('https://evil.example/','https://www.youtube.com/live_chat?v=abcdefghijk'),false);assert.equal(w.api.queueChatTopLevelAllowed('https://www.youtube.com/live_chat?v=abcdefghijk','https://www.youtube.com/live_chat?v=abcdefghijk'),true);

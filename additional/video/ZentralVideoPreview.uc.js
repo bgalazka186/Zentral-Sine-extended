@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-34-stream-chat-fix";
+        const BUILD = "video-preview-2026-12-02-35-chat-context-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7192,6 +7192,21 @@
             return {userContextId:attrs.userContextId, privateBrowsingId:attrs.privateBrowsingId};
           } catch (_) { return null; }
         }
+        // Verify the created browser's own load context before any provider
+        // request. An attribute on the element or triggering principal alone
+        // does not establish where the browser will store its data.
+        function queueChatContextMatches(browser, expected) {
+          try {
+            const attrs = browser?.browsingContext?.originAttributes;
+            if (!attrs || !expected || attrs.userContextId !== expected.userContextId ||
+                attrs.privateBrowsingId !== expected.privateBrowsingId) return false;
+            for (const [key, value] of Object.entries(attrs)) {
+              if (key === 'userContextId' || key === 'privateBrowsingId') continue;
+              if (value !== '' && value !== 0 && value !== false && value != null) return false;
+            }
+            return true;
+          } catch (_) { return false; }
+        }
         // Compare the actual area of an aspect-fitted 16:9 picture in the two
         // valid arrangements, with hysteresis to avoid oscillation on resize.
         function queueChatLayout(width, height, previous) {
@@ -7316,10 +7331,10 @@
           if (!chat || event?.isTrusted !== true) return false;
           const c = queueChatCapture();
           if (!c || c.origin.userContextId !== chat.origin.userContextId || c.origin.privateBrowsingId !== chat.origin.privateBrowsingId ||
-              !queueChatCaptureCurrent(c)) { chat.status.textContent = t("Chat cannot switch safely to this item"); return false; }
+              !queueChatCaptureCurrent(c) || !queueChatContextMatches(chat.browser, c.origin)) { chat.status.textContent = t("Chat cannot switch safely to this item"); return false; }
           try {
             const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
-            if (!principal || !queueChatCaptureCurrent(c)) return false;
+            if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(chat.browser, c.origin)) return false;
             const oldDestination = chat.destination, oldFailure = chat.failure;
             chat.destination = c.destination; chat.failure = false;
             try { chat.browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal}); }
@@ -7368,7 +7383,7 @@
             };
             browser.webProgress.addProgressListener(progress, Ci.nsIWebProgress.NOTIFY_STATE_NETWORK | Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT);
             const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
-            if (!principal || !queueChatCaptureCurrent(c)) throw Error('Chat context changed');
+            if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed');
             const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,dragMove:null,checkedCard:null,modeKey:null};
             chat.reposition = () => queueChatSync(true);
             chat.dragMove = () => { if (typeof queueBigDrag !== 'undefined' && queueBigDrag) queueChatSync(true); };
