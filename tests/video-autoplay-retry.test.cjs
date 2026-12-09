@@ -6,16 +6,31 @@ const src=fs.readFileSync(process.env.AUTOPLAY_RETRY_SOURCE || 'additional/video
 const actor=fs.readFileSync(process.env.AUTOPLAY_RETRY_ACTOR || 'additional/video/content/ZentralVideoActor.sys.mjs','utf8');
 const fn=functionBlock(src,'maybeStartQueuePlayback').text;
 function world({enabled=true}={}) {
- const calls=[],browser={},global={},lease={browser},ctx={watchBrowser:browser,watchLease:lease,watchAutoStartFor:null, queueSettings:{learned:false},
- Services:{prefs:{getBoolPref:()=>enabled}}, queueGlobal:()=>global,
+ let now=1000; const calls=[],browser={},global={},lease={browser},ctx={watchBrowser:browser,watchLease:lease,watchAutoStartFor:null, watchAutoStartPending:null, watchItems:[{}], watchIndex:0, queueSettings:{learned:false},
+ Date:{now:()=>now}, Services:{prefs:{getBoolPref:()=>enabled}}, queueGlobal:()=>global,
  actorQuery:(name,data)=>{calls.push({name,data});return Promise.resolve(null)}};
  const api=vm.runInNewContext(fn+'\n({maybeStartQueuePlayback})',ctx);
  const m={id:1,pageMediaKey:'key',currentSrc:'src',paused:true,currentTime:0,ended:false,adShowing:false};
- return {ctx,api,calls,browser,global,lease,m};
+ return {ctx,api,calls,browser,global,lease,m,advance:ms=>{now+=ms}};
 }
 let w=world();w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1);assert.equal(w.calls[0].data.action,'playIfPausedAtStart');assert.equal(w.calls[0].data.currentSrc,'src');w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1,'one attempt per browser');
 for(const patch of [{paused:false},{currentTime:1},{ended:true},{adShowing:true},{paused:null},{adShowing:null}]) {w=world();w.api.maybeStartQueuePlayback({...w.m,...patch},w.browser,w.global);assert.equal(w.calls.length,0,JSON.stringify(patch));w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0,'does not retry after initial observation');}
 w=world();w.ctx.queueSettings={learned:true,muted:true,volume:0.3};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);assert.equal(w.calls.length,0,'does not start before a chosen mute or volume is applied');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};
+w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);assert.equal(w.calls.length,0,'wait for carried volume before audible start');
+w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,1,'when settings settle, make the previously skipped one-shot attempt');
+w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,1,'settled attempt remains one-shot');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};
+for(let i=0;i<4;i++) w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);
+w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,0,'settings wait has a strict sample budget');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);w.ctx.watchAutoStartFor=w.browser;w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,0,'a user transport action cancels a pending retry');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);w.advance(5001);w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,0,'deferred start expires even if no clock poll arrived');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);w.api.maybeStartQueuePlayback({...w.m,id:2,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,0,'changed media identity cannot inherit a pending retry');
+w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);w.api.maybeStartQueuePlayback({...w.m,adShowing:true,muted:false,volume:0.4},w.browser,w.global);w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:0.4},w.browser,w.global);assert.equal(w.calls.length,0,'an ad retires the deferred attempt');
+w=world();w.ctx.watchItems[0]={muted:true};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);assert.equal(w.calls.length,0,'an explicitly muted source is not played before its mute is applied');
+const send = vm.runInNewContext('('+functionBlock(src,'sendTransport').text+')',w.ctx);
+w.ctx.watchAutoStartFor=null;w.ctx.queueMedia=()=>null;w.ctx.notifyQueue=()=>{};w.ctx.t=x=>x;
+send({action:'toggle'});assert.equal(w.ctx.watchAutoStartFor,w.browser,'even an unanswered user toggle cancels deferred automatic startup');
 w=world();w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);const nextBrowser={},nextGlobal={};w.ctx.watchBrowser=nextBrowser;w.ctx.watchLease={browser:nextBrowser};w.ctx.queueGlobal=()=>nextGlobal;w.api.maybeStartQueuePlayback(w.m,nextBrowser,nextGlobal);assert.equal(w.calls.length,2,'new queue entry gets its own attempt');
 w=world({enabled:false});w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0);
 w=world();w.api.maybeStartQueuePlayback(w.m,{},w.global);assert.equal(w.calls.length,0,'old browser ignored');w.api.maybeStartQueuePlayback(w.m,w.browser,{});assert.equal(w.calls.length,0,'old document ignored');

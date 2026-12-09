@@ -3669,7 +3669,8 @@
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
         // VQ-3.3: the browser whose context was already told about the owner's activation, so it is asked once per player.
         let watchActivationFor = null;
-        let watchAutoStartFor = null; // one initial observation per opened browser
+        let watchAutoStartFor = null; // one attempt or retired startup per opened browser
+        let watchAutoStartPending = null; // bounded wait for carried settings
         // VQ-5.1/VQ-5.3: when this entry's player opened, for the live limit (a stream has no clock to be late against).
         let watchOpenedAt = 0;
         // VQ-5.2: the first read that saw THIS entry fail, and when. Reset by playWatch (a new entry is a new decision).
@@ -7178,6 +7179,8 @@
         // A control is optimistic: the embed accepts it and the next read reflects it, so the
         // bar moves on the press instead of on the following poll.
         function sendTransport(command) {
+          // A person's play/pause choice wins over a deferred startup attempt.
+          if (command.action === 'toggle') watchAutoStartFor = watchBrowser;
           const hit = queueMedia();
           if (!hit) {
             // Silence here was the bug: with no actor, `queueMedia()` stayed null and every
@@ -7299,22 +7302,39 @@
             return true;
           } catch (_) { return false; }
         }
-        // One bounded, play-only retry on the first observed media in a newly opened queue browser.
-        // Never use toggle here: the provider could start between State and Control. Do not retry
-        // after an ad, explicit playback, an unknown state or a later pause. Restored/poster
-        // queues have no browser until explicitly opened; autoplay-next-off remains a poster.
+        // One play-only request per player. If this entry first reports the provider's
+        // default level, let its already-scheduled carry write settle for at most
+        // three media reads / five seconds. No timer, no muted fallback, no late
+        // restart after playback, an ad, an explicit transport action or replacement.
         function maybeStartQueuePlayback(media, browser, global) {
-          if (!browser || browser !== watchBrowser || !watchLease || global !== queueGlobal() || watchAutoStartFor === browser) return;
-          watchAutoStartFor = browser;
+          if (!browser || browser !== watchBrowser || !watchLease || !global || global !== queueGlobal() || watchAutoStartFor === browser) return;
+          const retire = () => { watchAutoStartFor = browser; watchAutoStartPending = null; };
           try {
-            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_retry_autoplay', true)) return;
-            if (queueSettings.learned && ((typeof queueSettings.muted === 'boolean' && media?.muted !== queueSettings.muted) ||
-                (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media?.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01)))) return;
-            if (media?.paused !== true || media.adShowing !== false || media.ended !== false ||
-                !Number.isFinite(media.currentTime) || media.currentTime > 0.25 || media.currentTime < 0) return;
+            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_retry_autoplay', true) ||
+                watchItems[watchIndex]?.muted === true || media?.paused !== true || media.adShowing !== false ||
+                media.ended !== false || !Number.isFinite(media.currentTime) || media.currentTime > 0.25 || media.currentTime < 0) {
+              retire(); return;
+            }
+            let pending = watchAutoStartPending;
+            if (pending) {
+              if (pending.browser !== browser || pending.global !== global || pending.id !== media.id ||
+                  pending.pageMediaKey !== media.pageMediaKey || pending.currentSrc !== media.currentSrc ||
+                  Date.now() > pending.deadline) { retire(); return; }
+              pending.reads++;
+            }
+            const mismatch = queueSettings.learned &&
+              ((typeof queueSettings.muted === 'boolean' && media.muted !== queueSettings.muted) ||
+               (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01)));
+            if (mismatch) {
+              if (!pending) watchAutoStartPending = { browser, global, id:media.id, pageMediaKey:media.pageMediaKey,
+                currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 5000 };
+              else if (pending.reads >= 3) retire();
+              return;
+            }
+            retire();
             actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
               currentSrc: media.currentSrc, action: 'playIfPausedAtStart' }).catch(() => {});
-          } catch (_) { /* optional retry must not disrupt playback or clock */ }
+          } catch (_) { retire(); /* optional retry must not disrupt playback or clock */ }
         }
         function recordAutoplay(result, blocked) {
           if (watchAutoplay) return;
@@ -7546,7 +7566,7 @@
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
-          watchActivationFor = null; watchAutoStartFor = null;
+          watchActivationFor = null; watchAutoStartFor = null; watchAutoStartPending = null;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
