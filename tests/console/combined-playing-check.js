@@ -68,7 +68,7 @@
   const nextSetting = read(() => Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true));
   const token = {}; let panel = null, timer = null, done = false, observer = null;
   let observerTarget = null, observerCallbacks = 0, observerRecords = 0, observing = false;
-  let sampleCount = 0, invalid = false, pausedSamples = 0, stalledIntervals = 0, clockIntervals = 0;
+  let sampleCount = 0, invalid = false, pausedSamples = 0, pausedValid = true, stalledIntervals = 0, clockIntervals = 0;
   let previousTime = Number.isFinite(before?.time) ? before.time : null;
   const idleAt = d => {
     if (!w.ZentralMediaPlayer || typeof d?.active !== 'boolean' || !Number.isSafeInteger(d?.sources) || d.sources < 0) return null;
@@ -147,7 +147,7 @@
       ' next-method=' + (controller ? yesno(read(() => typeof controller.nextTrack === 'function')) : 'unknown') +
       ' previous-method=' + (controller ? yesno(read(() => typeof controller.prevTrack === 'function')) : 'unknown') +
       ' next-supported=' + supported('nexttrack') + ' previous-supported=' + supported('previoustrack') +
-      ' samples=' + sampleCount + ' paused-samples=' + (same ? pausedSamples : 'unknown') +
+      ' samples=' + sampleCount + ' paused-samples=' + (same && pausedValid ? pausedSamples : 'unknown') +
       ' stalled-intervals=' + (same && clockIntervals === sampleCount ? stalledIntervals : 'unknown') +
       ' liveness=' + liveness + ' remote=' + (same ? yesno(browser.isRemoteBrowser) : 'unknown') +
       ' clock=' + clock + ' paused=' + (same ? yesno(after?.paused) : 'unknown') +
@@ -168,7 +168,8 @@
     const current = read(() => queue?.state?.());
     if (initialLease && (!sameLease(current) || (initialQueue && !samePlayer(current)))) invalid = true;
     if (!invalid && initialQueue && samePlayer(current)) {
-      if (current.paused === true) pausedSamples++;
+      if (typeof current.paused !== 'boolean') pausedValid = false;
+      else if (current.paused) pausedSamples++;
       if (previousTime !== null && Number.isFinite(current.time)) {
         clockIntervals++; if (current.time <= previousTime + 0.25) stalledIntervals++;
       }

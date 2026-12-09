@@ -35,6 +35,8 @@ x=world({idle:true});x.run();x.advance(60000);assert.match(x.copied.at(-1),/idle
 x=world({noQueue:true});x.run();x.advance(60000);assert.match(x.copied.at(-1),/liveness=unavailable/);assert.match(x.copied.at(-1),/clock=unknown/);assert.match(x.copied.at(-1),/paused-samples=unknown/);
 x=world({observeFail:true});x.run();assert.equal(x.getObserver().disconnected,true,'a failed observe is disconnected');x.advance(60000);assert.match(x.copied.at(-1),/observer-records=unknown/);assert.doesNotMatch(x.copied.at(-1),/PRIVATE/);
 x=world();delete x.w.MutationObserver;x.run();x.advance(60000);assert.match(x.copied.at(-1),/observer-records=unknown/);
+x=world();x.run();x.state.paused=true;x.advance(15000);x.state.paused=false;x.advance(45000);assert.match(x.copied.at(-1),/paused-samples=1\b/, 'known paused samples are counted');
+x=world();x.run();x.state.paused=undefined;x.advance(15000);x.state.paused=false;x.advance(45000);assert.match(x.copied.at(-1),/paused-samples=unknown/, 'a missing paused sample cannot be counted as unpaused');
 x=world();x.state.time=NaN;x.run();x.advance(60000);assert.match(x.copied.at(-1),/stalled-intervals=unknown/, 'missing clocks cannot appear as zero stalls');
 x=world();x.run();const observer=x.getObserver();x.nodes[0].children[0].listeners.click();observer.cb([{secret:'PRIVATE'}]);x.advance(60000);assert.match(x.copied.at(-1),/cancelled/);assert.equal(x.timers.size,0);assert.equal(x.getObserver().disconnected,true,'cancel disconnects the observer');assert.equal(x.w.__zentralCombinedPlayingCheck,undefined);
 x=world();x.run();x.run();assert.match(x.copied.at(-1),/already-running/);assert.equal(x.timers.size,1);
