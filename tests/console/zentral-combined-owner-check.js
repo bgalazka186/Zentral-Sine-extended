@@ -555,6 +555,7 @@
       finish('state-changed'); return;
     }
     const [name, action] = phases[index];
+    console.log('Zentral autoplay methods: step ' + (index + 1) + '/' + phases.length + ' · ' + name + '; checking.');
     if (action) {
       try {
         if (!action()) { results.push(name + '=unsupported-or-refused'); runPhase(index + 1); return; }

@@ -3,7 +3,7 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const src = fs.readFileSync(process.env.AUTOPLAY_PROBE || 'tests/console/video-autoplay-methods.js', 'utf8');
 function world({ gesture = true, delayed = true, success = '' } = {}) {
-  const reports=[], nodes=[], timers=new Map(), actions=[]; let clock=0, next=0;
+  const reports=[], nodes=[], timers=new Map(), actions=[], logs=[]; let clock=0, next=0;
   const state={session:1,index:0,playing:true,paused:true,muted:false,volume:1,time:0};
   const doc={documentElement:{appendChild:n=>nodes.push(n)}, createElementNS:(_ns,tag)=>({tag,style:{},children:[],listeners:{},appendChild(n){this.children.push(n)},addEventListener(n,f){this.listeners[n]=f},remove(){this.removed=true}})};
   const context={currentWindowGlobal:{}};
@@ -15,13 +15,13 @@ function world({ gesture = true, delayed = true, success = '' } = {}) {
   const w={gBrowser:{},document:doc,ZentralMediaPlayer:{current:lease},ZentralVideoPreview:{watchQueue:queue},
     setTimeout(fn,ms){let id=++next;timers.set(id,{fn,at:clock+ms});return id},clearTimeout(id){timers.delete(id)},
     addEventListener(){},removeEventListener(){}};
-  const ctx={Services:{wm:{getMostRecentWindow:()=>w}},Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:v=>reports.push(v)})}},Ci:{nsIClipboardHelper:{}},console:{log(){}},Number};
+  const ctx={Services:{wm:{getMostRecentWindow:()=>w}},Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:v=>reports.push(v)})}},Ci:{nsIClipboardHelper:{}},console:{log:s=>logs.push(s)},Number};
   function advance(ms){const end=clock+ms; for (;;) {const list=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at);if(!list.length)break;const [id,t]=list[0];timers.delete(id);clock=t.at;t.fn();}clock=end;}
-  return {run:()=>vm.runInNewContext(src,ctx),click:i=>nodes[0].children[i].listeners.click,advance,reports,nodes,timers,actions,state,w,lease,context};
+  return {run:()=>vm.runInNewContext(src,ctx),click:i=>nodes[0].children[i].listeners.click,advance,reports,nodes,timers,actions,logs,state,w,lease,context};
 }
 let a=world({success:'delayed'});a.run();assert.deepEqual(a.actions,[], 'paste does not start playback');
 a.click(0)({isTrusted:false});assert.deepEqual(a.actions,[], 'untrusted click is refused');
-a.click(0)({isTrusted:true});a.advance(15000);assert.deepEqual(a.actions,['delayed'], 'stops after the first working method');
+a.click(0)({isTrusted:true});a.advance(15000);assert.ok(a.logs.some(s=>/step 1\/5/.test(s)), 'baseline progress is shown');assert.ok(a.logs.some(s=>/step 2\/5/.test(s)), 'the next method progress is shown');assert.deepEqual(a.actions,['delayed'], 'stops after the first working method');
 assert.match(a.reports.at(-1),/delayed=advancing/);assert.match(a.reports.at(-1),/result=stopped-on-playback/, 'success is reported and testing stops');assert.doesNotMatch(a.reports.at(-1),/control=/,'no later attempt after success');assert.equal(a.timers.size,0);assert.equal(a.w.__zentralAutoplayMethods,undefined);
 a=world({success:'muted'});a.run();a.click(0)({isTrusted:true});a.advance(30000);assert.deepEqual(a.actions,['delayed','gesture','delayed','control']);assert.match(a.reports.at(-1),/control=advancing-muted/);assert.equal(a.state.muted,true,'the test never silently unmutes');
 a=world();a.run();a.click(1)({isTrusted:true});assert.equal(a.actions.length,0);assert.equal(a.timers.size,0);assert.equal(a.w.__zentralAutoplayMethods,undefined);
