@@ -51,3 +51,7 @@ For each observation, optionally paste `tests/console/video-queue-passive-sample
 ## Slow readiness adjustment (candidate)
 
 The old three-read/five-second readiness budget is replaced with a bounded ten-read/twenty-second window measured from the first observed media. This addresses the owner's report of slow loads while retaining one play attempt and cancellation on explicit controls, ads, identity/source/document changes, playback or deadline. This is not a new blanket permission and does not prove the next-video issue has the same cause.
+
+## Trusted navigation candidate
+
+The queue's own Next, Previous and playlist-selection UI can grant a fresh private session only when a trusted event successfully opens a different managed lease. Public methods, synthetic events and edit-only selections grant none; the normal identity, ad, readiness, audio and ownership checks still apply. Natural-next uses a separate native-end carry and is not fixed merely by this change.

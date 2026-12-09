@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-32-queue-slow-load-fix";
+        const BUILD = "video-preview-2026-12-02-33-queue-next-gesture-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3682,6 +3682,16 @@
               window.ZentralMediaPlayer?.current !== watchLease || watchLease.browser !== watchBrowser) return false;
           queueGestureSession = {session:watchSession, browser:watchBrowser, lease:watchLease};
           return true;
+        }
+        // Only queue-owned UI listeners pass their actual event here. A new
+        // lease opened by trusted navigation gets fresh authority; public API
+        // calls, edit-only selections, failures and synthetic events do not.
+        function queueNavigateFromGesture(event, action) {
+          const previous = watchLease;
+          const ok = action();
+          if (ok && event?.isTrusted === true && watchLease && watchLease !== previous)
+            queueGrantSession(event);
+          return ok;
         }
         function queueSessionOwns(browser, lease) {
           return !!queueGestureSession && queueGestureSession.session === watchSession &&
@@ -5532,9 +5542,9 @@
           const list = el("select", ""); list.setAttribute("aria-label", t("Play a playlist item"));
           const row = () => el("div", "zentral-video-playlist-row");
           const transport = row(), reorder = row(), queue = row();
-          const prev = button("", "⏮", () => queueView.previous(), "previous");
+          const prev = button("", "⏮", event => queueNavigateFromGesture(event, () => queueView.previous()), "previous");
           const play = button("", "▶", () => queueView.toggle(), "play");
-          const next = button("", "⏭", () => queueView.next(), "next");
+          const next = button("", "⏭", event => queueNavigateFromGesture(event, () => queueView.next()), "next");
           const edit = button("", "↕", () => queueView.setEditing(!queueView.editing), "edit");
           const earlier = button("", "↑", () => queueView.move(-1), "earlier");
           const later = button("", "↓", () => queueView.move(1), "later");
@@ -5561,10 +5571,10 @@
           panel.append(head, list, transport, reorder, queue);
           bar.append(toggle);
           box.append(panel);
-          list.addEventListener("change", () => {
+          list.addEventListener("change", event => {
             const index = Number(list.value);
             if (!Number.isInteger(index) || !queueView.snapshot().items[index]) return;
-            queueView.jump(index);
+            queueNavigateFromGesture(event, () => queueView.jump(index));
           });
           // Escape ordering: this card answers the enlarged preview's own question
           // ("does an inner surface want Escape?") so the panel closes first and only
@@ -8109,7 +8119,7 @@
                 ? rowExtra : rowMore).append(node);
             return node;
           };
-          const prev = button('','⏮',() => playWatch(watchIndex-1),'previous');
+          const prev = button('','⏮',event => queueNavigateFromGesture(event, () => playWatch(watchIndex-1)),'previous');
           // `action`, never `type`: the actor switches on `action`, and a command with no
           // action falls through to its reply untouched -- a press that looks accepted and
           // changes nothing (the owner's "Pause button stopped working").
@@ -8123,7 +8133,7 @@
             if (playWatch(watchIndex)) return queueGrantSession(event);
             return false;
           },'play');
-          const next = button('','⏭',() => playWatch(watchIndex+1),'next');
+          const next = button('','⏭',event => queueNavigateFromGesture(event, () => playWatch(watchIndex+1)),'next');
           const close = button('','✕',() => closeWatch(),'close');
           // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
           const sleep = button('','☾',() => queueSleepCycle(),'sleep');
@@ -8372,10 +8382,10 @@
             scrubbing: () => scrubbing,
             editing:false, picked:null, revision:undefined };
           edit.addEventListener('click', () => { ui.editing = !ui.editing; ui.picked = watchItems[watchIndex]; watchControls(); });
-          list.addEventListener('change', () => {
+          list.addEventListener('change', event => {
             const index = Number(list.value);
             if (!watchItems[index]) return;
-            if (!ui.editing) { if (index !== watchIndex || !watchBrowser) playWatch(index); return; }
+            if (!ui.editing) { if (index !== watchIndex || !watchBrowser) queueNavigateFromGesture(event, () => playWatch(index)); return; }
             ui.picked = watchItems[index]; watchControls();
           });
           const move = delta => {
