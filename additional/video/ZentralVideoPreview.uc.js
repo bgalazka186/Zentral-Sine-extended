@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-26-window-and-twitch";
+        const BUILD = "video-preview-2026-12-02-27-queue-audible-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7317,6 +7317,9 @@
         }
         // A control is optimistic: the embed accepts it and the next read reflects it, so the
         // bar moves on the press instead of on the following poll.
+        function queueTransportRefused() {
+          notifyQueue(t("The player refused that control"));
+        }
         function sendTransport(command) {
           // A person's play/pause choice wins over a deferred startup attempt.
           if (command.action === 'toggle') watchAutoStartFor = watchBrowser;
@@ -7349,11 +7352,12 @@
           }
           watchControls();
           actorQuery('Control', {
-            id: hit.id, action: command.action, value: command.value,
+            id: hit.id, action: command.action, value: command.value, queueAudible: command.action === 'toggle',
             pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
           }).then(data => {
             if (!current()) return;
             if (!data) { notifyQueue(t("The player refused that control")); return; }
+            if (data.queuePlayResult === 'refused' || data.queuePlayResult === 'ad') queueTransportRefused();
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;

@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-26-window-and-twitch";
+const EXPERIMENT_BUILD = "video-preview-2026-12-02-27-queue-audible-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -952,6 +952,15 @@ function documentActivationSupport(doc, media, identity) {
   } catch (_) { return null; }
 }
 
+// Queue-specific Play: never turn an audible refusal into a silent start.
+// Other actor clients retain their existing toggle semantics.
+function queueAudibleToggle(media) {
+  if (!media.paused) { media.pause(); return Promise.resolve("paused"); }
+  if (adShowingIn(media.ownerDocument)) return Promise.resolve("ad");
+  try { return Promise.resolve(media.play()).then(() => "requested", () => "refused"); }
+  catch (_) { return Promise.resolve("refused"); }
+}
+
 // VQ-1.26: IS THE PROVIDER SHOWING AN AD RIGHT NOW?
 //
 // An ad shares the player's own media element, so `currentTime` and `duration` describe the AD while one plays: the
@@ -1531,7 +1540,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.captureCanvas = this.captureContext = null;
   }
 
-  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc } = {}) {
+  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible } = {}) {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
@@ -1558,6 +1567,13 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
           media.play().catch(() => {});
         break;
       case "toggle":
+        if (queueAudible === true) return queueAudibleToggle(media).then(queuePlayResult => { return {
+          queuePlayResult: queuePlayResult, paused: media.paused, muted: media.muted,
+          currentTime: media.currentTime,
+          duration: Number.isFinite(media.duration) ? media.duration : 0,
+          volume: media.volume, playbackRate: media.playbackRate,
+          selfActionAt: this.selfActions.get(media) || 0,
+        }; });
         if (!media.paused) { media.pause(); break; }
         // A message carries no user activation into this document, so an AUDIBLE play() is
         // refused by the autoplay policy and the button looks dead (the owner's "our play
