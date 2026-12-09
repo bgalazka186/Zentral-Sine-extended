@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-28-queue-diagnostic-fix";
+const EXPERIMENT_BUILD = "video-preview-2026-12-02-29-queue-gesture-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -965,6 +965,101 @@ function queuePlayRejection(error) {
   } catch (_) { return "other"; }
 }
 
+// One play-only attempt, with sanitized outcome. Never mutates mute or retries.
+function queueAutoPlayAttempt(media) {
+  try {
+    return Promise.resolve(media.play()).then(
+      () => ({result:"resolved", rejection:"none"}),
+      error => ({result:"refused", rejection:queuePlayRejection(error)}));
+  } catch (error) { return Promise.resolve({result:"refused", rejection:queuePlayRejection(error)}); }
+}
+
+// Compare the expected managed YouTube entry with the player-reported current
+// video. This is deliberately fail-closed: embed DOM API availability is not
+// guaranteed by the documented IFrame API, and URL alone is not identity.
+function queueYouTubeIdentity(doc, media, expected) {
+  if (typeof expected !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(expected)) return "unknown";
+  try {
+    if (doc?.location?.hostname !== "www.youtube-nocookie.com") return "unknown";
+    if (doc.location.pathname !== "/embed/" + expected) return "mismatch";
+    const player = doc.getElementById("movie_player");
+    if (!player || typeof player.contains !== "function" || !player.contains(media)) return "unknown";
+    // This method is content-owned and may not exist on an embed DOM element.
+    // Never pass it privileged objects or retain or report its returned URL.
+    const api = player.wrappedJSObject || player;
+    if (typeof api.getVideoUrl !== "function") return "unknown";
+    const raw = api.getVideoUrl();
+    if (doc.location.hostname !== "www.youtube-nocookie.com" || doc.location.pathname !== "/embed/" + expected)
+      return "mismatch";
+    if (typeof raw !== "string" || raw.length > 2048) return "unknown";
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || !["youtube.com", "www.youtube.com"].includes(url.hostname) ||
+        url.username || url.password || url.port || url.pathname !== "/watch" || url.searchParams.getAll("v").length !== 1)
+      return "unknown";
+    const actual = url.searchParams.get("v");
+    return /^[A-Za-z0-9_-]{11}$/.test(actual || "") ? (actual === expected ? "match" : "mismatch") : "unknown";
+  } catch (_) { return "unknown"; }
+}
+
+// Strict check for privileged or guarded queue starts. The general clock's
+// best-effort ad flag intentionally has different failure semantics.
+function queueAdStatus(doc) {
+  try {
+    if (typeof doc?.querySelector !== "function") return "ad-unknown";
+    for (const selector of AD_ROOT_SELECTORS) if (doc.querySelector(selector)) return "ad";
+    return "clear";
+  } catch (_) { return "ad-unknown"; }
+}
+
+// Latch a real non-ad end event for the selected media. Polling can miss the
+// short native ended flag; a pause near the end alone must not authorize autoplay.
+function queueTrackNaturalEnd(actor, media) {
+  if (!actor || !media || queueAdStatus(media.ownerDocument) !== "clear") return false;
+  actor._queueEnds ??= new Map();
+  let record = actor._queueEnds.get(media);
+  if (!record && typeof media.addEventListener === "function" && typeof media.removeEventListener === "function") {
+    record = { ended:false, src:"", blocked:false, handlers:[] };
+    const clear = () => { record.ended = false; record.src = ""; };
+    const playing = event => { if (event?.isTrusted === true) { clear(); record.blocked = false; } };
+    const interrupted = () => { clear(); record.blocked = true; };
+    const ended = event => {
+      if (record.blocked || event?.isTrusted !== true || !media.isConnected || queueAdStatus(media.ownerDocument) !== "clear" || !media.currentSrc) return;
+      record.ended = true; record.src = media.currentSrc;
+    };
+    try {
+      for (const [type, listener] of [["ended", ended], ["playing", playing], ["seeking", interrupted], ["loadstart", interrupted], ["emptied", interrupted]]) {
+        media.addEventListener(type, listener);
+        record.handlers.push([type, listener]);
+      }
+      actor._queueEnds.set(media, record);
+    } catch (_) {
+      for (const [type, listener] of record.handlers) { try { media.removeEventListener(type, listener); } catch (_) {} }
+      return false;
+    }
+  }
+  if (record?.ended && record.src !== media.currentSrc) { record.ended = false; record.src = ""; }
+  if (record?.blocked) return false;
+  return media.ended === true || !!(record?.ended && record.src && record.src === media.currentSrc);
+}
+
+// Invoked only for an explicit trusted queue Play forwarded by the parent.
+// Gecko can activate ancestors and same-origin descendants as well as this document;
+// it does not target a single media element. No other playback is requested here.
+function queueTrustedActivation(media, doc, authorized) {
+  if (!authorized) return "not-authorized";
+  if (!doc || media?.ownerDocument !== doc) return "stale";
+  if (media.paused !== true) return "not-paused";
+  // Unlike the general clock's best-effort ad flag, this privileged path must
+  // not activate or play when the document cannot be checked at all.
+  const ad = queueAdStatus(doc);
+  if (ad !== "clear") return ad;
+  try {
+    if (typeof doc.notifyUserGestureActivation !== "function") return "unsupported";
+    doc.notifyUserGestureActivation();
+    return "requested";
+  } catch (_) { return "refused"; }
+}
+
 // Queue-specific Play: never turn an audible refusal into a silent start.
 // Other actor clients retain their existing toggle semantics.
 function queueAudibleToggle(media, onRejected) {
@@ -1297,6 +1392,11 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.ids ??= new WeakMap();
     this.elements ??= new Map();
     this.nextId ??= 1;
+    for (const [oldMedia, record] of this._queueEnds || []) {
+      if (oldMedia.isConnected && oldMedia.ownerDocument === doc) continue;
+      for (const [type, listener] of record.handlers) { try { oldMedia.removeEventListener(type, listener); } catch (_) {} }
+      this._queueEnds.delete(oldMedia);
+    }
     const videos = [];
     try {
       for (const media of doc.querySelectorAll("video")) {
@@ -1344,6 +1444,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       live: media.duration === Infinity || mediaIsLive(media),
       paused: !!media.paused,
       ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
+      naturalEnd: queueTrackNaturalEnd(this, media),
       // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
       adShowing: adShowingIn(doc),
       // VQ-1.20: why the embed refused, as one word, or `null` when it does not refuse. Cached for the same reason the
@@ -1550,14 +1651,18 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.stopPreview();
     this.controlRenderer?.stop();
     for (const media of this.elements?.values() || []) stopFrameTracking(media);
+    for (const [media, record] of this._queueEnds || [])
+      for (const [type, listener] of record.handlers) { try { media.removeEventListener(type, listener); } catch (_) {} }
+    this._queueEnds?.clear();
     this.elements?.clear();
     this.captureCanvas = this.captureContext = null;
   }
 
-  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible } = {}) {
+  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible, queueActivate, queueExpectedPaused, queueAutoGuard, queueAutoActivate, queueExpectedVideoId } = {}) {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
+    if (queueAudible === true && media.ownerDocument !== this.document) return null;
     // VQ-1.28: stamp the two verbs that can create "paused at the very end" -- a pause (ours or
     // the owner's, both arrive here) and any seek. `finished()` then declines to call that a
     // finished video for FINISHED_QUIET_MS, so a stop at the credits is a stop.
@@ -1572,7 +1677,52 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     // reason, "was this read before or after our own action?".
     const before = { volume: media.volume, rate: media.playbackRate };
     let looped = false;
-    let queueRejection = "none";
+    let queueRejection = "none", queueActivation = "not-requested";
+    let queueAutoIdentity = "not-requested", queueAutoActivation = "not-requested";
+    if (action === "playIfPausedAtStart" && queueAutoGuard === true) {
+      const ad = queueAdStatus(this.document);
+      if (ad !== "clear") return { queueAutoIdentity: "not-requested", queueAutoActivation: ad };
+      // Queue retries fail closed on unknown or changed provider identity; the
+      // embed URL alone may still describe a previous in-page video.
+      if (media.ownerDocument === this.document && typeof pageKey === "string" &&
+          typeof currentSrc === "string" && !!currentSrc && media.paused === true &&
+          media.ended === false && Number.isFinite(media.currentTime) && media.currentTime >= 0 && media.currentTime <= 0.25)
+        queueAutoIdentity = queueYouTubeIdentity(this.document, media, queueExpectedVideoId);
+      else queueAutoIdentity = "unknown";
+      // The provider-owned identity getter is untrusted code; it may change the
+      // document or media while it runs. Revalidate before any side effect.
+      if (queueAutoIdentity === "match" &&
+          (media.ownerDocument !== this.document || !validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }) ||
+           media.paused !== true || media.ended !== false || !Number.isFinite(media.currentTime) ||
+           media.currentTime < 0 || media.currentTime > 0.25)) queueAutoIdentity = "unknown";
+      // The provider getter may also change ad state before returning.
+      const adAfterIdentity = queueAdStatus(this.document);
+      if (adAfterIdentity !== "clear") return { queueAutoIdentity: queueAutoIdentity, queueAutoActivation: adAfterIdentity };
+      if (queueAutoIdentity === "match" && queueAutoActivate === true)
+        queueAutoActivation = queueTrustedActivation(media, this.document, true);
+      if (queueAutoIdentity !== "match" || queueAutoActivation === "ad" || queueAutoActivation === "ad-unknown")
+        return { queueAutoIdentity: queueAutoIdentity, queueAutoActivation: queueAutoActivation,
+          queueAutoPlayResult: "not-requested", queueAutoRejection: "none" };
+      return queueAutoPlayAttempt(media).then(outcome => ({
+        queueAutoIdentity: queueAutoIdentity, queueAutoActivation: queueAutoActivation,
+        queueAutoPlayResult: outcome.result, queueAutoRejection: outcome.rejection,
+      }));
+    }
+    if (action === "toggle" && queueAudible === true && typeof queueExpectedPaused === "boolean" &&
+        queueExpectedPaused !== media.paused)
+      return { queuePlayResult: "state-changed", queuePlayRejection: "none", queueActivationResult: "not-requested",
+        paused: media.paused, muted: media.muted, currentTime: media.currentTime,
+        duration: Number.isFinite(media.duration) ? media.duration : 0,
+        volume: media.volume, playbackRate: media.playbackRate, selfActionAt: this.selfActions.get(media) || 0 };
+    if (action === "toggle" && queueAudible === true && queueActivate === true &&
+        media.ownerDocument === this.document && typeof pageKey === "string" &&
+        typeof currentSrc === "string" && !!currentSrc)
+      queueActivation = queueTrustedActivation(media, this.document, true);
+    if (queueActivation === "ad-unknown")
+      return { queuePlayResult: "ad", queuePlayRejection: "none", queueActivationResult: queueActivation,
+        paused: media.paused, muted: media.muted, currentTime: media.currentTime,
+        duration: Number.isFinite(media.duration) ? media.duration : 0,
+        volume: media.volume, playbackRate: media.playbackRate, selfActionAt: this.selfActions.get(media) || 0 };
     switch (action) {
       case "playIfPausedAtStart":
         // Recheck at execution time: the provider or owner may have started the video since State.
@@ -1583,7 +1733,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         break;
       case "toggle":
         if (queueAudible === true) return queueAudibleToggle(media, error => { queueRejection = queuePlayRejection(error); }).then(queuePlayResult => { return {
-          queuePlayResult: queuePlayResult, queuePlayRejection: queueRejection, paused: media.paused, muted: media.muted,
+          queuePlayResult: queuePlayResult, queuePlayRejection: queueRejection, queueActivationResult: queueActivation, paused: media.paused, muted: media.muted,
           currentTime: media.currentTime,
           duration: Number.isFinite(media.duration) ? media.duration : 0,
           volume: media.volume, playbackRate: media.playbackRate,
@@ -1699,6 +1849,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       playbackRate: media.playbackRate,
       selfActionAt: this.selfActions.get(media) || 0,
       looped: looped,
+      queueAutoIdentity: queueAutoIdentity,
+      queueAutoActivation: queueAutoActivation,
     };
   }
 }

@@ -1,13 +1,7 @@
 "use strict";
-/* VQ-3.3: when the embed first reports media, the queue asks the browser to carry the owner's user activation into the
- * embed's own browsing context. `notifyUserGestureActivation()` is the Gecko door that lets a played-by-click queue
- * start the embed without a second click.
- *
- * This deliberately does not claim a success rate: the call is a request Gecko may refuse or ignore, and the result is
- * reported by VQ-3.2's `state().autoplay` — not by this. What is tested here is what this code owes: call it once per
- * opened entry, only on the frame that reported media, never on a poster, never twice for the same player, and never
- * let a refusal break the clock.
- */
+/* Safety rule in work/owner-checks.md: polling and public source labels never
+ * grant gesture activation. The trusted UI/session actor path is tested separately.
+ * These fakes do not establish Gecko activation or audible playback. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -59,11 +53,11 @@ function world({ answerFor = () => media(), activationThrows = false } = {}) {
 const media = (patch = {}) => Object.assign({ id: 1, kind: "video", currentTime: 0, duration: 100, paused: false,
   ended: false, pageMediaKey: "k", currentSrc: "https://blob" }, patch);
 
-test("media reported by the embed -> one activation request, on that entry's own browser", () => {
+test("public source-labelled start cannot activate a browsing context", () => {
   const w = world();
   w.queue.start(w.entries, { source: { group: "g" } });
-  assert.equal(w.activations.length, 1, "exactly one request per opened entry");
-  assert.equal(w.activations[0].browser, w.queue.state() && w.activations[0].browser, "the request carries the browser");
+  assert.equal(w.activations.length, 0, "source label is not a trusted gesture");
+  assert.equal(w.activations[0], undefined, "no browsing-context request was made");
 });
 
 test("a poster queue asks for nothing: no player was opened, so there is no context to activate", () => {
@@ -77,18 +71,18 @@ test("a second read of the same player does not ask again", () => {
   w.queue.start(w.entries, { source: { group: "g" } });
   const afterStart = w.activations.length;
   w.queue.poll(); w.queue.poll();
-  assert.equal(w.activations.length, afterStart, "one request per player, not one per clock read");
+  assert.equal(w.activations.length, afterStart, "polling never grants a browsing-context gesture");
 });
 
-test("advancing to the next entry asks once for the new player", () => {
+test("public next cannot activate a new browsing context", () => {
   const w = world();
   w.queue.start(w.entries, { source: { group: "g" } });
   w.queue.next();
-  assert.equal(w.activations.length, 2, "one for each opened entry");
+  assert.equal(w.activations.length, 0, "public next does not carry trusted authority");
 });
 
 test("a refusing Gecko does not break the clock or the answer", () => {
-  // The call is a request; if it throws, the queue must keep reading the clock and still record the autoplay answer.
+  // An exposed but refusing legacy method must not be invoked by polling.
   const w = world({ activationThrows: true });
   assert.equal(w.queue.start(w.entries, { source: { group: "g" } }), true);
   const answer = w.queue.state().autoplay;

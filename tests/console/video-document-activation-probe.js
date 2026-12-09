@@ -4,7 +4,7 @@
  *    script and press Enter. It copies one short line; share only that line.
  * 3. If it is paused, press the embed's own Play and confirm whether you hear sound.
  *    After the clock updates, paste again and share that line and your sound observation.
- * It also reports the latest sanitized queue Play rejection category when available.
+ * It also reports the latest bounded explicit queue Play activation result and rejection category.
  * It checks method presence and a sticky-activation flag only; it never calls the
  * method, changes permissions, starts playback or reports URLs, titles or media IDs.
  * Method presence is not proof that calling it is safe or that playback will work.
@@ -35,6 +35,7 @@
     const time = Number.isFinite(state?.time) ? (state.time > 0 ? 'positive' : 'zero') : 'unknown';
     emit('document-method=' + word(support.available) + ' sticky=' + word(support.activated) +
       ' paused=' + word(state.paused) + ' clock=' + time + ' muted=' + word(state.muted) +
+      ' play-activation=' + (['requested','not-requested','not-authorized','stale','not-paused','ad','ad-unknown','unsupported','refused'].includes(state.playActivation) ? state.playActivation : 'none-or-unknown') +
       ' play-rejection=' + (['policy','unsupported','interrupted','security','other'].includes(state.playRejection) ? state.playRejection : 'none-or-unknown') +
       '; read-only snapshot, not proof of audible playback or method callability');
   } catch (_) { emit('SKIP: sample unavailable'); }

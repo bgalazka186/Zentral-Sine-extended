@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-28-queue-diagnostic-fix";
+        const BUILD = "video-preview-2026-12-02-29-queue-gesture-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3666,13 +3666,54 @@
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
         let watchObservedAudio = null; // Last State reply only; null before any media.
         let watchPlayRejection = null; // Bounded category from this player's queue Play only.
+        let watchPlayActivation = null; // Last explicit trusted queue Play only.
+        let watchAutoIdentity = null, watchAutoActivation = null, watchAutoPlay = null, watchAutoRejection = null;
         // VQ-3.2: what the embed did in the first reads after it was opened. `null` means no player was opened (a poster
         // queue, or nothing yet), so "no answer" is never confused with "no media". Set once per entry, within 3 reads.
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
-        // VQ-3.3: the browser whose context was already told about the owner's activation, so it is asked once per player.
-        let watchActivationFor = null;
         let watchAutoStartFor = null; // one attempt or retired startup per opened browser
         let watchAutoStartPending = null; // bounded wait for carried settings
+        // Private authority: only actual queue-owned UI listeners can grant it.
+        // A session is tied to its exact managed browser and lease; merely calling
+        // public queue APIs or providing a source label never creates authority.
+        let queueGestureSession = null;
+        function queueGrantSession(event) {
+          if (event?.isTrusted !== true || !watchBrowser || !watchLease ||
+              window.ZentralMediaPlayer?.current !== watchLease || watchLease.browser !== watchBrowser) return false;
+          queueGestureSession = {session:watchSession, browser:watchBrowser, lease:watchLease};
+          return true;
+        }
+        function queueSessionOwns(browser, lease) {
+          return !!queueGestureSession && queueGestureSession.session === watchSession &&
+            queueGestureSession.browser === browser && queueGestureSession.lease === lease &&
+            watchBrowser === browser && watchLease === lease &&
+            window.ZentralMediaPlayer?.current === lease && lease?.browser === browser;
+        }
+        function queueRevokeSession() { queueGestureSession = null; }
+        // Bind only to the actor's current document and selected media. A changed
+        // document or source invalidates the authority instead of transferring it.
+        function queueBindSessionDocument(browser, lease, global, media) {
+          if (!queueSessionOwns(browser, lease)) return false;
+          if (!global || queueGlobal() !== global) { queueRevokeSession(); return false; }
+          const token = queueGestureSession;
+          if (token.global && (token.global !== global || token.id !== media?.id ||
+              token.pageMediaKey !== media?.pageMediaKey || token.currentSrc !== media?.currentSrc)) {
+            queueRevokeSession(); return false;
+          }
+          if (!token.global) {
+            if (media?.adShowing !== false || !Number.isInteger(media.id) ||
+                typeof media.pageMediaKey !== 'string' || typeof media.currentSrc !== 'string' || !media.currentSrc) return false;
+            token.global = global; token.id = media.id;
+            token.pageMediaKey = media.pageMediaKey; token.currentSrc = media.currentSrc;
+          }
+          return true;
+        }
+        function queueSessionMatchesDocument() {
+          const token = queueGestureSession, media = watchMedia;
+          return !!token?.global && queueSessionOwns(watchBrowser, watchLease) && queueGlobal() === token.global &&
+            media?.id === token.id && media?.pageMediaKey === token.pageMediaKey && media?.currentSrc === token.currentSrc;
+        }
+
         // VQ-5.1/VQ-5.3: when this entry's player opened, for the live limit (a stream has no clock to be late against).
         let watchOpenedAt = 0;
         // VQ-5.2: the first read that saw THIS entry fail, and when. Reset by playWatch (a new entry is a new decision).
@@ -4263,6 +4304,7 @@
           watchControls();
         }
         function closeWatch() {
+          if (typeof queueRevokeSession === 'function') queueRevokeSession();
           const preserveRemembered = arguments[0]?.preserveRemembered === true;
           if (preserveRemembered) queueRememberSeen = queueRememberSignature();
           else { try { queueRememberClear(); } catch (_) {} }
@@ -7322,6 +7364,11 @@
           notifyQueue(t("The player refused that control"));
         }
         function sendTransport(command) {
+          // A pause/toggle revokes the old session; only a fresh trusted Play
+          // can grant it again. Volume, mute and seek still cancel a pending
+          // retry below, but do not disable a running queue's natural advance.
+          if (typeof queueRevokeSession === 'function' &&
+              ['toggle', 'playMuted'].includes(command.action)) queueRevokeSession();
           // A deliberate transport/audio choice wins over deferred startup, even
           // when the element has not answered yet. Carried settings use a separate path.
           if (['toggle', 'seek', 'mute', 'unmute', 'playMuted', 'volumeRelative'].includes(command.action))
@@ -7343,6 +7390,7 @@
             return !!lease && !!browser && watchLease === lease && watchBrowser === browser &&
               now?.id === hit.id && now?.global === hit.global && now?.browser === hit.browser && now?.pageMediaKey === hit.pageMediaKey && now?.currentSrc === hit.currentSrc;
           };
+          const expectedQueuePaused = watchState.paused;
           if (command.action === 'seek' && Number.isFinite(command.value)) {
             watchState.time = command.value;
           } else if (command.action === 'toggle') {
@@ -7355,15 +7403,23 @@
           }
           watchControls();
           actorQuery('Control', {
-            id: hit.id, action: command.action, value: command.value, queueAudible: command.action === 'toggle',
+            id: hit.id, action: command.action, value: command.value, queueAudible: command.action === 'toggle', queueExpectedPaused: expectedQueuePaused, queueActivate: arguments[1] === true && command.action === 'toggle' && window.ZentralMediaPlayer?.current === lease && current(),
             pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
           }).then(data => {
             if (!current()) return;
-            if (!data) { notifyQueue(t("The player refused that control")); return; }
-            if (data.queuePlayResult === 'refused' || data.queuePlayResult === 'ad') queueTransportRefused();
-            if (command.action === 'toggle') watchPlayRejection =
-              ['policy', 'unsupported', 'interrupted', 'security', 'other'].includes(data.queuePlayRejection)
+            if (!data) {
+              if (arguments[1] === true && typeof queueRevokeSession === 'function') queueRevokeSession();
+              notifyQueue(t("The player refused that control")); return;
+            }
+            if (command.action === 'toggle' && arguments[1] === true && data.queuePlayResult !== 'requested' &&
+                typeof queueRevokeSession === 'function') queueRevokeSession();
+            if (data.queuePlayResult === 'refused' || data.queuePlayResult === 'ad' || data.queuePlayResult === 'state-changed') queueTransportRefused();
+            if (command.action === 'toggle') {
+              watchPlayRejection = ['policy', 'unsupported', 'interrupted', 'security', 'other'].includes(data.queuePlayRejection)
                 ? data.queuePlayRejection : null;
+              watchPlayActivation = ['requested', 'not-requested', 'not-authorized', 'stale', 'not-paused', 'ad', 'ad-unknown', 'unsupported', 'refused'].includes(data.queueActivationResult)
+                ? data.queueActivationResult : null;
+            }
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;
@@ -7375,7 +7431,10 @@
             // and only when it has them: a `toggle` reply that omits volume must not erase a known level.
             try { queueSettingsLearnReply(data); } catch (_) {}
             watchControls();
-          }).catch(() => { if (current()) notifyQueue(t("The player refused that control")); });
+          }).catch(() => { if (current()) {
+            if (arguments[1] === true && typeof queueRevokeSession === 'function') queueRevokeSession();
+            notifyQueue(t("The player refused that control"));
+          } });
           return true;
         }
         // The embed's own media element, as the actor last described it. Its id is stable for
@@ -7453,19 +7512,6 @@
         //   paused-at-start — it loaded and is waiting for a click (autoplay blocked): warn once per session
         //   no-media       — there is no video element at all (unavailable, region, age, embedding refused): not autoplay
         // `reads` counts the clock reads that have seen this entry, so the report can say how quickly it decided.
-        // VQ-3.3: one request per opened player, made when that player's own read first reports media. The browser is the
-        // key, so a new entry (a new browser) asks again; a second read of the same player never does. A missing door on
-        // an older build is silent, and a refusal is swallowed: an autoplay convenience must never cost the clock.
-        function carryUserActivation(browser) {
-          if (!browser || watchActivationFor === browser) return false;
-          watchActivationFor = browser;
-          try {
-            const context = browser.browsingContext;
-            if (typeof context?.notifyUserGestureActivation !== 'function') return false;
-            context.notifyUserGestureActivation();
-            return true;
-          } catch (_) { return false; }
-        }
         // One play-only request per player. If this entry first reports the provider's
         // default level or has not loaded metadata, allow at most three media
         // reads / five seconds for readiness and the carry write to settle. No timer, no muted fallback, no late
@@ -7499,8 +7545,23 @@
               return;
             }
             retire();
+            const lease = watchLease;
+            const authorized = typeof queueSessionMatchesDocument === 'function' && queueSessionMatchesDocument();
+            const expected = typeof queueVideoId === 'function' ? queueVideoId(lease?.src) : '';
             actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
-              currentSrc: media.currentSrc, action: 'playIfPausedAtStart' }).catch(() => {});
+              currentSrc: media.currentSrc, action: 'playIfPausedAtStart',
+              queueAutoGuard: /^[A-Za-z0-9_-]{11}$/.test(expected), queueAutoActivate: authorized === true && /^[A-Za-z0-9_-]{11}$/.test(expected), queueExpectedVideoId: expected }).then(data => {
+                const now = queueMedia();
+                if (watchBrowser !== browser || watchLease !== lease || queueGlobal() !== global ||
+                    now?.id !== media.id || now?.pageMediaKey !== media.pageMediaKey || now?.currentSrc !== media.currentSrc) return;
+                watchAutoIdentity = ['match','mismatch','unknown','not-requested'].includes(data?.queueAutoIdentity) ? data.queueAutoIdentity : null;
+                watchAutoActivation = ['requested','not-requested','not-authorized','stale','not-paused','ad','ad-unknown','unsupported','refused'].includes(data?.queueAutoActivation) ? data.queueAutoActivation : null;
+                watchAutoPlay = ['resolved','refused','not-requested'].includes(data?.queueAutoPlayResult) ? data.queueAutoPlayResult : null;
+                watchAutoRejection = ['policy','unsupported','interrupted','security','other'].includes(data?.queueAutoRejection) ? data.queueAutoRejection : null;
+                if ((watchAutoIdentity === 'mismatch' || watchAutoIdentity === 'unknown' ||
+                     ['ad','ad-unknown','refused','unsupported','stale','not-paused'].includes(watchAutoActivation) || watchAutoPlay === 'refused') &&
+                    typeof queueRevokeSession === 'function') queueRevokeSession();
+              }).catch(() => {});
           } catch (_) { retire(); /* optional retry must not disrupt playback or clock */ }
         }
         function recordAutoplay(result, blocked) {
@@ -7543,11 +7604,6 @@
               watchControls();
               return;
             }
-            // VQ-3.3: the embed has a video now, so ask Gecko to carry the owner's activation into its browsing context.
-            // A click that starts a queue is a real gesture, but the embed is a different context and does not inherit
-            // it; `notifyUserGestureActivation` is the door for exactly that. Fire and forget: it is a request, Gecko may
-            // ignore it, and the answer to "did it work" is VQ-3.2's `state().autoplay`, not this call.
-            carryUserActivation(browser);
             // VQ-3.2: the first reads after opening say whether it plays. A paused element at the start is the autoplay
             // block the owner has reported; a ticking clock is fine; both are recorded, only one warns.
             recordAutoplay(media.paused === true && !(Number(media.currentTime) > 0) ? 'paused-at-start' : 'playing',
@@ -7555,7 +7611,9 @@
             // VQ-1.21: an answer is an answer, whatever it says about the video. Clearing the count here is also what
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
-            watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc };
+            watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
+              naturalEnd: media.naturalEnd === true };
+            if (typeof queueBindSessionDocument === 'function') queueBindSessionDocument(browser, lease, global, media);
             maybeStartQueuePlayback(media, browser, global);
             watchObservedAudio = {
               muted: typeof media.muted === 'boolean' ? media.muted : null,
@@ -7729,11 +7787,11 @@
         }
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
-          watchPoll = null; watchMedia = null; watchObservedAudio = null; watchPlayRejection = null; watchPollBusy = false; watchPollCount = 0;
+          watchPoll = null; watchMedia = null; watchObservedAudio = null; watchPlayRejection = null; watchPlayActivation = null; watchAutoIdentity = null; watchAutoActivation = null; watchAutoPlay = null; watchAutoRejection = null; watchPollBusy = false; watchPollCount = 0;
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
-          watchActivationFor = null; watchAutoStartFor = null; watchAutoStartPending = null;
+          watchAutoStartFor = null; watchAutoStartPending = null;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {
@@ -7992,11 +8050,11 @@
           const posterMeta = el('span','zvp-queue-poster-meta');
           const posterPlay = el('span','zvp-queue-poster-play','▶');
           poster.append(posterPlay, posterTitle, posterMeta);
-          poster.addEventListener('click', () => {
+          poster.addEventListener('click', event => {
             // Poster click is the owner's first gesture: it starts the very same lease
             // the queue uses. It never creates a second player.
-            if (watchBrowser) { sendTransport({ action:'toggle' }); return; }
-            playWatch(watchIndex);
+            if (watchBrowser) { const starting = watchState.paused === true; if (sendTransport({ action:'toggle' }, event.isTrusted === true) && starting) queueGrantSession(event); return; }
+            if (playWatch(watchIndex)) queueGrantSession(event);
           });
           stage.append(poster);
           // Edge skip targets live in their own thin strips. They are transparent and
@@ -8038,7 +8096,16 @@
           // `action`, never `type`: the actor switches on `action`, and a command with no
           // action falls through to its reply untouched -- a press that looks accepted and
           // changes nothing (the owner's "Pause button stopped working").
-          const toggle = button('','▶',() => watchBrowser ? sendTransport({action:'toggle'}) || 0 : playWatch(watchIndex),'play');
+          const toggle = button('','▶',event => {
+            if (watchBrowser) {
+              const starting = watchState.paused === true;
+              const sent = sendTransport({action:'toggle'}, event.isTrusted === true);
+              if (sent && starting) queueGrantSession(event);
+              return sent;
+            }
+            if (playWatch(watchIndex)) return queueGrantSession(event);
+            return false;
+          },'play');
           const next = button('','⏭',() => playWatch(watchIndex+1),'next');
           const close = button('','✕',() => closeWatch(),'close');
           // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
@@ -9057,6 +9124,11 @@
             try { mountPlayQueue(); } catch (error) { watchFailed('playlist view unavailable', error); }
             watchCard._controls = buildWatchCard(watchCard);
           }
+          // Only a natural queue advance can carry an existing authorization;
+          // a public jump/replacement cannot inherit it.
+          const carrySession = queueAdvancePending && typeof watchMedia !== 'undefined' && watchMedia?.naturalEnd === true &&
+            typeof queueSessionMatchesDocument === 'function' && queueSessionMatchesDocument();
+          if (typeof queueRevokeSession === 'function') queueRevokeSession();
           unloadWatch();
           queueDropUnmuteGesture();
           watchIndex = index;
@@ -9078,6 +9150,9 @@
           // VQ-2.3: an entry can carry its own "start here" time from the link it came from. The loader gives a stored
           // resume point priority over it, so returning to a video still resumes where the owner stopped.
           const ok = startSeconds === false || openWatch(entry, startSeconds === undefined ? entry.startSeconds : startSeconds);
+          if (ok && carrySession && watchBrowser && watchLease &&
+              window.ZentralMediaPlayer?.current === watchLease && watchLease.browser === watchBrowser)
+            queueGestureSession = {session:watchSession, browser:watchBrowser, lease:watchLease};
           if (ok) { try { queueTrackChangeNotice(priorEntry, entry); } catch (error) { watchFailed('track notification failed', error); } }
           return ok;
         }
@@ -9377,7 +9452,7 @@
             return { added: plan.kept.length, skipped: plan.skipped };
           },
           next: () => queueNext(), previous: () => queuePrevious(),
-          unload() { unloadWatch(); watchControls(); }, close: closeWatch,
+          unload() { queueRevokeSession(); unloadWatch(); watchControls(); }, close: closeWatch,
           startPlaying: (index = watchIndex) => playWatch(index),
           seek: (seconds) => queueControl('seek', seconds),
           seekRelative: (seconds) => queueControl('seekRelative', seconds),
@@ -9392,6 +9467,9 @@
             muted: watchObservedAudio?.muted ?? null,
             volume: watchObservedAudio?.volume ?? null,
             playRejection: watchPlayRejection,
+            playActivation: watchPlayActivation,
+            autoIdentity: watchAutoIdentity, autoActivation: watchAutoActivation,
+            autoPlay: watchAutoPlay, autoRejection: watchAutoRejection,
             quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
             // Which of the two surfaces was ASKED for. The live paste compares this with the
             // URL the player actually loaded: the round-10 bug was a button that changed this
@@ -10061,7 +10139,9 @@
           for(const type of ["mousedown","pointerdown","dblclick","auxclick"]) button.addEventListener(type,e=>e.stopPropagation());
           button.addEventListener("click",e=>{
             e.stopPropagation();
+            const previousSession = typeof watchSession === 'number' ? watchSession : null;
             const refusal = playSiteGroup(h);
+            if (!refusal && previousSession !== null && watchSession !== previousSession && typeof queueGrantSession === 'function') queueGrantSession(e);
             // Never write the refusal over the label: the next press has to look pressable.
             // VQ-4b.2: and "normal" is the same function decoration used, so an empty group never ends up promising
             // "Play YouTube group" after showing why it cannot.
@@ -10860,7 +10940,7 @@
               else multi.removeAttribute("tooltiptext");
             }
           };
-          const onCommand = () => {
+          const onCommand = event => {
             const tab = planned;
             planned = null;
             if (!tab) return;
@@ -10869,7 +10949,9 @@
             if (!result.ok) { notifyQueue(t(result.reason)); return; }
             // VQ-3.1: a menu item pressed by the owner is a gesture, so it starts playing (not `autoplay`, which is
             // reserved for console tools); the marker names the tab so the poster rule can see a gesture.
+            const previousSession = watchSession;
             if (!watchQueue.start(result.items, { source: { tab: String(tab?.label || "tab") } })) notifyQueue(t("Player unavailable"));
+            else if (watchSession !== previousSession && typeof queueGrantSession === 'function') queueGrantSession(event);
           };
           const onSend = () => {
             const tab = sendPlanned || window.TabContextMenu?.contextTab || gBrowser?.selectedTab || null;
