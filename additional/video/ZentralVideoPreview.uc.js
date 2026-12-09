@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-37-chat-resize-fix";
+        const BUILD = "video-preview-2026-12-02-38-chat-layout-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7212,15 +7212,14 @@
             return true;
           } catch (_) { return false; }
         }
-        // Compare the actual area of an aspect-fitted 16:9 picture in the two
-        // valid arrangements, with hysteresis to avoid oscillation on resize.
+        // Chat needs readable width and height, not just maximum video area.
+        // Prefer the side except in a genuinely narrow, very tall window;
+        // use hysteresis so a grip hovering near the boundary cannot oscillate.
         function queueChatLayout(width, height, previous) {
           if (!Number.isFinite(width) || !Number.isFinite(height) || width < 440 || height < 360) return 'compact';
-          const area = (w, h) => { const x = Math.min(w, h * 16 / 9), y = x * 9 / 16; return x * y; };
-          const side = area(width - 304, height), below = area(width, height - Math.max(100, Math.min(220, height * .36)) - 4);
-          if (previous === 'side' && side >= below * .95) return 'side';
-          if (previous === 'below' && below >= side * .95) return 'below';
-          return side > below ? 'side' : 'below';
+          const tall = previous === 'below' ? 1.65 : 1.85;
+          const narrow = previous === 'below' ? 630 : 600;
+          return width < narrow && height > width * tall ? 'below' : 'side';
         }
         // The chat browser stays in its own window-level host, never inside the
         // moving video card. A geometry slot reserves its space without moving
@@ -7282,6 +7281,7 @@
           const disabled = !current || !watchBrowser;
           const title = !disabled ? t("Switch chat to the current queue item") : t("Open a queue item to switch chat");
           if (chat.status.textContent !== message) chat.status.textContent = message;
+          if (chat.status.title !== message) chat.status.title = message;
           if (chat.switchButton.hidden !== !stale) chat.switchButton.hidden = !stale;
           if (chat.switchButton.disabled !== disabled) chat.switchButton.disabled = disabled;
           if (chat.switchButton.title !== title) chat.switchButton.title = title;
@@ -7315,7 +7315,14 @@
                 }
               }
               if (chat.observed !== card) {
-                try { chat.observer?.disconnect(); chat.observer?.observe(card); chat.observer?.observe(slot); } catch (_) {}
+                try {
+                  chat.observer?.disconnect();
+                  // Position can change while card and slot sizes stay fixed,
+                  // e.g. the playlist expanding in a capped sidebar. Observe
+                  // only the controls that can move the slot, not a subtree.
+                  for (const node of [card, slot, card._controls?.details, card._controls?.row, card._controls?.seekRow, card._controls?.nextLine, card._controls?.notice])
+                    if (node) chat.observer?.observe(node);
+                } catch (_) {}
                 chat.observed = card;
               }
               const r = slot.getBoundingClientRect();
@@ -7435,6 +7442,11 @@
             browser.webProgress.addProgressListener(progress, Ci.nsIWebProgress.NOTIFY_STATE_NETWORK | Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT);
             const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
             if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed');
+            // Scope zoom to this dedicated browsing context; never modify the
+            // managed video browser or site-wide zoom preferences.
+            try { browser.browsingContext.fullZoom = 0.7; }
+            catch (error) { watchFailed('could not scale chat', error); }
+            if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
             const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,checkedCard:null,modeKey:null};
             chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
             if (typeof ResizeObserver === 'function') chat.observer = new ResizeObserver(chat.reposition);
@@ -8307,7 +8319,7 @@
           chatFullscreen.type = 'button'; chatFullscreen.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ");
           chatFullscreen.setAttribute('aria-label', chatFullscreen.title);
           chatFullscreen.addEventListener('click', event => queueOpenChat(event));
-          head.append(titleEl, position, exitFullscreen);
+          head.append(chatFullscreen, titleEl, position, exitFullscreen);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
           // The stage must exist in the card before anything mounts into it: the player
@@ -8613,12 +8625,12 @@
           dockPanel.append(dockContent);
           dock.append(dockPanel, dockHandle);
           const chatSlot = el('div','zvp-chat-slot'); chatSlot.hidden = true; chatSlot.setAttribute('aria-hidden','true');
-          card.append(head, stage, dock, chatFullscreen, chatSlot);
+          card.append(head, stage, dock, chatSlot);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            chat, chatFullscreen, chatSlot, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
+            chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
@@ -8814,6 +8826,10 @@
           if (!ui) ui = watchCard._controls = buildWatchCard(watchCard);
           const entry = watchItems[watchIndex];
           const ready = !!watchBrowser;
+          // Only a known live Twitch channel gets the 16:9 fitted browser.
+          // This changes layout, not the managed player's URL or lifetime.
+          const liveTwitch = watchState.live === true && canonicalMediaKey(entry?.url)?.startsWith('tw:c:');
+          setIfChanged(watchCard, 'data-chat-fit-live', String(!!liveTwitch));
           const chatOpen = typeof queueChatSurface !== 'undefined' && !!queueChatSurface;
           if (ui.chatSlot) setFlag(ui.chatSlot, 'hidden', !chatOpen);
           if (ui.chat) setIfChanged(ui.chat, 'aria-expanded', String(chatOpen));

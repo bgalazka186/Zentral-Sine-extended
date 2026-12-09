@@ -35,6 +35,7 @@ assert.equal(w.api.queueOpenChat(trusted),true);assert.equal(w.opened.length,1);
 let cancelled=false;const bad={QueryInterface(){return {URI:{spec:'https://www.youtube.com/watch?v=abcdefghijk'}}},cancel(){cancelled=true}};
 w.ctx.queueChatSurface.progress.onStateChange({isTopLevel:true},bad,1);assert.equal(cancelled,true,'top-level player navigation is blocked');
 w.api.queueChatSync();assert.match(w.ctx.queueChatSurface.status.textContent,/blocked/i,'blocked navigation remains visible after normal refresh');
+assert.equal(w.opened[0].browser.browsingContext.fullZoom,0.7,'chat provider is scaled without changing the video browser');
 assert.equal(w.opened[0].options.triggeringPrincipal.origin.userContextId,2,'principal follows container');assert.equal(w.opened[0].browser.attrs.privatebrowsing,'true');
 assert.equal(w.api.queueOpenChat(trusted),true);assert.equal(w.ctx.queueChatSurface,null,'second click closes owned surface');
 w=world();w.entry.url='https://www.twitch.tv/example';assert.equal(w.api.queueOpenChat(trusted),true);assert.equal(w.opened[0].uri,'https://www.twitch.tv/popout/example/chat?popout=');
@@ -71,7 +72,7 @@ assert.equal(w.api.queueOpenChat(trusted),true);let panel=w.ctx.queueChatSurface
 w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'sidebar');assert.equal(panel.browser,owned);
 w.api.queueChatSync();assert.equal(w.frames.length,0,'clock refresh without geometry change does not schedule another layout read');
 big=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'side');assert.equal(panel.browser,owned,'Big does not replace chat browser');
-cardWidth=650;cardHeight=1100;w.api.queueChatSync(true);w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'below');
+cardWidth=500;cardHeight=1100;w.api.queueChatSync(true);w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'below');
 full=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'fullscreen');assert.equal(panel.browser,owned,'fullscreen does not replace chat browser');
 w.ctx.watchCard=null;w.ctx.watchItems=[];w.ctx.watchBrowser=null;w.ctx.watchLease=null;w.api.queueChatSync();w.frames.shift()();assert.equal(w.ctx.queueChatSurface.browser,owned,'closing the queue does not destroy chat');
 assert.equal(w.api.queueChatClose(),true);assert.equal(panel.host.isConnected,false);assert.equal(panel.browser.progress,null,'close disconnects the progress listener');
@@ -142,7 +143,7 @@ console.log('fake sidebar ancestor clipping passed');
 w=world();let dims={width:1300,height:500}, attributes={};
 w.ctx.watchCard={_controls:{chatSlot:{getBoundingClientRect:()=>({left:700,top:40,right:1000,bottom:490,width:300,height:450})}},hasAttribute:k=>k==='data-enlarged',getAttribute:k=>attributes[k],setAttribute:(k,v)=>{attributes[k]=v},removeAttribute:k=>delete attributes[k],getBoundingClientRect:()=>dims};
 w.api.queueOpenChat(trusted);w.frames.shift()();p=w.ctx.queueChatSurface;let hideCount=0,showCount=0;p.host.hidePopover=()=>hideCount++;p.host.showPopover=()=>showCount++;
-dims={width:650,height:1100};w.api.queueChatSync(true);w.frames.shift()();assert.equal(attributes['data-chat-layout'],'below');assert.equal(hideCount,0,'resize must not hide chat when it stays in Big');assert.equal(showCount,0);
+dims={width:500,height:1100};w.api.queueChatSync(true);w.frames.shift()();assert.equal(attributes['data-chat-layout'],'below');assert.equal(hideCount,0,'resize must not hide chat when it stays in Big');assert.equal(showCount,0);
 console.log('fake Big layout switching preserves open popover');
 // A delivery already queued before disconnection belongs to the old chat, not
 // a replacement that happens to have opened before the callback runs.
@@ -157,3 +158,18 @@ w.ctx.window.getComputedStyle=n=>n===parent?{overflowX:'hidden',overflowY:'hidde
 w.ctx.watchCard={parentElement:parent,_controls:{chatSlot:{getBoundingClientRect:()=>({left:700,top:40,right:1000,bottom:490,width:300,height:450})}},hasAttribute:k=>k==='data-enlarged',getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:1000,bottom:500,width:1000,height:500})};
 w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.visibility,'visible','Big is not clipped by former sidebar ancestor');
 console.log('fake Big top layer ignores sidebar clipping ancestors');
+// A fixed-size card does not emit a resize when its playlist expands. The
+// observed details node does, and the slot must move before it can cover it.
+w=world();let callback,observed=[];
+w.ctx.ResizeObserver=class {constructor(fn){callback=fn}observe(node){observed.push(node)}disconnect(){}};
+let slotTop=400;const details={};const detailsSlot={getBoundingClientRect:()=>({left:20,top:slotTop,right:220,bottom:slotTop+200,width:200,height:200})};
+const attrs2={};w.ctx.watchCard={_controls:{chatSlot:detailsSlot,details},hasAttribute:()=>false,getAttribute:k=>attrs2[k],setAttribute:(k,v)=>attrs2[k]=v,removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:300,bottom:700,width:300,height:700})};
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.ok(observed.includes(details),'playlist details are observed directly');
+slotTop=480;callback();callback();assert.equal(w.frames.length,1,'playlist resize coalesces into one frame');w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.top,'480px','chat follows moved slot instead of covering playlist controls');
+console.log('fake playlist expansion repositions chat and coalesces');
+// Zoom application must not authorize a stale item if Gecko synchronously
+// delivers an event that changes the queue before the first provider request.
+w=world();const makeBrowser=w.ctx.document.createXULElement;
+w.ctx.document.createXULElement=tag=>{const n=makeBrowser(tag);Object.defineProperty(n.browsingContext,'fullZoom',{set(){w.ctx.watchSession++}});return n};
+assert.equal(w.api.queueOpenChat(trusted),false,'queue change during chat zoom refuses the obsolete request');assert.equal(w.opened.length,0);
+console.log('fake reentrant chat zoom cannot load a stale queue item');
