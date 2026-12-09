@@ -1,4 +1,10 @@
 {
+  "Open chat for queued item": "Otwórz czat dla pozycji w kolejce",
+  "Chat is unavailable for this queue item": "Czat jest niedostępny dla tej pozycji w kolejce",
+  "Chat cannot preserve this browsing context": "Nie można zachować prywatności i kontenera dla czatu",
+  "Queue changed; chat was not opened": "Kolejka się zmieniła; czat nie został otwarty",
+  "Chat could not be opened": "Nie udało się otworzyć czatu",
+  "Chat opens in a separate tab for the selected queue item. It may not match a video changed inside the player and will not follow the queue. The provider receives the item identity and your network address; chat may be unavailable or require login.": "Czat otworzy się w osobnej karcie dla wybranej pozycji kolejki. Może nie odpowiadać filmowi zmienionemu w odtwarzaczu i nie będzie podążać za kolejką. Dostawca otrzyma identyfikator pozycji i Twój adres sieciowy; czat może być niedostępny lub wymagać zalogowania.",
   "Check unknown durations": "Sprawdź nieznane długości",
   "Cancel duration check": "Anuluj sprawdzanie długości",
   "Duration check cancelled": "Sprawdzanie długości anulowano",

@@ -15511,6 +15511,57 @@ __zentralShim.register = function (def) {
           const idNow = queueVideoId(now);
           return !!idNow && idNow !== watchState.videoId;
         }
+        // This is explicitly chat for the QUEUED item, not a claim that the
+        // provider has not navigated inside its embed. It never follows the queue.
+        function queueChatAddress(key) {
+          if (typeof key !== 'string') return null;
+          const youtube = /^yt:([A-Za-z0-9_-]{11})$/.exec(key);
+          if (youtube && !MEDIA_KEY_YOUTUBE_MODES.has(youtube[1].toLowerCase()))
+            return 'https://www.youtube.com/live_chat?is_popout=1&v=' + youtube[1];
+          const channel = /^tw:c:([a-z0-9_]{1,25})$/.exec(key);
+          if (channel && !MEDIA_KEY_TWITCH_RESERVED.has(channel[1]))
+            return 'https://www.twitch.tv/popout/' + channel[1] + '/chat?popout=';
+          return null;
+        }
+        function queueOpenChat() {
+          const entry = watchItems[watchIndex], session = watchSession, browser = watchBrowser, lease = watchLease;
+          const global = queueGlobal(), gb = window.gBrowser, originalURL = entry?.url;
+          const destination = queueChatAddress(canonicalMediaKey(originalURL));
+          if (!entry || !browser || !lease || lease.browser !== browser || !global || !destination) {
+            notifyQueue(t("Chat is unavailable for this queue item")); return false;
+          }
+          // Open a tab in THIS window, not an unspecified new window: private mode is
+          // window-scoped. Pass the actual player's container; otherwise refuse.
+          const isolation = () => {
+            try {
+              const attrs = browser.contentPrincipal?.originAttributes;
+              const winAttrs = gb?.selectedBrowser?.contentPrincipal?.originAttributes;
+              if (!attrs || !winAttrs || !Number.isInteger(attrs.userContextId) || attrs.userContextId < 0 ||
+                  !Number.isInteger(attrs.privateBrowsingId) || ![0,1].includes(attrs.privateBrowsingId) ||
+                  attrs.privateBrowsingId !== winAttrs.privateBrowsingId || attrs.firstPartyDomain || attrs.partitionKey ||
+                  attrs.geckoViewSessionContextId) return null;
+              return { userContextId:attrs.userContextId, privateBrowsingId:attrs.privateBrowsingId };
+            } catch (_) { return null; }
+          };
+          const origin = isolation();
+          if (!origin) { notifyQueue(t("Chat cannot preserve this browsing context")); return false; }
+          let approved = false;
+          try { approved = Services.prompt.confirm(window, t("Open chat for queued item"),
+            t("Chat opens in a separate tab for the selected queue item. It may not match a video changed inside the player and will not follow the queue. The provider receives the item identity and your network address; chat may be unavailable or require login.")); } catch (_) {}
+          if (!approved) return false;
+          const after = isolation();
+          if (disposed || watchSession !== session || watchItems[watchIndex] !== entry || entry.url !== originalURL ||
+              watchBrowser !== browser || watchLease !== lease || queueGlobal() !== global ||
+              !after || after.userContextId !== origin.userContextId || after.privateBrowsingId !== origin.privateBrowsingId) {
+            notifyQueue(t("Queue changed; chat was not opened")); return false;
+          }
+          try {
+            const principal = Services.scriptSecurityManager.getSystemPrincipal();
+            if (!principal || typeof gb?.addTab !== 'function') return false;
+            gb.addTab(destination, {triggeringPrincipal:principal, userContextId:origin.userContextId, inBackground:true});
+            return true;
+          } catch (_) { notifyQueue(t("Chat could not be opened")); return false; }
+        }
         function notifyQueue(message) {
           watchNotice = message || null;
           watchControls();
@@ -16366,7 +16417,7 @@ __zentralShim.register = function (def) {
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
+              name === 'queue-chat' || name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
               name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
@@ -16403,6 +16454,8 @@ __zentralShim.register = function (def) {
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
+          const chat = button('','☏',event => { if (event.isTrusted) queueOpenChat(); },'queue-chat');
+          chat.title = t("Open chat for queued item"); chat.setAttribute('aria-label', chat.title);
           const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
           loopButton.title = t("Mark loop start"); loopButton.setAttribute('aria-label', loopButton.title);
           const rateDown = button('','−×',() => queueRateStep(-1),'rate-down');

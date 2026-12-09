@@ -26,6 +26,7 @@ No code task is currently verified READY. The first owner evidence request is **
 unfinished migration, not a license to repeat broad audits or feature work. Sort new READY bugs before new features;
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
+- [ ] **VIDEO-QUEUE-RESTART** · REVIEW · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
@@ -466,8 +467,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
 ### VQ-12.12 · Optional embedded-player chat
-- Change: Compare Twitch and YouTube chat in a separate window, another browser element or player-attached element; offer default-off opt-in without a second player.
-- Gate: Verify channel/video identity, embedding domain, login/private-container isolation, provider availability and Zen lifetime first; docs/video-chat-surface-contract.md is design only.
+- Change: With explicit confirmation, open chat for the selected queued item in a separate tab; do not follow the queue or create another player. Owner approved the warning that the provider may have navigated.
+- Gate: Fake-tested only; verify provider availability, login and private/container isolation in Zen. See docs/video-chat-surface-contract.md.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
