@@ -7321,8 +7321,10 @@
           notifyQueue(t("The player refused that control"));
         }
         function sendTransport(command) {
-          // A person's play/pause choice wins over a deferred startup attempt.
-          if (command.action === 'toggle') watchAutoStartFor = watchBrowser;
+          // A deliberate transport/audio choice wins over deferred startup, even
+          // when the element has not answered yet. Carried settings use a separate path.
+          if (['toggle', 'seek', 'mute', 'unmute', 'playMuted', 'volumeRelative'].includes(command.action))
+            watchAutoStartFor = watchBrowser;
           const hit = queueMedia();
           if (!hit) {
             // Silence here was the bug: with no actor, `queueMedia()` stayed null and every
