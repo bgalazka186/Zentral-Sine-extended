@@ -1505,15 +1505,7 @@
         };
         const initialSelection = readStartup();
         if (initialSelection?.mode === "triple") {
-          const hoverPref =
-            ctx.BGALAZKA_EXT_PREFS?.HOVER_REVEAL_PANEL ||
-            "zen.workspace.bgalazka.hover_reveal_panel";
-          if (typeof ctx.setPref === "function") ctx.setPref(hoverPref, true);
-          else {
-            try {
-              Services.prefs.setBoolPref(hoverPref, true);
-            } catch (_) {}
-          }
+          // Restore the pair without altering the saved autohide preference.
           let attempted = false;
           const trySelfRestore = () => {
             const sel = readStartup();

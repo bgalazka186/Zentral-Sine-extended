@@ -303,6 +303,7 @@ async function dragGapEdge(t, world, edge, dy) {
 
   await test("self-sufficient ZentralSecondaryViews auto-restores on ZentralRuntime.whenNativeReady without ZentralPanels or ZentralStartup", async () => {
     const world = createPanelWorld({ sharedGlobal: { Map, Object } });
+    world.prefs.set("zen.workspace.bgalazka.hover_reveal_panel", false);
     world.disk.set(DIR + "/n1.md", noteText("Auto note"));
     world.disk.set(DIR + "/meta.json", JSON.stringify({ openIn: "triple", shareGap: 0.36, gapPx: 276, folders: [] }));
     world.prefs.set("zen.workspace.zentral.modules.startup.enabled", false);
@@ -346,7 +347,7 @@ async function dragGapEdge(t, world, edge, dy) {
     await world.advance(1000);
     assert.equal(t.root.hasAttribute("open"), true, "Triple View opened automatically after nativeReady");
     assert.equal(t.html.getAttribute("bgalazka-triple-view"), "true", "Triple View active");
-    assert.equal(world.prefs.get("zen.workspace.bgalazka.hover_reveal_panel"), true, "autohide forced on for startup panel");
+    assert.equal(world.prefs.get("zen.workspace.bgalazka.hover_reveal_panel"), false, "startup must retain the saved autohide setting");
     const p = t.parts();
     assert.ok(p.sheet && !p.sheet.hidden, "Notes restored into Triple View");
     assert.equal(cssPx(t.html, "--zentral-notes-gap"), 276, "exact saved height restored on self-sufficient startup");

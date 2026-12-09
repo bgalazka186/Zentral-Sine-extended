@@ -3679,11 +3679,8 @@
         let startupCancelled = false;
         let startupAttempted = false;
         let startupOpening = false;
-        // A configured startup panel always opens with panel autohide (hover-to-
-        // appear) turned ON, regardless of the current hover pref. This is set
-        // once at startup so a remembered selection keeps autohide on every
-        // restart until the user turns the feature off or picks another app.
-        setPref(BGALAZKA_EXT_PREFS.HOVER_REVEAL_PANEL, true);
+        // Opening the saved panel must not overwrite the user's persisted
+        // autohide preference, regardless of whether it is on or off.
         const openSavedPanel = () => {
           const selection = readStartupPanel();
           const apps = window.Zentral?.Apps;

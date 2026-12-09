@@ -50,7 +50,7 @@ async function startUp({ share = 0.5, meta = {}, hide = true, revealAt = 0, stor
   world.prefs.set(STARTUP, JSON.stringify({ id: "mail", mode: "triple" }));
   const t = openTripleWindow(world, windowOptions);
   const pair = t.link("mail", "chat", share);
-  t.autohide(true); // "Open at Startup" turns the panel's autohide on
+  t.autohide(true); // This geometry scenario explicitly enables autohide.
   const release = storeMs ? world.hold((op) => op === "makeDirectory" || op === "children" || op === "read") : null;
   t.w.start();
   let now = 0;
