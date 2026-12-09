@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-27-queue-audible-fix";
+        const BUILD = "video-preview-2026-12-02-28-queue-diagnostic-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3665,6 +3665,7 @@
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
         let watchObservedAudio = null; // Last State reply only; null before any media.
+        let watchPlayRejection = null; // Bounded category from this player's queue Play only.
         // VQ-3.2: what the embed did in the first reads after it was opened. `null` means no player was opened (a poster
         // queue, or nothing yet), so "no answer" is never confused with "no media". Set once per entry, within 3 reads.
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
@@ -7360,6 +7361,9 @@
             if (!current()) return;
             if (!data) { notifyQueue(t("The player refused that control")); return; }
             if (data.queuePlayResult === 'refused' || data.queuePlayResult === 'ad') queueTransportRefused();
+            if (command.action === 'toggle') watchPlayRejection =
+              ['policy', 'unsupported', 'interrupted', 'security', 'other'].includes(data.queuePlayRejection)
+                ? data.queuePlayRejection : null;
             if (Number.isFinite(data.currentTime)) watchState.time = data.currentTime;
             if (Number.isFinite(data.duration)) watchState.duration = data.duration;
             if (typeof data.paused === 'boolean') watchState.paused = data.paused;
@@ -7725,7 +7729,7 @@
         }
         function detachTransport() {
           if (watchPoll != null) clearTimeout(watchPoll);
-          watchPoll = null; watchMedia = null; watchObservedAudio = null; watchPollBusy = false; watchPollCount = 0;
+          watchPoll = null; watchMedia = null; watchObservedAudio = null; watchPlayRejection = null; watchPollBusy = false; watchPollCount = 0;
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
@@ -9387,6 +9391,7 @@
             // exists the initial UI mute value is only a placeholder and must not be reported.
             muted: watchObservedAudio?.muted ?? null,
             volume: watchObservedAudio?.volume ?? null,
+            playRejection: watchPlayRejection,
             quality: watchState.quality, clean: watchClean, audioOnly: watchAudioOnly,
             // Which of the two surfaces was ASKED for. The live paste compares this with the
             // URL the player actually loaded: the round-10 bug was a button that changed this

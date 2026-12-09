@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-27-queue-audible-fix";
+const EXPERIMENT_BUILD = "video-preview-2026-12-02-28-queue-diagnostic-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -952,13 +952,27 @@ function documentActivationSupport(doc, media, identity) {
   } catch (_) { return null; }
 }
 
+// Never surface raw exception text or provider data in queue diagnostics.
+function queuePlayRejection(error) {
+  try {
+    switch (error?.name) {
+      case "NotAllowedError": return "policy";
+      case "NotSupportedError": return "unsupported";
+      case "AbortError": return "interrupted";
+      case "SecurityError": return "security";
+      default: return "other";
+    }
+  } catch (_) { return "other"; }
+}
+
 // Queue-specific Play: never turn an audible refusal into a silent start.
 // Other actor clients retain their existing toggle semantics.
-function queueAudibleToggle(media) {
+function queueAudibleToggle(media, onRejected) {
   if (!media.paused) { media.pause(); return Promise.resolve("paused"); }
   if (adShowingIn(media.ownerDocument)) return Promise.resolve("ad");
-  try { return Promise.resolve(media.play()).then(() => "requested", () => "refused"); }
-  catch (_) { return Promise.resolve("refused"); }
+  const reject = error => { if (onRejected) onRejected(error); return "refused"; };
+  try { return Promise.resolve(media.play()).then(() => "requested", reject); }
+  catch (error) { return Promise.resolve(reject(error)); }
 }
 
 // VQ-1.26: IS THE PROVIDER SHOWING AN AD RIGHT NOW?
@@ -1558,6 +1572,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     // reason, "was this read before or after our own action?".
     const before = { volume: media.volume, rate: media.playbackRate };
     let looped = false;
+    let queueRejection = "none";
     switch (action) {
       case "playIfPausedAtStart":
         // Recheck at execution time: the provider or owner may have started the video since State.
@@ -1567,8 +1582,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
           media.play().catch(() => {});
         break;
       case "toggle":
-        if (queueAudible === true) return queueAudibleToggle(media).then(queuePlayResult => { return {
-          queuePlayResult: queuePlayResult, paused: media.paused, muted: media.muted,
+        if (queueAudible === true) return queueAudibleToggle(media, error => { queueRejection = queuePlayRejection(error); }).then(queuePlayResult => { return {
+          queuePlayResult: queuePlayResult, queuePlayRejection: queueRejection, paused: media.paused, muted: media.muted,
           currentTime: media.currentTime,
           duration: Number.isFinite(media.duration) ? media.duration : 0,
           volume: media.volume, playbackRate: media.playbackRate,
