@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-30-queue-session-race-fix";
+const EXPERIMENT_BUILD = "video-preview-2026-12-02-31-queue-ready-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -1011,6 +1011,24 @@ function queueAdStatus(doc) {
   } catch (_) { return "ad-unknown"; }
 }
 
+// A completed current document and a decoded current frame are observable
+// readiness, not proof that a stream is fully downloaded or will play.
+function queueDocumentReady(doc) {
+  try { return !!doc && doc.readyState === "complete" && !!doc.defaultView &&
+    doc.defaultView.closed !== true && doc.defaultView.document === doc; }
+  catch (_) { return false; }
+}
+function queueMediaReady(doc, media) {
+  return queueDocumentReady(doc) && media?.ownerDocument === doc && media.isConnected === true &&
+    typeof media.currentSrc === "string" && !!media.currentSrc &&
+    Number.isFinite(media.readyState) && media.readyState >= 2;
+}
+
+function queueAudioReady(media, muted, volume) {
+  return (typeof muted !== "boolean" || media.muted === muted) &&
+    (!Number.isFinite(volume) || (Number.isFinite(media.volume) && Math.abs(media.volume - volume) <= 0.01));
+}
+
 // Latch a real non-ad end event for the selected media. Polling can miss the
 // short native ended flag; a pause near the end alone must not authorize autoplay.
 function queueTrackNaturalEnd(actor, media) {
@@ -1456,6 +1474,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       volume: Number.isFinite(media.volume) ? media.volume : 1,
       playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
       readyState: media.readyState || 0,
+      queueDocumentReady: queueDocumentReady(doc),
       // VQ-1.29: when this actor last changed this element itself (a pause, a seek, or a settings write). The card uses it
       // to tell an answer that predates its own write from one that already reflects it -- the same clock `finished()` uses.
       selfActionAt: this.selfActions.get(media) || 0,
@@ -1658,7 +1677,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.captureCanvas = this.captureContext = null;
   }
 
-  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible, queueActivate, queueExpectedPaused, queueAutoGuard, queueAutoActivate, queueExpectedVideoId } = {}) {
+  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible, queueActivate, queueExpectedPaused, queueAutoGuard, queueAutoActivate, queueExpectedVideoId, queueExpectedMuted, queueExpectedVolume } = {}) {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
@@ -1680,6 +1699,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     let queueRejection = "none", queueActivation = "not-requested";
     let queueAutoIdentity = "not-requested", queueAutoActivation = "not-requested";
     if (action === "playIfPausedAtStart" && queueAutoGuard === true) {
+      if (!queueMediaReady(this.document, media) || !queueAudioReady(media, queueExpectedMuted, queueExpectedVolume)) return { queueAutoIdentity: "not-requested",
+        queueAutoActivation: "not-ready", queueAutoPlayResult: "not-requested", queueAutoRejection: "none" };
       const ad = queueAdStatus(this.document);
       if (ad !== "clear") return { queueAutoIdentity: "not-requested", queueAutoActivation: ad };
       // Queue retries fail closed on unknown or changed provider identity; the
@@ -1692,7 +1713,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       // The provider-owned identity getter is untrusted code; it may change the
       // document or media while it runs. Revalidate before any side effect.
       if (queueAutoIdentity === "match" &&
-          (media.ownerDocument !== this.document || !validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }) ||
+          (!queueMediaReady(this.document, media) || !queueAudioReady(media, queueExpectedMuted, queueExpectedVolume) || !validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }) ||
            media.paused !== true || media.ended !== false || !Number.isFinite(media.currentTime) ||
            media.currentTime < 0 || media.currentTime > 0.25)) queueAutoIdentity = "unknown";
       // The provider getter may also change ad state before returning.

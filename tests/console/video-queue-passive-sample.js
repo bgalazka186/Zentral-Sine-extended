@@ -40,7 +40,7 @@
       ' activation=' + allowed(after.playActivation, ['requested','not-requested','not-authorized','stale','not-paused','ad','ad-unknown','unsupported','refused']) +
       ' rejection=' + allowed(after.playRejection, ['policy','unsupported','interrupted','security','other']) +
       ' auto-identity=' + allowed(after.autoIdentity, ['match','mismatch','unknown','not-requested']) +
-      ' auto-activation=' + allowed(after.autoActivation, ['requested','not-requested','not-authorized','stale','not-paused','ad','ad-unknown','unsupported','refused']) +
+      ' auto-activation=' + allowed(after.autoActivation, ['requested','not-requested','not-authorized','stale','not-paused','not-ready','ad','ad-unknown','unsupported','refused']) +
       ' auto-play=' + allowed(after.autoPlay, ['resolved','refused','not-requested']) +
       ' auto-rejection=' + allowed(after.autoRejection, ['policy','unsupported','interrupted','security','other']) +
       '; detected-ads-only; owner-confirm-sound');

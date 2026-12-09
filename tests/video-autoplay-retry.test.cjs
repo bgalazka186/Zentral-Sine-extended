@@ -10,8 +10,13 @@ function world({enabled=true}={}) {
  Date:{now:()=>now}, Services:{prefs:{getBoolPref:()=>enabled}}, queueGlobal:()=>global,
  actorQuery:(name,data)=>{calls.push({name,data});return Promise.resolve(null)}};
  const api=vm.runInNewContext(fn+'\n({maybeStartQueuePlayback})',ctx);
- const m={id:1,pageMediaKey:'key',currentSrc:'src',readyState:2,paused:true,currentTime:0,ended:false,adShowing:false};
+ const m={id:1,pageMediaKey:'key',currentSrc:'src',readyState:2,queueDocumentReady:true,paused:true,currentTime:0,ended:false,adShowing:false};
  return {ctx,api,calls,browser,global,lease,m,advance:ms=>{now+=ms}};
+}
+// A source, decoded current frame, and completed current document must exist before one attempt.
+for (const patch of [{currentSrc:''},{readyState:1},{queueDocumentReady:false}]) {
+ const q=world();q.api.maybeStartQueuePlayback({...q.m,...patch},q.browser,q.global);assert.equal(q.calls.length,0,'must wait for media and document readiness: '+JSON.stringify(patch));
+ q.api.maybeStartQueuePlayback(q.m,q.browser,q.global);assert.equal(q.calls.length,1,'ready current player gets one attempt');
 }
 let w=world();w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1);assert.equal(w.calls[0].data.action,'playIfPausedAtStart');assert.equal(w.calls[0].data.currentSrc,'src');w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1,'one attempt per browser');
 for(const patch of [{paused:false},{currentTime:1},{ended:true},{adShowing:true},{paused:null},{adShowing:null}]) {w=world();w.api.maybeStartQueuePlayback({...w.m,...patch},w.browser,w.global);assert.equal(w.calls.length,0,JSON.stringify(patch));w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0,'does not retry after initial observation');}

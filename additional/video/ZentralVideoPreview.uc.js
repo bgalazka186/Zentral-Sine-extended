@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-30-queue-session-race-fix";
+        const BUILD = "video-preview-2026-12-02-31-queue-ready-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3796,10 +3796,17 @@
         function queueSettingsLearn(media) {
           if (!media || !queuePlayerLive()) return false;
           if (settingsSettle && media.id === settingsSettle.id) {
-            // Armed with no stamp yet (`notBefore` 0): the write has gone out and the reply has not come back, so this
-            // answer is the one to spend. With a stamp: believe the answer only if the actor's own last action is not
-            // newer than it -- an answer taken before the write carries the old number.
-            if (!settingsSettle.notBefore) { settingsSettle = null; return false; }
+            // A read before all write acknowledgements cannot settle them. Only a
+            // subsequent actor-stamped read may confirm the applied settings.
+            if (settingsSettle.pending > 0) return false;
+            if (settingsSettle.failed) {
+              // Do not play after an unconfirmed settings write, but allow
+              // later ordinary reads to learn deliberate user adjustments.
+              if (typeof watchAutoStartFor !== 'undefined') watchAutoStartFor = watchBrowser;
+              settingsSettle = null;
+              return false;
+            }
+            if (!settingsSettle.notBefore) return false;
             if (Number(media.selfActionAt) >= settingsSettle.notBefore) settingsSettle = null;
             else return false;
           }
@@ -3853,19 +3860,22 @@
           const hit = queueMedia();
           if (!hit) return false;
           settingsApplied.add(media.id);
-          const settling = { id: media.id, notBefore: 0 };
+          const settling = { id: media.id, notBefore: 0, pending: 0, failed: false };
           let wrote = false;
           const send = (action, value) => {
             try {
+              settling.pending++;
               actorQuery('Control', {
                 id: hit.id, action, value,
                 pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc,
               }).then(reply => {
-                if (reply && Number.isFinite(reply.selfActionAt) && settingsSettle === settling && !settling.notBefore)
-                  settling.notBefore = reply.selfActionAt;
-              }).catch(() => {}); // An asynchronous actor refusal is best-effort too.
+                if (reply && Number.isFinite(reply.selfActionAt) && reply.selfActionAt > 0)
+                  settling.notBefore = Math.max(settling.notBefore, reply.selfActionAt);
+                else settling.failed = true;
+                settling.pending--;
+              }).catch(() => { settling.failed = true; settling.pending--; });
               wrote = true;
-            } catch (_) {}
+            } catch (_) { settling.failed = true; settling.pending--; }
           };
           if (Number.isFinite(queueSettings.volume)) send('setVolume', queueSettings.volume);
           if (Number.isFinite(queueSettings.rate)) send('setRate', queueSettings.rate);
@@ -7534,10 +7544,11 @@
               if (!pending.currentSrc && media.currentSrc) pending.currentSrc = media.currentSrc;
               pending.reads++;
             }
-            const notReady = !Number.isFinite(media.readyState) || media.readyState < 1;
-            const mismatch = queueSettings.learned &&
+            const notReady = media.queueDocumentReady !== true || typeof media.currentSrc !== 'string' || !media.currentSrc ||
+              !Number.isFinite(media.readyState) || media.readyState < 2;
+            const mismatch = (typeof settingsSettle !== 'undefined' && !!settingsSettle) || (queueSettings.learned &&
               ((typeof queueSettings.muted === 'boolean' && media.muted !== queueSettings.muted) ||
-               (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01)));
+               (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01))));
             if (notReady || mismatch) {
               if (!pending) watchAutoStartPending = { browser, global, id:media.id, pageMediaKey:media.pageMediaKey,
                 currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 5000 };
@@ -7553,16 +7564,18 @@
             const expected = typeof queueVideoId === 'function' ? queueVideoId(lease?.src) : '';
             actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
               currentSrc: media.currentSrc, action: 'playIfPausedAtStart',
-              queueAutoGuard: /^[A-Za-z0-9_-]{11}$/.test(expected), queueAutoActivate: authorized === true && /^[A-Za-z0-9_-]{11}$/.test(expected), queueExpectedVideoId: expected }).then(data => {
+              queueAutoGuard: /^[A-Za-z0-9_-]{11}$/.test(expected), queueAutoActivate: authorized === true && /^[A-Za-z0-9_-]{11}$/.test(expected), queueExpectedVideoId: expected,
+              queueExpectedMuted: queueSettings.learned ? queueSettings.muted : null,
+              queueExpectedVolume: queueSettings.learned ? queueSettings.volume : null }).then(data => {
                 const now = queueMedia();
                 if (watchBrowser !== browser || watchLease !== lease || queueGlobal() !== global ||
                     now?.id !== media.id || now?.pageMediaKey !== media.pageMediaKey || now?.currentSrc !== media.currentSrc) return;
                 watchAutoIdentity = ['match','mismatch','unknown','not-requested'].includes(data?.queueAutoIdentity) ? data.queueAutoIdentity : null;
-                watchAutoActivation = ['requested','not-requested','not-authorized','stale','not-paused','ad','ad-unknown','unsupported','refused'].includes(data?.queueAutoActivation) ? data.queueAutoActivation : null;
+                watchAutoActivation = ['requested','not-requested','not-authorized','stale','not-paused','not-ready','ad','ad-unknown','unsupported','refused'].includes(data?.queueAutoActivation) ? data.queueAutoActivation : null;
                 watchAutoPlay = ['resolved','refused','not-requested'].includes(data?.queueAutoPlayResult) ? data.queueAutoPlayResult : null;
                 watchAutoRejection = ['policy','unsupported','interrupted','security','other'].includes(data?.queueAutoRejection) ? data.queueAutoRejection : null;
                 if ((watchAutoIdentity === 'mismatch' || watchAutoIdentity === 'unknown' ||
-                     ['ad','ad-unknown','refused','unsupported','stale','not-paused'].includes(watchAutoActivation) || watchAutoPlay === 'refused') &&
+                     ['ad','ad-unknown','refused','unsupported','stale','not-paused','not-ready'].includes(watchAutoActivation) || watchAutoPlay === 'refused') &&
                     typeof queueRevokeSession === 'function' &&
                     (typeof queueGestureSession === 'undefined' || queueGestureSession === attemptSession)) queueRevokeSession();
               }).catch(() => {});
@@ -7618,7 +7631,6 @@
             watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
               naturalEnd: media.naturalEnd === true };
             if (typeof queueBindSessionDocument === 'function') queueBindSessionDocument(browser, lease, global, media);
-            maybeStartQueuePlayback(media, browser, global);
             watchObservedAudio = {
               muted: typeof media.muted === 'boolean' ? media.muted : null,
               volume: Number.isFinite(media.volume) ? media.volume : null,
@@ -7634,6 +7646,7 @@
             // exclude exactly the entries the row was written about.
             queueSettingsDocument(global);
             try { queueSettingsLearn(media); queueSettingsApply(media); queueStartMuteApply(media); } catch (_) {}
+            maybeStartQueuePlayback(media, browser, global);
             // VQ-1.26: WHOSE CLOCK IS THIS?
             //
             // While the provider shows an ad, the element's `currentTime` and `duration` are the AD's. Everything below

@@ -12,7 +12,7 @@ console.log('fake automatic play promise is categorized without a muted retry');
 // Parent must not retain authority after refusal or let an old reply mutate a new lease.
 const preview=fs.readFileSync(process.env.AUTO_RESULT_PREVIEW || 'additional/video/ZentralVideoPreview.uc.js','utf8');
 (async()=>{
- let resolve,revoked=0;const b={},g={},lease={src:'embed'},hit={browser:b,global:g,id:1,pageMediaKey:'',currentSrc:'src',readyState:2,paused:true,ended:false,currentTime:0,adShowing:false};
+ let resolve,revoked=0;const b={},g={},lease={src:'embed'},hit={browser:b,global:g,id:1,pageMediaKey:'',currentSrc:'src',readyState:2,queueDocumentReady:true,paused:true,ended:false,currentTime:0,adShowing:false};
  const s={queueGestureSession:{},watchBrowser:b,watchLease:lease,watchAutoStartFor:null,watchAutoStartPending:null,watchItems:[{}],watchIndex:0,queueSettings:{learned:false},
   watchAutoIdentity:null,watchAutoActivation:null,watchAutoPlay:null,watchAutoRejection:null,Services:{prefs:{getBoolPref:()=>true}},
   queueGlobal:()=>g,queueMedia:()=>hit,queueSessionMatchesDocument:()=>true,queueVideoId:()=> 'aaaaaaaaaaa',queueRevokeSession(){revoked++},

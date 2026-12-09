@@ -21,12 +21,21 @@ const script=actor.replace('export class ZentralVideoBridgeChild','class Zentral
 const Actor=vm.runInNewContext(script+'\nZentralVideoBridgeChild',{JSWindowActorChild:class {},URL,console});
 (async()=>{
  let activations=0,plays=0,current=id,ad=false,unsupported=false;
- const doc={location:{hostname:'www.youtube-nocookie.com',pathname:'/embed/'+id},querySelector:()=>ad?{}:null,
+ const doc={readyState:'complete',location:{hostname:'www.youtube-nocookie.com',pathname:'/embed/'+id},querySelector:()=>ad?{}:null,
  notifyUserGestureActivation(){activations++},getElementById(){return {contains:()=>true,getVideoUrl(){if(unsupported)throw Error('secret');return 'https://www.youtube.com/watch?v='+current}}}};
- const media={ownerDocument:doc,isConnected:true,currentSrc:'blob:one',paused:true,ended:false,currentTime:0,duration:10,muted:false,volume:1,playbackRate:1,play(){plays++;return Promise.resolve()}};
+ doc.defaultView={document:doc,closed:false};
+ const media={ownerDocument:doc,isConnected:true,currentSrc:'blob:one',readyState:2,paused:true,ended:false,currentTime:0,duration:10,muted:false,volume:1,playbackRate:1,play(){plays++;return Promise.resolve()}};
  const a=new Actor();a.document=doc;a.elements=new Map([[1,media]]);
  const msg={id:1,action:'playIfPausedAtStart',pageMediaKey:'',currentSrc:'blob:one',queueAutoGuard:true,queueAutoActivate:true,queueExpectedVideoId:id};
- current='bbbbbbbbbbb';let reply=await a.control(msg);assert.equal(reply.queueAutoIdentity,'mismatch');assert.equal(activations,0);assert.equal(plays,0);
+ let reply;
+ doc.readyState='loading';reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'loading document cannot start');doc.readyState='complete';
+ media.readyState=1;reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'no decoded frame cannot start');media.readyState=2;
+ doc.defaultView.document={};reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'inactive document cannot start');doc.defaultView.document=doc;
+ reply=await a.control({...msg,queueExpectedMuted:false,queueExpectedVolume:0.4});assert.equal(activations,0);assert.equal(plays,0,'do not start with stale volume');
+ reply=await a.control({...msg,queueExpectedMuted:true,queueExpectedVolume:1});assert.equal(activations,0);assert.equal(plays,0,'do not start with stale mute');
+ const savedGet=doc.getElementById;doc.getElementById=()=>({contains:()=>true,getVideoUrl(){media.volume=0.2;return 'https://www.youtube.com/watch?v='+id}});
+ reply=await a.control({...msg,queueExpectedMuted:false,queueExpectedVolume:1});assert.equal(activations,0);assert.equal(plays,0,'provider getter cannot race a volume change');media.volume=1;doc.getElementById=savedGet;
+ current='bbbbbbbbbbb';reply=await a.control(msg);assert.equal(reply.queueAutoIdentity,'mismatch');assert.equal(activations,0);assert.equal(plays,0);
  current=id;unsupported=true;reply=await a.control(msg);assert.equal(reply.queueAutoIdentity,'unknown');assert.equal(activations,0);assert.equal(plays,0);unsupported=false;
  ad=true;reply=await a.control(msg);assert.equal(reply.queueAutoActivation,'ad');assert.equal(activations,0);assert.equal(plays,0);ad=false;
  doc.querySelector=()=>{throw Error('unavailable')};reply=await a.control({...msg,queueAutoActivate:false});assert.equal(reply.queueAutoActivation,'ad-unknown');assert.equal(plays,0,'a failed ad check cannot start even an unprivileged retry');doc.querySelector=()=>ad?{}:null;
