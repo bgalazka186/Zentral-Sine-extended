@@ -12,7 +12,7 @@ const ctx={queueDurationRun:null,watchItems:original.map(x=>({...x})),watchIndex
  queueAdvanceCancel(){},queueDropRemoveOffer(){},queueDropShuffleUndo(){},queueSleepCancel(){},clearClosingOffer(){},detachTransport(){},
  queueSettingsReset(){},refreshMenu(){},setQueueBig(){}};
 const names=['queueDurationCancel','queueRememberOn','queueRememberSave','queueRememberClear','queueRememberSignature','queueRememberTouch','closeWatch'];
-const api=vm.runInNewContext(names.map(n=>functionBlock(src,n).text).join('\n')+'\n({queueRememberTouch,closeWatch})',ctx);
+const api=vm.runInNewContext('let queuePlaylistOffer=null; function queuePlaylistCancel() {}\n'+names.map(n=>functionBlock(src,n).text).join('\n')+'\n({queueRememberTouch,closeWatch})',ctx);
 ctx.unloadWatch=()=>api.queueRememberTouch(); // unloadWatch renders before closeWatch clears watchItems.
 assert.equal(api.queueRememberTouch(),true);assert.equal(JSON.parse(stored).index,1);assert.equal(writes,1);
 api.closeWatch();assert.equal(stored,'','closing does not resurrect the old remembered queue during unload');

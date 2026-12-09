@@ -28,7 +28,8 @@ const response=id=>({ok:true,body:{getReader(){let sent=false;return {async read
  w.api.queueDurationCancel();release(response(ids[0]));await p;assert.equal(w.entries[0].queueDuration,undefined,'cancelled late reply cannot write');
  pendingCalls=0;w=setup(()=>++pendingCalls===1 ? new Promise(resolve=>{release=resolve}) : Promise.resolve(response(ids[1])));p=w.api.queueCheckDurations(w.ui);w.context.listRevision++;release(response(ids[0]));await p;
  assert.equal(w.entries[0].queueDuration,undefined,'changed queue cannot receive stale results');
- let deniedCalls=0;w=setup(async()=>{deniedCalls++;return response(ids[0])});w.context.Services.prompt.confirm=()=>false;await w.api.queueCheckDurations(w.ui);assert.equal(deniedCalls,0,'declining disclosure does not fetch');
+ let oneClickCalls=0;w=setup(async()=>{oneClickCalls++;return response(ids[0])});w.context.Services.prompt.confirm=()=>{throw Error('no popup')};await w.api.queueCheckDurations(w.ui);assert.equal(oneClickCalls,2,'one click checks without a confirmation popup');
+ assert.match(source,/durationButton\.title = t\("Fetch public YouTube pages/, 'hover explains the network request');
  w=setup(async()=>{throw Error('network error with private data')});await w.api.queueCheckDurations(w.ui);assert.equal(w.entries[0].queueDuration,undefined,'failed request stays unknown');assert.match(w.ui.durationStatus.textContent,/0\/2/);
  w=setup(async()=>({ok:true,body:{getReader(){return {async read(){return {done:false,value:new Uint8Array(3000001)}},cancel(){}}}}}));await w.api.queueCheckDurations(w.ui);assert.equal(w.entries[0].queueDuration,undefined,'oversized response is not accepted');
  console.log('fake duration job bounded ownership and cancellation passed');

@@ -155,7 +155,7 @@ test("B3: start() honours startIndex, clamped to the list it actually kept", () 
     planQueueAdd: (_base, incoming) => ({ kept: incoming, duplicates: 0, capped: 0, skipped: 0 }),
     capQueueEntries: (list) => ({ entries: list }),
     enabled: () => true, mount: () => {}, box: { parentNode: {}, isConnected: true },
-    closeWatch: () => {}, clearClosingOffer: () => {}, watchSession: 0,
+    closeWatch: () => {}, clearClosingOffer: () => {}, queuePlaylistCancel: () => {}, queuePlaylistOffer: null, queuePlaylistId: () => null, watchSession: 0,
     queueWorthKeeping: () => false, keepQueueForUndo: () => null, queueAddNotice: () => "",
     notifyQueue: () => {}, playlistLinkNote: () => null, startWantsPlayback: () => false,
     playWatch: (index) => { played.push(index); return true; }, t: (text) => text,

@@ -12,7 +12,7 @@ const ctx={queueDurationRun:null,watchItems:[{title:'a'},{title:'b'},{title:'c'}
  queueSettingsReset(){},refreshMenu(){},setQueueBig(){},watchControls(){},notifyQueue(){},t:x=>x,queueEntryTitle:e=>e.title,
  playQueue:null,setTimeout(fn,delay){const id=++next;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id)},Math};
 const names=['queueDurationCancel','queueRemovePending','queueDropRemoveOffer','queueRemoveEntry','queueUndoRemove','queueDropShuffleUndo','queueArmShuffleUndo','queueOrderSnapshot','queueUndoShuffle','shuffleUpcoming','closeWatch'];
-const api=vm.runInNewContext(names.map(n=>functionBlock(src,n).text).join('\n')+'\n({'+names.join(',')+'})',ctx);
+const api=vm.runInNewContext('let queuePlaylistOffer=null; function queuePlaylistCancel() {}\n'+names.map(n=>functionBlock(src,n).text).join('\n')+'\n({'+names.join(',')+'})',ctx);
 assert.equal(api.queueRemoveEntry(1),true);assert.equal(api.queueRemovePending(),true);assert.equal(api.queueUndoRemove(),true,'remove undo works before close');
 assert.deepEqual(ctx.watchItems.map(x=>x.title),['a','b','c']);
 api.shuffleUpcoming();assert.equal(api.queueUndoShuffle(),true,'shuffle undo works before close');assert.deepEqual(ctx.watchItems.map(x=>x.title),['a','b','c']);

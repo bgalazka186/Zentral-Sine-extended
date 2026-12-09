@@ -12,7 +12,7 @@ const ctx={QUEUE_REMEMBER_PREF:'remember',QUEUE_REMEMBER_KEY:'saved',QUEUE_REMEM
  watchCard:null,watchItems:[],watchIndex:0,queueOrderTouched:false,queueUndo:null,watchSession:0,watchHistory:[],
  queueSource:null,originNoteId:'',box:{parentNode:{},isConnected:true},watchFailed(){},enabled:()=>true,mount(){},
  clearClosingOffer(){},queueWorthKeeping:()=>false,keepQueueForUndo:()=>null,notifyQueue(){},queueAddNotice:()=>'',
- noteQueueNotice:()=>'',playlistLinkNote:()=>false,startWantsPlayback:opts=>opts.restored!==true,t:x=>x,URL};
+ queuePlaylistCancel(){},queuePlaylistOffer:null,queuePlaylistId:()=>null,noteQueueNotice:()=>'',playlistLinkNote:()=>false,startWantsPlayback:opts=>opts.restored!==true,t:x=>x,URL};
 ctx.closeWatch=()=>{ctx.watchCard=null;ctx.watchItems=[];ctx.watchIndex=0};
 ctx.playWatch=(index,play)=>{ctx.watchIndex=index;played.push({index,play});return true};
 const funcs=['queueRememberOn','queueRememberLoad','queueRememberRestore','canonicalMediaKey','entryDetail','explainEntry',

@@ -32,7 +32,7 @@ const scope = {
   setTimeout(callback, delay) { const id = ++next; timers.set(id, { callback, delay }); return id; },
   clearTimeout(id) { timers.delete(id); }, Date,
 };
-const script = ['queueDurationCancel', 'detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueDropRemoveOffer', 'queueDropShuffleUndo', 'closeWatch']
+const script = 'let queuePlaylistOffer=null; function queuePlaylistCancel() {}\n' + ['queueDurationCancel', 'detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueDropRemoveOffer', 'queueDropShuffleUndo', 'closeWatch']
   .map(fn).join('\n') + '\n({ attachTransport, detachTransport, queueSleepArm, queueAdvanceSchedule, closeWatch })';
 const api = vm.runInNewContext(script, scope);
 scope.unloadWatch = () => { api.detachTransport(); scope.watchBrowser = null; scope.watchLease = null; };

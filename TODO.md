@@ -94,7 +94,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-8.1** · WAIT · Video zoom persistence · [details](work/video-notes.md#vq-8.1)
 - [ ] **VQ-8.3** · BLOCKED · Safe live Video checks · [details](work/video-notes.md#vq-8.3)
 - [ ] **VQ-8.4** · BLOCKED · Complete queue documentation · [details](work/video-notes.md#vq-8.4)
-- [ ] **VQ-9.1** · BLOCKED · Native YouTube playlist input · [details](work/video-notes.md#vq-9.1)
+- [ ] **VQ-9.1** · WAIT · Playlist import and native YouTube playlist input · [details](work/video-notes.md#vq-9.1)
 - [ ] **VQ-9.2** · BLOCKED · Native playlist queue behavior · [details](work/video-notes.md#vq-9.2)
 - [ ] **VQ-9.3** · BLOCKED · Native playlist capability check · [details](work/video-notes.md#vq-9.3)
 - [ ] **VQ-10.5** · BLOCKED · Stress report console coverage · [details](work/video-stress.md#vq-10.5)
@@ -118,7 +118,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-11.10** · BLOCKED · Pause other media
 - [ ] **VQ-11.11** · BLOCKED · Export queue to external player
 - [ ] **VQ-11.13** · BLOCKED · Clean duplicates across lists
-- [ ] **VQ-11.14** · WAIT · Check unknown playlist durations
+- [ ] **VQ-11.14** · WAIT · One-click duration check and live verification
 - [ ] **VQ-12.1** · BLOCKED · Add RSS items to queue
 - [ ] **VQ-12.3** · BLOCKED · Start a playlist from an alert
 - [ ] **VQ-12.4** · BLOCKED · Save watched marks to Notes
@@ -419,8 +419,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
 ### VQ-11.14 · Check unknown playlist durations
-- Change: Confirm, then read public YouTube pages sequentially; match ID and reject live/uncertain data. Other sources remain unknown.
-- Gate: Owner authorized on-demand requests and declined API-key setup. Unofficial page format; fake-tested only. No cookies, extra player or script execution.
+- Change: Remove the confirmation popup; explain requests on hover, then check lengths on one click. Keep current safety limits and unknowns.
+- Gate: Owner explicitly approved one-click network requests. Unofficial page format; fake-tested only. No cookies, extra player or script execution.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 

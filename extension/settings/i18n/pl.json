@@ -5,14 +5,12 @@
   "Queue changed; chat was not opened": "Kolejka się zmieniła; czat nie został otwarty",
   "Chat could not be opened": "Nie udało się otworzyć czatu",
   "Chat opens in a separate tab for the selected queue item. It may not match a video changed inside the player and will not follow the queue. The provider receives the item identity and your network address; chat may be unavailable or require login.": "Czat otworzy się w osobnej karcie dla wybranej pozycji kolejki. Może nie odpowiadać filmowi zmienionemu w odtwarzaczu i nie będzie podążać za kolejką. Dostawca otrzyma identyfikator pozycji i Twój adres sieciowy; czat może być niedostępny lub wymagać zalogowania.",
-  "Check unknown durations": "Sprawdź nieznane długości",
   "Cancel duration check": "Anuluj sprawdzanie długości",
   "Duration check cancelled": "Sprawdzanie długości anulowano",
   "No unknown YouTube durations to check": "Brak nieznanych długości YouTube do sprawdzenia",
   "Checking durations": "Sprawdzanie długości",
   "Durations found": "Znalezione długości",
   "Queue changed; check stopped": "Kolejka zmieniła się; sprawdzanie zatrzymano",
-  "Fetch public YouTube pages for unknown videos? YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.": "Pobrać publiczne strony YouTube dla filmów o nieznanej długości? YouTube otrzyma identyfikatory filmów i Twój adres sieciowy. Żaden film nie zostanie odtworzony. Niedostępne filmy i transmisje na żywo pozostaną nieznane.",
   "Original tab could not be unloaded": "Nie udało się uśpić oryginalnej karty",
   "Done reordering": "Zakończ zmianę kolejności",
   "Reorder playlist": "Zmień kolejność odtwarzania",
@@ -1608,5 +1606,12 @@
   "The big view needs an atomic move, which this build does not have; the player stayed put": "Widok duży wymaga przeniesienia atomowego, którego ta wersja nie ma; odtwarzacz został na miejscu",
   "The big view could not open: the player stayed in the sidebar": "Nie udało się otworzyć widoku dużego: odtwarzacz został na pasku bocznym",
   "The embed did not answer; the original keeps playing": "Osadzony odtwarzacz nie odpowiedział; oryginał gra dalej",
-  "The embed opened a different page": "Osadzony odtwarzacz otworzył inną stronę"
+  "The embed opened a different page": "Osadzony odtwarzacz otworzył inną stronę",
+  "Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.": "Pobierz publiczne strony YouTube dla filmów o nieznanej długości. YouTube otrzyma identyfikatory filmów i Twój adres sieciowy. Żaden film nie zostanie odtworzony. Niedostępne filmy i transmisje na żywo pozostaną nieznane.",
+  "Add whole playlist": "Dodaj całą playlistę",
+  "This video link also contains a playlist. Add it to the queue?": "Link do tego filmu zawiera też playlistę. Dodać ją do kolejki?",
+  "This video link also contains a playlist.": "Link do tego filmu zawiera też playlistę.",
+  "Reading playlist…": "Odczytywanie playlisty…",
+  "Playlist is too long to import completely": "Playlista jest zbyt długa, aby zaimportować ją w całości",
+  "Playlist could not be read safely": "Nie udało się bezpiecznie odczytać playlisty"
 }

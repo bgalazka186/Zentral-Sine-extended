@@ -12645,6 +12645,86 @@ __zentralShim.register = function (def) {
           if (host !== 'youtube.com' && host !== 'www.youtube.com' && host !== 'm.youtube.com' && host !== 'music.youtube.com') return false;
           return url.pathname === '/playlist' || !!url.searchParams.get('list');
         }
+        // A video+playlist link still plays only that video. This extracts only
+        // ordinary playlist IDs for a later explicit import, never YouTube mixes.
+        function queuePlaylistId(raw) {
+          try {
+            const u = new URL(String(raw || ''));
+            const host = u.hostname.toLowerCase();
+            if (u.protocol !== 'https:' || u.username || u.password || u.port ||
+                !['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be'].includes(host) ||
+                u.searchParams.getAll('list').length !== 1) return null;
+            if ((host === 'youtu.be' || host === 'www.youtu.be') ? !/^\/[A-Za-z0-9_-]{11}\/?$/.test(u.pathname)
+                : !['/watch','/watch/','/playlist','/playlist/'].includes(u.pathname)) return null;
+            const id = u.searchParams.get('list');
+            return /^(?:PL|UU|OL|FL)[A-Za-z0-9_-]{10,120}$/.test(id || '') ? id : null;
+          } catch (_) { return null; }
+        }
+        // A playlist page's JSON is parsed as data; its script is never run.
+        function queueReadPlaylistPage(html) {
+          if (typeof html !== 'string' || html.length > 3000000) return null;
+          const anchor = /(?:var\s+)?ytInitialData\s*=\s*/g;
+          const hit = anchor.exec(html);
+          if (!hit || anchor.exec(html)) return null;
+          const start = hit.index + hit[0].length;
+          if (html[start] !== '{') return null;
+          let depth = 0, quoted = false, escaped = false;
+          for (let i = start; i < html.length; i++) {
+            const c = html[i];
+            if (quoted) {
+              if (escaped) escaped = false;
+              else if (c === '\\') escaped = true;
+              else if (c === '"') quoted = false;
+              continue;
+            }
+            if (c === '"') { quoted = true; continue; }
+            if (c === '{') depth++;
+            else if (c === '}' && --depth === 0) {
+              try { return JSON.parse(html.slice(start, i + 1)); } catch (_) { return null; }
+            }
+          }
+          return null;
+        }
+        function queuePlaylistItems(html, expectedId) {
+          const fail = reason => ({reason, items:[], skipped:0});
+          if (typeof expectedId !== 'string' || !/^(?:PL|UU|OL|FL)[A-Za-z0-9_-]{10,120}$/.test(expectedId)) return fail('unavailable');
+          const data = queueReadPlaylistPage(html);
+          const tabs = data?.contents?.twoColumnBrowseResultsRenderer?.tabs;
+          if (!Array.isArray(tabs) || tabs.length > 20) return fail('unavailable');
+          const found = [];
+          for (const tab of tabs) {
+            const sections = tab?.tabRenderer?.content?.sectionListRenderer?.contents;
+            if (!Array.isArray(sections) || sections.length > 50) continue;
+            for (const section of sections) {
+              if (section?.continuationItemRenderer || section?.continuationItemViewModel) return fail('incomplete');
+              const items = section?.itemSectionRenderer?.contents;
+              if (!Array.isArray(items) || items.length > 50) continue;
+              for (const item of items) {
+                if (item?.continuationItemRenderer || item?.continuationItemViewModel) return fail('incomplete');
+                if (item?.playlistVideoListRenderer) found.push(item.playlistVideoListRenderer);
+              }
+            }
+          }
+          if (found.length !== 1 || found[0]?.playlistId !== expectedId || !Array.isArray(found[0]?.contents)) return fail('unavailable');
+          const rows = found[0].contents;
+          if (rows.length > 200 || found[0].continuations?.length) return fail('incomplete');
+          const output = [], seen = new Set();
+          let skipped = 0;
+          for (const row of rows) {
+            if (row?.continuationItemRenderer || row?.continuationItemViewModel) return fail('incomplete');
+            const video = row?.playlistVideoRenderer;
+            if (!video) return fail('unavailable');
+            if (video.isPlayable === false) { skipped++; continue; }
+            const id = video.videoId;
+            if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id) || /^(?:videoseries|live_stream)$/i.test(id)) return fail('unavailable');
+            if (seen.has(id)) { skipped++; continue; }
+            seen.add(id);
+            const title = typeof video.title?.simpleText === 'string' ? video.title.simpleText :
+              Array.isArray(video.title?.runs) ? video.title.runs.map(run => typeof run?.text === 'string' ? run.text : '').join('') : '';
+            output.push({url:'https://www.youtube.com/watch?v=' + id, title:title.replace(/\s+/g,' ').trim().slice(0,160)});
+          }
+          return output.length ? {reason:'ok',items:output,skipped} : fail('unavailable');
+        }
         function watchEntry(item) {
           // VQ-2.7: the decision is `explainEntry`'s, and this function only builds the player URL for a verdict that
           // says yes. One list of hosts, one list of reserved paths, one reason vocabulary.
@@ -12678,6 +12758,7 @@ __zentralShim.register = function (def) {
           watchControls();
         }
         function closeWatch() {
+          queuePlaylistCancel(); queuePlaylistOffer = null;
           queueDurationCancel();
           queueAdvanceCancel();
           // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
@@ -16236,7 +16317,7 @@ __zentralShim.register = function (def) {
           try { run.controller?.abort(); } catch (_) {}
           if (run.ui?.durationButton) {
             run.ui.durationButton.textContent = '↻';
-            run.ui.durationButton.title = t("Check unknown durations");
+            run.ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
             run.ui.durationButton.setAttribute('aria-label', run.ui.durationButton.title);
           }
           if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
@@ -16252,11 +16333,6 @@ __zentralShim.register = function (def) {
             if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
           }
           if (!tasks.length) { ui.durationStatus.textContent = t("No unknown YouTube durations to check"); return; }
-          // Do not send IDs or network identifiers until the owner confirms the action.
-          let approved = false;
-          try { approved = Services.prompt.confirm(window, t("Check unknown durations"),
-            t("Fetch public YouTube pages for unknown videos? YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.")); } catch (_) {}
-          if (!approved) return;
           const run = queueDurationRun = {ui, controller:null};
           const current = () => queueDurationRun === run && !disposed && watchCard === card &&
             watchSession === session && listRevision === revision && watchItems.length === entries.length &&
@@ -16308,7 +16384,7 @@ __zentralShim.register = function (def) {
             if (queueDurationRun === run) {
               queueDurationRun = null;
               ui.durationButton.textContent = '↻';
-              ui.durationButton.title = t("Check unknown durations");
+              ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
               ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
               ui.durationStatus.textContent = t("Durations found") + ' ' + found + '/' + checked +
                 (checked < tasks.length ? ' · ' + t("Queue changed; check stopped") : '');
@@ -16581,7 +16657,12 @@ __zentralShim.register = function (def) {
           cancelAdvance.title = t("Cancel next video");
           cancelAdvance.setAttribute('aria-label', cancelAdvance.title);
           cancelAdvance.addEventListener('click', () => queueAdvanceCancel());
+          const importPlaylist = el('button','zvp-queue-import-playlist',t("Add whole playlist"));
+          importPlaylist.type = 'button'; importPlaylist.hidden = true;
+          importPlaylist.title = t("This video link also contains a playlist. Add it to the queue?");
+          importPlaylist.addEventListener('click', event => { if (event.isTrusted === true) queueImportPlaylist(); });
           notice.append(noticeText, retry, openSite, resync, undo, cancelAdvance);
+          notice.append(importPlaylist);
           const label = el('div','zvp-queue-item');
           label.hidden = true;   // the stage/notice already name the entry
           label.setAttribute('role','status');
@@ -16594,7 +16675,7 @@ __zentralShim.register = function (def) {
           const summaryText = el('span','',t("Playlist"));
           const durationButton = el('button','zvp-queue-duration-check','↻');
           durationButton.type = 'button';
-          durationButton.title = t("Check unknown durations");
+          durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
           durationButton.setAttribute('aria-label', durationButton.title);
           durationButton.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
@@ -16666,7 +16747,7 @@ __zentralShim.register = function (def) {
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
-            summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
@@ -17005,11 +17086,16 @@ __zentralShim.register = function (def) {
           const stateText = entryStateNotice(state);
           // A provider navigation is a notice with one fix, not a silent queue edit.
           const advanceRemaining = queueAdvanceRemaining();
+          const playlistOffered = !!queuePlaylistOffer && queuePlaylistOffer.session === watchSession && watchItems.includes(queuePlaylistOffer.entry);
           const message = diverged ? t("Playing a different video") :
-            (advanceRemaining ? `${t("Next video in")} ${advanceRemaining} ${t("seconds")}` : (watchNotice || stateText || ''));
+            (advanceRemaining ? `${t("Next video in")} ${advanceRemaining} ${t("seconds")}` : (watchNotice || stateText || (playlistOffered ? t("This video link also contains a playlist.") : '')));
           setFlag(ui.cancelAdvance, 'hidden', !advanceRemaining);
           if (text.textContent !== message) text.textContent = message;
-          setFlag(ui.notice, 'hidden', !message);
+          if (ui.importPlaylist) {
+            setFlag(ui.importPlaylist, 'hidden', !playlistOffered);
+            setFlag(ui.importPlaylist, 'disabled', !!queuePlaylistRun);
+          }
+          setFlag(ui.notice, 'hidden', !message && !playlistOffered);
           // Retry / open-site belong to a failure, not to a provider navigation and not to a video that is merely paused.
           const failing = !diverged && entryStateFailed(state);
           setFlag(ui.retry, 'hidden', !failing);
@@ -17620,6 +17706,59 @@ __zentralShim.register = function (def) {
             (captions?.enabled === true ? '&cc_load_policy=1' +
               (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(captions.language || '') ? '&hl=' + captions.language : '') : '');
         }
+        // Import is an explicit gesture. No ambient credentials, redirects, scripts,
+        // second player or partial first-page result; a changed queue cancels the result.
+        let queuePlaylistOffer = null, queuePlaylistRun = null;
+        function queuePlaylistCancel() {
+          const run = queuePlaylistRun;
+          queuePlaylistRun = null;
+          if (run) { try { run.controller.abort(); } catch (_) {} }
+        }
+        async function queueImportPlaylist() {
+          const offer = queuePlaylistOffer;
+          if (!offer || queuePlaylistRun || disposed || !watchCard || offer.session !== watchSession || !watchItems.includes(offer.entry)) return;
+          const controller = new AbortController();
+          const run = {controller, session:watchSession, revision:listRevision, offer};
+          queuePlaylistRun = run;
+          const current = () => queuePlaylistRun === run && !controller.signal.aborted && !disposed && !!watchCard &&
+            watchSession === run.session && listRevision === run.revision && queuePlaylistOffer === offer && watchItems.includes(offer.entry);
+          const timeout = setTimeout(() => controller.abort(), 15000);
+          try {
+            notifyQueue(t("Reading playlist…"));
+            const response = await fetch('https://www.youtube.com/playlist?list=' + encodeURIComponent(offer.id),
+              {method:'GET', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal:controller.signal});
+            if (!response.ok || !response.body?.getReader) throw new Error('unavailable');
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder(); let size = 0, html = '';
+            try {
+              while (true) {
+                const chunk = await reader.read();
+                if (!current()) return;
+                if (chunk.done) break;
+                size += chunk.value.byteLength;
+                if (size > 3000000) throw new Error('oversize');
+                html += decoder.decode(chunk.value, {stream:true});
+              }
+              html += decoder.decode();
+            } finally { try { await reader.cancel(); } catch (_) {} }
+            if (!current()) return;
+            const parsed = queuePlaylistItems(html, offer.id);
+            if (parsed.reason !== 'ok') {
+              notifyQueue(parsed.reason === 'incomplete' ? t("Playlist is too long to import completely") : t("Playlist could not be read safely"));
+              return;
+            }
+            queuePlaylistOffer = null;
+            const result = watchQueue.add(parsed.items, {where:'end', playNow:false});
+            if (parsed.skipped || result.skipped) notifyQueue(`${t("Added")}: ${result.added} · ${t("skipped")}: ${parsed.skipped + result.skipped}`);
+          } catch (_) {
+            if (queuePlaylistRun === run && !disposed && watchSession === run.session && listRevision === run.revision && watchCard && queuePlaylistOffer === offer && watchItems.includes(offer.entry))
+              notifyQueue(t("Playlist could not be read safely"));
+          } finally {
+            clearTimeout(timeout);
+            if (queuePlaylistRun === run) queuePlaylistRun = null;
+            try { watchControls(); } catch (_) {}
+          }
+        }
         const watchQueue = {
           eligible: item => !!watchEntry(item),
           // VQ-2.9: `start` is the whole-queue path and `queueAdd` is the growing path; both filter through the same
@@ -17639,6 +17778,7 @@ __zentralShim.register = function (def) {
             if (opts.restored === true) queueRestoreMarks(items, plan.kept);
             mount();
             if (!box?.parentNode || box.isConnected === false) return false;
+            queuePlaylistCancel(); queuePlaylistOffer = null;
             closeWatch(); clearClosingOffer(); watchSession++; watchItems = plan.kept;
             // A new queue has no past, and its order is its own. `playWatch` below applies the poster rule for entry 0.
             watchHistory = []; queueOrderTouched = false;
@@ -17669,6 +17809,8 @@ __zentralShim.register = function (def) {
               const mapped = key ? watchItems.findIndex(entry => canonicalMediaKey(entry.url) === key) : -1;
               if (mapped >= 0) startAt = mapped;
             }
+            const offeredPlaylist = items.length === 1 && opts.restored !== true ? queuePlaylistId(items[0]?.url) : null;
+            if (offeredPlaylist && playlistLinkNote(items[0]?.url)) queuePlaylistOffer = {id:offeredPlaylist, entry:watchItems[startAt], session:watchSession};
             const ok = playWatch(startAt, startWantsPlayback(arguments[1]) ? undefined : false);
             // VQ-2.4: one sentence, once, and only when a playlist link was actually part of what was queued. A batch
             // from a site group is not a playlist link, so only the first entry's own address is asked.
