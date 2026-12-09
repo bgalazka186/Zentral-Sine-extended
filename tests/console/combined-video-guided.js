@@ -45,6 +45,24 @@
     w.document.getElementById('zentral-video-watch-queue') === card &&
     card.querySelector('.zvp-queue-browser') === browser &&
     s?.session === initial.session && s?.index === initial.index && s?.playing === true) === true;
+  // The abort check is deliberately strict. Report only fixed category names so
+  // a queue advance can be distinguished from player/document replacement.
+  const changedChecks = s => {
+    const checks = [
+      ['lease', read(() => w.ZentralMediaPlayer?.current === lease)],
+      ['connected', read(() => typeof browser.isConnected === 'boolean' ? browser.isConnected : null)],
+      ['document', read(() => browser.browsingContext?.currentWindowGlobal === global)],
+      ['card', read(() => w.document.getElementById('zentral-video-watch-queue') === card)],
+      ['browser', read(() => card.querySelector('.zvp-queue-browser') === browser)],
+    ];
+    if (s) checks.push(['session', Number.isFinite(s.session) ? s.session === initial.session : null],
+      ['index', Number.isInteger(s.index) ? s.index === initial.index : null],
+      ['playing', typeof s.playing === 'boolean' ? s.playing : null]);
+    else checks.push(['state-unavailable', false]);
+    const failed = checks.filter(([,value]) => value === false).map(([name]) => name);
+    if (checks.some(([,value]) => value !== true && value !== false)) failed.push('unavailable');
+    return failed.length ? failed.join(',') : 'not-reproduced';
+  };
   const dim = n => {
     const r = read(() => n?.getBoundingClientRect());
     return Number.isFinite(r?.width) && r.width >= 0 && Number.isFinite(r?.height) && r.height >= 0
@@ -72,7 +90,7 @@
     if (w.__zentralGuidedVideoCheck === token) delete w.__zentralGuidedVideoCheck;
   };
   const fmtPointer = p => p.all + '/' + p.head + '/' + p.stage + '/' + p.browser;
-  const finish = reason => {
+  const finish = (reason, changed = null) => {
     if (done) return; done = true; cleanup();
     const current = read(() => queue?.state?.());
     const valid = same(current);
@@ -87,7 +105,7 @@
       if (!a || !b || !Number.isFinite(a.time) || !Number.isFinite(b.time)) continue;
       links++; if (b.time > a.time + 0.25) advancing++;
     }
-    report('result=' + reason + ' normal=' + word('normal') + ' big=' + word('big') +
+    report('result=' + reason + (changed ? ' changed-checks=' + changed : '') + ' normal=' + word('normal') + ' big=' + word('big') +
       ' fullscreen=' + word('fullscreen') + ' returned=' + word('returned') +
       ' document=' + (valid ? 'same' : 'changed-or-unavailable') + ' clock=' + clock +
       ' advancing-links=' + advancing + '/' + links +
@@ -106,7 +124,7 @@
   const tick = () => {
     timer = null; if (done) return;
     const now = w.performance.now(), state = read(() => queue?.state?.());
-    if (!same(state)) { finish('player-changed'); return; }
+    if (!same(state)) { finish('player-changed', changedChecks(state)); return; }
     if (!Number.isFinite(now) || now < started || now - started >= 600000) { finish('timeout'); return; }
     const currentMode = mode();
     if (step === 'normal') {

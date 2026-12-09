@@ -29,6 +29,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
+- [ ] **VIDEO-AUTOPLAY-OBS** · REVIEW · Queue startup still requires a click · [details](work/owner-checks.md#video-autoplay-obs)
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
 - [ ] **OW-123** · WAIT · Duplicated Notes rows after restart
@@ -339,7 +340,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 
 ### VQ-3.6-3.8 · Check queue advance and countdown in Zen
 - Change: Verify the already-implemented end-of-item countdown, cancel, autoplay-next off/on behavior and background near-end advancement without a second player.
-- Gate: Fake tests are green; no real Zen acceptance is established. Use a disposable queue and restore the setting after the check.
+- Gate: Owner observed a natural advance on c9bf72f, but the next item did not start without an embed click. This confirms transition, not successful autoplay or the other countdown/background cases. Use a disposable queue and restore the setting after the check.
 - Where: additional/video/; tests/video-autoplay-next.test.cjs; tests/video-background-end-poll.test.cjs
 - Owner check: Let a short VOD end, cancel once with ⊘, then let another advance; separately check off shows a silent poster and a backgrounded window advances when enabled.
 
