@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-29-queue-gesture-fix";
+        const BUILD = "video-preview-2026-12-02-30-queue-session-race-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7546,6 +7546,9 @@
             }
             retire();
             const lease = watchLease;
+            // A later trusted Play may grant a new session while this promise is
+            // pending. This reply may retire only the authority it observed.
+            const attemptSession = typeof queueGestureSession !== 'undefined' ? queueGestureSession : null;
             const authorized = typeof queueSessionMatchesDocument === 'function' && queueSessionMatchesDocument();
             const expected = typeof queueVideoId === 'function' ? queueVideoId(lease?.src) : '';
             actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
@@ -7560,7 +7563,8 @@
                 watchAutoRejection = ['policy','unsupported','interrupted','security','other'].includes(data?.queueAutoRejection) ? data.queueAutoRejection : null;
                 if ((watchAutoIdentity === 'mismatch' || watchAutoIdentity === 'unknown' ||
                      ['ad','ad-unknown','refused','unsupported','stale','not-paused'].includes(watchAutoActivation) || watchAutoPlay === 'refused') &&
-                    typeof queueRevokeSession === 'function') queueRevokeSession();
+                    typeof queueRevokeSession === 'function' &&
+                    (typeof queueGestureSession === 'undefined' || queueGestureSession === attemptSession)) queueRevokeSession();
               }).catch(() => {});
           } catch (_) { retire(); /* optional retry must not disrupt playback or clock */ }
         }
