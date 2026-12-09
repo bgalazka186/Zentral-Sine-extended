@@ -2041,9 +2041,14 @@ __zentralShim.register = function (def) {
       stopLayout();
       throw error;
     }
+    // A stale disposer can be called again after a replacement instance has
+    // painted its own background. Run each instance's cleanup at most once;
+    // otherwise the old clear() removes the replacement's shared root state.
+    let stopped = false;
     return () => {
-      stopBackground();
-      stopLayout();
+      if (stopped) return;
+      stopped = true;
+      try { stopBackground(); } finally { stopLayout(); }
     };
   }
   (window.ZentralRuntime || window.__zentralStandaloneRuntime).register({

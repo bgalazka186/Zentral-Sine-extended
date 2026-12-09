@@ -11,3 +11,9 @@
 - Gate: First report: 3134/3966 events, including head and stage paths; owner moved over the strip above the video. Second report (1920×1080): 1053/5103 events, all on stage/browser and none on head; owner moved across the embedded video title. Both clocks advanced, muted=no, controller audible=yes; owner confirms hearing audio. Hardware routing remains unconfirmed.
 - Where: tests/console/zentral-combined-owner-check.js (playing + guided fullscreen mode); tests/combined-video-guided.test.cjs
 - Owner check: With a disposable queue playing in normal view, choose playing + guided fullscreen, follow the console stages and share the report. Confirm pointer movements, picture coverage, focus and audio separately; no titles or URLs.
+
+### LIBRARY-REINIT · Library cleanup after reinitialization
+- Change: Make the Library layout/background feature disposer idempotent so a stale second cleanup cannot erase a replacement instance's background.
+- Gate: Real initializer and observers are covered in a fake, including reinit, old observer and duplicate disposer; a live Zen failure is not established. Layout and background are separate neighboring surfaces.
+- Where: additional/library/ZentralLibraryResize.uc.js; tests/library-reinit-lifecycle.test.cjs
+- Owner check: After an update, use a disposable profile to toggle the feature off/on, checking the selected Library background and optional layout; do not change settings merely to reproduce stale cleanup.

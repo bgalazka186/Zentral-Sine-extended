@@ -48,3 +48,8 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
 - Current-user screenshot uploads are unavailable; live gates can use descriptive observations and bounded reports.
   The non-VQ reconciliation is still not exhaustive: additional old owner-round prose, settings findings and §7 boot
   contracts remain to be checked. Do not close MIG-1 or imply all archived work has been reconciled.
+
+- §7 boot/lifecycle inventory: `library-resize.test.cjs` already exercises the real initializer and background color,
+  so lack of a file named boot was not treated as missing coverage. A distinct fake reinit counterexample showed an old
+  disposer could clear a replacement Library background; `LIBRARY-REINIT` retains live validation separately. This is not
+  proof of a Zen failure or exhaustive feature/dependency-coordinator coverage. The restricted Notes monolith stays excluded.
