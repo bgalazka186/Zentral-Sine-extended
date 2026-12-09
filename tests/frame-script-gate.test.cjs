@@ -25,7 +25,7 @@ const FLAG = "zen.workspace.zentral.post_frame_script_paths";
 const transport = read("additional/video/controllers/ZentralVideoTransport.js");
 const styles = read("extension/panels/styling/ZentralPanelStyles.uc.js");
 const preview = read("additional/video/ZentralVideoPreview.uc.js");
-const videoSchema = JSON.parse(read("additional/video/settings.json"));
+const videoSchema = JSON.parse(process.env.FRAME_SCRIPT_SCHEMA ? fs.readFileSync(process.env.FRAME_SCRIPT_SCHEMA, "utf8") : read("additional/video/settings.json"));
 const videoGenerated = JSON.parse(read("preferences.json"));
 
 let passed = 0;
@@ -43,6 +43,19 @@ test("the flag exists once, in the video owner's schema, with default true", () 
     .find((item) => item.property === FLAG);
   assert.ok(generatedRow, "and it reaches the generated preferences");
   assert.equal(generatedRow.defaultValue, true, "the generated default does not drift from the schema");
+});
+
+test("the setting explains the gate without the disproved no-message-manager claim", () => {
+  const description = "Controls legacy frame-script paths for Video and panel styling. Availability depends on the browser. Turning this off disables these paths; leaving it on does not guarantee they work.";
+  const row = videoSchema.schema.find(item => item.property === FLAG);
+  assert.equal(row.description, description, "the owner-facing explanation must describe the gate, not assert a missing capability");
+  const pl = JSON.parse(read("extension/settings/i18n/pl.json"));
+  assert.equal(pl[description], "Steruje starszymi ścieżkami skryptów ramek dla Wideo i stylów paneli. Ich dostępność zależy od przeglądarki. Wyłączenie tej opcji blokuje te ścieżki; pozostawienie jej włączonej nie gwarantuje ich działania.", "Polish conveys the same limits");
+  for (const file of ["preferences.json", "additional/video/preferences.json"]) {
+    const data = JSON.parse(read(file));
+    const rows = Array.isArray(data) ? data : data.preferences;
+    assert.equal(rows.find(item => item.property === FLAG)?.description, description, `${file} must match the schema`);
+  }
 });
 
 test("the transport answers `hasFrameChannel()` from the flag before it touches a browser", () => {

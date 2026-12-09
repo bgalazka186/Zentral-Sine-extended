@@ -4908,7 +4908,7 @@
   {
     "property": "zen.workspace.zentral.post_frame_script_paths",
     "label": "Keep the legacy frame-script paths available",
-    "description": "The compatibility shells that talk to a page through a browser's message manager. Current Zen has no message manager, so these paths cannot run there; they are kept for builds that still have one. Turning this off makes them unavailable instead of merely unreachable, and changes no default behaviour because nothing on a current build reaches them.",
+    "description": "Controls legacy frame-script paths for Video and panel styling. Availability depends on the browser. Turning this off disables these paths; leaving it on does not guarantee they work.",
     "type": "checkbox",
     "defaultValue": true
   },

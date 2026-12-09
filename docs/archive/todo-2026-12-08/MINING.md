@@ -73,3 +73,9 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   then invoked the retired cleanup and host callback; the replacement retains its own logger, capture and observers and
   the current host callback tears them down. Removing the host identity guard fails this test. This covers a sampled path,
   not real Sine host-unload dispatch or full catalog coverage.
+- Settings diet investigation found an existing Advanced group (`experimental` and `video-experiments`) but this alone
+  does not identify controls safe to hide or establish an Advanced visibility toggle. The `post_frame_script_paths`
+  description falsely claimed all current Zen lacked message managers, despite the recorded 1.25b panel measurement.
+  Corrected English/Polish metadata to describe only the reversible gate and browser-dependent availability; default and
+  behavior remain unchanged. The schema test fails with the old claim; generated preferences, gate and translation
+  neighbors are checked. CSS delivery and broader Settings grouping remain separate live/review gates.
