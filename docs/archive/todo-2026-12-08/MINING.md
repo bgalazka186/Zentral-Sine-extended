@@ -53,3 +53,9 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   so lack of a file named boot was not treated as missing coverage. A distinct fake reinit counterexample showed an old
   disposer could clear a replacement Library background; `LIBRARY-REINIT` retains live validation separately. This is not
   proof of a Zen failure or exhaustive feature/dependency-coordinator coverage. The restricted Notes monolith stays excluded.
+- Continued the §7 sampled inventory with `compact-hover`: the existing `compact-hover.test.cjs` covers pure boundary rules,
+  and the standalone harness checks general package teardown, but neither establishes this specific full-pack waiting-for-
+  native-manager lifecycle. `compact-hover-boot-lifecycle.test.cjs` now runs real registration/init in a fake: disabled boot,
+  bounded startup probe and readiness listeners, teardown, reinit and stale callbacks. Timer-cancellation and observer-removal
+  mutants fail; no source defect or Zen hover/performance acceptance is inferred. Catalog-wide and coordinator paths remain
+  incomplete; this does not close MIG-1 or COMPACT-1.
