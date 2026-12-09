@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-31-queue-ready-fix";
+        const BUILD = "video-preview-2026-12-02-32-queue-slow-load-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7523,8 +7523,8 @@
         //   no-media       — there is no video element at all (unavailable, region, age, embedding refused): not autoplay
         // `reads` counts the clock reads that have seen this entry, so the report can say how quickly it decided.
         // One play-only request per player. If this entry first reports the provider's
-        // default level or has not loaded metadata, allow at most three media
-        // reads / five seconds for readiness and the carry write to settle. No timer, no muted fallback, no late
+        // default level or has not loaded a current frame, allow at most ten media
+        // reads / twenty seconds for readiness and the carry write to settle. No timer, no muted fallback, no late
         // restart after playback, an ad, an explicit transport action or replacement.
         function maybeStartQueuePlayback(media, browser, global) {
           if (!browser || browser !== watchBrowser || !watchLease || !global || global !== queueGlobal() || watchAutoStartFor === browser) return;
@@ -7551,8 +7551,8 @@
                (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01))));
             if (notReady || mismatch) {
               if (!pending) watchAutoStartPending = { browser, global, id:media.id, pageMediaKey:media.pageMediaKey,
-                currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 5000 };
-              else if (pending.reads >= 3) retire();
+                currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 20000 };
+              else if (pending.reads >= 10) retire();
               return;
             }
             retire();
