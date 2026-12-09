@@ -26,7 +26,7 @@ No code task is currently verified READY. The first owner evidence request is **
 unfinished migration, not a license to repeat broad audits or feature work. Sort new READY bugs before new features;
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
-- [ ] **VIDEO-DURATION-COUNT** · REVIEW · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
+- [ ] **VIDEO-DURATION-COUNT** · WAIT · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · REVIEW · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed

@@ -9,7 +9,6 @@
   "Duration check cancelled": "Sprawdzanie długości anulowano",
   "No unknown YouTube durations to check": "Brak nieznanych długości YouTube do sprawdzenia",
   "Checking durations": "Sprawdzanie długości",
-  "Durations found": "Znalezione długości",
   "Queue changed; check stopped": "Kolejka zmieniła się; sprawdzanie zatrzymano",
   "Original tab could not be unloaded": "Nie udało się uśpić oryginalnej karty",
   "Done reordering": "Zakończ zmianę kolejności",
@@ -1613,5 +1612,7 @@
   "This video link also contains a playlist.": "Link do tego filmu zawiera też playlistę.",
   "Reading playlist…": "Odczytywanie playlisty…",
   "Playlist is too long to import completely": "Playlista jest zbyt długa, aby zaimportować ją w całości",
-  "Playlist could not be read safely": "Nie udało się bezpiecznie odczytać playlisty"
+  "Playlist could not be read safely": "Nie udało się bezpiecznie odczytać playlisty",
+  "New durations found": "Nowo znalezione długości",
+  "Checked": "Sprawdzono"
 }

@@ -44,6 +44,6 @@
 
 ### VIDEO-DURATION-COUNT · Duration check count may be misleading
 - Change: The owner saw “found 1/2” even though two videos had lengths. Investigate whether this is a count of newly found results versus already-known queue durations or another defect; make the status clear and accurate without guessing what happened in that run.
-- Gate: Owner observation only; identify the actual denominator and pre-existing duration state, and test mixed known, newly found, unavailable, cancelled and changed-queue cases. Preserve existing privacy and live/identity safety checks.
+- Gate: The old fraction was newly assigned durations divided by requests attempted, not known durations divided by queue size. That can explain the report but does not prove the exact run. The status now labels both counts separately; already-known entries are excluded, and changes during even the final request are reported. Mixed known/found, failed, cancelled and changed-queue cases are fake-tested; Zen verification remains pending.
 - Where: additional/video/ZentralVideoPreview.uc.js (queueCheckDurations); tests/video-duration-check-run.test.cjs.
 - Owner check: With a disposable queue containing known and unknown lengths, run the check and compare the displayed counts with the queue; share counts only, not video names or URLs.

@@ -7886,12 +7886,13 @@
             }
           } finally {
             if (queueDurationRun === run) {
+              const stopped = !current();
               queueDurationRun = null;
               ui.durationButton.textContent = '↻';
               ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
               ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
-              ui.durationStatus.textContent = t("Durations found") + ' ' + found + '/' + checked +
-                (checked < tasks.length ? ' · ' + t("Queue changed; check stopped") : '');
+              ui.durationStatus.textContent = t("New durations found") + ': ' + found + ' · ' + t("Checked") + ': ' + checked +
+                (stopped ? ' · ' + t("Queue changed; check stopped") : '');
             }
           }
         }
