@@ -65,3 +65,7 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   validation without reusing its historical paste: that paste uses group labels as JSON keys, so its “counts only” description
   is not a privacy guarantee. Owner observations and distinct opt-in setups remain necessary. Boost W1–W7 gates map to
   BOOST-LIVE/SINE-INPUTS, with narrow-width appearance details to retain explicitly; screenshot uploads are unavailable.
+- §7 logger lifecycle subset: real initializer replay found that cleanup overwrote a later console hook owned by another
+  integration. Logger now restores only its own methods and makes a captured retired wrapper stop recording while still
+  forwarding native output. Independent overwrite and stale-capture mutants fail; neighboring diagnostics/clipboard tests
+  pass. This is a fake counterexample, not an observed Zen failure; `OWNER-CHECKS` retains live lifecycle verification.

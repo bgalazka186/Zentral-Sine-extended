@@ -416,10 +416,11 @@
         // -------------------------------------------------------------------------
         // Intercept standard console outputs
         // -------------------------------------------------------------------------
+        let consoleCaptureActive = true;
         function patchConsoleMethod(nativeFn, level) {
           return function (...args) {
             nativeFn(...args);
-            if (!isLoggerEnabled() || isLoggingDirectly) return; // Ignore if called from inside ZentralLogger
+            if (!consoleCaptureActive || !isLoggerEnabled() || isLoggingDirectly) return; // Ignore if called from inside ZentralLogger
             const text = args.map(formatLogArg).join(" ");
             let tag = "Console";
             const tagMatch = text.match(/^\[(.*?)\]/);
@@ -430,18 +431,19 @@
           };
         }
 
-        console.log = patchConsoleMethod(_native.log, "log");
-        console.warn = patchConsoleMethod(_native.warn, "warn");
-        console.error = patchConsoleMethod(_native.error, "error");
-        console.debug = patchConsoleMethod(_native.debug, "debug");
-        console.info = patchConsoleMethod(_native.info, "info");
+        const consoleHooks = {};
+        for (const level of ["log", "warn", "error", "debug", "info"]) {
+          consoleHooks[level] = patchConsoleMethod(_native[level], level);
+          console[level] = consoleHooks[level];
+        }
 
         cleanupObservers.push(() => {
-          console.log = _native.log;
-          console.warn = _native.warn;
-          console.error = _native.error;
-          console.debug = _native.debug;
-          console.info = _native.info;
+          // Another mod may have replaced or wrapped a hook after us. Leave its
+          // method alone, but make any captured old wrapper stop collecting.
+          consoleCaptureActive = false;
+          for (const level of ["log", "warn", "error", "debug", "info"]) {
+            if (console[level] === consoleHooks[level]) console[level] = _native[level];
+          }
         });
 
         // Capture uncaught window errors & rejections

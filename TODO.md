@@ -314,7 +314,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: After choosing the location, verify diagnostics and retry on a disposable test player.
 
 ### OWNER-CHECKS · Check shipped UI and lifecycle changes in Zen
-- Change: Validate the delivered sidebar/Big More row, Video icon labels and top-bar readability, RSS and tab-unload lifecycle and other already-coded subsets; log distinct failures as new tasks.
+- Change: Validate the delivered sidebar/Big More row, Video icon labels and top-bar readability, RSS and tab-unload lifecycle, Logger console-hook cleanup and other already-coded subsets; log distinct failures as new tasks.
 - Gate: Fakes are not live layout, playback, memory or lifecycle evidence.
 - Where: additional/video/; additional/rss/; additional/tabs/unloading/
 - Owner check: Open both player sizes, test More and controls; enable/disable the related features without losing neighbors.

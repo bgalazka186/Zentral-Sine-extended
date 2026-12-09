@@ -77,7 +77,8 @@ function boot({ debug = false } = {}) {
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
   win.window = win;
-  win._zentralNativeConsole = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
+  const nativeWarnings = [];
+  win._zentralNativeConsole = { log() {}, warn(...args) { nativeWarnings.push(args); }, error() {}, debug() {}, info() {} };
   const document = {
     readyState: "complete",
     documentElement: root,
@@ -171,6 +172,7 @@ function boot({ debug = false } = {}) {
 
   const world = {
     win,
+    nativeWarnings,
     store,
     prefObservers,
     mutationObservers,
@@ -265,6 +267,26 @@ test("unloading the logger detaches the tracers and stops watching the preferenc
   assert.equal(w.ZenDragAndDrop.prototype.startTabDrag, w.startTabDrag);
   assert.equal(w.prefObservers.filter((entry) => entry.name === DEBUG_PREF).length, 0, "the preference observer is removed");
   assert.deepEqual(w.windowListeners, [], "no listener is left on the window");
+});
+
+test("cleanup restores only console methods the logger still owns", () => {
+  const w = boot({ debug: true });
+  w.init();
+  const oldWarn = w.win.console.warn;
+  const logger = w.win.ZentralLogger;
+  oldWarn("live console sample");
+  assert.ok(logger.entries.some(line => line.includes("live console sample")), "active logger records console output");
+  const replacement = (...args) => oldWarn(...args);
+  w.win.console.warn = replacement; // another integration replaced one hook after logger start
+  w.win._zentralLoggerCleanup();
+  assert.equal(w.win.console.warn, replacement, "cleanup must not overwrite a later console owner");
+  replacement("retired console sample");
+  assert.equal(w.nativeWarnings.at(-1)[0], "retired console sample", "retired wrapper still forwards native output");
+  assert.ok(!logger.entries.some(line => line.includes("retired console sample")), "a captured retired wrapper no longer collects");
+  for (const method of ["log", "error", "debug", "info"])
+    assert.equal(w.win.console[method], w.win._zentralNativeConsole[method], `${method} still restores its native method`);
+  assert.equal(w.prefObservers.length, 0);
+  assert.deepEqual(w.liveObservers(), []);
 });
 
 test("the root observer logs the four layout attributes it is there for", () => {
