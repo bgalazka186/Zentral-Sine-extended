@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-36-native-end-fix";
+        const BUILD = "video-preview-2026-12-02-37-chat-resize-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3664,6 +3664,8 @@
         let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
+        // Declared before any Big geometry callback can consult chat state.
+        let queueChatSurface = null, queueChatFrame = null;
         let watchObservedAudio = null; // Last State reply only; null before any media.
         let watchPlayRejection = null; // Bounded category from this player's queue Play only.
         let watchPlayActivation = null; // Last explicit trusted queue Play only.
@@ -6076,6 +6078,9 @@
           // whatever height is left after the toolbar, which is what makes a resized card
           // actually show a bigger picture instead of the same small one.
           setBigVar(card, '--zvp-big-stage-h', Math.max(80, Math.round(rect.h - 74)) + 'px');
+          // Move-only drags do not trigger ResizeObserver. Schedule after the
+          // geometry write, including the final pointer-up/reset rectangle.
+          if (typeof queueChatSync === 'function') queueChatSync(true);
           return true;
         }
         function queueBigZoomBy(delta) {
@@ -7220,7 +7225,6 @@
         // The chat browser stays in its own window-level host, never inside the
         // moving video card. A geometry slot reserves its space without moving
         // either live browsing context.
-        let queueChatSurface = null, queueChatFrame = null;
         function queueChatCapture() {
           const entry = watchItems[watchIndex], browser = watchBrowser, lease = watchLease, global = queueGlobal();
           const destination = queueChatAddress(canonicalMediaKey(entry?.url));
@@ -7260,7 +7264,7 @@
           queueChatSurface = null;
           if (queueChatFrame !== null) { try { window.cancelAnimationFrame(queueChatFrame.id); } catch (_) {} queueChatFrame = null; }
           try { chat.observer?.disconnect(); } catch (_) {}
-          try { window.removeEventListener('resize', chat.reposition); window.removeEventListener('scroll', chat.reposition, true); window.removeEventListener('pointermove', chat.dragMove, true); } catch (_) {}
+          try { window.removeEventListener('resize', chat.reposition); window.removeEventListener('scroll', chat.reposition, true); } catch (_) {}
           try { chat.browser.webProgress?.removeProgressListener(chat.progress); } catch (_) {}
           try { chat.host.hidePopover?.(); } catch (_) {}
           try { chat.host.remove(); } catch (_) {}
@@ -7273,11 +7277,14 @@
           if (!chat) return;
           const current = watchItems[watchIndex];
           const stale = !current || chat.session !== watchSession || chat.entry !== current;
-          chat.status.textContent = chat.failure ? t("Chat navigation was blocked") :
+          const message = chat.failure ? t("Chat navigation was blocked") :
             stale ? t("Chat is for a previous queue item") : t("Chat is for the selected queue item; the player may differ");
-          chat.switchButton.hidden = !stale;
-          chat.switchButton.disabled = !current || !watchBrowser;
-          chat.switchButton.title = current && watchBrowser ? t("Switch chat to the current queue item") : t("Open a queue item to switch chat");
+          const disabled = !current || !watchBrowser;
+          const title = !disabled ? t("Switch chat to the current queue item") : t("Open a queue item to switch chat");
+          if (chat.status.textContent !== message) chat.status.textContent = message;
+          if (chat.switchButton.hidden !== !stale) chat.switchButton.hidden = !stale;
+          if (chat.switchButton.disabled !== disabled) chat.switchButton.disabled = disabled;
+          if (chat.switchButton.title !== title) chat.switchButton.title = title;
           const cardNow = watchCard;
           const modeKey = cardNow?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
             cardNow?.hasAttribute('data-enlarged') ? 'big' : cardNow ? 'sidebar' : 'detached';
@@ -7291,6 +7298,7 @@
             if (queueChatSurface !== chat) return;
             const card = watchCard, slot = card?._controls?.chatSlot;
             chat.checkedCard = card;
+            const previousModeKey = chat.modeKey;
             chat.modeKey = card?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
               card?.hasAttribute('data-enlarged') ? 'big' : card ? 'sidebar' : 'detached';
             if (card && slot) {
@@ -7300,9 +7308,11 @@
               chat.layout = mode;
               if (card.getAttribute('data-chat-layout') !== mode) {
                 card.setAttribute('data-chat-layout', mode);
-                // Big uses the top layer too; raise the independent host after
-                // a mode transition without moving its live browser subtree.
-                try { chat.host.hidePopover(); chat.host.showPopover(); } catch (_) {}
+                // Only a change of top-layer owner needs reordering. A Big
+                // side/below resize must not hide the focused chat browser.
+                if (previousModeKey !== chat.modeKey) {
+                  try { chat.host.hidePopover(); chat.host.showPopover(); } catch (_) {}
+                }
               }
               if (chat.observed !== card) {
                 try { chat.observer?.disconnect(); chat.observer?.observe(card); chat.observer?.observe(slot); } catch (_) {}
@@ -7311,19 +7321,59 @@
               const r = slot.getBoundingClientRect();
               let visibleStyle = true;
               try { const style = window.getComputedStyle?.(slot); visibleStyle = !style || (style.visibility !== 'hidden' && style.display !== 'none'); } catch (_) { visibleStyle = false; }
-              const visible = visibleStyle && r.width >= 1 && r.height >= 1 && r.bottom > 0 && r.right > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
-              chat.host.style.visibility = visible ? 'visible' : 'hidden';
-              if (visible) chat.rect = {left:r.left,top:r.top,width:r.width,height:r.height};
+              // The browser is independently hosted, so it does not inherit
+              // the queue card's overflow clip. Reproduce that clip explicitly.
+              const bounded = [rect.left, rect.top, rect.right, rect.bottom].every(Number.isFinite);
+              let leftEdge = bounded ? Math.max(r.left, rect.left) : r.left;
+              let topEdge = bounded ? Math.max(r.top, rect.top) : r.top;
+              let rightEdge = bounded ? Math.min(r.right, rect.right) : r.right;
+              let bottomEdge = bounded ? Math.min(r.bottom, rect.bottom) : r.bottom;
+              // In the sidebar the root-level host also escapes scrollable
+              // ancestors. Big is in the top layer and must not inherit those
+              // old sidebar clips. This bounded walk runs only on layout events.
+              if (!card.hasAttribute('data-enlarged') && typeof window.getComputedStyle === 'function') {
+                let ancestor = card.parentElement, depth = 0;
+                try { while (ancestor && depth++ < 64) {
+                  const style = window.getComputedStyle(ancestor);
+                  if (style.display === 'none' || style.visibility === 'hidden') { visibleStyle = false; break; }
+                  const clipX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
+                  const clipY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+                  if ((clipX || clipY) && typeof ancestor.getBoundingClientRect === 'function') {
+                    const bounds = ancestor.getBoundingClientRect();
+                    if (clipX && Number.isFinite(bounds.left) && Number.isFinite(bounds.right)) {
+                      leftEdge = Math.max(leftEdge, bounds.left); rightEdge = Math.min(rightEdge, bounds.right);
+                    }
+                    if (clipY && Number.isFinite(bounds.top) && Number.isFinite(bounds.bottom)) {
+                      topEdge = Math.max(topEdge, bounds.top); bottomEdge = Math.min(bottomEdge, bounds.bottom);
+                    }
+                  }
+                  ancestor = ancestor.parentElement;
+                } } catch (_) { visibleStyle = false; }
+              }
+              const visible = visibleStyle && r.width >= 1 && r.height >= 1 && rightEdge > leftEdge && bottomEdge > topEdge &&
+                bottomEdge > 0 && rightEdge > 0 && leftEdge < window.innerWidth && topEdge < window.innerHeight;
+              const visibility = visible ? 'visible' : 'hidden';
+              if (chat.host.style.visibility !== visibility) chat.host.style.visibility = visibility;
+              if (visible) {
+                chat.rect = {left:r.left,top:r.top,width:r.width,height:r.height};
+                const clip = `inset(${topEdge-r.top}px ${r.right-rightEdge}px ${r.bottom-bottomEdge}px ${leftEdge-r.left}px)`;
+                if (chat.host.style.clipPath !== clip) chat.host.style.clipPath = clip;
+              }
             } else {
-              chat.host.style.visibility = 'visible';
+              if (chat.host.style.visibility !== 'visible') chat.host.style.visibility = 'visible';
+              if (chat.host.style.clipPath !== 'none') chat.host.style.clipPath = 'none';
               try { chat.observer?.disconnect(); } catch (_) {} chat.observed = null;
             }
             const r = chat.rect || {left:Math.max(0,window.innerWidth-340),top:Math.max(0,window.innerHeight-420),width:320,height:400};
-            const width = Math.max(1, Math.min(r.width, window.innerWidth));
-            const height = Math.max(1, Math.min(r.height, window.innerHeight));
-            const left = Math.max(0, Math.min(r.left, window.innerWidth-width));
-            const top = Math.max(0, Math.min(r.top, window.innerHeight-height));
-            Object.assign(chat.host.style, {left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+            // The attached host must stay on its actual slot. Clamping its
+            // position to the viewport moves partly scrolled chat over video.
+            const width = card && slot ? r.width : Math.max(1, Math.min(r.width, window.innerWidth));
+            const height = card && slot ? r.height : Math.max(1, Math.min(r.height, window.innerHeight));
+            const left = card && slot ? r.left : Math.max(0, Math.min(r.left, window.innerWidth-width));
+            const top = card && slot ? r.top : Math.max(0, Math.min(r.top, window.innerHeight-height));
+            const next = {left:left+'px',top:top+'px',width:width+'px',height:height+'px'};
+            for (const [key, value] of Object.entries(next))
+              if (chat.host.style[key] !== value) chat.host.style[key] = value;
           });
         }
         function queueChatSwitch(event) {
@@ -7371,6 +7421,7 @@
             if (!browser.webProgress || typeof browser.webProgress.addProgressListener !== 'function') throw Error('Chat navigation guard unavailable');
             progress = {
               onStateChange(wp, request, flags) {
+                if (queueChatSurface?.host !== host) return;
                 if (!wp?.isTopLevel || !(flags & Ci.nsIWebProgressListener.STATE_START)) return;
                 let spec = ''; try { spec = request?.QueryInterface(Ci.nsIChannel)?.URI?.spec || ''; } catch (_) {}
                 if (spec !== 'about:blank' && !queueChatTopLevelAllowed(spec, queueChatSurface?.destination || c.destination)) {
@@ -7384,12 +7435,11 @@
             browser.webProgress.addProgressListener(progress, Ci.nsIWebProgress.NOTIFY_STATE_NETWORK | Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT);
             const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
             if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed');
-            const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,dragMove:null,checkedCard:null,modeKey:null};
-            chat.reposition = () => queueChatSync(true);
-            chat.dragMove = () => { if (typeof queueBigDrag !== 'undefined' && queueBigDrag) queueChatSync(true); };
+            const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,checkedCard:null,modeKey:null};
+            chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
             if (typeof ResizeObserver === 'function') chat.observer = new ResizeObserver(chat.reposition);
             queueChatSurface = chat;
-            window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.reposition, true); window.addEventListener('pointermove', chat.dragMove, true);
+            window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.reposition, true);
             browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal});
             queueChatSync();
             watchControls();
@@ -8765,7 +8815,7 @@
           const entry = watchItems[watchIndex];
           const ready = !!watchBrowser;
           const chatOpen = typeof queueChatSurface !== 'undefined' && !!queueChatSurface;
-          if (ui.chatSlot) ui.chatSlot.hidden = !chatOpen;
+          if (ui.chatSlot) setFlag(ui.chatSlot, 'hidden', !chatOpen);
           if (ui.chat) setIfChanged(ui.chat, 'aria-expanded', String(chatOpen));
           if (ui.chatFullscreen) setIfChanged(ui.chatFullscreen, 'aria-expanded', String(chatOpen));
           if (typeof queueChatSync === 'function' && chatOpen) queueChatSync();

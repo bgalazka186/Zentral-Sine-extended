@@ -82,3 +82,78 @@ w=world();assert.equal(w.api.queueOpenChat(trusted),true);const oldFrame=w.frame
 assert.equal(w.api.queueOpenChat(trusted),true);const newFrame=w.ctx.queueChatFrame;oldFrame();
 assert.equal(w.ctx.queueChatFrame,newFrame,'stale layout callback cannot clear a newer pending frame');
 console.log('fake stale chat layout callback does not touch a newer surface');
+// Position-only Big moves cannot rely on ResizeObserver; the geometry writer
+// must schedule a chat sync after it applies the new rectangle.
+{
+ const bigWriter=functionBlock(src,'applyQueueBigRect').text;
+ let calls=0, props={};
+ const card={hasAttribute:n=>n==='data-enlarged',getAttribute:()=>null,setAttribute(){}};
+ const context={watchCard:card,queueBigRect:{x:12,y:34,w:500,h:400},queueBigBounds:r=>r,queueBigDefaultRect:()=>null,
+  setBigVar:(node,key,val)=>{props[key]=val},queueChatSync:force=>{assert.equal(force,true);assert.equal(props['--zvp-big-x'],'12px');assert.equal(props['--zvp-big-y'],'34px');calls++},Math};
+ vm.runInNewContext('('+bigWriter+')',context)();
+ assert.equal(calls,1,'Big geometry updates schedule the independent chat after the card moves');
+}
+// Scrolling a slot partly offscreen must not move its chat back over the card.
+w=world();
+let partial={left:-80,top:30,width:300,height:320,right:220,bottom:350};
+const slot2={getBoundingClientRect:()=>partial};
+w.ctx.watchCard={_controls:{chatSlot:slot2},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},
+ getBoundingClientRect:()=>({left:-100,top:0,right:250,bottom:400,width:350,height:400})};
+assert.equal(w.api.queueOpenChat(trusted),true);w.frames.shift()();
+assert.equal(w.ctx.queueChatSurface.host.style.left,'-80px','attached surface stays at the actual slot, even outside the viewport');
+assert.equal(w.ctx.queueChatSurface.host.style.width,'300px','viewport cropping does not resize or shift the chat');
+console.log('fake moving and partly offscreen chat placement passed');
+// A queued late notification from a destroyed browser must be inert even if a
+// replacement is already open and has a different destination.
+w=world();w.api.queueOpenChat(trusted);const prior=w.ctx.queueChatSurface.progress;w.api.queueChatClose();w.entry.url='https://www.twitch.tv/example';w.api.queueOpenChat(trusted);
+let lateCancelled=false;prior.onStateChange({isTopLevel:true},{QueryInterface(){return {URI:{spec:'https://www.youtube.com/watch'}}},cancel(){lateCancelled=true}},1);
+assert.equal(lateCancelled,false,'stale progress callbacks do not act after close');
+console.log('fake closed chat progress callback remains inert');
+// A slot extending below the queue's clipped box must not paint over other UI.
+w=world();let clippedSlot={left:50,top:260,right:350,bottom:580,width:300,height:320};
+w.ctx.watchCard={_controls:{chatSlot:{getBoundingClientRect:()=>clippedSlot}},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},
+ getBoundingClientRect:()=>({left:0,top:0,right:400,bottom:400,width:400,height:400})};
+w.api.queueOpenChat(trusted);w.frames.shift()();
+assert.equal(w.ctx.queueChatSurface.host.style.clipPath,'inset(0px 0px 180px 0px)','chat is clipped to its queue card instead of painting over the rest of the UI');
+clippedSlot={left:50,top:410,right:350,bottom:730,width:300,height:320};w.api.queueChatSync(true);w.frames.shift()();
+assert.equal(w.ctx.queueChatSurface.host.style.visibility,'hidden','fully clipped slot hides the independent surface');
+console.log('fake card-clipped chat stays within its reserved slot');
+// Clock paints and unchanged resize notifications must not rewrite text,
+// boolean state or geometry on a live remote-browser host.
+w=world();let staticSlot={left:100,top:100,width:250,height:300,right:350,bottom:400};
+w.ctx.watchCard={_controls:{chatSlot:{getBoundingClientRect:()=>staticSlot}},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500,width:500,height:500})};
+w.api.queueOpenChat(trusted);w.frames.shift()();let p=w.ctx.queueChatSurface, writes=0;
+for(const [obj,key] of [[p.status,'textContent'],[p.switchButton,'hidden'],[p.switchButton,'disabled'],[p.switchButton,'title']]){
+ let value=obj[key];Object.defineProperty(obj,key,{get(){return value},set(v){writes++;value=v},configurable:true});
+}
+const style=p.host.style;p.host.style=new Proxy(style,{set(o,k,v){writes++;o[k]=v;return true}});
+w.api.queueChatSync();assert.equal(w.frames.length,0);w.api.queueChatSync(true);w.frames.shift()();
+assert.equal(writes,0,'unchanged clock/resize does not rewrite chat UI or host geometry');
+console.log('fake redundant chat paint and geometry writes suppressed');
+// Sidebar scrolling can clip the card itself. A root-level popover must honor
+// the clipping ancestor instead of covering unrelated sidebar content.
+w=world();let parent={parentElement:null,getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:320,width:500,height:320})};
+w.ctx.window.getComputedStyle=n=>n===parent?{overflowX:'hidden',overflowY:'auto'}:{visibility:'visible',display:'block',overflowX:'visible',overflowY:'visible'};
+w.ctx.watchCard={parentElement:parent,_controls:{chatSlot:{getBoundingClientRect:()=>({left:100,top:200,right:350,bottom:500,width:250,height:300})}},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:600,width:500,height:600})};
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.clipPath,'inset(0px 0px 180px 0px)','scrolling sidebar ancestor clips the independently hosted browser');
+console.log('fake sidebar ancestor clipping passed');
+// Changing Big's side/below decision on resize must not hide and re-show the
+// live chat popover (which can steal focus) when top-layer ownership is unchanged.
+w=world();let dims={width:1300,height:500}, attributes={};
+w.ctx.watchCard={_controls:{chatSlot:{getBoundingClientRect:()=>({left:700,top:40,right:1000,bottom:490,width:300,height:450})}},hasAttribute:k=>k==='data-enlarged',getAttribute:k=>attributes[k],setAttribute:(k,v)=>{attributes[k]=v},removeAttribute:k=>delete attributes[k],getBoundingClientRect:()=>dims};
+w.api.queueOpenChat(trusted);w.frames.shift()();p=w.ctx.queueChatSurface;let hideCount=0,showCount=0;p.host.hidePopover=()=>hideCount++;p.host.showPopover=()=>showCount++;
+dims={width:650,height:1100};w.api.queueChatSync(true);w.frames.shift()();assert.equal(attributes['data-chat-layout'],'below');assert.equal(hideCount,0,'resize must not hide chat when it stays in Big');assert.equal(showCount,0);
+console.log('fake Big layout switching preserves open popover');
+// A delivery already queued before disconnection belongs to the old chat, not
+// a replacement that happens to have opened before the callback runs.
+w=world();let oldObserver;
+w.ctx.ResizeObserver=class {constructor(fn){this.fn=fn;oldObserver=this}observe(){}disconnect(){}};
+w.api.queueOpenChat(trusted);let staleResize=oldObserver.fn;w.api.queueChatClose();w.api.queueOpenChat(trusted);
+while(w.frames.length) w.frames.shift()();staleResize();assert.equal(w.frames.length,0,'old resize callback must not schedule layout for replacement chat');
+console.log('fake old ResizeObserver callback remains inert after replacement');
+// Big's popover is no longer inside the old sidebar's visual clipping chain.
+w=world();parent={parentElement:null,getBoundingClientRect:()=>({left:0,top:0,right:200,bottom:200,width:200,height:200})};
+w.ctx.window.getComputedStyle=n=>n===parent?{overflowX:'hidden',overflowY:'hidden'}:{visibility:'visible',display:'block',overflowX:'visible',overflowY:'visible'};
+w.ctx.watchCard={parentElement:parent,_controls:{chatSlot:{getBoundingClientRect:()=>({left:700,top:40,right:1000,bottom:490,width:300,height:450})}},hasAttribute:k=>k==='data-enlarged',getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:1000,bottom:500,width:1000,height:500})};
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.visibility,'visible','Big is not clipped by former sidebar ancestor');
+console.log('fake Big top layer ignores sidebar clipping ancestors');

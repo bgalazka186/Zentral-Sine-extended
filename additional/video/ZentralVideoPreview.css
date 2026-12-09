@@ -1687,6 +1687,8 @@
 .zvp-chat-browser { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; border: 0; }
 #zentral-video-watch-queue .zvp-chat-slot { order: 5; width: 100%; height: 320px; min-height: 120px; flex: 0 0 auto; }
 #zentral-video-watch-queue .zvp-chat-slot[hidden] { display: none !important; }
+/* Keep the bounded sidebar card usable when chat extends below the video. */
+#zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) { overflow-y: auto; }
 #zentral-video-watch-queue .zvp-chat-fullscreen-toggle { display: none; }
 #zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) {
   display: grid !important; grid-template-columns: minmax(0,1fr) minmax(220px,300px); grid-template-rows: auto minmax(180px,1fr) auto;
