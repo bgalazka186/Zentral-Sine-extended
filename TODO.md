@@ -34,7 +34,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **RUNTIME-STARTUP-COST** · WAIT · Compare runtime startup cost · [details](work/migration-followups.md#runtime-startup-cost)
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
-- [ ] **VIDEO-AUTOPLAY-OBS** · WAIT · Queue startup still requires a click · [details](work/owner-checks.md#video-autoplay-obs)
+- [ ] **VIDEO-AUTOPLAY-OBS** · BLOCKED · Autoplay fails; needs advanced-model inspection · [details](work/owner-checks.md#video-autoplay-obs)
 - [ ] **VIDEO-LIVE-DURATION** · REVIEW · Embedded live streams display incorrect durations · [details](work/video-reconcile.md#video-live-duration)
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls · [details](work/video-reconcile.md#vq-1.37)
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost

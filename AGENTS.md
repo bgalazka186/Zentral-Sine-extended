@@ -4,7 +4,7 @@
 
 For especially difficult work requiring specialized decisions (for example, an implemented feature still fails after an attempted fix), add an escalation entry to `work/advanced-model-review.md`, linked to the existing authoritative TODO item. Record the observed behavior, attempted fixes, evidence, constraints and specific open questions; mark the original task BLOCKED when it needs that inspection. Do not imply a model has been invoked or a fix verified merely because an item was escalated.
 
-The advanced model should read the escalated items, research why they fail, and produce a detailed plan for a smaller AI to follow. It may include code snippets and step-by-step instructions; distinguish hypotheses from evidence and include safety constraints, regression tests and real-environment checks. For `VIDEO-AUTOPLAY-OBS`, escalate and mark it BLOCKED if autoplay fails again in the next live test; the prior f58df1e observation alone is not that new test.
+The advanced model should read the escalated items, research why they fail, and produce a detailed plan for a smaller AI to follow. It may include code snippets and step-by-step instructions; distinguish hypotheses from evidence and include safety constraints, regression tests and real-environment checks. `VIDEO-AUTOPLAY-OBS` is escalated and BLOCKED after the subsequent failed live test; see `work/advanced-model-review.md`.
 
 ## Version bumps
 
