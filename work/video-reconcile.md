@@ -35,3 +35,15 @@
 - Gate: Existing remember setting and an earlier owner restart result are not proof of the current behavior. `destroy()` calls `closeWatch()`, which clears the saved queue; verify shutdown/multi-window ownership with red-first lifecycle tests before changing it. Do not conflate saved queue, playback position and autoplay.
 - Where: additional/video/ZentralVideoPreview.uc.js; tests/video-queue-remember-reopen.test.cjs
 - Owner check: In a disposable Zen profile, restart with a queue open; verify entries and selected item, then separately check explicit close and playback behavior.
+
+### VQ-11.14 · Check unknown playlist durations
+- Change: Remove the confirmation popup; explain requests on hover, then check lengths on one click. Keep current safety limits and unknowns.
+- Gate: Owner explicitly approved one-click network requests. Unofficial page format; fake-tested only. No cookies, extra player or script execution.
+- Where: additional/video/ and the named integration surface
+- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
+
+### VIDEO-DURATION-COUNT · Duration check count may be misleading
+- Change: The owner saw “found 1/2” even though two videos had lengths. Investigate whether this is a count of newly found results versus already-known queue durations or another defect; make the status clear and accurate without guessing what happened in that run.
+- Gate: Owner observation only; identify the actual denominator and pre-existing duration state, and test mixed known, newly found, unavailable, cancelled and changed-queue cases. Preserve existing privacy and live/identity safety checks.
+- Where: additional/video/ZentralVideoPreview.uc.js (queueCheckDurations); tests/video-duration-check-run.test.cjs.
+- Owner check: With a disposable queue containing known and unknown lengths, run the check and compare the displayed counts with the queue; share counts only, not video names or URLs.

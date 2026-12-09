@@ -26,6 +26,8 @@ No code task is currently verified READY. The first owner evidence request is **
 unfinished migration, not a license to repeat broad audits or feature work. Sort new READY bugs before new features;
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
+- [ ] **VIDEO-DURATION-COUNT** · REVIEW · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
+- [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · REVIEW · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
@@ -118,7 +120,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-11.10** · BLOCKED · Pause other media
 - [ ] **VQ-11.11** · BLOCKED · Export queue to external player
 - [ ] **VQ-11.13** · BLOCKED · Clean duplicates across lists
-- [ ] **VQ-11.14** · WAIT · One-click duration check and live verification
+- [ ] **VQ-11.14** · WAIT · One-click duration check and live verification · [details](work/video-reconcile.md#vq-11.14)
 - [ ] **VQ-12.1** · BLOCKED · Add RSS items to queue
 - [ ] **VQ-12.3** · BLOCKED · Start a playlist from an alert
 - [ ] **VQ-12.4** · BLOCKED · Save watched marks to Notes
@@ -415,12 +417,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 ### VQ-11.13 · Clean duplicates across lists
 - Change: Show a count and undoable removal of entries already watched, failed or in Watch later.
 - Gate: Depends on VQ-11.5 and queue undo behavior.
-- Where: additional/video/ and the named integration surface
-- Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
-
-### VQ-11.14 · Check unknown playlist durations
-- Change: Remove the confirmation popup; explain requests on hover, then check lengths on one click. Keep current safety limits and unknowns.
-- Gate: Owner explicitly approved one-click network requests. Unofficial page format; fake-tested only. No cookies, extra player or script execution.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
