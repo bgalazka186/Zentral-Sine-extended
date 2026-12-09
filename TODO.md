@@ -30,11 +30,13 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
+- [ ] **BOOT-COVERAGE** · REVIEW · Complete per-feature boot coverage · [details](work/migration-followups.md#boot-coverage)
+- [ ] **RUNTIME-STARTUP-COST** · WAIT · Compare runtime startup cost · [details](work/migration-followups.md#runtime-startup-cost)
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
 - [ ] **VIDEO-AUTOPLAY-OBS** · REVIEW · Queue startup still requires a click · [details](work/owner-checks.md#video-autoplay-obs)
 - [ ] **VIDEO-LIVE-DURATION** · REVIEW · Embedded live streams display incorrect durations · [details](work/video-reconcile.md#video-live-duration)
-- [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
+- [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls · [details](work/video-reconcile.md#vq-1.37)
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
 - [ ] **OW-123** · WAIT · Duplicated Notes rows after restart
 - [ ] **T3.3** · WAIT · Drag Notes rows to reorder
@@ -137,12 +139,6 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Gate: Migration is incomplete; this row is administrative, not feature work.
 - Where: docs/archive/todo-2026-12-08/MINING.md and frozen lists
 - Owner check: Review the resulting inventory against the source lists; do not assert an exhaustive count before completion.
-
-### VQ-1.37 · Fullscreen picture and controls
-- Change: Redesign queue embed fullscreen so the picture fills the screen, with controls revealed at the left edge on a 60%-opaque dark background. Keep a safe, reachable exit, keyboard access and one player; leave clone/PiP fullscreen unchanged.
-- Gate: Owner confirms the first pointer test and says the embed picture stayed Big in the middle with much UI visible. This is an existing design to improve, not a malfunction; clone fullscreen is separate. Card/browser dimensions do not prove provider picture size. Owner says the left push panel works; requested a smaller head, quieter edge and an expanded playlist that does not prevent auto-hide. Adjustments are fake-tested; the new version still needs Zen validation, including keyboard access.
-- Where: additional/video/ZentralVideoPreview.uc.js; tests/console/owner-video-check.js
-- Owner check: In queue Big fullscreen, check the smaller head and edge; reveal the expanded playlist, move away, try Tab and exit; confirm playback.
 
 ### VQ-3b.4 · Big-picture lag, edge glitches and fullscreen cost
 - Change: Resolve the reported Big-picture lag, edge glitches and screen blinking; decide whether to fix or remove the unstable part only after isolating its cause.
