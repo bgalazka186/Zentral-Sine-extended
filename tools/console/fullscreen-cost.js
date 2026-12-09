@@ -368,6 +368,11 @@ globalThis.fullscreenCost = function (phase) {
         if (phase === "big" && enlarged === "none")
           return "REFUSED (measured, not usable): no picture is enlarged in any sample (enlargedOn: none) — this is the " +
             "sidebar/queue baseline, not the big-card state. Re-run with the card open.";
+        if ((phase === "big" || phase === "after") &&
+            (rows.some(r => r.enlargedOn === "none") || new Set(rows.map(r => r.enlargedOn)).size !== 1))
+          return "REFUSED (measured, not usable): enlarged surface changed or was absent during the phase; keep the same big card open throughout.";
+        if (phase === "big" && fs > 0)
+          return "REFUSED (measured, not usable): the pre-fullscreen big phase included fullscreen samples.";
         if (phase === "fullscreen" && fs !== rows.length)
           return "REFUSED (measured, not usable): the document was fullscreen in only " + fs + "/" + rows.length +
             " samples — the phase did not cover one state. Re-run and leave fullscreen on for the whole phase.";

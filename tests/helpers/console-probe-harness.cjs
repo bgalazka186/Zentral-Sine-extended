@@ -79,7 +79,7 @@ function startProbe(options = {}) {
     }
     return pending;
   };
-  return { settle };
+  return { settle, cardAttrs, previewAttrs, win };
 }
 
 /** Convenience: start and settle in one call. */

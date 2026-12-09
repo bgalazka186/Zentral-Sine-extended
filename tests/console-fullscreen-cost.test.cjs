@@ -118,6 +118,25 @@ test("the verdict replays: no enlarge = REFUSED, preview enlarged = ok, still fu
   assert.match(after.verdict, /REFUSED/);
 });
 
+test("mixed or wrong big/fullscreen states are refused instead of called one state", async () => {
+  const { startProbe, runProbe } = require("./helpers/console-probe-harness.cjs");
+  const bigFullscreen = await runProbe({ phase: "big", cardEnlarged: true, documentFullScreen: true });
+  assert.match(bigFullscreen.verdict, /REFUSED/, "big is the pre-fullscreen phase");
+  const afterClosed = await runProbe({ phase: "after" });
+  assert.match(afterClosed.verdict, /REFUSED/, "after must still be enlarged");
+  const mixed = startProbe({ phase: "big", cardEnlarged: true });
+  let reads = 0;
+  // Change surface after some real samples, without modifying the probe.
+  const has = mixed.cardAttrs;
+  const original = mixed.win.document.getElementById;
+  mixed.win.document.getElementById = id => {
+    if (id === "zentral-video-watch-queue" && ++reads === 5) delete has["data-enlarged"];
+    return original(id);
+  };
+  const report = await mixed.settle();
+  assert.match(report.verdict, /REFUSED/, "a phase with enlargement disappearing is not one state");
+});
+
 test("the instructions are held OFF the clipboard until a phase actually runs", () => {
   // The owner's failure: the prelude copied the four install lines and the clipboard held a manual instead of a report.
   // The rule the tool must follow: stay held, and copy explicitly when a phase finishes.

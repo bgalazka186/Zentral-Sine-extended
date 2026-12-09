@@ -17,3 +17,6 @@
 - Gate: Real initializer and observers are covered in a fake, including reinit, old observer and duplicate disposer; a live Zen failure is not established. Layout and background are separate neighboring surfaces.
 - Where: additional/library/ZentralLibraryResize.uc.js; tests/library-reinit-lifecycle.test.cjs
 - Owner check: After an update, use a disposable profile to toggle the feature off/on, checking the selected Library background and optional layout; do not change settings merely to reproduce stale cleanup.
+
+### Fullscreen-cost phase-label safeguard
+- The separate `tools/console/fullscreen-cost.js` now refuses a Big or after phase if the enlarged surface disappears or changes during its samples, and refuses a Big phase containing fullscreen samples. This corrects misleading “one state” verdicts in fake replay; it does not compare surface identity across separate phase runs, prove smooth playback, or replace the live VQ-3b.4 gate. Its legacy clipboard prelude is separate from the privacy-bounded combined paste; do not run both together.
