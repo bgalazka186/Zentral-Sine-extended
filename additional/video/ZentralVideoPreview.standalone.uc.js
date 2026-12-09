@@ -15914,6 +15914,21 @@ __zentralShim.register = function (def) {
           const payload = Object.assign({}, data, { experimentalEnabled: true });
           try { return actor.sendQuery(name, payload); } catch (_) { return Promise.resolve(null); }
         }
+        // Owner diagnostic only: feature detection in the current media document,
+        // without calling activation, changing playback or exposing identity.
+        async function queueActivationSupport() {
+          const hit = queueMedia(), browser = watchBrowser, lease = watchLease, global = queueGlobal();
+          if (!hit || !browser || !lease || !global || hit.global !== global) return null;
+          try {
+            const result = await actorQuery('ActivationSupport', {id:hit.id, pageMediaKey:hit.pageMediaKey, currentSrc:hit.currentSrc});
+            const now = queueMedia();
+            if (watchBrowser !== browser || watchLease !== lease || queueGlobal() !== global ||
+                now?.id !== hit.id || now?.global !== global || now?.browser !== browser ||
+                now?.pageMediaKey !== hit.pageMediaKey || now?.currentSrc !== hit.currentSrc ||
+                typeof result?.available !== 'boolean') return null;
+            return {available:result.available, activated:typeof result.activated === 'boolean' ? result.activated : null};
+          } catch (_) { return null; }
+        }
         // Poll the embed's clock. This replaces the frame-script reporter: it also notices a
         // provider-side "next video", a pause made in the frame and the end of the video.
         function pollTransport() {
@@ -17875,6 +17890,7 @@ __zentralShim.register = function (def) {
             entryState: entryState(),
             diverged: watchDiverged() }),
           poll: () => refreshQueueClock(),
+          activationSupport: () => queueActivationSupport(),
           playlist: {
             toggle: () => toggleMenu(),
             isOpen: () => menuOpen(),

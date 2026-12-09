@@ -941,6 +941,17 @@ function validMediaRequest(media, args = {}) {
   return true;
 }
 
+// Read-only capability check. Never invokes activation, changes permissions, or
+// exposes provider data. Ownership and source identity are checked first.
+function documentActivationSupport(doc, media, identity) {
+  if (!doc || media?.ownerDocument !== doc || !validMediaRequest(media, identity)) return null;
+  try {
+    const available = typeof doc.notifyUserGestureActivation === "function";
+    const value = doc.hasBeenUserGestureActivated;
+    return { available, activated: typeof value === "boolean" ? value : null };
+  } catch (_) { return null; }
+}
+
 // VQ-1.26: IS THE PROVIDER SHOWING AN AD RIGHT NOW?
 //
 // An ad shares the player's own media element, so `currentTime` and `duration` describe the AD while one plays: the
@@ -1229,6 +1240,11 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     // ended filters, and a finished or audio-only player must still report its state.
     if (message.name === "State") return this.state();
     if (message.name === "Control") return this.control(message.data);
+    if (message.name === "ActivationSupport") {
+      const data = message.data || {};
+      if (typeof data.pageMediaKey !== "string" || typeof data.currentSrc !== "string") return null;
+      return documentActivationSupport(this.document, this.elements?.get(data.id), data);
+    }
     if (message.name === "Capture") return this.capture(message.data);
     if (message.name === "Caption")
       return captionText(this.document, this.elements?.get(message.data?.id));
