@@ -25,7 +25,7 @@
     report('SKIP=need-playing-queue-with-next-item'); return;
   }
   const token = {}, started = w.performance.now();
-  let timer = null, panel = null, done = false, changedAt = null, next = null, nextLease = null, nextGlobal = null, lastProgress = started;
+  let timer = null, panel = null, done = false, changedAt = null, next = null, nextLease = null, nextGlobal = null, nextIdentityValid = true, lastProgress = started;
   const cleanup = () => {
     if (timer !== null) { w.clearTimeout(timer); timer = null; }
     try { panel?.remove(); } catch (_) {}
@@ -35,14 +35,14 @@
   const finish = (result, current) => {
     if (done) return; done = true; cleanup();
     const lease = read(() => w.ZentralMediaPlayer?.current);
-    const stable = !!next && current?.playing === true && current?.poster !== true && current?.session === initial.session && current?.index === next.index &&
+    const stable = !!next && nextIdentityValid && current?.playing === true && current?.poster !== true && current?.session === initial.session && current?.index === next.index &&
       nextLease && lease === nextLease && nextLease.browser?.isConnected === true &&
       read(() => nextLease.browser.browsingContext?.currentWindowGlobal) === nextGlobal;
     const clock = stable && Number.isFinite(next.time) && Number.isFinite(current?.time)
       ? (current.time > next.time + 0.25 ? 'advancing' : 'not-advancing') : 'unknown';
     const kind = current?.poster === true ? 'poster' : stable && current?.playing === true ? 'playing' : 'unknown';
-    report('result=' + result + ' next=' + kind + ' clock=' + clock + ' paused=' + yn(current?.paused) +
-      ' muted=' + yn(current?.muted) + '; owner-confirm-natural-end-picture-and-sound; index-change-not-proof-of-cause');
+    report('result=' + result + ' next=' + kind + ' clock=' + clock + ' paused=' + (stable ? yn(current?.paused) : 'unknown') +
+      ' muted=' + (stable ? yn(current?.muted) : 'unknown') + '; owner-confirm-natural-end-picture-and-sound; index-change-not-proof-of-cause');
   };
   const onUnload = () => finish('window-closed', null);
   const tick = () => {
@@ -60,6 +60,7 @@
       console.log('Zentral next observation: index changed; observing next item for 10 seconds.');
     }
     if (next && current.index !== next.index) { finish('queue-changed-again', null); return; }
+    if (next && (!nextLease || read(() => w.ZentralMediaPlayer?.current === nextLease && nextLease.browser?.isConnected === true && nextLease.browser.browsingContext?.currentWindowGlobal === nextGlobal) !== true)) nextIdentityValid = false;
     if (next && now - changedAt >= 10000) { finish('observed', current); return; }
     if (now - lastProgress >= 30000) {
       lastProgress = now;
