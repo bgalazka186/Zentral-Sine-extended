@@ -19,8 +19,8 @@
 - Owner check: Compare the idle probe with Notes open and closed; share bounded component counts, not note content.
 
 ### NOTES-DESIGN · Notes privacy and Settings layout choices
-- Change: Preserve separately the optional encryption-at-rest idea, default floating sheet size, and whether Reminders deserves its own Settings tab.
-- Gate: These are product choices, not established defects or approval to implement encryption; key loss could make notes unrecoverable. Existing Notes discoverability places Reminders in Links & history.
+- Change: Preserve separately the optional encryption-at-rest idea, default floating sheet size, whether Reminders deserves its own Settings tab, and the separately raised Notes-over-Big layering choice.
+- Gate: These are product choices, not established defects or approval to implement encryption; key loss could make notes unrecoverable. Existing Notes discoverability places Reminders in Links & history. The later z-height map describes a focused standalone Notes popover and an unfocused fallback; the old “not a popover” description is superseded, not proof of current Zen behavior or a new change request.
 - Where: docs/NOTES_DISCOVERABILITY.md; docs/archive/todo-2026-12-08/TODO_handoff.md §7
 - Owner check: If a choice is promoted, approve its behavior and a disposable-data check first.
 

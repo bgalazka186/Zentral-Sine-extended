@@ -56,6 +56,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **NOTES-DESIGN** · HOLD · Notes privacy and Settings layout choices · [details](work/notes-live.md#notes-design)
 - [ ] **BOOST-MEMORY** · WAIT · Compare Boost and OS memory readings · [details](work/notes-live.md#boost-memory)
 - [ ] **SINE-INPUTS** · WAIT · Verify Sine text fields and standalone installs · [details](work/notes-live.md#sine-inputs)
+- [ ] **SINE-PRESET-HINTS** · HOLD · Consider old numeric presets as hints · [details](work/migration-followups.md#sine-preset-hints)
 - [ ] **NOTES-EXPORT-LIVE** · WAIT · Export notes with pictures · [details](work/notes-live.md#notes-export-live)
 - [ ] **NOTES-FILES** · WAIT · Check existing Notes file actions
 - [ ] **NOTES-FILE-IDEAS** · HOLD · Additional Notes file options

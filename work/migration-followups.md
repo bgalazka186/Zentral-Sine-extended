@@ -11,3 +11,13 @@
 - Gate: Archived §7 requires a comparable Gecko startup profile; diagnostic timing alone is not a call breakdown, and hardware/startup configuration can make comparisons misleading. Do not claim a regression or saving without comparable evidence.
 - Where: loader/ZentralRuntime.js; archived `docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md` §7.
 - Owner check: Collect a privacy-safe Gecko startup profile on a comparable setup if practical; report timing and setup, not page titles, URLs or profile contents.
+
+### SINE-PRESET-HINTS · Consider old numeric presets as hints
+- Change: Preserve the old open question of whether Sine numeric fields should show former preset values as hints, separate from whether text entry works.
+- Gate: Archived handoff §7 presents this as an unresolved product choice, not permission to alter settings. Check current behavior and any newer owner decision before proposing a design.
+- Where: docs/archive/todo-2026-12-08/TODO_handoff.md §7; tools/lib/sine-prefs.cjs.
+- Owner check: If promoted, agree which hints should appear and verify in a disposable Sine profile.
+
+## Handoff reconciliation note
+
+The older Notes roadmap explicitly records the owner's 2026-11-04 decision to assume previously listed real-Zen checks work and not re-add them unless a later Zen-only change needs one. Handoff §§9–11 and P2 list older fake-only checks; do not automatically revive them as new tasks without identifying a later applicable change or owner request. That decision is not evidence of a new live result. The later R1 handoff removed the older companion-window implementation, and later export work supersedes the P2 statement that ZIPs cannot contain assets. Handoff §11 says focused standalone Notes uses a popover; the current z-height map records focused/unfocused behavior, superseding §7's earlier non-popover description. Preserve any still-open product choices separately.
