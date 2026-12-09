@@ -69,3 +69,7 @@ candidates. Do not invent ten ready tasks or present fake-only evidence as a liv
   integration. Logger now restores only its own methods and makes a captured retired wrapper stop recording while still
   forwarding native output. Independent overwrite and stale-capture mutants fail; neighboring diagnostics/clipboard tests
   pass. This is a fake counterexample, not an observed Zen failure; `OWNER-CHECKS` retains live lifecycle verification.
+- Logger follow-up: its host callback already checks instance identity. Replayed actual initializer twice in one fake,
+  then invoked the retired cleanup and host callback; the replacement retains its own logger, capture and observers and
+  the current host callback tears them down. Removing the host identity guard fails this test. This covers a sampled path,
+  not real Sine host-unload dispatch or full catalog coverage.

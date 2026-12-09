@@ -48,6 +48,7 @@ function makeElement(id) {
 function boot({ debug = false } = {}) {
   const store = new Map([[DEBUG_PREF, debug]]);
   const prefObservers = [];
+  const hostUnloads = [];
   const mutationObservers = [];
   const windowListeners = [];
   const grid = makeElement("zen-apps-sidebar-grid");
@@ -125,7 +126,7 @@ function boot({ debug = false } = {}) {
   let registered = null;
   win.ZentralRuntime = {
     register: (def) => (registered = def),
-    registerHostUnload() {},
+    registerHostUnload(fn) { hostUnloads.push(fn); },
   };
   const sandbox = {
     window: win,
@@ -173,6 +174,7 @@ function boot({ debug = false } = {}) {
   const world = {
     win,
     nativeWarnings,
+    hostUnloads,
     store,
     prefObservers,
     mutationObservers,
@@ -287,6 +289,34 @@ test("cleanup restores only console methods the logger still owns", () => {
     assert.equal(w.win.console[method], w.win._zentralNativeConsole[method], `${method} still restores its native method`);
   assert.equal(w.prefObservers.length, 0);
   assert.deepEqual(w.liveObservers(), []);
+});
+
+test("a stale host-unload callback cannot tear down a reinitialized logger", () => {
+  const w = boot({ debug: true });
+  w.init();
+  const oldCleanup = w.win._zentralLoggerCleanup;
+  const oldHostUnload = w.hostUnloads[0];
+  const oldLogger = w.win.ZentralLogger;
+  w.init();
+  const current = w.win.ZentralLogger;
+  const currentWarn = w.win.console.warn;
+  assert.notEqual(current, oldLogger);
+  assert.equal(w.hostUnloads.length, 2);
+  assert.equal(w.liveObservers().length, 3);
+  assert.equal(w.prefObservers.filter(entry => entry.name === DEBUG_PREF).length, 1);
+  oldCleanup();
+  oldHostUnload();
+  assert.equal(w.win.ZentralLogger, current, "old loader callback leaves the replacement logger in place");
+  assert.equal(w.win.console.warn, currentWarn, "old callbacks leave its console capture in place");
+  assert.equal(w.liveObservers().length, 3, "replacement observers remain active");
+  assert.equal(w.prefObservers.filter(entry => entry.name === DEBUG_PREF).length, 1);
+  w.win.console.warn("replacement remains active");
+  assert.ok(current.entries.some(line => line.includes("replacement remains active")));
+  w.hostUnloads[1]();
+  assert.equal(w.win.ZentralLogger, undefined);
+  assert.equal(w.liveObservers().length, 0);
+  assert.equal(w.prefObservers.length, 0);
+  assert.equal(w.win.console.warn, w.win._zentralNativeConsole.warn);
 });
 
 test("the root observer logs the four layout attributes it is there for", () => {
