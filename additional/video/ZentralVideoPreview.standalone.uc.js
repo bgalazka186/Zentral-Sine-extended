@@ -14550,6 +14550,9 @@ __zentralShim.register = function (def) {
           // source in two places.
           if (autoplay === 'playing' && !(Number(watchState.time) > 0) && !(duration > 0) && watchPollCount > 6)
             return { kind: 'failed:unreachable', reason: 'unreachable' };
+          // A confirmed provider live mode may have a finite DVR clock. It is not a
+          // VOD and must not arm the legacy failed-live timeout for a playing stream.
+          if (watchState.live === true) return { kind: 'live', reason: null };
           const live = autoplay === 'playing' && !Number.isFinite(duration);
           if (live) {
             const limit = queueLiveLimitSeconds();
@@ -16127,8 +16130,11 @@ __zentralShim.register = function (def) {
         // VQ-11.12: only clock observations teach durations; never use an ad, live stream,
         // invalid duration or known divergent player as evidence about the requested entry.
         function queueLearnDuration(entry, media, diverged) {
-          if (!entry || !media || diverged || media.adShowing === true || media.live === true ||
-              !Number.isFinite(media.duration) || media.duration <= 0) return false;
+          if (!entry || !media || diverged || media.adShowing === true) return false;
+          // A previously learned clock is no longer a valid playlist length once
+          // this entry is known to be live (including a finite Twitch timeline).
+          if (media.live === true) { delete entry.queueDuration; return false; }
+          if (!Number.isFinite(media.duration) || media.duration <= 0) return false;
           entry.queueDuration = media.duration;
           return true;
         }
@@ -16792,9 +16798,9 @@ __zentralShim.register = function (def) {
             const next = String(Math.max(0, Math.min(1000, value)));
             if (ui.seek.value !== next) ui.seek.value = next;
           }
-          const elapsedText = clock(watchState.time);
+          const elapsedText = watchState.live === true && !watchState.adShowing ? '' : clock(watchState.time);
           if (ui.elapsed.textContent !== elapsedText) ui.elapsed.textContent = elapsedText;
-          const totalText = duration > 0 ? clock(duration) : '';
+          const totalText = watchState.live === true && !watchState.adShowing ? t("Live") : duration > 0 ? clock(duration) : '';
           if (ui.total.textContent !== totalText) ui.total.textContent = totalText;
           const seekTitle = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
           if (ui.seek.getAttribute('title') !== seekTitle) ui.seek.title = seekTitle;

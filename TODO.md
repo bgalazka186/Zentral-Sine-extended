@@ -30,6 +30,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
 - [ ] **OWNER-VIDEO-PROBE** · WAIT · Combined fullscreen Video check · [details](work/owner-checks.md#owner-video-probe)
 - [ ] **VIDEO-AUTOPLAY-OBS** · REVIEW · Queue startup still requires a click · [details](work/owner-checks.md#video-autoplay-obs)
+- [ ] **VIDEO-LIVE-DURATION** · REVIEW · Embedded live streams display incorrect durations · [details](work/video-reconcile.md#video-live-duration)
 - [ ] **VQ-1.37** · WAIT · Fullscreen picture and controls
 - [ ] **VQ-3b.4** · WAIT · Big-picture lag, edge glitches and fullscreen cost
 - [ ] **OW-123** · WAIT · Duplicated Notes rows after restart

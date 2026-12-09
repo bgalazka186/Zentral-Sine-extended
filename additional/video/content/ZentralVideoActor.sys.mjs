@@ -887,6 +887,29 @@ function discoveryVideos(doc) {
   // Embedded/alternate YouTube layouts without watch roots keep generic discovery.
   return watches.length ? [] : videos;
 }
+// Twitch's channel embed is the provider's live-channel player, even when the HTML
+// media element exposes a finite sliding/event timeline. Do not infer this from a
+// large number, a YouTube URL, a VOD, a clip, or an ambiguous channel+video URL.
+function mediaIsLive(media) {
+  if (media?.duration === Infinity) return true;
+  try {
+    const url = new URL(media?.ownerDocument?.location?.href);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com",
+         "www.youtube-nocookie.com"].includes(url.hostname)) {
+      // Scope the state marker to this media's player and its main controls: YouTube
+      // also keeps hidden live badges in normal VODs and stale miniplayer controls.
+      // This is provider DOM, not a stable API; absent/changed markup remains unknown.
+      return !!media.closest?.(".html5-video-player")?.querySelector?.(
+        ".ytp-chrome-bottom .ytp-time-display.ytp-live");
+    }
+    return url.hostname === "player.twitch.tv" &&
+      url.pathname === "/" && !url.username && !url.password && !url.port &&
+      url.searchParams.getAll("channel").length === 1 &&
+      /^[A-Za-z0-9_]{1,25}$/.test(url.searchParams.get("channel") || "") &&
+      !url.searchParams.has("video") && !url.searchParams.has("collection");
+  } catch (_) { return false; }
+}
 function pageMediaKey(media) {
   const doc = media.ownerDocument;
   if (!/(^|\.)youtube\.com$/.test(doc.location?.hostname || "")) return "";
@@ -1279,7 +1302,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       currentSrc: media.currentSrc || "",
       currentTime: Number.isFinite(media.currentTime) ? media.currentTime : 0,
       duration: Number.isFinite(media.duration) ? media.duration : 0,
-      live: media.duration === Infinity,
+      live: media.duration === Infinity || mediaIsLive(media),
       paused: !!media.paused,
       ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
       // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
@@ -1373,7 +1396,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         paused: media.paused,
         muted: media.muted,
         currentTime: media.currentTime,
-        live: media.duration === Infinity,
+        live: media.duration === Infinity || mediaIsLive(media),
         duration: Number.isFinite(media.duration) ? media.duration : 0,
         currentSrc: media.currentSrc || "",
         pageMediaKey: pageMediaKey(media),
@@ -1623,7 +1646,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       paused: media.paused,
       muted: media.muted,
       currentTime: media.currentTime,
-      live: media.duration === Infinity,
+      live: media.duration === Infinity || mediaIsLive(media),
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       volume: media.volume,
       playbackRate: media.playbackRate,

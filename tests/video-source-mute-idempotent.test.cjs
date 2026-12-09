@@ -8,7 +8,7 @@ const actor=fs.readFileSync(path.join(root,'additional/video/content/ZentralVide
 const at=actor.indexOf('  control({ id, action'),paren=actor.indexOf('(',at),after=delimited(actor,paren,'(',')'),brace=actor.indexOf('{',after);
 const method=actor.slice(at,balanced(actor,brace));
 const validator=functionBlock(actor,'validMediaRequest').text;
-const instance=vm.runInNewContext(`(()=>{${validator} const pageMediaKey=()=>null,adShowingIn=()=>false,ZentralVideoBridgeChild={finished:()=>false}; class Actor {${method}};return new Actor()})()`);
+const instance=vm.runInNewContext(`(()=>{${validator} ${functionBlock(actor,'mediaIsLive').text} const pageMediaKey=()=>null,adShowingIn=()=>false,ZentralVideoBridgeChild={finished:()=>false}; class Actor {${method}};return new Actor()})()`);
 const media={isConnected:true,currentSrc:'src',muted:true,volume:.5,playbackRate:1,duration:10,currentTime:1,paused:true,ownerDocument:{querySelector:()=>null}};
 instance.elements=new Map([[1,media]]);instance.selfActions=new Map();
 const requests=[],entry={muted:true},ctx={watchItems:[entry],watchIndex:0,watchBrowser:{},watchLease:{},watchMedia:{id:1},

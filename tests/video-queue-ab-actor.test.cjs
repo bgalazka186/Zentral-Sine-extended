@@ -1,12 +1,13 @@
 'use strict';
 // Fake-only exercise of the shipped actor's loop action, including pause and ad races.
 const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
-const {balanced,delimited}=require('./helpers/source-blocks.cjs');
+const {balanced,delimited,functionBlock}=require('./helpers/source-blocks.cjs');
 const src=fs.readFileSync('additional/video/content/ZentralVideoActor.sys.mjs','utf8');
 const at=src.indexOf('  control({ id, action'); assert.ok(at>=0);
 const start=src.indexOf('(',at), after=delimited(src,start,'(',')'), brace=src.indexOf('{',after);
 const method=src.slice(at,balanced(src,brace));
 const api=vm.runInNewContext(`(() => {
+ ${functionBlock(src,'mediaIsLive').text}
  const validMediaRequest=()=>true, adShowingIn=doc=>!!doc.ad;
  const ZentralVideoBridgeChild={finished:media=>media.finished};
  class Actor { ${method} }
