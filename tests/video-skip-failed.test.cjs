@@ -241,7 +241,7 @@ test("VQ-6.15: the rare controls live behind one ⋯, collapsed until asked", ()
   }
   // The transport must stay where it is: these are pressed while watching, and hiding them would trade an ugly row for
   // a hunt. `rowMain` is exactly that list.
-  assert.match(file, /name === 'previous' \|\| name === 'play' \|\| name === 'next' \|\|\s*\n\s*name === 'big' \|\| name === 'close' \? rowMain/,
+  assert.match(file, /name === 'previous' \|\| name === 'play' \|\| name === 'next' \|\| name === 'queue-chat' \|\|\s*\n\s*name === 'big' \|\| name === 'close' \? rowMain/,
     "transport, big view and close stay on the bar");
   assert.match(file, /const moreBtn = button\('','⋯'/, "one ⋯ opens it");
   assert.match(file, /setIfChanged\(ui\.moreBtn, 'aria-expanded'/, "and says whether it is open");

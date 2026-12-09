@@ -1,0 +1,21 @@
+'use strict';
+// Fakes only: these tests do not prove Gecko isolation, provider availability or audio.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {functionBlock}=require('./helpers/source-blocks.cjs');
+const source=fs.readFileSync(process.env.CHAT_CONTROLLER_SOURCE || 'additional/video/ZentralVideoPreview.uc.js','utf8');
+const body=['queueChatAddress','queueChatIsolation','queueChatLayout'].map(x=>functionBlock(source,x).text).join('\n');
+const attrs={userContextId:2,privateBrowsingId:1,firstPartyDomain:'',partitionKey:''};
+const s={MEDIA_KEY_YOUTUBE_MODES:new Set(['videoseries','live_stream']),MEDIA_KEY_TWITCH_RESERVED:new Set(['directory']),Number,Math};
+const f=vm.runInNewContext(body+';({queueChatAddress,queueChatIsolation,queueChatLayout})',s);
+assert.equal(f.queueChatAddress('yt:abcdefghijk'),'https://www.youtube.com/live_chat?is_popout=1&v=abcdefghijk');
+assert.equal(f.queueChatAddress('tw:c:channel'),'https://www.twitch.tv/popout/channel/chat?popout=');
+for(const key of ['yt:videoseries','tw:c:directory','tw:v:123','tw:clip:hello','yt:../../evil']) assert.equal(f.queueChatAddress(key),null,key);
+const result=f.queueChatIsolation({contentPrincipal:{originAttributes:attrs}},{selectedBrowser:{contentPrincipal:{originAttributes:{...attrs}}}});
+assert.equal(result.userContextId,2);assert.equal(result.privateBrowsingId,1);
+assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:attrs}},{selectedBrowser:{contentPrincipal:{originAttributes:{...attrs,privateBrowsingId:0}}}}),null,'private context cannot fall back to normal');
+assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:{...attrs,partitionKey:'x'}}},{selectedBrowser:{contentPrincipal:{originAttributes:attrs}}}),null,'partition cannot be flattened');
+assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:{...attrs,addonId:'unexpected'}}},{selectedBrowser:{contentPrincipal:{originAttributes:attrs}}}),null,'unknown non-default origin attributes cannot be flattened');
+assert.equal(f.queueChatLayout(1300,500,'below'),'side','wide box gives larger picture side-by-side');
+assert.equal(f.queueChatLayout(650,1100,'side'),'below','tall box gives larger picture above chat');
+assert.equal(f.queueChatLayout(200,150,'side'),'compact','too-small box uses fallback');
+console.log('fake chat target, privacy and geometry policy passed');

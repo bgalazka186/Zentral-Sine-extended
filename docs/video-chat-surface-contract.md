@@ -1,53 +1,32 @@
 # Opt-in live chat design (VQ-12.12)
 
-Status: **selected-item chat tab implemented; live Zen verification pending**. The owner explicitly approved
-opening chat for the selected queue item with a warning that it can differ from the video playing inside the embed.
-A user-confirmed background tab in the same window is the initial lower-risk surface. Provider behavior and Zen
-privacy/container behavior are not established; uncertain browsing contexts are refused. No second video player, weakened
-managed-player URL gate, provider-page script injection or chat polling is authorized by this design.
+Status: **embedded chat candidate; live Zen verification pending**. The owner replaced the earlier selected-item tab and modal with a one-click, independently owned chat panel. The request does not authorize changing the managed player URL gate or browser permissions, silently opening another tab, embedding a second video player, or inspecting chat contents. See `work/stream-chat-implementation-plan.md` for layout, tests, safety gates and live acceptance.
 
-## Identity and admission
+## Admission and identity
 
-An owner gesture must initiate each open. Default off; changing queue items must not open or automatically
-navigate chat. Capture the active queue entry, session, lease and actor document before admission; if any changes
-before an open is committed, refuse instead of using a stale identity. Queue canonical keys are only evidence of
-what the queue requested, not of what the provider is currently playing. In particular, the existing divergence
-check can miss YouTube's in-page Next when the embed URL stays the same. Do not treat `watchDiverged() === false`
-as proof of actual current identity or live-chat availability. The explicitly approved action opens chat for the queued identity, not an inferred current identity; the confirmation
-explains this difference and that the tab will not follow the queue.
+A genuine queue-owned user action opens or switches chat; there is no request before it. A hover/accessible description explains that the provider receives the selected item and normal network identifiers, and that the provider's player may differ. A second click closes chat. The selected queue item, session, video browser and lease, current actor document and private/container attributes are captured and rechecked before navigation. Public API calls, synthetic input, changed ownership and unknown isolation do not authorize a request. The chat is the explicitly selected queue item, which can differ from the provider's actual current video. YouTube in-page Next can leave the original embed URL unchanged: do not treat `watchDiverged() === false` as proof of actual current identity or chat availability.
 
-| Requested queue identity | Candidate only, not proof of current live chat |
-| --- | --- |
-| `yt:<video id>` | Exact video ID from canonical parser; live/Premiere/replay availability is unknown. |
-| `tw:c:<channel>` | Exact channel from canonical parser; live status and chat availability are unknown. |
-| `tw:v:<id>` / `tw:clip:<slug>` | No channel can be inferred from the key; refuse direct channel chat. |
-| Invalid, reserved or uncertain | Refuse; never reconstruct a host or channel from unvalidated text. |
+The existing canonical parser provides a candidate YouTube video ID or Twitch channel. Twitch VOD and clip IDs do not provide a reliably inferred channel and are refused; malformed, reserved and unsupported entries are refused. A provider can disable chat, require login, reject a surface or change behavior. No network availability check runs before a click. Never log chat messages, titles, URLs, account names or page contents.
 
-The table is exercised only against the existing parser in `tests/video-chat-identity-evidence.test.cjs`; it is
-not a proposed authorization or implementation. Treat provider errors, ended/disabled chat and logged-out views
-as unavailable, not as evidence that the video failed. Do not inspect or log messages, titles, URLs, account
-names or page content. No chat network request is made for availability checks.
+## Surface, placement and lifetime
 
-## Surface and lifetime
+The proposed implementation uses a separate content browser owned by a window-local chat surface, not the `ZentralMediaPlayer` lease. A reserved slot lays it out below the video in the sidebar, in a size-selected arrangement in Big, and in a right-edge push-aside column in fullscreen. Its stable host is outside the moved queue card; no second video player or video reparenting is needed. The fullscreen toggle is always available at the right edge. Browser, login, visual stacking, geometry and focus in actual Zen are not established by fake tests.
 
-A provider chat tab is independently owned and movable; it may become stale after queue advance. The confirmation
-says that it does **not** automatically follow the queue and leaves closing control with the user. Do not close or
-navigate a pre-existing user window, or infer ownership from a title or URL. A future automated close requires an
-unforgeable handle for the exact window created by the action and a defined user-facing lifecycle; absent that,
-leave it alone. A second embedded `<browser>` brings authentication, focus, resource and atomic-move constraints;
-it must not hold or replace the one managed video lease. Drawing chat inside the media element is not a supported
-provider interface. Neither embedded alternative is approved by this document.
+Opening chat does not automatically follow the queue. The panel marks a changed or closed queue and offers an explicit switch to the current item. The owner's newer choice is to keep the independently owned chat open on queue close; the chat can be closed independently, and feature disable/window teardown removes it. No stale callback may reopen it. A switch validates the current selected item and context again; unsupported or changed contexts leave the old chat intact. Do not infer ownership of unrelated windows by URL or title.
 
-Preserve the originating browsing context's privacy and container isolation; do not open a private context in a
-normal window or silently select a default container. If a window API cannot prove the requested context is
-preserved, refuse. The provider can receive the selected channel/video identity and normal network identifiers;
-make this disclosure before an optional action, without logging them. Whether authentication cookies, login and
-popout window lifetime behave correctly in Zen remains unverified.
+Preserve private context and the originating container; unknown attributes, nonempty partition/first-party isolation, a different privacy mode, or unavailable isolation evidence are refused rather than flattened to a default container. The chat surface restricts top-level navigation to the selected chat endpoint and provider login/consent endpoints, not arbitrary player URLs. Provider links and login flows can fail under this restriction; do not relax it without a reviewed policy. Provider page scripts are never injected. The provider can still execute its own scripts and make its normal subresource requests. Popup and redirect behavior must be checked in Zen, not assumed safe from fakes.
 
-## Evidence required before implementation
+## Provider evidence and unresolved gates
 
-Verify current provider popout behavior and actual identity mapping; prove private/container behavior, stale-entry and
-same-document navigation handling, user ownership and cleanup, disabled chat and login/typing in Zen. A YouTube popout URL from a third party is not
-a provider guarantee. Twitch iframe `parent` and YouTube iframe `embed_domain` requirements do not establish that
-a chrome-hosted embed is accepted. Use fake tests for input rejection, explicit gesture, races and one-video lease,
-and separately request disposable/live Zen checks without collecting messages or private identifiers.
+| Provider | Candidate, not proof | Known limitation / live gate |
+| --- | --- | --- |
+| YouTube | Current selected-video `live_chat` popout address in a separately owned content browser. | The documented public video player API does not establish this chrome-hosted chat surface or login behavior. Exact live/Premiere/replay availability is unknown. |
+| Twitch | Current channel popout-chat address in a separately owned content browser. | Official iframe chat embedding requires a matching `parent` domain ([Twitch documentation](https://dev.twitch.tv/docs/embed/chat/)); it does not establish that a chrome-hosted popout works. No channel can be inferred for a VOD or clip. |
+
+Both candidates remain **unknown**, not supported or blocked by evidence, until tested in the owner's exact Zen build. If the provider refuses the surface, do not bypass it; report an unavailable/unknown state and do not silently fall back to a tab. Login, typing, private/container isolation, provider-origin redirects, popup behavior and moving/closing the queue need separate disposable-profile checks. Preserve focus, mute/pause/seek, player lifetime, user navigation and no unrelated playback. Real owner confirmation is required before closing VQ-12.12.
+
+## Security and test limitations before live use
+
+**Do not treat the progress listener as a security boundary.** It attempts to cancel disallowed top-level network/document starts; fake tests do not establish that cancellation happens before a request, catches every redirect or non-network navigation, or prevents provider-created windows/popups. The destination check allows provider login/consent hosts, whose subsequent behavior has not been audited. Likewise, setting `usercontextid`/`privatebrowsing` and using a null triggering principal is not proof of the resulting browser's actual storage context. There is no Zen runtime in the test environment to verify that context before provider requests. Until these gaps are resolved, use only a disposable profile with non-sensitive accounts, and do not assume navigation or privacy containment. Do not click provider links or attempt sensitive login as part of an initial layout check.
+
+The optional read-only `tests/console/video-chat-layout-probe.js` reports sanitized mode, placement and principal-attribute comparisons when those values are available; it is a diagnostic, not proof of isolation or provider behavior. Its result can be `unknown`, especially after the queue is closed. It does not access chat text, URLs, or provider documents. Manually check rendering, focus and player continuity. Stop and report if anything navigates unexpectedly, opens a new window, overlaps the player or shows a context mismatch.

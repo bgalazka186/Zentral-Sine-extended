@@ -460,8 +460,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
 ### VQ-12.12 · Optional embedded-player chat
-- Change: With explicit confirmation, open chat for the selected queued item in a separate tab; do not follow the queue or create another player. Owner approved the warning that the provider may have navigated.
-- Gate: Fake-tested only; verify provider availability, login and private/container isolation in Zen. See docs/video-chat-surface-contract.md.
+- Change: One-click, independently owned chat below the sidebar video; adaptive Big layout and fullscreen right push-aside. Keep previous-item chat on queue advance with an explicit switch; keep it open on queue close. No modal or new tab.
+- Gate: Candidate fake-tested only; verify both providers, login, layout, queue-close lifetime and private/container isolation in Zen. See docs/video-chat-surface-contract.md and work/stream-chat-implementation-plan.md.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 

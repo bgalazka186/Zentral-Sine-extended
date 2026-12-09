@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-33-queue-next-gesture-fix";
+        const BUILD = "video-preview-2026-12-02-34-stream-chat-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -4349,6 +4349,7 @@
           // was set for a different playlist hours ago.
           queueSettingsReset();
           watchCard?.remove(); watchCard = null; watchItems = []; watchIndex = 0;
+          if (typeof queueChatSync === 'function') queueChatSync();
           // Reset after unload renders the old queue, so reopening an identical queue is saved again without resurrecting it on close.
           queueRememberSeen = '';
           watchState = { time:0, duration:0, paused:true, muted:false, quality:'', videoId:'', title:'', adShowing:false, live:false };
@@ -7173,44 +7174,216 @@
             return 'https://www.twitch.tv/popout/' + channel[1] + '/chat?popout=';
           return null;
         }
-        function queueOpenChat() {
-          const entry = watchItems[watchIndex], session = watchSession, browser = watchBrowser, lease = watchLease;
-          const global = queueGlobal(), gb = window.gBrowser, originalURL = entry?.url;
-          const destination = queueChatAddress(canonicalMediaKey(originalURL));
-          if (!entry || !browser || !lease || lease.browser !== browser || !global || !destination) {
-            notifyQueue(t("Chat is unavailable for this queue item")); return false;
-          }
-          // Open a tab in THIS window, not an unspecified new window: private mode is
-          // window-scoped. Pass the actual player's container; otherwise refuse.
-          const isolation = () => {
-            try {
-              const attrs = browser.contentPrincipal?.originAttributes;
-              const winAttrs = gb?.selectedBrowser?.contentPrincipal?.originAttributes;
-              if (!attrs || !winAttrs || !Number.isInteger(attrs.userContextId) || attrs.userContextId < 0 ||
-                  !Number.isInteger(attrs.privateBrowsingId) || ![0,1].includes(attrs.privateBrowsingId) ||
-                  attrs.privateBrowsingId !== winAttrs.privateBrowsingId || attrs.firstPartyDomain || attrs.partitionKey ||
-                  attrs.geckoViewSessionContextId) return null;
-              return { userContextId:attrs.userContextId, privateBrowsingId:attrs.privateBrowsingId };
-            } catch (_) { return null; }
-          };
-          const origin = isolation();
-          if (!origin) { notifyQueue(t("Chat cannot preserve this browsing context")); return false; }
-          let approved = false;
-          try { approved = Services.prompt.confirm(window, t("Open chat for queued item"),
-            t("Chat opens in a separate tab for the selected queue item. It may not match a video changed inside the player and will not follow the queue. The provider receives the item identity and your network address; chat may be unavailable or require login.")); } catch (_) {}
-          if (!approved) return false;
-          const after = isolation();
-          if (disposed || watchSession !== session || watchItems[watchIndex] !== entry || entry.url !== originalURL ||
-              watchBrowser !== browser || watchLease !== lease || queueGlobal() !== global ||
-              !after || after.userContextId !== origin.userContextId || after.privateBrowsingId !== origin.privateBrowsingId) {
-            notifyQueue(t("Queue changed; chat was not opened")); return false;
-          }
+        // Strictly preserve the existing queue browser's private/container context.
+        function queueChatIsolation(browser, gb) {
           try {
-            const principal = Services.scriptSecurityManager.getSystemPrincipal();
-            if (!principal || typeof gb?.addTab !== 'function') return false;
-            gb.addTab(destination, {triggeringPrincipal:principal, userContextId:origin.userContextId, inBackground:true});
+            const attrs = browser.contentPrincipal?.originAttributes;
+            const winAttrs = gb?.selectedBrowser?.contentPrincipal?.originAttributes;
+            if (!attrs || !winAttrs || !Number.isInteger(attrs.userContextId) || attrs.userContextId < 0 ||
+                !Number.isInteger(attrs.privateBrowsingId) || ![0,1].includes(attrs.privateBrowsingId) ||
+                attrs.privateBrowsingId !== winAttrs.privateBrowsingId || attrs.firstPartyDomain || attrs.partitionKey ||
+                attrs.geckoViewSessionContextId) return null;
+            // Never silently discard an origin attribute this surface cannot
+            // reproduce. Only the two explicitly copied non-defaults are safe.
+            for (const [key, value] of Object.entries(attrs)) {
+              if (key === 'userContextId' || key === 'privateBrowsingId') continue;
+              if (value !== '' && value !== 0 && value !== false && value != null) return null;
+            }
+            return {userContextId:attrs.userContextId, privateBrowsingId:attrs.privateBrowsingId};
+          } catch (_) { return null; }
+        }
+        // Compare the actual area of an aspect-fitted 16:9 picture in the two
+        // valid arrangements, with hysteresis to avoid oscillation on resize.
+        function queueChatLayout(width, height, previous) {
+          if (!Number.isFinite(width) || !Number.isFinite(height) || width < 440 || height < 360) return 'compact';
+          const area = (w, h) => { const x = Math.min(w, h * 16 / 9), y = x * 9 / 16; return x * y; };
+          const side = area(width - 304, height), below = area(width, height - Math.max(100, Math.min(220, height * .36)) - 4);
+          if (previous === 'side' && side >= below * .95) return 'side';
+          if (previous === 'below' && below >= side * .95) return 'below';
+          return side > below ? 'side' : 'below';
+        }
+        // The chat browser stays in its own window-level host, never inside the
+        // moving video card. A geometry slot reserves its space without moving
+        // either live browsing context.
+        let queueChatSurface = null, queueChatFrame = null;
+        function queueChatCapture() {
+          const entry = watchItems[watchIndex], browser = watchBrowser, lease = watchLease, global = queueGlobal();
+          const destination = queueChatAddress(canonicalMediaKey(entry?.url));
+          const origin = queueChatIsolation(browser, window.gBrowser);
+          if (!entry || !browser || !lease || lease.browser !== browser || !global || !destination || !origin ||
+              window.ZentralMediaPlayer?.current !== lease) return null;
+          return { entry, session:watchSession, browser, lease, global, url:entry.url, destination, origin };
+        }
+        function queueChatCaptureCurrent(c) {
+          const origin = queueChatIsolation(c?.browser, window.gBrowser);
+          return !!c && !disposed && c.session === watchSession && watchItems[watchIndex] === c.entry &&
+            c.url === c.entry.url && watchBrowser === c.browser && watchLease === c.lease &&
+            window.ZentralMediaPlayer?.current === c.lease && queueGlobal() === c.global && !!origin &&
+            origin.userContextId === c.origin.userContextId && origin.privateBrowsingId === c.origin.privateBrowsingId;
+        }
+        // Permit only the selected chat endpoint and provider login/consent
+        // endpoints. Clicking a link must not turn this into a second player.
+        function queueChatTopLevelAllowed(spec, expected) {
+          try {
+            const u = new URL(spec), target = new URL(expected);
+            if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+            if (target.hostname === 'www.youtube.com') {
+              if (['accounts.google.com','consent.youtube.com'].includes(u.hostname)) return true;
+              return u.hostname === 'www.youtube.com' && u.pathname === '/live_chat' &&
+                u.searchParams.getAll('v').length === 1 && u.searchParams.get('v') === target.searchParams.get('v');
+            }
+            if (target.hostname === 'www.twitch.tv') {
+              if (u.hostname === 'id.twitch.tv') return true;
+              return u.hostname === 'www.twitch.tv' && u.pathname === target.pathname;
+            }
+            return false;
+          } catch (_) { return false; }
+        }
+        function queueChatClose() {
+          const chat = queueChatSurface;
+          if (!chat) return false;
+          queueChatSurface = null;
+          if (queueChatFrame !== null) { try { window.cancelAnimationFrame(queueChatFrame.id); } catch (_) {} queueChatFrame = null; }
+          try { chat.observer?.disconnect(); } catch (_) {}
+          try { window.removeEventListener('resize', chat.reposition); window.removeEventListener('scroll', chat.reposition, true); window.removeEventListener('pointermove', chat.dragMove, true); } catch (_) {}
+          try { chat.browser.webProgress?.removeProgressListener(chat.progress); } catch (_) {}
+          try { chat.host.hidePopover?.(); } catch (_) {}
+          try { chat.host.remove(); } catch (_) {}
+          try { watchCard?.removeAttribute('data-chat-layout'); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          return true;
+        }
+        function queueChatSync(forceLayout = false) {
+          const chat = queueChatSurface;
+          if (!chat) return;
+          const current = watchItems[watchIndex];
+          const stale = !current || chat.session !== watchSession || chat.entry !== current;
+          chat.status.textContent = chat.failure ? t("Chat navigation was blocked") :
+            stale ? t("Chat is for a previous queue item") : t("Chat is for the selected queue item; the player may differ");
+          chat.switchButton.hidden = !stale;
+          chat.switchButton.disabled = !current || !watchBrowser;
+          chat.switchButton.title = current && watchBrowser ? t("Switch chat to the current queue item") : t("Open a queue item to switch chat");
+          const cardNow = watchCard;
+          const modeKey = cardNow?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+            cardNow?.hasAttribute('data-enlarged') ? 'big' : cardNow ? 'sidebar' : 'detached';
+          if (!forceLayout && chat.checkedCard === cardNow && chat.modeKey === modeKey) return;
+          if (queueChatFrame !== null) return;
+          const request = {id:null};
+          queueChatFrame = request;
+          request.id = window.requestAnimationFrame(() => {
+            if (queueChatFrame !== request) return;
+            queueChatFrame = null;
+            if (queueChatSurface !== chat) return;
+            const card = watchCard, slot = card?._controls?.chatSlot;
+            chat.checkedCard = card;
+            chat.modeKey = card?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+              card?.hasAttribute('data-enlarged') ? 'big' : card ? 'sidebar' : 'detached';
+            if (card && slot) {
+              const rect = card.getBoundingClientRect();
+              const mode = card.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+                card.hasAttribute('data-enlarged') ? queueChatLayout(rect.width, rect.height, chat.layout) : 'sidebar';
+              chat.layout = mode;
+              if (card.getAttribute('data-chat-layout') !== mode) {
+                card.setAttribute('data-chat-layout', mode);
+                // Big uses the top layer too; raise the independent host after
+                // a mode transition without moving its live browser subtree.
+                try { chat.host.hidePopover(); chat.host.showPopover(); } catch (_) {}
+              }
+              if (chat.observed !== card) {
+                try { chat.observer?.disconnect(); chat.observer?.observe(card); chat.observer?.observe(slot); } catch (_) {}
+                chat.observed = card;
+              }
+              const r = slot.getBoundingClientRect();
+              let visibleStyle = true;
+              try { const style = window.getComputedStyle?.(slot); visibleStyle = !style || (style.visibility !== 'hidden' && style.display !== 'none'); } catch (_) { visibleStyle = false; }
+              const visible = visibleStyle && r.width >= 1 && r.height >= 1 && r.bottom > 0 && r.right > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
+              chat.host.style.visibility = visible ? 'visible' : 'hidden';
+              if (visible) chat.rect = {left:r.left,top:r.top,width:r.width,height:r.height};
+            } else {
+              chat.host.style.visibility = 'visible';
+              try { chat.observer?.disconnect(); } catch (_) {} chat.observed = null;
+            }
+            const r = chat.rect || {left:Math.max(0,window.innerWidth-340),top:Math.max(0,window.innerHeight-420),width:320,height:400};
+            const width = Math.max(1, Math.min(r.width, window.innerWidth));
+            const height = Math.max(1, Math.min(r.height, window.innerHeight));
+            const left = Math.max(0, Math.min(r.left, window.innerWidth-width));
+            const top = Math.max(0, Math.min(r.top, window.innerHeight-height));
+            Object.assign(chat.host.style, {left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+          });
+        }
+        function queueChatSwitch(event) {
+          const chat = queueChatSurface;
+          if (!chat || event?.isTrusted !== true) return false;
+          const c = queueChatCapture();
+          if (!c || c.origin.userContextId !== chat.origin.userContextId || c.origin.privateBrowsingId !== chat.origin.privateBrowsingId ||
+              !queueChatCaptureCurrent(c)) { chat.status.textContent = t("Chat cannot switch safely to this item"); return false; }
+          try {
+            const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
+            if (!principal || !queueChatCaptureCurrent(c)) return false;
+            const oldDestination = chat.destination, oldFailure = chat.failure;
+            chat.destination = c.destination; chat.failure = false;
+            try { chat.browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal}); }
+            catch (error) { chat.destination = oldDestination; chat.failure = oldFailure; throw error; }
+            chat.entry = c.entry; chat.session = c.session;
+            queueChatSync();
             return true;
-          } catch (_) { notifyQueue(t("Chat could not be opened")); return false; }
+          } catch (_) { chat.status.textContent = t("Chat could not be opened"); return false; }
+        }
+        function queueOpenChat(event) {
+          if (event?.isTrusted !== true) return false;
+          if (queueChatSurface) return queueChatClose();
+          const c = queueChatCapture();
+          if (!c) { notifyQueue(t("Chat is unavailable or cannot preserve this browsing context")); return false; }
+          let host = null, browser = null, progress = null;
+          try {
+            host = document.createElement('section'); host.className = 'zvp-chat-surface';
+            host.setAttribute('popover','manual'); host.setAttribute('aria-label',t("Stream chat"));
+            const head = document.createElement('div'); head.className = 'zvp-chat-head';
+            const status = document.createElement('span'); status.className = 'zvp-chat-status';
+            const switchButton = document.createElement('button'); switchButton.type = 'button'; switchButton.textContent = t("Switch to current item");
+            switchButton.addEventListener('click', queueChatSwitch);
+            const close = document.createElement('button'); close.type = 'button'; close.textContent = '×'; close.title = t("Close chat"); close.setAttribute('aria-label',close.title);
+            close.addEventListener('click', e => { if (e.isTrusted === true) queueChatClose(); });
+            head.append(status, switchButton, close);
+            browser = document.createXULElement('browser'); browser.className = 'zvp-chat-browser';
+            browser.setAttribute('type','content'); browser.setAttribute('remote','true'); browser.setAttribute('nodefaultsrc','true');
+            browser.setAttribute('usercontextid', String(c.origin.userContextId));
+            if (c.origin.privateBrowsingId) browser.setAttribute('privatebrowsing','true');
+            browser.setAttribute('aria-label',t("Provider chat"));
+            host.append(head, browser); (document.documentElement || document.body).append(host);
+            if (typeof host.showPopover !== 'function') throw Error('Chat surface unavailable');
+            host.showPopover();
+            if (!browser.webProgress || typeof browser.webProgress.addProgressListener !== 'function') throw Error('Chat navigation guard unavailable');
+            progress = {
+              onStateChange(wp, request, flags) {
+                if (!wp?.isTopLevel || !(flags & Ci.nsIWebProgressListener.STATE_START)) return;
+                let spec = ''; try { spec = request?.QueryInterface(Ci.nsIChannel)?.URI?.spec || ''; } catch (_) {}
+                if (spec !== 'about:blank' && !queueChatTopLevelAllowed(spec, queueChatSurface?.destination || c.destination)) {
+                  try { request.cancel(Cr.NS_BINDING_ABORTED); } catch (_) {}
+                  if (queueChatSurface?.host === host) { queueChatSurface.failure = true; queueChatSync(); }
+                  else status.textContent = t("Chat navigation was blocked");
+                }
+              },
+              QueryInterface:ChromeUtils.generateQI(['nsIWebProgressListener','nsISupportsWeakReference']),
+            };
+            browser.webProgress.addProgressListener(progress, Ci.nsIWebProgress.NOTIFY_STATE_NETWORK | Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT);
+            const principal = Services.scriptSecurityManager.createNullPrincipal(c.origin);
+            if (!principal || !queueChatCaptureCurrent(c)) throw Error('Chat context changed');
+            const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,dragMove:null,checkedCard:null,modeKey:null};
+            chat.reposition = () => queueChatSync(true);
+            chat.dragMove = () => { if (typeof queueBigDrag !== 'undefined' && queueBigDrag) queueChatSync(true); };
+            if (typeof ResizeObserver === 'function') chat.observer = new ResizeObserver(chat.reposition);
+            queueChatSurface = chat;
+            window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.reposition, true); window.addEventListener('pointermove', chat.dragMove, true);
+            browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal});
+            queueChatSync();
+            watchControls();
+            return true;
+          } catch (_) {
+            if (queueChatSurface?.host === host) queueChatClose();
+            else { try { browser?.webProgress?.removeProgressListener(progress); } catch (_) {} try { host?.remove(); } catch (_) {} }
+            notifyQueue(t("Chat could not be opened safely")); return false;
+          }
         }
         function notifyQueue(message) {
           watchNotice = message || null;
@@ -8065,6 +8238,10 @@
           exitFullscreen.hidden = true;
           exitFullscreen.setAttribute('data-zvp-action','exit-fullscreen');
           exitFullscreen.addEventListener('click', () => { queueExitFullscreen(); });
+          const chatFullscreen = el('button','zvp-chat-fullscreen-toggle','☏');
+          chatFullscreen.type = 'button'; chatFullscreen.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ");
+          chatFullscreen.setAttribute('aria-label', chatFullscreen.title);
+          chatFullscreen.addEventListener('click', event => queueOpenChat(event));
           head.append(titleEl, position, exitFullscreen);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
@@ -8111,9 +8288,9 @@
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
-            (name === 'previous' || name === 'play' || name === 'next' ||
+            (name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'queue-chat' || name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
+              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
               name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
@@ -8159,8 +8336,8 @@
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
-          const chat = button('','☏',event => { if (event.isTrusted) queueOpenChat(); },'queue-chat');
-          chat.title = t("Open chat for queued item"); chat.setAttribute('aria-label', chat.title);
+          const chat = button('','☏',event => queueOpenChat(event),'queue-chat');
+          chat.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ"); chat.setAttribute('aria-label', t("Show or hide stream chat"));
           const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
           loopButton.title = t("Mark loop start"); loopButton.setAttribute('aria-label', loopButton.title);
           const rateDown = button('','−×',() => queueRateStep(-1),'rate-down');
@@ -8370,12 +8547,13 @@
           dockContent.append(seekRow, row, notice, label, nextLine, details);
           dockPanel.append(dockContent);
           dock.append(dockPanel, dockHandle);
-          card.append(head, stage, dock);
+          const chatSlot = el('div','zvp-chat-slot'); chatSlot.hidden = true; chatSlot.setAttribute('aria-hidden','true');
+          card.append(head, stage, dock, chatFullscreen, chatSlot);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
+            chat, chatFullscreen, chatSlot, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
@@ -8571,6 +8749,11 @@
           if (!ui) ui = watchCard._controls = buildWatchCard(watchCard);
           const entry = watchItems[watchIndex];
           const ready = !!watchBrowser;
+          const chatOpen = typeof queueChatSurface !== 'undefined' && !!queueChatSurface;
+          if (ui.chatSlot) ui.chatSlot.hidden = !chatOpen;
+          if (ui.chat) setIfChanged(ui.chat, 'aria-expanded', String(chatOpen));
+          if (ui.chatFullscreen) setIfChanged(ui.chatFullscreen, 'aria-expanded', String(chatOpen));
+          if (typeof queueChatSync === 'function' && chatOpen) queueChatSync();
           const diverged = watchDiverged();
           setText(ui.summary, queueDurationLabel(queueDurationTotals(watchItems, watchIndex, watchState.time)));
           // Exactly one renderer is visible: poster, the remote browser, or our own picture.
@@ -10223,7 +10406,7 @@
         const onPref = () => {
           syncSiteGroups();
           if (enabled()) start();
-          else { closeWatch(); stop(); }
+          else { closeWatch(); if (typeof queueChatClose === 'function') queueChatClose(); stop(); }
           syncCompactVisibility();
           injectSetting();
         };
@@ -10621,6 +10804,7 @@
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
           // Module/window teardown is not the owner's explicit queue close.
           closeWatch({preserveRemembered:true});
+          if (typeof queueChatClose === 'function') queueChatClose();
           tabPlay?.destroy();
           playQueue?.destroy();
           // OW-113: never leave a stale source tab published after this window's preview is gone. Only delete the

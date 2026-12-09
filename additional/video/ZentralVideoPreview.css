@@ -1671,3 +1671,32 @@
 /* VQ-4b.2: an empty group's button stays in the layout (its presence is the owner's fix, VQ-4b.1) and looks
    unavailable without being `disabled`, so the press still explains itself and the hover title still works. */
 .zen-workspace-normal-tabs-section > .zsg-header > .zvp-site-play[data-empty] { opacity: .45; cursor: default; }
+
+/* Independent, fixed chat browser: the slot reserves space; the browser never
+   moves into the video card and cannot be destroyed by the card's atomic move. */
+.zvp-chat-surface[popover] {
+  position: fixed; inset: auto; margin: 0; padding: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 6px; background: var(--zen-colors-tertiary, #222); color: var(--zen-colors-primary-foreground, #fff);
+  min-width: 0; min-height: 0; max-width: none; max-height: none;
+}
+.zvp-chat-surface[popover]:not(:popover-open) { display: none; }
+.zvp-chat-head { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 5px; font: 11px system-ui; }
+.zvp-chat-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.zvp-chat-head button { flex: 0 0 auto; cursor: pointer; }
+.zvp-chat-browser { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; border: 0; }
+#zentral-video-watch-queue .zvp-chat-slot { order: 5; width: 100%; height: 320px; min-height: 120px; flex: 0 0 auto; }
+#zentral-video-watch-queue .zvp-chat-slot[hidden] { display: none !important; }
+#zentral-video-watch-queue .zvp-chat-fullscreen-toggle { display: none; }
+#zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) {
+  display: grid !important; grid-template-columns: minmax(0,1fr) minmax(220px,300px); grid-template-rows: auto minmax(180px,1fr) auto;
+}
+#zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) .zvp-card-head { grid-column: 1 / -1; grid-row: 1; }
+#zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) .zvp-queue-stage { grid-column: 1; grid-row: 2; width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; }
+#zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) .zvp-chat-slot { grid-column: 2; grid-row: 2; height: 100%; min-height: 0; }
+#zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-content > * { grid-column: 1; }
+#zentral-video-watch-queue[data-enlarged]:is([data-chat-layout="below"],[data-chat-layout="compact"]):not([data-enlarged-fullscreen]) .zvp-chat-slot { height: min(220px, 36%); min-height: 100px; }
+#zentral-video-watch-queue[data-enlarged-fullscreen] { grid-template-columns: auto minmax(0,1fr) 24px; }
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen"] { grid-template-columns: auto minmax(0,1fr) 24px minmax(0, min(30vw, 360px)); }
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen"] .zvp-chat-slot { grid-column: 4; grid-row: 2; width: 100%; height: 100%; min-height: 0; }
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-chat-fullscreen-toggle { display: block; grid-column: 3; grid-row: 2; width: 24px; height: 100%; padding: 0; cursor: pointer; }
