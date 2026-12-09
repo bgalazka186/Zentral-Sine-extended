@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-35-chat-context-fix";
+const EXPERIMENT_BUILD = "video-preview-2026-12-02-36-native-end-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -1438,6 +1438,9 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       this.ids.set(media, id);
     }
     this.elements.set(id, media);
+    // Keep a trusted, non-ad native end visible to the queue even if the
+    // provider clears its ended flag and clock before the next state read.
+    const naturalEnd = queueTrackNaturalEnd(this, media);
     return {
       // The id is what `Control` uses; it is the same id list() would hand out.
       id,
@@ -1461,8 +1464,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       duration: Number.isFinite(media.duration) ? media.duration : 0,
       live: media.duration === Infinity || mediaIsLive(media),
       paused: !!media.paused,
-      ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0),
-      naturalEnd: queueTrackNaturalEnd(this, media),
+      ended: ZentralVideoBridgeChild.finished(media, this.selfActions.get(media) || 0) || naturalEnd,
+      naturalEnd,
       // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
       adShowing: adShowingIn(doc),
       // VQ-1.20: why the embed refused, as one word, or `null` when it does not refuse. Cached for the same reason the

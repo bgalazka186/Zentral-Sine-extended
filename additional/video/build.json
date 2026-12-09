@@ -1,5 +1,5 @@
 {
-  "build": "video-preview-2026-12-02-35-chat-context-fix",
+  "build": "video-preview-2026-12-02-36-native-end-fix",
   "helperId": "4a4f1a02e13063aa",
   "note": "The single source of truth for the parent's BUILD, both helpers' EXPERIMENT_BUILD and all three EXPERIMENT_HELPER_ID values. Edit this file (or run `node tools/sync-video-build.cjs --set <build>`) and then `node tools/sync-video-build.cjs`, which writes the three source files. tests/video-build-sync.test.cjs and tests/video-build-contract.test.cjs both fail when this record and the three files disagree."
 }
