@@ -3653,6 +3653,7 @@
         // The queue is window state, not tab state. Game Mode can suspend discovery
         // intervals without destroying the player, its end listener or this snapshot.
         let sleepOffer = null, watchSession = 0, listRevision = 0;
+        let queueDurationRun = null;
         let watchItems = [], watchIndex = 0, watchCard = null, watchBrowser = null, watchLease = null, watchOff = null;
         // The queue's one-line notice slot. Declared HERE, with the other watch state, because `moveCardKeepingPlayer`
         // (AUD-01) reports a refused move through it; its old declaration sat ~3 000 lines further down, which is a
@@ -4181,6 +4182,7 @@
           watchControls();
         }
         function closeWatch() {
+          queueDurationCancel();
           queueAdvanceCancel();
           // VQ-6.13: a remembered queue is not a history. Closing the queue forgets it, so the next session starts
           // empty -- what is remembered is the queue you were in the middle of, not everywhere you have been.
@@ -7642,6 +7644,130 @@
           entry.queueDuration = media.duration;
           return true;
         }
+        // Read a single JSON object from YouTube's returned page as data only: never
+        // evaluate page scripts. The provider format is unofficial and may disappear.
+        function queueReadPlayerResponse(html) {
+          if (typeof html !== 'string' || html.length > 3000000) return null;
+          const anchor = /(?:var\s+)?ytInitialPlayerResponse\s*=\s*/g;
+          const hit = anchor.exec(html);
+          if (!hit || anchor.exec(html)) return null;
+          const start = hit.index + hit[0].length;
+          if (html[start] !== '{') return null;
+          let depth = 0, quoted = false, escaped = false;
+          for (let i = start; i < html.length; i++) {
+            const c = html[i];
+            if (quoted) {
+              if (escaped) escaped = false;
+              else if (c === '\\') escaped = true;
+              else if (c === '"') quoted = false;
+              continue;
+            }
+            if (c === '"') { quoted = true; continue; }
+            if (c === '{') depth++;
+            else if (c === '}' && --depth === 0) {
+              try { return JSON.parse(html.slice(start, i + 1)); } catch (_) { return null; }
+            }
+          }
+          return null;
+        }
+        function queueDurationFromWatchPage(html, id) {
+          if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+          const data = queueReadPlayerResponse(html), info = data?.videoDetails;
+          if (data?.playabilityStatus?.status !== 'OK' || info?.videoId !== id ||
+              info?.isLiveContent !== false || info?.isLive === true || info?.isUpcoming === true ||
+              data?.microformat?.playerMicroformatRenderer?.liveBroadcastDetails?.isLiveNow === true ||
+              typeof info?.lengthSeconds !== 'string' || !/^\d{1,8}$/.test(info.lengthSeconds)) return null;
+          const duration = Number(info.lengthSeconds);
+          return Number.isSafeInteger(duration) && duration > 0 && duration <= 31536000 ? duration : null;
+        }
+        // One opt-in request at a time; no media player, cookies, page scripts, or
+        // third-party service. Results are attached only to the unchanged queue run.
+        function queueDurationCancel() {
+          const run = queueDurationRun;
+          if (!run) return false;
+          queueDurationRun = null;
+          try { run.controller?.abort(); } catch (_) {}
+          if (run.ui?.durationButton) {
+            run.ui.durationButton.textContent = '↻';
+            run.ui.durationButton.title = t("Check unknown durations");
+            run.ui.durationButton.setAttribute('aria-label', run.ui.durationButton.title);
+          }
+          if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
+          return true;
+        }
+        async function queueCheckDurations(ui) {
+          if (queueDurationRun) { queueDurationCancel(); return; }
+          const entries = watchItems.slice(), session = watchSession, revision = listRevision, card = watchCard;
+          const tasks = [];
+          for (const entry of entries) {
+            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0) continue;
+            const key = canonicalMediaKey(entry.url);
+            if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
+          }
+          if (!tasks.length) { ui.durationStatus.textContent = t("No unknown YouTube durations to check"); return; }
+          // Do not send IDs or network identifiers until the owner confirms the action.
+          let approved = false;
+          try { approved = Services.prompt.confirm(window, t("Check unknown durations"),
+            t("Fetch public YouTube pages for unknown videos? YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.")); } catch (_) {}
+          if (!approved) return;
+          const run = queueDurationRun = {ui, controller:null};
+          const current = () => queueDurationRun === run && !disposed && watchCard === card &&
+            watchSession === session && listRevision === revision && watchItems.length === entries.length &&
+            entries.every((entry, index) => watchItems[index] === entry);
+          ui.durationButton.textContent = '✕';
+          ui.durationButton.title = t("Cancel duration check");
+          ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
+          let checked = 0, found = 0;
+          try {
+            for (const task of tasks) {
+              if (!current()) break;
+              ui.durationStatus.textContent = t("Checking durations") + ' ' + checked + '/' + tasks.length;
+              const controller = run.controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 12000);
+              let reader = null;
+              try {
+                const response = await fetch('https://www.youtube.com/watch?v=' + task.id, {
+                  method:'GET', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+                  cache:'no-store', signal:controller.signal,
+                });
+                if (!response.ok || !response.body?.getReader) continue;
+                reader = response.body.getReader();
+                const decoder = new TextDecoder(), parts = [];
+                let bytes = 0, complete = false;
+                for (;;) {
+                  const chunk = await reader.read();
+                  if (chunk.done) { complete = true; break; }
+                  bytes += chunk.value.byteLength;
+                  if (bytes > 3000000 || !current() || controller.signal.aborted) break;
+                  parts.push(decoder.decode(chunk.value, {stream:true}));
+                }
+                if (!complete || !current() || controller.signal.aborted) continue;
+                parts.push(decoder.decode());
+                const duration = queueDurationFromWatchPage(parts.join(''), task.id);
+                if (duration !== null && task.entry.url === task.url &&
+                    !(Number.isFinite(task.entry.queueDuration) && task.entry.queueDuration > 0)) {
+                  task.entry.queueDuration = duration; found++; watchControls();
+                }
+              } catch (_) {
+                // Private URLs, response contents and network errors are never logged.
+              } finally {
+                clearTimeout(timer);
+                try { await reader?.cancel(); } catch (_) {}
+                if (run.controller === controller) run.controller = null;
+                checked++;
+              }
+            }
+          } finally {
+            if (queueDurationRun === run) {
+              queueDurationRun = null;
+              ui.durationButton.textContent = '↻';
+              ui.durationButton.title = t("Check unknown durations");
+              ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
+              ui.durationStatus.textContent = t("Durations found") + ' ' + found + '/' + checked +
+                (checked < tasks.length ? ' · ' + t("Queue changed; check stopped") : '');
+            }
+          }
+        }
         function queueDurationTotals(items, index, time) {
           let total = 0, remaining = 0, unknown = 0;
           for (let i = 0; i < items.length; i++) {
@@ -7915,7 +8041,19 @@
           nextLine.hidden = true;
           nextLine.setAttribute('role','status');
           const details = el('details','zvp-queue-details', undefined);
-          const summary = el('summary','',t("Playlist"));
+          const summary = el('summary','');
+          const summaryText = el('span','',t("Playlist"));
+          const durationButton = el('button','zvp-queue-duration-check','↻');
+          durationButton.type = 'button';
+          durationButton.title = t("Check unknown durations");
+          durationButton.setAttribute('aria-label', durationButton.title);
+          durationButton.addEventListener('click', event => {
+            event.preventDefault(); event.stopPropagation();
+            if (event.isTrusted) queueCheckDurations(ui);
+          });
+          const durationStatus = el('span','zvp-queue-duration-status','');
+          durationStatus.setAttribute('role','status');
+          summary.append(summaryText, durationButton, durationStatus);
           // VQ-6.6: the title filter. It appears above twelve entries, and it is a text input, not a search widget: one
           // field, no submit, no timer. Typing only repaints the list -- it never touches what is playing.
           const filterBox = el('input','zvp-queue-filter');
@@ -7979,7 +8117,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
-            summary, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
+            summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,

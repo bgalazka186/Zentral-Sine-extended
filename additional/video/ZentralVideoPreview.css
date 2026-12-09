@@ -1588,6 +1588,8 @@
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-details { order: 4; font-size: 12px; }
 #zentral-video-watch-queue[data-enlarged] :is(select, summary) { pointer-events: auto; }
 #zentral-video-watch-queue summary { padding: 3px 2px; cursor: pointer; }
+#zentral-video-watch-queue .zvp-queue-duration-check { margin-inline-start: 6px; cursor: pointer; }
+#zentral-video-watch-queue .zvp-queue-duration-status { margin-inline-start: 6px; }
 #zentral-video-watch-queue select { box-sizing: border-box; display: block; width: 100%; margin-block: 3px; font: inherit; }
 
 /* The side zones are real focusable buttons over the picture.

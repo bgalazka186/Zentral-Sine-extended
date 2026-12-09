@@ -18,6 +18,7 @@ function fn(name) {
 let next = 0;
 const timers = new Map();
 const scope = {
+  queueDurationRun: null,
   watchBrowser: {}, watchLease: { browser: {} }, watchState: { paused: false }, document: { hidden: false },
   watchPoll: null, watchMedia: null, watchPollBusy: false, watchPollCount: 0, watchOpenedAt: 0,
   watchAutoplay: null, watchAutoplayReads: 0, watchActivationFor: null, watchPosterWarned: false, watchEnded: false,
@@ -31,7 +32,7 @@ const scope = {
   setTimeout(callback, delay) { const id = ++next; timers.set(id, { callback, delay }); return id; },
   clearTimeout(id) { timers.delete(id); }, Date,
 };
-const script = ['detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueDropRemoveOffer', 'queueDropShuffleUndo', 'closeWatch']
+const script = ['queueDurationCancel', 'detachTransport', 'pollDelay', 'schedulePoll', 'attachTransport', 'queueSleepCancel', 'queueSleepArm', 'queueAdvanceDelaySeconds', 'queueAdvanceRemaining', 'queueAdvanceCancel', 'queueAutoplayNext', 'queueAdvanceSchedule', 'queueDropRemoveOffer', 'queueDropShuffleUndo', 'closeWatch']
   .map(fn).join('\n') + '\n({ attachTransport, detachTransport, queueSleepArm, queueAdvanceSchedule, closeWatch })';
 const api = vm.runInNewContext(script, scope);
 scope.unloadWatch = () => { api.detachTransport(); scope.watchBrowser = null; scope.watchLease = null; };

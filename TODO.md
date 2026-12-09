@@ -117,7 +117,7 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - [ ] **VQ-11.10** · BLOCKED · Pause other media
 - [ ] **VQ-11.11** · BLOCKED · Export queue to external player
 - [ ] **VQ-11.13** · BLOCKED · Clean duplicates across lists
-- [ ] **VQ-11.14** · BLOCKED · Check unknown playlist durations
+- [ ] **VQ-11.14** · WAIT · Check unknown playlist durations
 - [ ] **VQ-12.1** · BLOCKED · Add RSS items to queue
 - [ ] **VQ-12.3** · BLOCKED · Start a playlist from an alert
 - [ ] **VQ-12.4** · BLOCKED · Save watched marks to Notes
@@ -418,8 +418,8 @@ retain this relative order unless the owner changes it. `VQ-12.2` was cancelled 
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
 ### VQ-11.14 · Check unknown playlist durations
-- Change: Add the requested button beside total/remaining time, checking unknown durations only through trustworthy, current non-ad metadata; retain unknown markers.
-- Gate: No verified identity/freshness/ad-safe metadata path; no extra player, waking tabs, provider injection or chrome network fetch.
+- Change: Confirm, then read public YouTube pages sequentially; match ID and reject live/uncertain data. Other sources remain unknown.
+- Gate: Owner authorized on-demand requests and declined API-key setup. Unofficial page format; fake-tested only. No cookies, extra player or script execution.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 

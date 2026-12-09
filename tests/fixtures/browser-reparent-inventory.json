@@ -49,6 +49,7 @@
   "additional/video/ZentralVideoPreview.uc.js | seekRow.append(elapsed, seek, total);",
   "additional/video/ZentralVideoPreview.uc.js | stage.append(edgeBack, edgeForward);",
   "additional/video/ZentralVideoPreview.uc.js | stage.append(poster);",
+  "additional/video/ZentralVideoPreview.uc.js | summary.append(summaryText, durationButton, durationStatus);",
   "additional/video/ZentralVideoPreview.uc.js | transport.append(prev, play, next);",
   "additional/video/ZentralVideoPreview.uc.js | try { parent.insertBefore(card, before || null); return true; }",
   "additional/video/ZentralVideoPreview.uc.js | try { parent.insertBefore(card, before || null); return true; } catch (error) {",

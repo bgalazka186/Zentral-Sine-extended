@@ -5,13 +5,13 @@ const {functionBlock}=require('./helpers/source-blocks.cjs');
 const root=process.env.VQ_OFFER_ROOT||path.resolve(__dirname,'..');
 const src=fs.readFileSync(path.join(root,'additional/video/ZentralVideoPreview.uc.js'),'utf8');
 let next=0;const timers=new Map();
-const ctx={watchItems:[{title:'a'},{title:'b'},{title:'c'}],watchIndex:0,watchCard:{hasAttribute:()=>false,remove(){}},
+const ctx={queueDurationRun:null,watchItems:[{title:'a'},{title:'b'},{title:'c'}],watchIndex:0,watchCard:{hasAttribute:()=>false,remove(){}},
  queueRemoveOffer:null,queueShuffleUndo:null,queueShuffleUndoTimer:null,QUEUE_SHUFFLE_UNDO_MS:30000,
  watchState:{},watchPicture:null,watchNotice:null,sleepOffer:null,listRevision:0,queueOrderTouched:false,queueUndo:null,
  queueAdvanceCancel(){},queueRememberClear(){},queueSleepCancel(){},clearClosingOffer(){},unloadWatch(){},detachTransport(){},
  queueSettingsReset(){},refreshMenu(){},setQueueBig(){},watchControls(){},notifyQueue(){},t:x=>x,queueEntryTitle:e=>e.title,
  playQueue:null,setTimeout(fn,delay){const id=++next;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id)},Math};
-const names=['queueRemovePending','queueDropRemoveOffer','queueRemoveEntry','queueUndoRemove','queueDropShuffleUndo','queueArmShuffleUndo','queueOrderSnapshot','queueUndoShuffle','shuffleUpcoming','closeWatch'];
+const names=['queueDurationCancel','queueRemovePending','queueDropRemoveOffer','queueRemoveEntry','queueUndoRemove','queueDropShuffleUndo','queueArmShuffleUndo','queueOrderSnapshot','queueUndoShuffle','shuffleUpcoming','closeWatch'];
 const api=vm.runInNewContext(names.map(n=>functionBlock(src,n).text).join('\n')+'\n({'+names.join(',')+'})',ctx);
 assert.equal(api.queueRemoveEntry(1),true);assert.equal(api.queueRemovePending(),true);assert.equal(api.queueUndoRemove(),true,'remove undo works before close');
 assert.deepEqual(ctx.watchItems.map(x=>x.title),['a','b','c']);

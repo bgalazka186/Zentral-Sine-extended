@@ -6,12 +6,12 @@ const root=process.env.VQ_REOPEN_ROOT||path.resolve(__dirname,'..');
 const src=fs.readFileSync(path.join(root,'additional/video/ZentralVideoPreview.uc.js'),'utf8');
 let stored='',writes=0;
 const original=[{url:'https://youtu.be/aaaaaaaaaaa',title:'first'},{url:'https://youtu.be/bbbbbbbbbbb',title:'second'}];
-const ctx={watchItems:original.map(x=>({...x})),watchIndex:1,queueRememberSeen:'',QUEUE_REMEMBER_PREF:'remember',QUEUE_REMEMBER_KEY:'saved',QUEUE_REMEMBER_MAX:200,
+const ctx={queueDurationRun:null,watchItems:original.map(x=>({...x})),watchIndex:1,queueRememberSeen:'',QUEUE_REMEMBER_PREF:'remember',QUEUE_REMEMBER_KEY:'saved',QUEUE_REMEMBER_MAX:200,
  Services:{prefs:{getBoolPref:()=>true,setStringPref:(k,v)=>{stored=v;writes++},clearUserPref:()=>{stored=''}}},
  watchCard:{hasAttribute:()=>false,remove(){}},watchPicture:null,watchNotice:null,watchState:{},sleepOffer:null,playQueue:null,
  queueAdvanceCancel(){},queueDropRemoveOffer(){},queueDropShuffleUndo(){},queueSleepCancel(){},clearClosingOffer(){},detachTransport(){},
  queueSettingsReset(){},refreshMenu(){},setQueueBig(){}};
-const names=['queueRememberOn','queueRememberSave','queueRememberClear','queueRememberSignature','queueRememberTouch','closeWatch'];
+const names=['queueDurationCancel','queueRememberOn','queueRememberSave','queueRememberClear','queueRememberSignature','queueRememberTouch','closeWatch'];
 const api=vm.runInNewContext(names.map(n=>functionBlock(src,n).text).join('\n')+'\n({queueRememberTouch,closeWatch})',ctx);
 ctx.unloadWatch=()=>api.queueRememberTouch(); // unloadWatch renders before closeWatch clears watchItems.
 assert.equal(api.queueRememberTouch(),true);assert.equal(JSON.parse(stored).index,1);assert.equal(writes,1);
