@@ -10,11 +10,17 @@ function world({enabled=true}={}) {
  Date:{now:()=>now}, Services:{prefs:{getBoolPref:()=>enabled}}, queueGlobal:()=>global,
  actorQuery:(name,data)=>{calls.push({name,data});return Promise.resolve(null)}};
  const api=vm.runInNewContext(fn+'\n({maybeStartQueuePlayback})',ctx);
- const m={id:1,pageMediaKey:'key',currentSrc:'src',paused:true,currentTime:0,ended:false,adShowing:false};
+ const m={id:1,pageMediaKey:'key',currentSrc:'src',readyState:2,paused:true,currentTime:0,ended:false,adShowing:false};
  return {ctx,api,calls,browser,global,lease,m,advance:ms=>{now+=ms}};
 }
 let w=world();w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1);assert.equal(w.calls[0].data.action,'playIfPausedAtStart');assert.equal(w.calls[0].data.currentSrc,'src');w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1,'one attempt per browser');
 for(const patch of [{paused:false},{currentTime:1},{ended:true},{adShowing:true},{paused:null},{adShowing:null}]) {w=world();w.api.maybeStartQueuePlayback({...w.m,...patch},w.browser,w.global);assert.equal(w.calls.length,0,JSON.stringify(patch));w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0,'does not retry after initial observation');}
+w=world();w.api.maybeStartQueuePlayback({...w.m,currentSrc:'',readyState:0},w.browser,w.global);assert.equal(w.calls.length,0,'an empty not-ready media source must not consume the only play attempt');
+w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1,'once the same media has a source and metadata, attempt startup');assert.equal(w.calls[0].data.currentSrc,'src');
+w=world();w.api.maybeStartQueuePlayback({...w.m,readyState:0},w.browser,w.global);assert.equal(w.calls.length,0,'a current source alone does not prove media metadata is ready');w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,1);
+w=world();w.api.maybeStartQueuePlayback({...w.m,currentSrc:'',readyState:0},w.browser,w.global);w.api.maybeStartQueuePlayback({...w.m,id:2},w.browser,w.global);assert.equal(w.calls.length,0,'a replacement media element cannot inherit the waiting attempt');
+w=world();w.api.maybeStartQueuePlayback({...w.m,currentSrc:'',readyState:0},w.browser,w.global);w.ctx.watchAutoStartFor=w.browser;w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0,'user choice cancels readiness wait');
+w=world();for(let i=0;i<4;i++) w.api.maybeStartQueuePlayback({...w.m,currentSrc:'',readyState:0},w.browser,w.global);w.api.maybeStartQueuePlayback(w.m,w.browser,w.global);assert.equal(w.calls.length,0,'readiness wait is bounded');
 w=world();w.ctx.queueSettings={learned:true,muted:true,volume:0.3};w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);assert.equal(w.calls.length,0,'does not start before a chosen mute or volume is applied');
 w=world();w.ctx.queueSettings={learned:true,muted:false,volume:0.4};
 w.api.maybeStartQueuePlayback({...w.m,muted:false,volume:1},w.browser,w.global);assert.equal(w.calls.length,0,'wait for carried volume before audible start');

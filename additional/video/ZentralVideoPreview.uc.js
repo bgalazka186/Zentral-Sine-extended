@@ -7442,8 +7442,8 @@
           } catch (_) { return false; }
         }
         // One play-only request per player. If this entry first reports the provider's
-        // default level, let its already-scheduled carry write settle for at most
-        // three media reads / five seconds. No timer, no muted fallback, no late
+        // default level or has not loaded metadata, allow at most three media
+        // reads / five seconds for readiness and the carry write to settle. No timer, no muted fallback, no late
         // restart after playback, an ad, an explicit transport action or replacement.
         function maybeStartQueuePlayback(media, browser, global) {
           if (!browser || browser !== watchBrowser || !watchLease || !global || global !== queueGlobal() || watchAutoStartFor === browser) return;
@@ -7457,14 +7457,17 @@
             let pending = watchAutoStartPending;
             if (pending) {
               if (pending.browser !== browser || pending.global !== global || pending.id !== media.id ||
-                  pending.pageMediaKey !== media.pageMediaKey || pending.currentSrc !== media.currentSrc ||
+                  pending.pageMediaKey !== media.pageMediaKey ||
+                  (pending.currentSrc && pending.currentSrc !== media.currentSrc) ||
                   Date.now() > pending.deadline) { retire(); return; }
+              if (!pending.currentSrc && media.currentSrc) pending.currentSrc = media.currentSrc;
               pending.reads++;
             }
+            const notReady = !Number.isFinite(media.readyState) || media.readyState < 1;
             const mismatch = queueSettings.learned &&
               ((typeof queueSettings.muted === 'boolean' && media.muted !== queueSettings.muted) ||
                (Number.isFinite(queueSettings.volume) && (!Number.isFinite(media.volume) || Math.abs(media.volume - queueSettings.volume) > 0.01)));
-            if (mismatch) {
+            if (notReady || mismatch) {
               if (!pending) watchAutoStartPending = { browser, global, id:media.id, pageMediaKey:media.pageMediaKey,
                 currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 5000 };
               else if (pending.reads >= 3) retire();
