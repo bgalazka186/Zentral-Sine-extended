@@ -5903,6 +5903,8 @@
         let queueBigZoom = 1;             // one value for the provider's own UI and the stage
         let queueBigDrag = null;
         let queueBigTick = null;
+        let queueBigDragEndInstalled = false;
+        const queueBigCleanups = [];
         let queueBigPending = null;
         // BEING GRABBABLE IS NOT THE SAME AS BEING USABLE. The old bound kept 48x40 px of the
         // card on screen, and then the whole card *body* could sit outside: the grip bar lives in
@@ -6562,8 +6564,25 @@
           };
           card.addEventListener('pointerdown', pick, true);
           card.addEventListener('pointermove', queueBigDragMove, true);
-          for (const type of ['pointerup', 'pointercancel', 'blur'])
-            window.addEventListener(type, queueBigDragEnd, true);
+          // The card can be replaced and mountQueueBigGrips called again. Keep one window-level
+          // end-listener set per feature instance, not one set per card generation.
+          if (!queueBigDragEndInstalled) {
+            const onWindowBlur = (event) => {
+              // Capture sees blur from every descendant too; only losing focus from the browser
+              // window itself ends a drag.
+              if (event.target !== window) return;
+              queueBigDragEnd(event);
+            };
+            window.addEventListener('pointerup', queueBigDragEnd, true);
+            window.addEventListener('pointercancel', queueBigDragEnd, true);
+            window.addEventListener('blur', onWindowBlur, true);
+            queueBigCleanups.push(
+              () => window.removeEventListener('pointerup', queueBigDragEnd, true),
+              () => window.removeEventListener('pointercancel', queueBigDragEnd, true),
+              () => window.removeEventListener('blur', onWindowBlur, true),
+            );
+            queueBigDragEndInstalled = true;
+          }
           return true;
         }
         // Double-click on the picture asks for the big view -- except where the embed lives,
@@ -11082,6 +11101,10 @@
         window.addEventListener("scroll", onVisibilityWake, true);
         function destroy() {
           if (disposed) return;
+          // Finish an in-flight gesture before removing its one feature-owned window listener set.
+          queueBigDragEnd();
+          for (const off of queueBigCleanups.splice(0)) { try { off(); } catch (_) {} }
+          queueBigDragEndInstalled = false;
           // VQ-4.5: the shortcut listener is window-level and reads a pref, so it must not outlive this instance.
           for (const off of shortcutCleanups.splice(0)) { try { off(); } catch (_) {} }
           clearSiteGroups(); window.removeEventListener("ZenWorkspacesUIUpdate",syncSiteGroups);
