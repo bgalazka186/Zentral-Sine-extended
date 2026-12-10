@@ -32,7 +32,7 @@
   "additional/video/ZentralVideoPreview.uc.js | head.append(chatFullscreen, titleEl, position, exitFullscreen);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(position);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(rateLabel);",
-  "additional/video/ZentralVideoPreview.uc.js | head.append(status, switchButton, close);",
+  "additional/video/ZentralVideoPreview.uc.js | head.append(status, switchButton, textSmaller, textLarger, close);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(volumeLabel);",
   "additional/video/ZentralVideoPreview.uc.js | host.append(head, browser); (document.documentElement || document.body).append(host);",
   "additional/video/ZentralVideoPreview.uc.js | host.append(head, browser); (document.documentElement || document.body).append(host);",

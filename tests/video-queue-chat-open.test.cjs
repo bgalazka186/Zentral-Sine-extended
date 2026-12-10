@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {functionBlock}=require('./helpers/source-blocks.cjs');
 const src=fs.readFileSync(process.env.VIDEO_CHAT_SOURCE||'additional/video/ZentralVideoPreview.uc.js','utf8');
-const names=['queueChatAddress','queueChatIsolation','queueZoomPreference','queueApplyChatFullZoom','queueChatContextMatches','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
+const names=['queueChatAddress','queueChatIsolation','queueZoomPreference','queueApplyChatFullZoom','queueChatTextZoomPercent','queueApplyChatTextZoom','queueAdjustChatTextZoom','queueChatContextMatches','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
 function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  const opened=[],notices=[],nodes=[],frames=[];
  const attrs={userContextId:2,privateBrowsingId:1,firstPartyDomain:'',partitionKey:''};
@@ -12,7 +12,7 @@ function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  function node(tag){const n={tag,style:{},attrs:{},children:[],listeners:{},hidden:false,disabled:false,isConnected:true,
  setAttribute(k,v){this.attrs[k]=v},append(...items){this.children.push(...items)},remove(){this.isConnected=false},
  addEventListener(k,f){this.listeners[k]=f},showPopover(){this.shown=true},hidePopover(){this.shown=false}};
- if(tag==='browser'){n.browsingContext={originAttributes:chatContext};n.webProgress={addProgressListener(v){n.progress=v},removeProgressListener(){n.progress=null}};
+ if(tag==='browser'){n.browsingContext={originAttributes:chatContext,textZoom:1};n.webProgress={addProgressListener(v){n.progress=v},removeProgressListener(){n.progress=null}};
  n.loadURI=(uri,options)=>opened.push({uri,options,browser:n});}nodes.push(n);return n;}
  const root=node('root');
  const ctx={watchItems:[entry],watchIndex:0,watchSession:4,watchBrowser:b,watchLease:lease,watchCard:null,disposed:false,queueChatSurface:null,queueChatFrame:null,
@@ -202,3 +202,18 @@ w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(walkCount,1,'initia
 for(let i=0;i<4;i++){w.api.queueChatSync(true);w.frames.shift()()}assert.equal(walkCount,1,'repeat layout does not rewalk ancestors');
 modeBig=true;w.api.queueChatSync(true);w.frames.shift()();assert.equal(walkCount,2,'mode change invalidates the chain once');
 console.log('fake bounded ancestor-chain cache passed');
+// Text controls share the same preference and never write through synthetic events.
+w=world();let textPref=145, prefWrites=0;
+w.ctx.Services.prefs.getIntPref=(key, fallback)=>key.endsWith('.chat_text_zoom')?textPref:fallback;
+w.ctx.Services.prefs.setIntPref=(key, value)=>{assert.match(key,/\.chat_text_zoom$/);prefWrites++;textPref=value};
+assert.equal(w.api.queueOpenChat(trusted),true);const textSurface=w.ctx.queueChatSurface;
+const minus=textSurface.host.children[0].children.find(n=>n.textContent==='A−');
+const plus=textSurface.host.children[0].children.find(n=>n.textContent==='A+');
+assert.ok(minus&&plus,'chat header exposes both text controls');
+assert.ok(Math.abs(textSurface.browser.browsingContext.textZoom-1.45)<1e-6,'open applies the saved text preference');
+plus.listeners.click(synthetic);assert.equal(prefWrites,0,'synthetic text control does not change preference');
+plus.listeners.click(trusted);assert.equal(textPref,155);assert.ok(Math.abs(textSurface.browser.browsingContext.textZoom-1.55)<1e-6);
+minus.listeners.click(trusted);assert.equal(textPref,145);assert.equal(prefWrites,2);
+textSurface.browser.browsingContext.originAttributes.privateBrowsingId=0;plus.listeners.click(trusted);
+assert.equal(prefWrites,2,'refused context cannot change text size');
+console.log('fake trusted chat text buttons and context guards passed');

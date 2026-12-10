@@ -60,7 +60,7 @@ Owner check: video stays pinned while lower body scrolls, no whole-card scrollba
 <a id="5-t3"></a>
 ### VCL-3 · Chat text and fullscreen scale
 - Change: Chat text size.
-- Gate: READY: the owner explicitly tested textZoom and reports text can be changed without changing UI element size. Implement only independent chat text zoom as planned; login and typing have not been separately reported and still need live checks.
+- Gate: READY: the owner tested textZoom and reports text can change without changing UI element size. A text-only 100–250% preference (default 145%) and trusted A−/A+ controls are now fake-tested on the dedicated chat context; existing full-zoom settings remain independent. The per-mode full/text scale table and fullscreen sizing proposal are not yet implemented. Login, typing and actual layout still need live checks.
 - Where: additional/video and focused tests.
 - Owner check: Confirm text size and buttons, then fullscreen 90%.
 
@@ -118,3 +118,5 @@ Owner reports the native library z-height issue is solved after the browser upda
 - Owner check: If the unresponsive remnant recurs, before resizing paste the read-only detached-chat probe and report whether the visible remnant and working chat exist. After a fix, use widgets and recent downloads and check chat remains usable.
 
 The owner says the other requested checks seem fine, without separate per-step results; retain detailed autoplay, fullscreen, typing, widget stability and zoom persistence gates until their specific observations are known.
+
+VCL-3 text-control subset: existing `chat_full_zoom` remains the whole-chat control and the new `chat_text_zoom` is independent of video zoom. `A−`/`A+` change the same saved text preference. No per-mode defaults are claimed; a separately scoped follow-up must reconcile the planned 70/80/90% mode table with existing user-set full zoom.

@@ -1,0 +1,28 @@
+'use strict';
+// FAKE-SUBSET: only the dedicated chat browsing context is written; real provider layout and typing need Zen.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {functionBlock}=require('./helpers/source-blocks.cjs');
+const src=fs.readFileSync(process.env.CHAT_TEXT_SOURCE||'additional/video/ZentralVideoPreview.uc.js','utf8');
+const schema=JSON.parse(fs.readFileSync('additional/video/settings.json','utf8'));
+const key='zen.workspace.zentral.video_preview.chat_text_zoom';
+const row=schema.schema.find(x=>x.property===key);
+assert.ok(row,'chat text zoom is an exposed preference');assert.equal(row.defaultValue,145);assert.deepEqual(row.numeric,{min:100,max:250,unit:'%'});
+for(const p of ['preferences.json','additional/video/preferences.json']) assert.ok(JSON.parse(fs.readFileSync(p,'utf8')).some(x=>x.property===key+'_text'),`${p} contains numeric text input`);
+let value=145, matched=true,writes=0, settingWrites=0, current=1;
+const bc={fullZoom:.7,get textZoom(){return current},set textZoom(v){writes++;current=Math.fround(v)}};
+const chat={browser:{browsingContext:bc},origin:{}};
+const ctx={Services:{prefs:{getIntPref:(_k,d)=>value??d,setIntPref:(_k,v)=>{settingWrites++;value=v}}},queueChatSurface:chat,queueChatContextMatches:()=>matched,watchFailed(){},Math,Number};
+const names=['queueChatTextZoomPercent','queueApplyChatTextZoom','queueAdjustChatTextZoom'];
+const api=vm.runInNewContext(names.map(n=>functionBlock(src,n).text).join('\n')+'\n({queueChatTextZoomPercent,queueApplyChatTextZoom,queueAdjustChatTextZoom})',ctx);
+assert.equal(api.queueApplyChatTextZoom(chat),true);assert.ok(Math.abs(bc.textZoom-1.45)<1e-6);assert.equal(bc.fullZoom,.7,'text zoom does not alter interface zoom');
+api.queueApplyChatTextZoom(chat);assert.equal(writes,1,'float32 readback does not cause repeated writes');
+assert.equal(api.queueAdjustChatTextZoom({isTrusted:false},10),false);assert.equal(settingWrites,0,'synthetic button cannot write preference');
+assert.equal(api.queueAdjustChatTextZoom({isTrusted:true},10),true);assert.equal(value,155);assert.ok(Math.abs(bc.textZoom-1.55)<1e-6);
+value=250;api.queueAdjustChatTextZoom({isTrusted:true},10);assert.equal(value,250,'upper bound');
+value=100;api.queueAdjustChatTextZoom({isTrusted:true},-10);assert.equal(value,100,'lower bound');
+matched=false;current=1.2;const before=writes;assert.equal(api.queueApplyChatTextZoom(chat),false);assert.equal(api.queueAdjustChatTextZoom({isTrusted:true},10),false);assert.equal(writes,before,'mismatched context is not written');
+matched=true;let reentrantWrites=0;
+const reentrant={browser:{browsingContext:{get textZoom(){matched=false;return 1},set textZoom(v){reentrantWrites++}}},origin:{}};
+assert.equal(api.queueApplyChatTextZoom(reentrant),false);assert.equal(reentrantWrites,0,'context is rechecked after reentrant zoom read');
+assert.match(src,/changes\.has\([^\n]*chat_text_zoom/,'live setting changes apply to open chat');
+console.log('chat text zoom scope, bounds, controls and settings fake tests passed');

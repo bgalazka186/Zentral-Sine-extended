@@ -2597,7 +2597,7 @@
     {
       "property": "zen.workspace.zentral.video_preview.chat_full_zoom",
       "label": "Stream chat interface zoom (%)",
-      "description": "Scales all chat content when chat is opened and when changed. Text-only zoom is not yet available.",
+      "description": "Scales the whole chat interface. Text size is controlled separately.",
       "type": "input",
       "defaultValue": 70,
       "numeric": {
@@ -2605,6 +2605,14 @@
         "max": 150,
         "unit": "%"
       }
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.chat_text_zoom",
+      "label": "Stream chat text zoom (%)",
+      "description": "Scales text in the independent chat without changing the video or the chat interface zoom. The chat A− and A+ buttons change this setting.",
+      "type": "input",
+      "defaultValue": 145,
+      "numeric": { "min": 100, "max": 250, "unit": "%" }
     },
     {
       "property": "zen.workspace.zentral.video_preview.live_max_minutes",
@@ -3175,6 +3183,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.chat_full_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.chat_text_zoom": {
       "category": "video-playback",
       "section": "Enlarged preview",
       "owner": "video"

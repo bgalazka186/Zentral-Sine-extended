@@ -4384,6 +4384,13 @@
     "placeholder": "70"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.chat_text_zoom_text",
+    "label": "Stream chat text zoom (%) [100 to 250 %]",
+    "type": "string",
+    "defaultValue": "145",
+    "placeholder": "145"
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.live_max_minutes_text",
     "label": "Stop waiting for a stream that never starts (minutes; 0 = wait forever) [0 to 60 min]",
     "type": "string",

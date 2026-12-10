@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-45-big-fix";
+        const BUILD = "video-preview-2026-12-02-46-text-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7224,6 +7224,33 @@
             return queueChatContextMatches(chat.browser, chat.origin);
           } catch (error) { watchFailed('could not scale chat', error); return false; }
         }
+        function queueChatTextZoomPercent() {
+          try {
+            const value = Services.prefs.getIntPref('zen.workspace.zentral.video_preview.chat_text_zoom', 145);
+            return Number.isFinite(value) ? Math.max(100, Math.min(250, value)) : 145;
+          } catch (_) { return 145; }
+        }
+        function queueApplyChatTextZoom(chat) {
+          if (!chat?.browser || !queueChatContextMatches(chat.browser, chat.origin)) return false;
+          try {
+            const context = chat.browser.browsingContext;
+            if (!context || !('textZoom' in context)) return false;
+            const next = queueChatTextZoomPercent() / 100;
+            const current = context.textZoom;
+            if (!queueChatContextMatches(chat.browser, chat.origin)) return false;
+            if (!Number.isFinite(current) || Math.abs(current - next) > 0.000001) context.textZoom = next;
+            return queueChatContextMatches(chat.browser, chat.origin);
+          } catch (error) { watchFailed('could not scale chat text', error); return false; }
+        }
+        function queueAdjustChatTextZoom(event, delta) {
+          const chat = queueChatSurface;
+          if (event?.isTrusted !== true || !chat || !queueChatContextMatches(chat.browser, chat.origin) || (delta !== 10 && delta !== -10)) return false;
+          try {
+            const current = queueChatTextZoomPercent(), next = Math.max(100, Math.min(250, current + delta));
+            if (next !== current) Services.prefs.setIntPref('zen.workspace.zentral.video_preview.chat_text_zoom', next);
+            return queueApplyChatTextZoom(chat);
+          } catch (error) { watchFailed('could not change chat text size', error); return false; }
+        }
         function queueChatContextMatches(browser, expected) {
           try {
             const attrs = browser?.browsingContext?.originAttributes;
@@ -7478,7 +7505,13 @@
             switchButton.addEventListener('click', queueChatSwitch);
             const close = document.createElement('button'); close.type = 'button'; close.textContent = '×'; close.title = t("Close chat"); close.setAttribute('aria-label',close.title);
             close.addEventListener('click', e => { if (e.isTrusted === true) queueChatClose(); });
-            head.append(status, switchButton, close);
+            const textSmaller = document.createElement('button'); textSmaller.type = 'button'; textSmaller.textContent = 'A−';
+            textSmaller.title = t("Decrease chat text size"); textSmaller.setAttribute('aria-label', textSmaller.title);
+            textSmaller.addEventListener('click', e => queueAdjustChatTextZoom(e, -10));
+            const textLarger = document.createElement('button'); textLarger.type = 'button'; textLarger.textContent = 'A+';
+            textLarger.title = t("Increase chat text size"); textLarger.setAttribute('aria-label', textLarger.title);
+            textLarger.addEventListener('click', e => queueAdjustChatTextZoom(e, 10));
+            head.append(status, switchButton, textSmaller, textLarger, close);
             browser = document.createXULElement('browser'); browser.className = 'zvp-chat-browser';
             browser.setAttribute('type','content'); browser.setAttribute('remote','true'); browser.setAttribute('nodefaultsrc','true');
             browser.setAttribute('usercontextid', String(c.origin.userContextId));
@@ -7507,6 +7540,8 @@
             // Scope zoom to this dedicated browsing context; never modify the
             // managed video browser or site-wide zoom preferences.
             queueApplyChatFullZoom({browser, origin:c.origin});
+            if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
+            queueApplyChatTextZoom({browser, origin:c.origin});
             if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
             const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,checkedCard:null,modeKey:null};
             chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
@@ -10703,6 +10738,8 @@
             }
             if (changes.has("zen.workspace.zentral.video_preview.chat_full_zoom") && queueChatSurface)
               queueApplyChatFullZoom(queueChatSurface);
+            if (changes.has("zen.workspace.zentral.video_preview.chat_text_zoom") && queueChatSurface)
+              queueApplyChatTextZoom(queueChatSurface);
             if (changes.has(QUEUE_REMEMBER_PREF)) {
               // A disabled save may already have marked this list seen. Save the current queue once on re-enable,
               // including a poster with no clock poll; disabling does not write or clear the existing preference.
