@@ -51,12 +51,12 @@ This is a targeted cross-check of the named sections, not a claim that all histo
 
 ### PANEL-EDGE · Historical clipped resize handles
 - Change: Determine whether the old report of left/right resize handles being clipped at window edges still applies to a current panel surface before planning a fix.
-- Gate: The handoff deliberately left it alone; its precise affected surface and current geometry have not been confirmed. Later layout work may supersede it; do not infer a present defect from the old report.
-- Where: archived `TODO_handoff.md` §3; panel and resize style history.
+- Gate: The handoff deliberately left it alone. Current `ZentralPanelGeometry.css` offsets 12 px horizontal strips by -6 px, while `syncEdgeFlush` only marks top/bottom; this makes a half-offscreen strip plausible when the panel is flush, but actual Zen panel placement, clipping and hit-testing are unmeasured. Do not infer a live defect or move corners across differently docked sides without testing.
+- Where: archived `TODO_handoff.md` §3; `extension/panels/geometry/ZentralPanelGeometry.css` and `ZentralPanelGeometry.uc.js`.
 - Owner check: If the issue is established, use a disposable window and check both side edges and neighboring top/bottom handles in Zen.
 
 ### PANEL-TRACK · Historical panel position cost
 - Change: Reconcile the old concern that the position tracker can repeat layout work during window/sidebar resize with later P2/P3 changes and actual measurements.
-- Gate: `docs/perf-audit-p3.md` records a targeted sidebar-reveal optimization, not a complete drag profile. Timing-sensitive transform transitions must keep following the panel; do not rewrite scheduling or the pointer-return generation counter on suspicion.
+- Gate: `docs/perf-audit-p3.md` records a targeted sidebar-reveal optimization, and the current window-resize listener coalesces resize events into one frame, but neither establishes a complete per-frame drag profile or whether separate bursts also reposition. Timing-sensitive transform transitions must keep following the panel; do not rewrite scheduling or the pointer-return generation counter on suspicion.
 - Where: archived `TODO_handoff.md` §3; `extension/panels/`, `docs/perf-audit-p3.md`.
 - Owner check: If still relevant, profile disposable panel resize/drag and compare with Library and Big Preview separately; report bounded timings without private data.
