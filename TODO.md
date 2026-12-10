@@ -22,7 +22,7 @@
 
 ## List — next first
 
-Work authorized Video tasks in order; otherwise MIG-1 is the first READY migration. `VQ-12.2` was cancelled and its ID is not reused.
+Video tasks are authorized; MIG-1 is the first READY migration. `VQ-12.2` was cancelled; never reuse its ID.
 
 - [ ] **VCL-6** · WAIT · Embedded player and chat zoom settings · [details](work/video-chat-layout-plan.md#vcl-6)
 - [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
@@ -67,6 +67,7 @@ Work authorized Video tasks in order; otherwise MIG-1 is the first READY migrati
 - [ ] **NOTES-FILE-IDEAS** · HOLD · Additional Notes file options
 - [ ] **NOTES-IDEAS** · HOLD · Other parked Notes and Agenda proposals
 - [ ] **LANG-2** · HOLD · Additional language
+- [ ] **LANG-DATA** · REVIEW · Language files · [details](work/migration-followups.md#lang-data)
 - [ ] **HW-Q2-Q4** · WAIT · Display and monitor context for performance
 - [ ] **TRIPLE-1** · REVIEW · Triple View startup and Notes height
 - [ ] **AGENDA-1** · WAIT · Agenda row icon color
@@ -231,7 +232,7 @@ Work authorized Video tasks in order; otherwise MIG-1 is the first READY migrati
 - Owner check: For a promoted idea, specify a safe disposable-note check before implementation.
 
 ### LANG-2 · Additional language
-- Change: Keep third-party language addition possible without code edits; consider an additional language only if requested.
+- Change: Consider adding another bundled language only if requested; third-party extensibility is tracked separately as LANG-DATA.
 - Gate: Owner explicitly said no additional language now; preserve Polish and English coverage.
 - Where: docs/ADDING_A_LANGUAGE.md
 - Owner check: Switch languages in an open Settings window and check translated labels.

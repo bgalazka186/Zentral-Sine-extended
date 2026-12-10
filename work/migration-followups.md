@@ -21,3 +21,18 @@
 ## Handoff reconciliation note
 
 The older Notes roadmap explicitly records the owner's 2026-11-04 decision to assume previously listed real-Zen checks work and not re-add them unless a later Zen-only change needs one. Handoff §§9–11 and P2 list older fake-only checks; do not automatically revive them as new tasks without identifying a later applicable change or owner request. That decision is not evidence of a new live result. The later R1 handoff removed the older companion-window implementation, and later export work supersedes the P2 statement that ZIPs cannot contain assets. Handoff §11 says focused standalone Notes uses a popover; the current z-height map records focused/unfocused behavior, superseding §7's earlier non-popover description. Preserve any still-open product choices separately.
+
+### LANG-DATA · Third-party languages without code edits
+- Change: Reconcile the owner's 2026-12-03 requirement that third parties can add a language without editing code; this is distinct from adding another bundled language, which remains on hold.
+- Gate: REVIEW: Notes documents data-file registration plus a build step, but `loader/ZentralRuntime.js` maps Settings to only `pl`, and widget-specific wording still branches on `pl`. The cross-feature scope, safe language-file discovery, Sine packaging and dropdown contracts need a bounded design and tests; do not claim the Notes-only documentation proves the whole product is extensible.
+- Where: `docs/ADDING_A_LANGUAGE.md`, `loader/ZentralRuntime.js`, feature language tables, `docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md` §7b D2.
+- Owner check: When a safe design exists, install a disposable third-party language file and check Settings and affected features; do not bundle or select an extra language without approval.
+
+## MIG-1 bounded reconciliation: 2026-12-10
+
+- Archived Notes roadmap master `OPEN`/`PARTIAL` rows OW-66, OW-123, OW-125, OW-126, OW-137 and the separate T3.3 partial drag row already have active entries. Parking-lot P1–P5 map to NOTES-IDEAS and remain unapproved; do not implement them based on historical status.
+- Handoff §7's encryption/default-size/layer decisions map to NOTES-DESIGN and its numeric-preset question to SINE-PRESET-HINTS. The later focused-Notes popover contract supersedes the historical non-popover claim. Existing owner-accepted behavior is not reclassified as an unverified bug.
+- Open-items §6 maps its second-window/language/status/Triple View checks to OWNER-WINDOWS; §7 startup profile and per-feature boot contracts map to RUNTIME-STARTUP-COST and BOOT-COVERAGE. The 2026-12-03 answer for §7b D2 explicitly requires third-party languages without code edits; the data-driven Notes language guide does not prove Settings and Widgets support it. LANG-DATA now records this separately from the owner's hold on adding another bundled language.
+- Execution index's halted/waiting rows retain their corresponding active VQ, AUD and VQ-3b.4 gates; the index is historical, so a shipped fake-tested subset is not Zen acceptance, and owner-cancelled VQ-12.2 stays cancelled.
+
+This is a targeted cross-check of the named sections, not a claim that all historical prose or every live gate was exhaustively migrated. MIG-1 remains open; the Notes monolith was not read.
