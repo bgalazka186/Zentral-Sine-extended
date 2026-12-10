@@ -88,8 +88,11 @@ test("the unguarded launcher attribute IS an attribute mutation, every pass (16.
 
 test("the probe's own bucket for a class write is the string '@class'", () => {
   const probe = fs.readFileSync(path.join(root, "tools/console/probe-feature-cost.js"), "utf8");
-  assert.match(probe, /const key = record\.attributeName \? "@" \+ record\.attributeName : record\.type;/,
-    "the cost probe names an attribute bucket '@<name>'");
+  // Rule change: work/migration-followups.md, "Feature-cost probe accuracy rule change": arbitrary attribute
+  // names are no longer copied; the known class bucket must still be named exactly rather than lost to @other.
+  assert.match(probe, /safeAttributes = new Set\(\["class",/, "class is explicitly allowlisted");
+  assert.match(probe, /safeAttributes\.has\(record\.attributeName\) \? "@" \+ record\.attributeName : "@other"/,
+    "the probe preserves the exact @class bucket while grouping unknown attributes");
   // The consequence, in one line: a `@class` count can only come from setAttribute("class"), never from
   // className or classList. The window's own stylesheets use className heavily, which is why the count is
   // the same in every row.

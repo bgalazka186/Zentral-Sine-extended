@@ -6,7 +6,7 @@
  *   - one feature is switched off per row, through the same suspend/resume door level 2 uses, and every one of them is
  *     resumed afterwards — including after an early stop or a throw;
  *   - a refused switch becomes a note, not a measurement;
- *   - a running Game Mode is switched back on and an existing pause hold is left as it was;
+ *   - Game Mode is never toggled and existing pause holds are left as they were;
  *   - the level preference is never written by this probe at all;
  *   - the per-process numbers come from requestProcInfo's own cpuTime, and the summary is the median across passes.
  */
@@ -335,8 +335,8 @@ async function run(options = {}, source = fast) {
     assert.match(report, /== notes off == {2}\(pass 1\)/);
     assert.match(report, /switched: suspended → resumed {2}· state now: active {2}· state while measured: suspended/);
     assert.equal(count(report, /WARNING: the feature was active again/g), 0, "an honest row is not warned about");
-    assert.match(report, /\d+ feature\(s\) still suspended/);
-    assert.match(report, /0 feature\(s\) still suspended/);
+    assert.match(report, /\d+ feature\(s\) not verified restored/);
+    assert.match(report, /0 feature\(s\) not verified restored/);
     assert.match(message, /Feature probe done: \d+ row group\(s\), 1 pass\(es\)/);
   });
 
@@ -372,12 +372,12 @@ async function run(options = {}, source = fast) {
     w.reasons.set("notes", "Owner feature failed: boom");
     await vm.runInNewContext(fast, w.sandbox);
     assert.ok(
-      w.logs.some((line) => /notes: refused \(active\), no measurement spent; retry: unchanged — Owner feature failed: boom/.test(line)),
+      w.logs.some((line) => /notes: refused \(active\), no measurement spent; retry: unchanged — reason recorded/.test(line)),
       "the console says why: " + JSON.stringify(w.logs.filter((line) => line.includes("notes"))),
     );
     const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
     assert.match(report, /NOT MEASURED/);
-    assert.match(report, /notes {2,}refused \(active\) — Owner feature failed: boom/);
+    assert.match(report, /notes {2,}refused \(active\) — reason recorded/);
   });
 
   await test("the per-process columns come from requestProcInfo's own cpuTime", async () => {
@@ -401,16 +401,18 @@ async function run(options = {}, source = fast) {
     assert.match(report, /SUMMARY \(median of each row's passes\) {2}what \| process % of a core/);
   });
 
-  await test("the report blames the right attribute and the right parent element", async () => {
+  await test("the report identifies a safe attribute and parent without arbitrary IDs", async () => {
     const { report } = await run();
     assert.match(report, /by kind: @data-zw-space 1, childList 1/);
-    assert.match(report, /by target: #section in #zentral-sidebar-widgets 1, button 1/);
+    assert.match(report, /by target: section in #zentral-sidebar-widgets 1, button 1/);
   });
 
-  await test("a running Game Mode is switched off for the series and back on afterwards", async () => {
-    const { report, gameCalls } = await run({ gameOn: true });
-    assert.deepEqual(gameCalls, [true], "switched back on once, at the end");
-    assert.match(report, /state handed back: level 0 \(never written by this probe\), Game Mode on again/);
+  await test("Game Mode is never toggled; an active mode prevents a misleading experiment", async () => {
+    const w = world({ gameOn: true });
+    await vm.runInNewContext(fast, w.sandbox);
+    assert.deepEqual(w.gameCalls, [], "probe never writes the Game Mode preference");
+    assert.deepEqual(w.suspended, [], "no feature is suspended while Game Mode is active");
+    assert.ok(w.warns.some(line => /Game Mode.*active/i.test(line)), "refusal is explained");
   });
 
   await test("a pause hold that already existed is left alone; the probe's own hold is released", async () => {
@@ -440,7 +442,7 @@ async function run(options = {}, source = fast) {
     assert.equal(w.win.__featureProbe, null, "the handle is gone");
   });
 
-  await test("a resume that throws is reported, retried at the end, and counted as still suspended", async () => {
+  await test("a resume that throws is reported, retried at the end, and counted as not verified restored", async () => {
     const w = world();
     // suspend() works, resume() explodes: the probe must not claim the feature came back.
     w.win.ZentralRuntime.resume = () => {
@@ -451,7 +453,7 @@ async function run(options = {}, source = fast) {
     assert.ok(w.warns.some((line) => /resume failed/.test(line)), "the failure is reported");
     const report = w.logs.find((line) => line.includes("ZENTRAL FEATURE PROBE"));
     assert.match(report, /switched: suspended → refused \(suspended\)/, "the row says the switch back failed");
-    assert.match(report, /2 feature\(s\) still suspended/, "and the report does not pretend it was handed back");
+    assert.match(report, /2 feature\(s\) not verified restored/, "and the report does not pretend it was handed back");
   });
 
   await test("pauseWhile measures the pause hold itself, once, and releases it at the end", async () => {
@@ -488,7 +490,7 @@ async function run(options = {}, source = fast) {
     assert.match(report, /ZENTRAL FEATURE PROBE {2}seconds\/row=0\.1 {2}passes=1/);
     assert.match(report, /mode=one feature suspended at a time/);
     assert.match(report, /\nbaseline \| [\d.]+ \| [\d.]+ \|/);
-    assert.match(report, /WHAT EACH FEATURE COSTS \(baseline median − its median; positive = this feature uses it\)/);
+    assert.match(report, /COMPARISON.*not causal/i);
     assert.match(report, /\n {2}widgets {2,}[+-][\d.]+% of a core/);
   });
 
@@ -499,10 +501,10 @@ async function run(options = {}, source = fast) {
   await test("a row that cannot serve its own wait is flagged, not averaged silently", async () => {
     const { report } = await runDeadline(world(), { stallMs: 1000 });
     assert.match(report, /\[OVERRAN its [\d.]+ s window by /, "the overrun is printed next to the row");
-    assert.match(report, /the wait is a timer, and the row was too busy to serve it/);
+    assert.match(report, /the wait is a timer and its callback was delayed/);
   });
 
-  await test("an impossible cost is called impossible, not reported as a saving", async () => {
+  await test("an increased off-state cost is not declared impossible", async () => {
     // A baseline row and a feature row whose process share is larger while the feature is OFF.
     const impossible = (baselineShare, featureShare) => {
       // A row has to carry every field the summary reads; only the CPU numbers differ between these cases.
@@ -515,12 +517,12 @@ async function run(options = {}, source = fast) {
       return summarizeForTest(rows);
     };
     const report = impossible(8.5, 109.9);
-    assert.match(report, /\[IMPOSSIBLE: turning this feature OFF costs /, "a negative saving larger than the baseline says so");
-    assert.match(report, /investigate before believing any other row/);
+    assert.match(report, /off state.*higher/i, "a larger off state is possible and needs investigation");
+    assert.doesNotMatch(report, /IMPOSSIBLE/);
     // The honest case stays clean: a feature that costs less than the baseline is a plain saving with no marks.
     const clean = impossible(8.5, 5.1);
     assert.doesNotMatch(clean, /IMPOSSIBLE/);
-    assert.doesNotMatch(clean, /noise, not a saving/);
+    assert.doesNotMatch(clean, /high variation; interpret cautiously/);
   });
 
   await test("a row whose passes disagree by more than the baseline is marked as noise", async () => {
@@ -536,6 +538,104 @@ async function run(options = {}, source = fast) {
       row("feature", "video", 8),
     ];
     const report = summarizeForTest(rows);
-    assert.match(report, /\[its own passes disagree by \d+(\.\d+)? points — noise, not a saving\]/, report);
+    assert.match(report, /\[its own passes disagree by \d+(\.\d+)? points — high variation; interpret cautiously\]/, report);
+  });
+  await test("invalid active-state rows stay visible but do not enter comparisons", async () => {
+    const w = world(); w.win.ZentralRuntime.suspend = () => true;
+    await vm.runInNewContext(fast, w.sandbox);
+    const report = w.logs.find(line => line.includes("ZENTRAL FEATURE PROBE"));
+    assert.match(report, /state while measured: active/);
+    assert.match(report, /excluded from comparison/i);
+    assert.doesNotMatch(report, /^widgets \|/m, "invalid feature row is not in summary");
+  });
+  await test("all content process types count and process churn is disclosed", async () => {
+    const w=world(); const original=w.sandbox.ChromeUtils.requestProcInfo;
+    let count=0;
+    w.sandbox.ChromeUtils.requestProcInfo=async()=>{const p=await original();count++;p.children.push({pid:4,type:"privilegedabout",cpuTime:count*500000000,memory:4e6,children:[]});return p};
+    await vm.runInNewContext(fast,w.sandbox);
+    const report=w.logs.find(line=>line.includes("ZENTRAL FEATURE PROBE"));
+    const row=report.match(/^baseline \| ([\d.]+) \| [\d.]+ \| [\d.]+ \| ([\d.]+) \|/m);
+    assert.ok(row);
+    const pairs=[...report.matchAll(/processes: web ([\d.]+)% of a core \(1×, 400 MB\) · privilegedabout ([\d.]+)% of a core/g)].map(m=>Number(m[1])+Number(m[2]));
+    assert.ok(pairs.length>=2, 'both content types appear in detailed process lines');
+    assert.ok(Math.abs(+row[2]-(pairs[0]+pairs.at(-1))/2)<2, 'summary sums both content types');
+    const churn=world(), originalChurn=churn.sandbox.ChromeUtils.requestProcInfo; let i=0;
+    churn.sandbox.ChromeUtils.requestProcInfo=async()=>{const p=await originalChurn();if(++i%2===0)p.children.push({pid:5,type:"web",cpuTime:5,memory:3e6});return p};
+    await vm.runInNewContext(fast,churn.sandbox);
+    const churnReport=churn.logs.find(line=>line.includes("ZENTRAL FEATURE PROBE"));
+    assert.match(churnReport,/process coverage.*changed/i);
+    assert.match(churnReport,/^baseline \| [\d.]+ \| [\d.]+ \| [\d.]+ \| n\/a \|/m,'partial content CPU is not summarized as a total');
+  });
+  await test("unexpected measurement error restores features and settles the probe handle", async () => {
+    const w=world();let calls=0; const old=w.win.MutationObserver;
+    w.win.MutationObserver=class extends old { observe(...args) { if (++calls===2) throw Error('measurement setup failed'); return super.observe(...args); } };
+    await assert.rejects(vm.runInNewContext(fast,w.sandbox),/measurement setup failed/);
+    assert.equal(w.features.get('widgets'),'active','exception resumes the suspended feature');
+    assert.equal(w.win.__featureProbe,null,'exception clears the run handle');
+    assert.equal(w.listeners.get('unload')?.size||0,0,'exception removes unload listener');
+  });
+  await test("an existing probe hold is never released or treated as our hold", async () => {
+    const w=world();w.holds.add('feature-probe');const paused=fast.replace('pauseWhile: false,','pauseWhile: true,');
+    await vm.runInNewContext(paused,w.sandbox);
+    assert.equal(w.holds.has('feature-probe'),true);assert.deepEqual(w.pauseCalls,[]);
+  });
+  await test("refused previously failed features are not retried or activated", async () => {
+    const w=world({refuse:['notes']});w.features.set('notes','failed');
+    await vm.runInNewContext(fast,w.sandbox);
+    assert.deepEqual(w.retried,[]);assert.equal(w.features.get('notes'),'failed');
+  });
+  await test("unavailable process snapshots are reported as unavailable", async () => {
+    const w=world();w.sandbox.ChromeUtils.requestProcInfo=async()=>{throw Error('unavailable')};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/process coverage unavailable/);assert.match(report,/processes: n\/a/);
+  });
+  await test("counter resets and missing memory cannot become complete totals", async () => {
+    const w=world(), orig=w.sandbox.ChromeUtils.requestProcInfo; let n=0;
+    w.sandbox.ChromeUtils.requestProcInfo=async()=>{const p=await orig();p.children[0].cpuTime=++n%2 ? 1000 : 1;p.children[0].memory=null;return p};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/process coverage changed:.*invalid counters/);
+    assert.match(report,/browser memory at the end: n\/a/);
+    assert.match(report,/^baseline \| [\d.]+ \| [\d.]+ \| [\d.]+ \| n\/a \|/m);
+  });
+  await test("slow process snapshots do not enter content CPU summary", async () => {
+    const w=world(),orig=w.sandbox.ChromeUtils.requestProcInfo;
+    w.sandbox.ChromeUtils.requestProcInfo=async()=>{await new Promise(resolve=>setTimeout(resolve,510));return orig()};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/process snapshot latency high; content summary unavailable/);
+    assert.match(report,/^baseline \| [\d.]+ \| [\d.]+ \| [\d.]+ \| n\/a \|/m);
+  });
+  await test("baseline state changes invalidate the affected row", async () => {
+    const w=world();let calls=0;const old=w.win.ZentralRuntime.snapshot;
+    w.win.ZentralRuntime.snapshot=()=>{const v=old(); if(++calls>=4) v.features.find(x=>x.id==='rss').state='disabled';return v};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/EXCLUDED FROM COMPARISON:.*feature states differ/);
+  });
+  await test("report omits arbitrary runtime errors and unrelated console lines", async () => {
+    const w=world({refuse:['notes']});w.reasons.set('notes','private-reason-123');
+    const pending=vm.runInNewContext(fast,w.sandbox);w.sandbox.console.log('private-other-console-456');await pending;
+    const report=w.clipboard.at(-1);assert.doesNotMatch(report,/private-reason-123|private-other-console-456/);
+  });
+  await test("class and known launcher mutation buckets remain visible", async () => {
+    const w=world();w.win.MutationObserver=class {constructor(cb){this.cb=cb} observe(){this.cb(['class','bgalazka-tab-panel-launcher'].map(attributeName=>({type:'attributes',attributeName,target:{nodeName:'button'}})))} disconnect(){}};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/@class 1/);assert.match(report,/@bgalazka-tab-panel-launcher 1/);
+  });
+  await test("process type strings cannot reveal origins", async () => {
+    const w=world(), original=w.sandbox.ChromeUtils.requestProcInfo;
+    w.sandbox.ChromeUtils.requestProcInfo=async()=>{const p=await original();p.children[0].type='webIsolated=https://private-origin.example';return p};
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.doesNotMatch(report,/private-origin\.example/,'process category is not a raw origin');
+    assert.match(report,/processes: web /,'web process still counts');
+  });
+  await test("pending mutation records are included before observer disconnect", async () => {
+    const w=world();w.win.MutationObserver=class {constructor(cb){this.cb=cb} observe(){} takeRecords(){return [{type:'attributes',attributeName:'hidden',target:{nodeName:'button'}}]} disconnect(){} };
+    await vm.runInNewContext(fast,w.sandbox);const report=w.clipboard.at(-1);
+    assert.match(report,/by kind: @hidden 1/, 'pending final records must be counted');
+  });
+  await test("arbitrary mutation IDs are not copied into the report", async () => {
+    const w=world();w.win.MutationObserver=class { constructor(cb){this.cb=cb} observe(){this.cb([{type:'attributes',attributeName:'private-attribute-123',target:{id:'private-secret-123',nodeName:'div',parentElement:{id:'private-parent-456'}}}])} disconnect(){} };
+    await vm.runInNewContext(fast,w.sandbox);
+    const report=w.clipboard.at(-1);
+    assert.ok(report);assert.doesNotMatch(report,/private-secret-123|private-parent-456|private-attribute-123/);
   });
 })();

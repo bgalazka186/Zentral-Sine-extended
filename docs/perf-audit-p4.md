@@ -190,11 +190,13 @@ Two conclusions, and one open question:
 
 ### `tools/console/probe-feature-cost.js` — one feature at a time
 
+**Current probe safety and interpretation:** This is an intervention, not a passive idle recorder: it suspends and reinitializes features and can disrupt transient state or playback. Use a disposable profile/window. It refuses to run while Game Mode is active and never toggles Game Mode. The current report compares only rows whose measured start/end feature, pause, mode, visibility and geometry states match their expected conditions; those checks cannot detect every transient change. It identifies differences, not causal feature costs. Process churn, failed snapshots and high snapshot latency make content totals incomplete; the report flags them rather than treating partial content CPU as a total. Mutation targets and attribute names are allowlisted, and unrelated console output is not copied. A Gecko profile and real Zen runs are still needed for attribution and validation. The older descriptions and numerical observations below document the historical probe, not the revised report or proof of current results.
+
 The follow-up probe answers question 3 by suspending ONE feature per row through the same door level 2 uses
 (`runtime.suspend(id)`), measuring, and resuming it: `widgets`, `notes`, `rss`, `video`, then `panels`,
 `panel-enhancements` and `boost` as the always-on controls. It runs three passes over the list with a full-feature
 baseline before and after each one (about six minutes at 12 s per row), never writes a preference, and gives back
-everything it changed: suspended features, a taken pause hold, and a Game Mode that was running before it started.
+probe-owned suspended features and a probe-owned pause hold. The current probe refuses to start with Game Mode active and does not change it.
 
 What each row reports, beyond the level probe's numbers:
 
@@ -207,8 +209,7 @@ What each row reports, beyond the level probe's numbers:
 | what the row really switched | `runtime.snapshot()` before/after | a refused switch becomes a note instead of a fake result |
 | median per row over passes | the three passes | a single 12 s spike cannot decide the answer |
 
-The report ends with **"WHAT EACH FEATURE COSTS"**: baseline median minus that feature's median, in % of a core and
-as a share of the baseline. That line is the answer to "what should I turn off, and what would it buy me".
+The report ends with an observational **COMPARISON** of baseline median minus the off-state median, in % of a core and as a share of the baseline. This is a starting point for investigation, not proof of what a feature independently costs or what switching it off would save.
 
 Reading rules, so the numbers are not over-read: the parent process is the UI process (web content is counted
 separately, in `content %`); the probe's own cost — one rAF loop, a 100 ms timer, one document observer — is inside
@@ -216,9 +217,7 @@ every row; a feature that is idle by design (Notes closed) costs nothing to susp
 and a row is only believable when its baseline neighbours agree.
 
 `tests/feature-probe-snippet.test.cjs` (12) replays the probe against a fake window: one feature per row and every
-one resumed, a refused switch becoming a note, a failed `resume` staying counted as still suspended, `stop()` and a
-throw both leaving nothing suspended, a running Game Mode switched back on, an existing pause hold untouched, and the
-level preference never written.
+one resumed, a refused switch becoming a note without retrying a feature the probe did not own, a failed `resume` remaining counted as not verified restored, `stop()` and an injected setup throw exercising cleanup, Game Mode left untouched, existing pause holds preserved, and the level preference never written. These are fake tests, not proof of every Gecko failure path.
 
 ### The owner's per-feature run (2026-12-03) — the answer, and the fix
 

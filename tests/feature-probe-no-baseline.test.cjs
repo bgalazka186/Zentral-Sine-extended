@@ -284,7 +284,7 @@ async function run(options = {}, source = fast) {
   assert.doesNotMatch(report, /POSSIBLE WARM-UP|first baseline is a possible warm-up/,
     "no nonexistent baseline is labeled");
   assert.match(report, /SUMMARY \(median of each row's passes\)/, "feature-only run still reports its summary");
-  assert.doesNotMatch(report, /WHAT EACH FEATURE COSTS/, "no baseline means no invented savings");
+  assert.doesNotMatch(report, /COMPARISON \(baseline median/, "no baseline means no invented savings");
   assert.equal([...features.values()].every(state => state === "active"), true, "every suspended feature is restored");
   console.log("ok - feature probe without baseline completes without inventing savings");
 })().catch(error => { console.error(error); process.exitCode = 1; });
