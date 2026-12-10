@@ -65,13 +65,13 @@ Status: **candidate under fake and repository verification; owner live checks pe
 - **Remote-browser move cannot be made safe:** retain the current stable host or decline the specific transition, without destroying/reloading the video or chat. Revisit the host design before shipping.
 - **Chat identity or queue changed:** keep the old chat and mark it stale; require a fresh trusted switch for the new item.
 - **Small/awkward geometry:** choose the largest valid fitted picture; if neither candidate meets chat minimum, use the documented compact/scroll fallback rather than hiding controls or overlapping the video.
-- **Natural video autoplay fails while testing chat:** treat it as the separate blocked autoplay issue, not as evidence that chat layout or provider admission is correct.
+- **Natural video autoplay fails while testing chat:** treat it as the separate autoplay issue awaiting Zen verification, not as evidence that chat layout or provider admission is correct.
 
 ### Candidate verification record
 
 The ordered repository chain passed 617/617 fake/structural files after updating the reviewed insertion inventory and the two source measurements for the approved always-visible chat button and independent browser. Red-first and temporary mutants covered synthetic action, mismatched privacy, stale session/frame, unsafe host placement, forbidden top-level navigation and fullscreen columns. These are not Gecko or provider tests. `tests/console/video-chat-layout-probe.js` is a sanitized read-only owner diagnostic, not a proof of isolation.
 
-**Outstanding security gate:** the progress listener has not been demonstrated to preempt redirects, non-network navigations or popups; the created browser's `browsingContext.originAttributes` is now checked before the first request and switch, but its availability and its relationship to actual storage isolation in Zen remain unverified. Neither provider nor a Zen executable is available in this workspace for verification. The candidate must not be represented as security-contained or fully ready for sensitive live use; initial owner investigation, if chosen, must be in a disposable profile without sensitive login or link navigation. See the contract's explicit limitations. The earlier autoplay issue remains separately blocked on real owner testing.
+**Outstanding security gate:** the progress listener has not been demonstrated to preempt redirects, non-network navigations or popups; the created browser's `browsingContext.originAttributes` is now checked before the first request and switch, but its availability and its relationship to actual storage isolation in Zen remain unverified. Neither provider nor a Zen executable is available in this workspace for verification. The candidate must not be represented as security-contained or fully ready for sensitive live use; initial owner investigation, if chosen, must be in a disposable profile without sensitive login or link navigation. See the contract's explicit limitations. The earlier autoplay issue separately awaits real owner testing.
 
 ### Owner live layout feedback and candidate follow-up
 
