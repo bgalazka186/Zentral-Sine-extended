@@ -35,8 +35,6 @@ MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
-- [ ] **PANEL-EDGE** · REVIEW · Historical clipped resize handles · [details](work/migration-followups.md#panel-edge)
-- [ ] **PANEL-TRACK** · REVIEW · Historical panel position cost · [details](work/migration-followups.md#panel-track)
 - [ ] **BOOT-COVERAGE** · REVIEW · Complete per-feature boot coverage · [details](work/migration-followups.md#boot-coverage)
 - [ ] **RUNTIME-STARTUP-COST** · WAIT · Compare runtime startup cost · [details](work/migration-followups.md#runtime-startup-cost)
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)

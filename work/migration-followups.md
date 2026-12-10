@@ -49,14 +49,6 @@ This is a targeted cross-check of the named sections, not a claim that all histo
 - Where: docs/ADDING_A_LANGUAGE.md
 - Owner check: Switch languages in an open Settings window and check translated labels.
 
-### PANEL-EDGE · Historical clipped resize handles
-- Change: Determine whether the old report of left/right resize handles being clipped at window edges still applies to a current panel surface before planning a fix.
-- Gate: The handoff deliberately left it alone. Current `ZentralPanelGeometry.css` offsets 12 px horizontal strips by -6 px, while `syncEdgeFlush` only marks top/bottom; this makes a half-offscreen strip plausible when the panel is flush, but actual Zen panel placement, clipping and hit-testing are unmeasured. Do not infer a live defect or move corners across differently docked sides without testing.
-- Where: archived `TODO_handoff.md` §3; `extension/panels/geometry/ZentralPanelGeometry.css` and `ZentralPanelGeometry.uc.js`.
-- Owner check: If the issue is established, use a disposable window and check both side edges and neighboring top/bottom handles in Zen.
+## Historical handoff observations, not active tasks
 
-### PANEL-TRACK · Historical panel position cost
-- Change: Reconcile the old concern that the position tracker can repeat layout work during window/sidebar resize with later P2/P3 changes and actual measurements.
-- Gate: `docs/perf-audit-p3.md` records a targeted sidebar-reveal optimization, and the current window-resize listener coalesces resize events into one frame, but neither establishes a complete per-frame drag profile or whether separate bursts also reposition. Timing-sensitive transform transitions must keep following the panel; do not rewrite scheduling or the pointer-return generation counter on suspicion.
-- Where: archived `TODO_handoff.md` §3; `extension/panels/`, `docs/perf-audit-p3.md`.
-- Owner check: If still relevant, profile disposable panel resize/drag and compare with Library and Big Preview separately; report bounded timings without private data.
+The old handoff left possible horizontal panel-edge handle clipping and repeated position work for later investigation. These were old observations, not current owner reports, and the user notes some TODO items are historical. Keep the static trail here rather than elevating it to new work without evidence of a present problem. Current `ZentralPanelGeometry.css` places 12 px horizontal strips at -6 px while `syncEdgeFlush` covers only top/bottom; actual Zen placement and hit-testing are unknown. `docs/perf-audit-p3.md` records a later reveal optimization and the current position tracker coalesces window resize events, but neither is a complete drag profile. Reopen only on a current symptom or relevant measurement; do not claim either verified fixed, and preserve transform tracking and pointer-return generation behavior.
