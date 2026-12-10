@@ -53,14 +53,8 @@ This is a targeted cross-check of the named sections, not a claim that all histo
 
 The old handoff left possible horizontal panel-edge handle clipping and repeated position work for later investigation. These were old observations, not current owner reports, and the user notes some TODO items are historical. Keep the static trail here rather than elevating it to new work without evidence of a present problem. Current `ZentralPanelGeometry.css` places 12 px horizontal strips at -6 px while `syncEdgeFlush` covers only top/bottom; actual Zen placement and hit-testing are unknown. `docs/perf-audit-p3.md` records a later reveal optimization and the current position tracker coalesces window resize events, but neither is a complete drag profile. Reopen only on a current symptom or relevant measurement; do not claim either verified fixed, and preserve transform tracking and pointer-return generation behavior.
 
-### MINI-PLAYER · Separate lightweight mini player
-- Change: None authorized. The distinct lightweight mini-player proposal in archived `TODO_OPEN_ITEMS.md` §2.1 is not the existing embedded queue.
-- Gate: HOLD: the owner explicitly said to block the mini player for now. Do not start, design, or add a preference for it without a later owner decision. The embedded queue remains the player in the meantime.
-- Where: archived `docs/archive/todo-2026-12-08/TODO_OPEN_ITEMS.md` §2.1.
-- Owner check: Only if the owner lifts the hold, agree the scope before planning or implementation.
-
 ## MIG-1 bounded performance and media reconciliation
 
 - Open-items §§1.5–1.9 describe old profiling experiments, Hardcore, Light and Game Mode; `docs/perf-audit-p4.md` documents the later implemented level-based Hardcore approach and a possible Gecko profile for unresolved idle costs. Existing PERF-14 and BOOST-LIVE retain current comparable-measurement and Game Mode checks. The old experiments are not new evidence of a present defect or an instruction to alter third-party settings. Do not infer that fake tests or the historic CPU fix establish current performance.
-- Open-items §2.1 explicitly blocks a *separate* mini player. That binding hold is now retained as MINI-PLAYER; neither the existing queue nor the separate optional playlist export (VQ-11.11) lifts it. §2.2 group playback and §2.3 click-to-load note embeds already have Video owner checks and blocked Notes integration rows; their old implementation notes do not establish current Zen acceptance.
-- This pass covers only those sections. MIG-1 remains open; the Notes monolith was not read, and no exhaustive archive reconciliation is claimed.
+- Open-items §2.1 explicitly blocks a *separate* mini player. That binding hold is retained under the existing VQ-11.9 row; neither the existing queue nor the separate optional playlist export (VQ-11.11) lifts it. §2.2 group playback and §2.3 click-to-load note embeds already have Video owner checks and blocked Notes integration rows; their old implementation notes do not establish current Zen acceptance.
+- This pass covers only those sections; the consolidated reconciliation and its limits are in `work/migration-reconciliation.md`. The Notes monolith was not read.

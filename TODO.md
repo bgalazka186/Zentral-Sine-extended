@@ -35,7 +35,7 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 - [ ] **VIDEO-DURATION-COUNT** · WAIT · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
-- [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
+- [ ] **MIG-1** · WAIT · Review completed archive reconciliation
 - [ ] **BOOT-COVERAGE** · REVIEW · Complete per-feature boot coverage · [details](work/migration-followups.md#boot-coverage)
 - [ ] **RUNTIME-STARTUP-COST** · WAIT · Compare runtime startup cost · [details](work/migration-followups.md#runtime-startup-cost)
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
@@ -54,7 +54,6 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 - [ ] **SEP-P3** · HOLD · Off-chrome technical-tab program
 - [ ] **VIDEO-AB** · BLOCKED · Keep A–B marks across a replaced player document
 - [ ] **VIDEO-SETTINGS-RACE** · BLOCKED · Queue settings reply order · [details](work/video-reconcile.md#video-settings-race)
-- [ ] **MINI-PLAYER** · HOLD · Separate lightweight mini player remains owner-blocked · [details](work/migration-followups.md#mini-player)
 - [ ] **VIDEO-CLOSE-SOURCE** · HOLD · Transfer video and close its source · [details](work/video-reconcile.md#video-close-source)
 - [ ] **VIDEO-RESTORE** · WAIT · Clarify what disappeared after restart
 - [ ] **NOTES-SLOT-LIVE** · WAIT · Notes sheet and panel geometry in Zen · [details](work/notes-live.md#notes-slot-live)
@@ -144,10 +143,10 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 ## Details
 
 ### MIG-1 · Finish checking the old work lists for anything missed
-- Change: Compare the remaining non-VQ open/partial, owner-check and parked sections of all four frozen lists with this list. Merge duplicates only after confirming they are the same work; bring every unresolved item and its gate here. Do not treat historical DONE as live acceptance.
-- Gate: Migration is incomplete; this row is administrative, not feature work.
-- Where: docs/archive/todo-2026-12-08/MINING.md and frozen lists
-- Owner check: Review the resulting inventory against the source lists; do not assert an exhaustive count before completion.
+- Change: Reconcile the four frozen lists, preserving outstanding work, decisions and gates without treating historical DONE as live acceptance.
+- Gate: Administrative reconciliation completed; owner review of the documented inventory remains. This does not prove that untagged historical prose has no missed implication or that any feature works in Zen.
+- Where: work/migration-reconciliation.md; work/migration-followups.md; frozen lists under docs/archive/todo-2026-12-08/.
+- Owner check: Review the disposition summary and confirm MIG-1 may be marked done.
 
 ### VQ-3b.4 · Big-picture lag, edge glitches and fullscreen cost
 - Change: Resolve the reported Big-picture lag, edge glitches and screen blinking; decide whether to fix or remove the unstable part only after isolating its cause.
@@ -397,7 +396,7 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 
 ### VQ-11.9 · Floating mini player
 - Change: Keep the requested mini-player idea without starting its design or implementation.
-- Gate: Explicit owner hold; resume only if lifted.
+- Gate: The explicit archived §2.1 hold forbids starting, designing or adding a preference for the separate mini player until the owner lifts it. Existing queue playback and VQ-11.11 export do not lift this hold.
 - Where: additional/video/ and the named integration surface
 - Owner check: Exercise the named behavior in a disposable Zen profile without sharing titles, URLs or note text.
 
