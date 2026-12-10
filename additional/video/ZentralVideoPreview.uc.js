@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-42-zoom-fix";
+        const BUILD = "video-preview-2026-12-02-43-chat-perf-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7305,7 +7305,7 @@
           queueChatSurface = null;
           if (queueChatFrame !== null) { try { window.cancelAnimationFrame(queueChatFrame.id); } catch (_) {} queueChatFrame = null; }
           try { chat.observer?.disconnect(); } catch (_) {}
-          try { window.removeEventListener('resize', chat.reposition); window.removeEventListener('scroll', chat.reposition, true); } catch (_) {}
+          try { window.removeEventListener('resize', chat.reposition); window.removeEventListener('scroll', chat.scrollReposition, true); } catch (_) {}
           try { chat.browser.webProgress?.removeProgressListener(chat.progress); } catch (_) {}
           try { chat.host.hidePopover?.(); } catch (_) {}
           try { chat.host.remove(); } catch (_) {}
@@ -7505,10 +7505,17 @@
             if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
             const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,checkedCard:null,modeKey:null};
             chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
+            // Capturing chrome scroll sees events from unrelated widgets too.
+            // Only a scroll that can move the slot needs geometry work.
+            chat.scrollReposition = event => {
+              if (queueChatSurface !== chat) return;
+              const target = event?.target, slot = watchCard?._controls?.chatSlot;
+              if (target === window || target === document || (slot && target?.contains?.(slot))) chat.reposition();
+            };
             if (typeof ResizeObserver === 'function') chat.observer = new ResizeObserver(chat.reposition);
             queueChatSurface = chat;
             applyQueueBigRect();
-            window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.reposition, true);
+            window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.scrollReposition, true);
             browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal});
             queueChatSync();
             watchControls();

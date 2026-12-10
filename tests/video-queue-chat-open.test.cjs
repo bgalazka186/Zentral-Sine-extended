@@ -164,7 +164,7 @@ w=world();let callback,observed=[];
 w.ctx.ResizeObserver=class {constructor(fn){callback=fn}observe(node){observed.push(node)}disconnect(){}};
 let slotTop=400;const details={};const detailsSlot={getBoundingClientRect:()=>({left:20,top:slotTop,right:220,bottom:slotTop+200,width:200,height:200})};
 const attrs2={};w.ctx.watchCard={_controls:{chatSlot:detailsSlot,details},hasAttribute:()=>false,getAttribute:k=>attrs2[k],setAttribute:(k,v)=>attrs2[k]=v,removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:300,bottom:700,width:300,height:700})};
-w.api.queueOpenChat(trusted);w.frames.shift()();assert.ok(observed.includes(details),'playlist details are observed directly');
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.ok(observed.includes(details),'playlist details are observed directly');assert.ok(observed.length<=8,'chat observer watches at most eight nodes');
 slotTop=480;callback();callback();assert.equal(w.frames.length,1,'playlist resize coalesces into one frame');w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.top,'480px','chat follows moved slot instead of covering playlist controls');
 console.log('fake playlist expansion repositions chat and coalesces');
 // Zoom application must not authorize a stale item if Gecko synchronously
@@ -182,3 +182,23 @@ body.parentElement=innerCard;w.ctx.watchCard=innerCard;
 w.ctx.window.getComputedStyle=n=>n===body?{overflowX:'hidden',overflowY:'auto'}:{visibility:'visible',display:'block',overflowX:'visible',overflowY:'visible'};
 w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.clipPath,'inset(0px 0px 200px 0px)','inner body scrollport clips chat, not only outer card');
 console.log('fake inner-scrollport clipping passed');
+// Unrelated chrome scrolls must not trigger a chat layout. Scrolls of the
+// slot's actual body/ancestor coalesce into a single frame.
+w=world();const perfSlot={getBoundingClientRect:()=>({left:10,top:20,width:200,height:200,right:210,bottom:220})};
+const perfCard={_controls:{chatSlot:perfSlot},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:400,bottom:500,width:400,height:500})};
+w.ctx.watchCard=perfCard;w.api.queueOpenChat(trusted);w.frames.shift()();const perf=w.ctx.queueChatSurface;
+assert.equal(typeof perf.scrollReposition,'function','chat has a filtered scroll listener');
+for(let i=0;i<100;i++)perf.scrollReposition({target:{contains:()=>false}});assert.equal(w.frames.length,0,'100 unrelated scrolls trigger zero layout frames');
+const scrollBody={contains:node=>node===perfSlot};for(let i=0;i<100;i++)perf.scrollReposition({target:scrollBody});assert.equal(w.frames.length,1,'body scrolls coalesce to one frame');w.frames.shift()();
+perf.scrollReposition({target:w.ctx.document});assert.equal(w.frames.length,1,'document scroll is relevant');w.frames.shift()();
+w.api.queueChatClose();perf.scrollReposition({target:scrollBody});assert.equal(w.frames.length,0,'closed chat ignores a stale scroll callback');
+console.log('fake filtered scroll and frame coalescing passed');
+
+// The ancestor list is walked once per slot/card/mode, not on every scroll.
+w=world();let walkCount=0,modeBig=false;const cacheCard={parentElement:null,_controls:{},hasAttribute:n=>n==='data-enlarged'&&modeBig,getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500,width:500,height:500})};
+const cacheBody={get parentElement(){walkCount++;return cacheCard},getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500,width:500,height:500})};
+const cacheSlot={parentElement:cacheBody,getBoundingClientRect:()=>({left:10,top:20,right:210,bottom:220,width:200,height:200})};cacheCard._controls.chatSlot=cacheSlot;w.ctx.watchCard=cacheCard;w.ctx.window.getComputedStyle=()=>({display:'block',visibility:'visible',overflowX:'visible',overflowY:'visible'});
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(walkCount,1,'initial ancestor walk');
+for(let i=0;i<4;i++){w.api.queueChatSync(true);w.frames.shift()()}assert.equal(walkCount,1,'repeat layout does not rewalk ancestors');
+modeBig=true;w.api.queueChatSync(true);w.frames.shift()();assert.equal(walkCount,2,'mode change invalidates the chain once');
+console.log('fake bounded ancestor-chain cache passed');

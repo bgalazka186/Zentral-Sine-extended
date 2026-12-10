@@ -73,9 +73,9 @@ If validated: text-size integer preference `zen.workspace.zentral.video_preview.
 - Change: Performance.
 - Gate: Live process and resize costs need owner measurement.
 - Where: additional/video and focused tests.
-- Owner check: Check resize smoothness and compare process cost before/after.
+- Owner check: Check resize smoothness, widget stability for 10 seconds, and about:processes CPU/memory before and after two minutes of busy chat in each mode.
 
-No new permanent timers/subtree observers without documented measured costs. Test ≤1 coalesced chat layout pass/frame, no style reads in Big geometry writes; unrelated scroll 100× causes zero sync; ancestor/body scroll ≤1/frame; ≤8 chat observed nodes, widget observer +1; cached ancestor walk ≤1 per mode/card change; widget measurements ≤2 per state change, no 10-second idle oscillation. Owner measures `about:processes` before/after busy Twitch chat for two minutes in sidebar/Big/fullscreen; record MB and CPU, not assumptions. `docShellIsActive` experiment only ships after owner verifies lower CPU and safe resume; otherwise drop. Fakes do not establish compositor behavior.
+No new permanent timers/subtree observers without documented measured costs. Test ≤1 coalesced chat layout pass/frame, no style reads in Big geometry writes; unrelated scroll 100× causes zero sync; ancestor/body scroll ≤1/frame; ≤8 chat observed nodes, widget observer +1; cached ancestor walk ≤1 per mode/card change; widget measurements ≤2 per state change, no 10-second idle oscillation. Owner measures `about:processes` before/after busy Twitch chat for two minutes in sidebar/Big/fullscreen; record MB and CPU, not assumptions. `docShellIsActive` experiment is not shipped: no owner CPU/resume evidence. Widget no-oscillation and process cost remain live checks; fake frame and observer counts are not measurements of Zen. Fakes do not establish compositor behavior.
 
 ## Owner gates and unresolved questions
 
