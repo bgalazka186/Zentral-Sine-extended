@@ -3,11 +3,11 @@
  * that is below it, it blinks and stuff."
  *
  * The tree says where to look. `applyQueueBigRect()` runs inside the drag's `requestAnimationFrame` (one per frame, which
- * is already right) and writes FIVE things every time it runs:
+ * is already right) and writes six geometry variables every time it runs:
  *
- *     --zvp-big-x  --zvp-big-y  --zvp-big-w  --zvp-big-h  --zvp-big-stage-h   + data-big-moved
+ *     --zvp-big-x  --zvp-big-y  --zvp-big-w  --zvp-big-h  --zvp-big-video-w  --zvp-big-video-h   + data-big-moved
  *
- * Only x/y change during a MOVE. The other three are the size of the stage and of the remote <browser> inside it, so
+ * Only x/y change during a MOVE. The other four are the size of the stage and of the remote <browser> inside it, so
  * every frame of a pure move also asks Gecko to resize an out-of-process browser -- the one thing that re-composites the
  * whole window stack, which is what the "blink on the tab below" is. The rounding in `Math.round` means a stationary or
  * sub-pixel pointer produces byte-identical writes, and there is no comparison before any of them.
@@ -69,11 +69,11 @@ function world(rect) {
     // are pinned elsewhere (`video-queue-big` coverage of `queueBigBounds`).
     queueBigBounds: (r) => ({ ...r }),
     queueBigDefaultRect: () => ({ x: 12, y: 300, w: 900, h: 560 }),
-    Math, Object, Number, String,
+    queueChatSurface: null, Math, Object, Number, String,
   };
   // The guarded writer lives next to the applier and is part of the same contract, so both are lifted.
   const apply = vm.runInNewContext(
-    functionBody("setBigVar") + "\n" + functionBody("applyQueueBigRect") + "\napplyQueueBigRect", scope);
+    functionBody("setBigVar") + "\n" + functionBody("queueChatLayout") + "\n" + functionBody("queueBigVideoBox") + "\n" + functionBody("applyQueueBigRect") + "\napplyQueueBigRect", scope);
   // The drag sets `queueBigRect` to the new rect and calls apply again; the harness needs the same two steps.
   // Two steps, because that is what the drag does: the pending rect becomes the current one, then one apply per frame.
   const setRect = (next) => { state.rect.x = next.x; state.rect.y = next.y; state.rect.w = next.w; state.rect.h = next.h; };
@@ -95,7 +95,7 @@ test("B2: a pure MOVE writes motion, not the size of the embedded browser", () =
   // not per pass. What must NEVER appear is anything that sizes the stage or the remote <browser>.
   assert.deepEqual(names, ["--zvp-big-x"],
     "a pure move writes motion only: " + JSON.stringify(names));
-  for (const size of ["--zvp-big-w", "--zvp-big-h", "--zvp-big-stage-h"]) {
+  for (const size of ["--zvp-big-w", "--zvp-big-h", "--zvp-big-video-w", "--zvp-big-video-h"]) {
     assert.ok(!names.includes(size), size + " is a resize of the <browser>, not a move");
   }
 });
@@ -137,7 +137,7 @@ test("B2: the rounding is the comparison, so a sub-pixel move still moves", () =
   w.apply();
   assert.ok(w.bag.writes.some((e) => e.name === "--zvp-big-x" && e.value === "101px"),
     "a whole-pixel move is written: " + JSON.stringify(w.bag.writes));
-  // Five style properties and the one attribute; `data-big-moved` is an attribute, so it is not in `writes`.
-  assert.equal(first.length, 5, "the first frame of a placed card writes all five geometry variables once");
+  // Six style properties and the placement attribute; `data-big-moved` is an attribute, so it is not in `writes`.
+  assert.equal(first.length, 6, "the first frame writes card and video geometry once");
   assert.equal(w.attrs.get("data-big-moved"), "true", "and marks the card as placed, once");
 });

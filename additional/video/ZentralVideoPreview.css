@@ -1713,3 +1713,39 @@
   height: min(100cqh, calc(100cqw * 9 / 16)) !important;
   max-height: 100% !important; aspect-ratio: 16 / 9 !important;
 }
+
+/* VCL-1: the stage has the picture's fitted box, not all remaining height.
+   Wrappers remain transparent in sidebar/fullscreen, preserving their grid. */
+#zentral-video-watch-queue .zvp-queue-body { display: contents; }
+#zentral-video-watch-queue[data-enlarged][data-big-moved]:not([data-enlarged-fullscreen]) .zvp-queue-stage {
+  flex: 0 0 var(--zvp-big-video-h); width: var(--zvp-big-video-w); height: var(--zvp-big-video-h);
+  min-height: 0; max-height: none; aspect-ratio: 16 / 9;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="below"]:not([data-enlarged-fullscreen]) .zvp-chat-slot {
+  flex: 1 1 140px; height: auto; min-height: 100px;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) {
+  display: grid !important; grid-template-columns: minmax(0, var(--zvp-big-video-w)) minmax(0, 1fr);
+  grid-template-rows: auto var(--zvp-big-video-h) minmax(0, 1fr);
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) .zvp-card-head { grid-column: 1 / -1; grid-row: 1; }
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) .zvp-queue-stage { grid-column: 1; grid-row: 2; }
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-dock {
+  display: block; grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"][data-chat-layout]:not([data-enlarged-fullscreen]) .zvp-chat-slot {
+  grid-column: 2; grid-row: 2 / 4; width: 100%; height: 100%; min-height: 0;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-chat-layout]):not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-dock {
+  grid-column: 2; grid-row: 2 / 4;
+}
+/* Lease ownership and audio-only still suppress the picture in Big. */
+#zentral-video-watch-queue[data-enlarged][data-big-moved]:is([data-audio-only],[data-foreign-player]):not([data-enlarged-fullscreen]) .zvp-queue-stage {
+  flex: 0 0 0; height: 0; min-height: 0; aspect-ratio: auto;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:is([data-audio-only],[data-foreign-player]):not([data-enlarged-fullscreen]) {
+  grid-template-rows: auto 0 minmax(0, 1fr);
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="below"]:not([data-enlarged-fullscreen]) :is(.zvp-queue-seek-row,.zvp-queue-controls,.zvp-queue-item,.zvp-queue-notice) {
+  flex: 0 0 auto;
+}

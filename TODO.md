@@ -27,7 +27,7 @@ unfinished migration, not a license to repeat broad audits or feature work. Sort
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
 - [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
-- [ ] **VCL-1** · READY · Big: no dead area under/beside the picture · [details](work/video-chat-layout-plan.md#vcl-1)
+- [ ] **VCL-1** · WAIT · Big: no dead area under/beside the picture · [details](work/video-chat-layout-plan.md#vcl-1)
 - [ ] **VCL-2** · READY · Sidebar chat: pinned video, scrolling body, taller card, widgets contract · [details](work/video-chat-layout-plan.md#vcl-2)
 - [ ] **VCL-3** · READY · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
 - [ ] **VCL-4** · READY · Chat layout performance checks · [details](work/video-chat-layout-plan.md#vcl-4)

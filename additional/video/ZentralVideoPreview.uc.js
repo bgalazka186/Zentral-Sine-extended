@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-38-chat-layout-fix";
+        const BUILD = "video-preview-2026-12-02-39-big-layout-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -6074,10 +6074,10 @@
           setBigVar(card, '--zvp-big-w', Math.round(rect.w) + 'px');
           setBigVar(card, '--zvp-big-h', Math.round(rect.h) + 'px');
           if (card.getAttribute('data-big-moved') !== 'true') card.setAttribute('data-big-moved', 'true');
-          // The stage's maximum was a fixed 46vh/320 px for the sidebar; in the big view it is
-          // whatever height is left after the toolbar, which is what makes a resized card
-          // actually show a bigger picture instead of the same small one.
-          setBigVar(card, '--zvp-big-stage-h', Math.max(80, Math.round(rect.h - 74)) + 'px');
+          const box = queueBigVideoBox(rect.w, rect.h, !!queueChatSurface, card.getAttribute('data-big-aux'));
+          if (card.getAttribute('data-big-aux') !== box.aux) card.setAttribute('data-big-aux', box.aux);
+          setBigVar(card, '--zvp-big-video-w', Math.round(box.width) + 'px');
+          setBigVar(card, '--zvp-big-video-h', Math.round(box.height) + 'px');
           // Move-only drags do not trigger ResizeObserver. Schedule after the
           // geometry write, including the final pointer-up/reset rectangle.
           if (typeof queueChatSync === 'function') queueChatSync(true);
@@ -6638,7 +6638,6 @@
               y: card.style?.getPropertyValue?.('--zvp-big-y') || '',
               w: card.style?.getPropertyValue?.('--zvp-big-w') || '',
               h: card.style?.getPropertyValue?.('--zvp-big-h') || '',
-              stage: card.style?.getPropertyValue?.('--zvp-big-stage-h') || '',
             };
             card.removeAttribute('data-big-moved');
             // Fullscreen starts with the playlist expanded, but must not change the normal view's preference.
@@ -6683,7 +6682,6 @@
                 const value = placement[key];
                 if (value) card.style?.setProperty?.('--zvp-big-' + key, value);
               }
-              if (placement.stage) card.style?.setProperty?.('--zvp-big-stage-h', placement.stage);
             } catch (_) {}
           }
           // Undo ONLY what this card set. A fullscreen the owner had for another reason survives.
@@ -7221,6 +7219,21 @@
           const narrow = previous === 'below' ? 630 : 600;
           return width < narrow && height > width * tall ? 'below' : 'side';
         }
+        // Work from the requested rectangle, never read layout on a drag frame.
+        // Reserve room for controls and, when open, a readable chat. Tiny
+        // rectangles degrade to zero rather than asking CSS for negative tracks.
+        function queueBigVideoBox(width, height, chatOpen, previous) {
+          const w = Number.isFinite(width) ? Math.max(0, width) : 0;
+          const h = Number.isFinite(height) ? Math.max(0, height) : 0;
+          const choice = queueChatLayout(w, h, previous);
+          const aux = choice === 'side' ? 'side' : 'below';
+          const innerW = Math.max(0, w - 10);
+          const innerH = Math.max(0, h - 52);
+          const reserveW = aux === 'side' ? Math.min(300, innerW) : 0;
+          const reserveH = aux === 'side' ? 200 : 190 + (chatOpen ? 140 : 0);
+          const videoW = Math.max(0, Math.min(innerW - reserveW, Math.max(0, innerH - reserveH) * 16 / 9));
+          return {aux, width:videoW, height:videoW * 9 / 16};
+        }
         // The chat browser stays in its own window-level host, never inside the
         // moving video card. A geometry slot reserves its space without moving
         // either live browsing context.
@@ -7268,6 +7281,7 @@
           try { chat.host.hidePopover?.(); } catch (_) {}
           try { chat.host.remove(); } catch (_) {}
           try { watchCard?.removeAttribute('data-chat-layout'); } catch (_) {}
+          try { applyQueueBigRect(); } catch (error) { watchFailed('chat close: big geometry', error); }
           try { watchControls(); } catch (_) {}
           return true;
         }
@@ -7304,7 +7318,7 @@
             if (card && slot) {
               const rect = card.getBoundingClientRect();
               const mode = card.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
-                card.hasAttribute('data-enlarged') ? queueChatLayout(rect.width, rect.height, chat.layout) : 'sidebar';
+                card.hasAttribute('data-enlarged') ? (card.getAttribute('data-big-aux') || queueChatLayout(rect.width, rect.height, chat.layout)) : 'sidebar';
               chat.layout = mode;
               if (card.getAttribute('data-chat-layout') !== mode) {
                 card.setAttribute('data-chat-layout', mode);
@@ -7451,6 +7465,7 @@
             chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
             if (typeof ResizeObserver === 'function') chat.observer = new ResizeObserver(chat.reposition);
             queueChatSurface = chat;
+            applyQueueBigRect();
             window.addEventListener('resize', chat.reposition); window.addEventListener('scroll', chat.reposition, true);
             browser.loadURI(Services.io.newURI(c.destination), {triggeringPrincipal:principal});
             queueChatSync();
@@ -8324,7 +8339,7 @@
           const stage = el('div','zvp-queue-stage');
           // The stage must exist in the card before anything mounts into it: the player
           // host has to be connected, and the strips are the picture's own controls.
-          card.append(stage);
+          card.append(head, stage);
           const poster = el('button','zvp-queue-poster');
           poster.type = 'button';
           const posterTitle = el('strong','zvp-queue-poster-title');
@@ -8625,7 +8640,9 @@
           dockPanel.append(dockContent);
           dock.append(dockPanel, dockHandle);
           const chatSlot = el('div','zvp-chat-slot'); chatSlot.hidden = true; chatSlot.setAttribute('aria-hidden','true');
-          card.append(head, stage, dock, chatSlot);
+          const body = el('div','zvp-queue-body');
+          body.append(dock, chatSlot);
+          card.append(body);
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }

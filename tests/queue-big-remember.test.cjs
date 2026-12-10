@@ -18,6 +18,8 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const card = fs.readFileSync(path.join(root, 'additional/video/ZentralVideoPreview.uc.js'), 'utf8');
 const { document } = require('./helpers/fake-dom.cjs')();
+const { functionBlock } = require('./helpers/source-blocks.cjs');
+const chatGeometry = functionBlock(card, 'queueChatLayout').text + '\n' + functionBlock(card, 'queueBigVideoBox').text + '\n';
 
 const PREF = 'zen.workspace.zentral.video_preview.';
 // Anchored at the next function, so growing the block never silently truncates what is tested.
@@ -61,12 +63,12 @@ function boot({ flag = false, store = {} } = {}) {
     },
     document, Math, Number, JSON, String, Services: { prefs },
     t: (text) => text,
-    watchCard: el, watchBrowser: null, box: el,
+    watchCard: el, watchBrowser: null, queueChatSurface: null, box: el,
     applyQueueZoom() {}, queueVideoSource: () => null, openEnlarged() {},
     watchAudioOnly: false, playQueue: null, disposed: false, QUEUE_ZOOM: { small: 0.5, big: 1 },
   };
   const raf = [];
-  const api = vm.runInNewContext(block + EXPORTS, scope);
+  const api = vm.runInNewContext(chatGeometry + block + EXPORTS, scope);
   const flush = () => { const due = raf.splice(0); for (const fn of due) fn?.(); };
   const resize = (w, h) => { scope.window.innerWidth = w; scope.window.innerHeight = h; };
   return { api, store, flush, resize, scope };
@@ -136,14 +138,14 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   }
   // A pref reader that throws is a fresh profile, not a crash on the way into the big view.
   const el = document.createElement('div');
-  const throwing = vm.runInNewContext(block + EXPORTS, {
+  const throwing = vm.runInNewContext(chatGeometry + block + EXPORTS, {
     window: { innerWidth: 1000, innerHeight: 800 }, document, Math, Number, JSON, String,
     Services: { prefs: {
       getBoolPref() { throw new Error('no such pref'); },
       getIntPref() { throw new Error('no such pref'); },
       getStringPref() { throw new Error('no such pref'); },
     } },
-    t: (text) => text, watchCard: el, watchBrowser: null, box: el,
+    t: (text) => text, watchCard: el, watchBrowser: null, queueChatSurface: null, box: el,
     applyQueueZoom() {}, queueVideoSource: () => null, openEnlarged() {},
     watchAudioOnly: false, playQueue: null, disposed: false, QUEUE_ZOOM: { small: 0.5, big: 1 },
   });

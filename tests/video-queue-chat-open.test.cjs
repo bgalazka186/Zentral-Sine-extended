@@ -18,7 +18,7 @@ function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  const ctx={watchItems:[entry],watchIndex:0,watchSession:4,watchBrowser:b,watchLease:lease,watchCard:null,disposed:false,queueChatSurface:null,queueChatFrame:null,
  queueGlobal:()=>global,canonicalMediaKey:raw=>raw?.includes('youtu')?'yt:abcdefghijk':raw?.includes('/videos/')?'tw:v:123':'tw:c:example',
  MEDIA_KEY_YOUTUBE_MODES:new Set(['videoseries','live_stream']),MEDIA_KEY_TWITCH_RESERVED:new Set(['directory']),
- t:s=>s,notifyQueue:s=>notices.push(s),watchControls(){},
+ t:s=>s,notifyQueue:s=>notices.push(s),watchControls(){},applyQueueBigRect(){},watchFailed(){},
  Services:{scriptSecurityManager:{createNullPrincipal:origin=>({origin})},io:{newURI:uri=>uri}},
  Ci:{nsIWebProgressListener:{STATE_START:1},nsIWebProgress:{NOTIFY_STATE_NETWORK:1,NOTIFY_STATE_DOCUMENT:2},nsIChannel:{}},Cr:{NS_BINDING_ABORTED:1},ChromeUtils:{generateQI:()=>()=>{}},
  window:{innerWidth:1000,innerHeight:800,ZentralMediaPlayer:{current:lease},gBrowser:{selectedBrowser:{contentPrincipal:{originAttributes:{...attrs}}},addTab(){throw Error('must not open tab')}},
@@ -90,7 +90,7 @@ console.log('fake stale chat layout callback does not touch a newer surface');
  let calls=0, props={};
  const card={hasAttribute:n=>n==='data-enlarged',getAttribute:()=>null,setAttribute(){}};
  const context={watchCard:card,queueBigRect:{x:12,y:34,w:500,h:400},queueBigBounds:r=>r,queueBigDefaultRect:()=>null,
-  setBigVar:(node,key,val)=>{props[key]=val},queueChatSync:force=>{assert.equal(force,true);assert.equal(props['--zvp-big-x'],'12px');assert.equal(props['--zvp-big-y'],'34px');calls++},Math};
+  setBigVar:(node,key,val)=>{props[key]=val},queueChatSurface:null,queueBigVideoBox:()=>({aux:'below',width:300,height:168.75}),queueChatSync:force=>{assert.equal(force,true);assert.equal(props['--zvp-big-x'],'12px');assert.equal(props['--zvp-big-y'],'34px');calls++},Math};
  vm.runInNewContext('('+bigWriter+')',context)();
  assert.equal(calls,1,'Big geometry updates schedule the independent chat after the card moves');
 }

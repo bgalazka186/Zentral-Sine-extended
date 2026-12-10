@@ -21,6 +21,14 @@ Widget loop rule: card height may depend only on viewport, sidebar width and con
 
 Extend `tests/console/video-chat-layout-probe.js` and its fake test. Print/copy a sanitized one-line sample, no URLs, titles or chat text. Measure: bounded queue and widget ancestor chains up to navigator-toolbox; card, stage, stage browser, chat slot, chat surface, dock content and playlist details rectangles; card computed max-height/overflow/display; Big dead-stage height/width; sidebar card top/bottom, toolbox bottom, viewport height and devicePixelRatio; chat browsing context fullZoom/textZoom; card's computed max-height. Missing nodes and unavailable values must yield `unknown` or `unsupported`, never throw. Record actual data in sidebar, Big narrow, Big wide and fullscreen with chat. **Do not do T2.5 without the sidebar sample confirming the widget/card parent relationship.**
 
+## T0 owner measurements (Zen, 1440 px viewport, DPR 1)
+
+- Sidebar: card 167×560, `max-height:560px`, `overflow-y:auto`; stage/video 141×79.3, chat slot 141×420 and extends below the card. The queue and widget tray have the **same parent**, confirming the prerequisite for the one-way T2.5 observer design. This does not by itself prove no feedback loop.
+- Narrow Big: card 316×1325, stage 306×908.5, video 306×172.1, unused stage height 736.4; compact chat 306×220.
+- Wide Big: card 1693×439, stage 1379×264.3, video 469.9×264.3, unused stage width 909.1; side chat 300×264.3.
+- Fullscreen: card 2560×1440, stage 2192×1416, video 2192×1233, chat 360×1416. All four samples report one connected surface, aligned slot, no video overlap and matching measured context. Those observations do not establish provider privacy or functional chat/typing.
+- All four report chat full zoom 0.7 and text zoom 1. The samples did **not** test changing text zoom or establish that it affects only text; the T3 owner-confirmation gate remains. Dock-content rectangles were unavailable, so they must not be assumed from these samples. Owner did not explicitly report chat/login/typing behavior.
+
 <a id="3-t1"></a>
 ### VCL-1 · Big no dead area
 - Change: Big no dead area.
