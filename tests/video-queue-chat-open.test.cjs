@@ -173,3 +173,12 @@ w=world();const makeBrowser=w.ctx.document.createXULElement;
 w.ctx.document.createXULElement=tag=>{const n=makeBrowser(tag);Object.defineProperty(n.browsingContext,'fullZoom',{set(){w.ctx.watchSession++}});return n};
 assert.equal(w.api.queueOpenChat(trusted),false,'queue change during chat zoom refuses the obsolete request');assert.equal(w.opened.length,0);
 console.log('fake reentrant chat zoom cannot load a stale queue item');
+// A scrolling body inside the queue must clip the independent chat popover.
+w=world();
+const body={parentElement:null,getBoundingClientRect:()=>({left:0,top:150,right:500,bottom:400,width:500,height:250})};
+const innerSlot={parentElement:body,getBoundingClientRect:()=>({left:100,top:300,right:350,bottom:600,width:250,height:300})};
+const innerCard={parentElement:null,_controls:{chatSlot:innerSlot},hasAttribute:()=>false,getAttribute:()=>null,setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:600,width:500,height:600})};
+body.parentElement=innerCard;w.ctx.watchCard=innerCard;
+w.ctx.window.getComputedStyle=n=>n===body?{overflowX:'hidden',overflowY:'auto'}:{visibility:'visible',display:'block',overflowX:'visible',overflowY:'visible'};
+w.api.queueOpenChat(trusted);w.frames.shift()();assert.equal(w.ctx.queueChatSurface.host.style.clipPath,'inset(0px 0px 200px 0px)','inner body scrollport clips chat, not only outer card');
+console.log('fake inner-scrollport clipping passed');

@@ -8,7 +8,8 @@ assert.ok(fullscreen,'fullscreen has an explicit chat layout');assert.match(full
 assert.match(css,/data-chat-layout="fullscreen"\] \.zvp-chat-slot\s*\{[^}]*grid-column:\s*3/s,'chat occupies its own right-hand column');
 assert.match(src,/head\.append\(chatFullscreen, titleEl, position, exitFullscreen\)/,'fullscreen chat action is in the left header, away from a right-edge tab bar');
 assert.match(css,/\.zvp-chat-slot\s*\{[^}]*order:\s*5/s,'sidebar slot follows video stage');
-assert.match(css,/data-chat-layout="sidebar"[^\{]*\{[^}]*overflow-y:\s*auto/s,'bounded sidebar scrolls to the chat instead of clipping it permanently');
+// VCL-2 in work/video-chat-layout-plan.md replaces whole-card scroll with a pinned stage and scrolling body.
+assert.match(css,/data-chat-layout="sidebar"[^\{]*\.zvp-queue-body\s*\{[^}]*overflow-y:\s*auto/s,'bounded sidebar body scrolls without moving the player');
 assert.match(css,/data-chat-layout="side"[\s\S]*?\.zvp-chat-slot\s*\{[^}]*grid-column:\s*2/s,'big side layout reserves a separate chat column');
 assert.match(src,/host\.append\(head, browser\);\s*\(document\.documentElement \|\| document\.body\)\.append\(host\)/,'chat browser lives in an independent root host');
 assert.match(src,/watchCard\?\.remove\(\); watchCard = null;[\s\S]{0,150}queueChatSync\(\)/,'queue removal leaves chat controller and resynchronizes');

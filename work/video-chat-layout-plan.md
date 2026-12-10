@@ -1,6 +1,6 @@
 # Video chat / Big layout plan
 
-This is a working transcription of the owner-supplied advanced-model plan in chat (base `955e5ec`); consult that message for the full original text. Its screenshot reports and Chromium measurements are third-party evidence, not Zen verification. `layout-harness/` was mentioned but is absent from this checkout.
+This is a working transcription of the owner-supplied advanced-model plan in chat (base `955e5ec`); The owner uploaded the revised full plan: [updated plan](video-chat-layout-updated.md). It supersedes this transcription on changed points. Its screenshot reports and Chromium measurements are third-party evidence, not Zen verification. `layout-harness/` was mentioned but is absent from this checkout.
 
 ## Working order and constraints
 
@@ -49,11 +49,11 @@ Owner 30-second check: narrow/tall and wide Big, chat open/closed; picture follo
 - Where: additional/video and focused tests.
 - Owner check: Check pinned video, lower scrolling, tab space and widget stability.
 
-Viewport-only sizing, no widget feedback: proposed open-chat card max-height `clamp(560px, calc(100vh - var(--zvp-sidebar-tab-reserve, 380px)), 1100px)`, overflow hidden; closed card unchanged. Stage/head stay pinned; body alone scrolls with thin visible scrollbar, and controls/seek/label are `flex:0 0 auto`. Suggested chat slot min-height `clamp(260px,38vh,480px)` inside the flexible body. Default body remains `display:contents` in other modes; avoid moving live video or chat browsers. The owner changed the prior `tests/video-chat-layout.test.cjs` whole-card scrollbar requirement; cite this section in the commit.
+Viewport-only sizing, no widget feedback: proposed open-chat card max-height `min(100vh, clamp(560px, 58vh, 900px))` (the 100vh bound protects very short viewports), overflow hidden; closed card unchanged. Stage/head stay pinned; body alone scrolls with thin visible scrollbar, and controls/seek/label are `flex:0 0 auto`. Suggested chat slot min-height `clamp(260px,38vh,480px)` inside the flexible body. Default body remains `display:contents` in other modes; avoid moving live video or chat browsers. The owner changed the prior `tests/video-chat-layout.test.cjs` whole-card scrollbar requirement; cite this section in the commit.
 
 Clip walk must start from `slot.parentElement`, include body and card, and stop at card for Big/fullscreen (do not inherit former sidebar clips). Cache scroller list per card/slot and invalidate on card/mode change. Test inner-scroller clipping, scrolling and no unrelated overlap. No wheel forwarding or sticky stage.
 
-T2.5, **blocked until T0 sidebar owner sample confirms the parent chain**: Widgets `syncVideoResizeTarget()` can observe the queue card using its existing ResizeObserver/rAF-coalesced scheduling; no new timer/subtree observer. Preserve one-way dependency `viewport → card → widgets otherChrome → tray`, never tray → card. Extend widget tests for one scheduled measure/frame and no oscillation.
+T2.5, **parent-chain prerequisite met by the T0 sidebar sample**: Widgets `syncVideoResizeTarget()` can observe the queue card using its existing ResizeObserver/rAF-coalesced scheduling; no new timer/subtree observer. Preserve one-way dependency `viewport → card → widgets otherChrome → tray`, never tray → card. Extend widget tests for one scheduled measure/frame and no oscillation.
 
 Owner check: video stays pinned while lower body scrolls, no whole-card scrollbar; 1440p card can exceed 560px, tabs retain space, widgets shrink/hide without flicker.
 
@@ -64,7 +64,7 @@ Owner check: video stays pinned while lower body scrolls, no whole-card scrollba
 - Where: additional/video and focused tests.
 - Owner check: Confirm text size and buttons, then fullscreen 90%.
 
-First create a separate explicit owner-run `tests/console/video-chat-zoom-probe.js`; read fullZoom/textZoom and only set textZoom to 1.3 behind an explicit opt-in constant. **Do not proceed to text-zoom implementation until owner confirms text gets bigger while buttons stay similar and layout survives.** Never inject provider CSS/JS. Proposed mode table: sidebar full=.70/text=1.45, Big .80/1.30, fullscreen .90/1.00, detached .70/1.30. Scale only the independent chat browsing context; verify its context before/after, make writes idempotent, no site-wide ZoomManager. Re-evaluate fullscreen width with owner evidence.
+First create a separate explicit owner-run `tests/console/video-chat-zoom-probe.js`; read fullZoom/textZoom and only set textZoom to 1.3 behind an explicit opt-in constant. **Do not proceed to text-zoom implementation until owner confirms text gets bigger while buttons stay similar and layout survives.** Never inject provider CSS/JS. Proposed mode table: sidebar full=.70/text=1.25, Big .80/1.35, fullscreen .90/1.10, detached .70/1.30. Scale only the independent chat browsing context; verify its context before/after, make writes idempotent, no site-wide ZoomManager. Re-evaluate fullscreen width with owner evidence.
 
 If validated: text-size integer preference `zen.workspace.zentral.video_preview.chat_text_zoom`, 100–250 default 145, in video settings, numeric prefs and settings layout; organize layout, regenerate preferences and run settings checks. Add trusted A−/A+ controls in chat header, 10-point steps, live pref observer. Cover mode changes, refused contexts and unchanged video zoom. If text zoom fails or breaks layout, ask owner before any user-stylesheet proposal. Owner check: bigger text without bigger buttons, working A−/A+, fullscreen 90%.
 
@@ -80,3 +80,15 @@ No new permanent timers/subtree observers without documented measured costs. Tes
 ## Owner gates and unresolved questions
 
 T0 four samples are required as above; T3 text-zoom probe needs explicit owner confirmation. If measurements do not settle it, ask about sidebar tab reserve, side vs picture at 4:3, or permission for provider user stylesheet. These must not be silently assumed. Keep autoplay and provider/private isolation as separately unconfirmed.
+
+## Revised plan and native library stacking
+
+The owner-supplied [revised full plan](video-chat-layout-updated.md) changes T1: narrow compact uses below layout, and wide/short Big needs the three-column C arrangement, not the shipped two-column 332×187 calculation. Its fullscreen 480px chat width is a proposal for owner evaluation; text zoom is still gated on the owner probe. T2 uses the proposed 58vh cap, pending owner trade-off. Probe dock rectangle is unavailable because `display:contents`; report seek and controls separately.
+
+The owner also requests the video and chat above the sidebar but below Zen’s library download stack. Zen upstream identifies `#zen-sidebar-foot-buttons[zen-library-stack-open]` and `#zen-library-download-list`. A CSS z-index alone cannot place a normal-layer native stack above a top-layer popover; do not claim this is fixed until a non-destructive solution and live Zen ordering are verified.
+
+### VCL-5 · Zen library stack ordering
+- Change: Keep video and independent chat above the sidebar but below the native library download stack.
+- Gate: Top-layer popovers outrank ordinary z-index; verify a safe non-destructive approach against the actual Zen DOM and browser moves.
+- Where: Video surface ownership and Zen native library stack.
+- Owner check: Open the library stack over both player and chat; close it and confirm playback, focus and chat survive.

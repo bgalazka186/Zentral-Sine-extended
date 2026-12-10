@@ -1749,3 +1749,18 @@
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="below"]:not([data-enlarged-fullscreen]) :is(.zvp-queue-seek-row,.zvp-queue-controls,.zvp-queue-item,.zvp-queue-notice) {
   flex: 0 0 auto;
 }
+
+/* VCL-2: only the body scrolls. The cap depends on viewport/constants, never
+   on widget allocation, so widget measurement cannot feed back into the card. */
+#zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) {
+  max-height: min(100vh, clamp(560px, 58vh, 900px));
+  overflow: hidden;
+}
+#zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) .zvp-queue-body {
+  order: 2; display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; min-width: 0;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+#zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) .zvp-queue-body :is(.zvp-queue-seek-row,.zvp-queue-controls,.zvp-queue-item,.zvp-queue-notice,.zvp-queue-details) { flex: 0 0 auto; }
+#zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) .zvp-chat-slot {
+  flex: 1 0 auto; height: auto; min-height: clamp(260px, 38vh, 480px);
+}

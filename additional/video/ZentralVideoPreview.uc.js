@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-39-big-layout-fix";
+        const BUILD = "video-preview-2026-12-02-40-sidebar-chat-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7349,27 +7349,41 @@
               let topEdge = bounded ? Math.max(r.top, rect.top) : r.top;
               let rightEdge = bounded ? Math.min(r.right, rect.right) : r.right;
               let bottomEdge = bounded ? Math.min(r.bottom, rect.bottom) : r.bottom;
-              // In the sidebar the root-level host also escapes scrollable
-              // ancestors. Big is in the top layer and must not inherit those
-              // old sidebar clips. This bounded walk runs only on layout events.
-              if (!card.hasAttribute('data-enlarged') && typeof window.getComputedStyle === 'function') {
-                let ancestor = card.parentElement, depth = 0;
-                try { while (ancestor && depth++ < 64) {
-                  const style = window.getComputedStyle(ancestor);
-                  if (style.display === 'none' || style.visibility === 'hidden') { visibleStyle = false; break; }
-                  const clipX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
-                  const clipY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
-                  if ((clipX || clipY) && typeof ancestor.getBoundingClientRect === 'function') {
-                    const bounds = ancestor.getBoundingClientRect();
-                    if (clipX && Number.isFinite(bounds.left) && Number.isFinite(bounds.right)) {
-                      leftEdge = Math.max(leftEdge, bounds.left); rightEdge = Math.min(rightEdge, bounds.right);
+              // The independent host must inherit the slot's inner scrollport
+              // as well as the card and (only in sidebar) outside ancestors.
+              // Cache the bounded chain, not computed styles or rectangles:
+              // clipping can change without a parent changing.
+              if (typeof window.getComputedStyle === 'function') {
+                try {
+                  const slotParent = slot.parentElement || card;
+                  const enlarged = card.hasAttribute('data-enlarged');
+                  if (!chat.clipChain || chat.clipCard !== card || chat.clipSlot !== slot ||
+                      chat.clipParent !== slotParent || chat.clipCardParent !== card.parentElement || chat.clipBig !== enlarged) {
+                    const chain = []; let ancestor = slot.parentElement || card, depth = 0;
+                    while (ancestor && depth++ < 64) {
+                      chain.push(ancestor);
+                      if (ancestor === card && card.hasAttribute('data-enlarged')) break;
+                      ancestor = ancestor.parentElement;
                     }
-                    if (clipY && Number.isFinite(bounds.top) && Number.isFinite(bounds.bottom)) {
-                      topEdge = Math.max(topEdge, bounds.top); bottomEdge = Math.min(bottomEdge, bounds.bottom);
+                    chat.clipChain = chain; chat.clipCard = card; chat.clipSlot = slot;
+                    chat.clipParent = slotParent; chat.clipCardParent = card.parentElement; chat.clipBig = enlarged;
+                  }
+                  for (const ancestor of chat.clipChain) {
+                    const style = window.getComputedStyle(ancestor);
+                    if (style.display === 'none' || style.visibility === 'hidden') { visibleStyle = false; break; }
+                    const clipX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
+                    const clipY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+                    if ((clipX || clipY) && typeof ancestor.getBoundingClientRect === 'function') {
+                      const bounds = ancestor.getBoundingClientRect();
+                      if (clipX && Number.isFinite(bounds.left) && Number.isFinite(bounds.right)) {
+                        leftEdge = Math.max(leftEdge, bounds.left); rightEdge = Math.min(rightEdge, bounds.right);
+                      }
+                      if (clipY && Number.isFinite(bounds.top) && Number.isFinite(bounds.bottom)) {
+                        topEdge = Math.max(topEdge, bounds.top); bottomEdge = Math.min(bottomEdge, bounds.bottom);
+                      }
                     }
                   }
-                  ancestor = ancestor.parentElement;
-                } } catch (_) { visibleStyle = false; }
+                } catch (_) { visibleStyle = false; }
               }
               const visible = visibleStyle && r.width >= 1 && r.height >= 1 && rightEdge > leftEdge && bottomEdge > topEdge &&
                 bottomEdge > 0 && rightEdge > 0 && leftEdge < window.innerWidth && topEdge < window.innerHeight;
@@ -7383,7 +7397,7 @@
             } else {
               if (chat.host.style.visibility !== 'visible') chat.host.style.visibility = 'visible';
               if (chat.host.style.clipPath !== 'none') chat.host.style.clipPath = 'none';
-              try { chat.observer?.disconnect(); } catch (_) {} chat.observed = null;
+              try { chat.observer?.disconnect(); } catch (_) {} chat.observed = null; chat.clipChain = null;
             }
             const r = chat.rect || {left:Math.max(0,window.innerWidth-340),top:Math.max(0,window.innerHeight-420),width:320,height:400};
             // The attached host must stay on its actual slot. Clamping its

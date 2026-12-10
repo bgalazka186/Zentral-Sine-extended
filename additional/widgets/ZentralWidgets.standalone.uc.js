@@ -4460,6 +4460,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       window.__zwInstanceSeq = instanceId;
       let observedHost = null;
       let observedVideo = null;
+      let observedQueue = null;
       let resizeObserver = null;
       let hostMutationObserver = null;
       let rootAttrObserver = null;
@@ -4615,22 +4616,25 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         hostMutationObserver = null;
         observedHost = null;
         observedVideo = null;
+        observedQueue = null;
       }
 
       function syncVideoResizeTarget() {
         if (!resizeObserver) return;
         const videoEl = document.getElementById?.(VIDEO_PLAYER_ID) || null;
-        if (videoEl === observedVideo) return;
-        if (observedVideo) {
-          try {
-            resizeObserver.unobserve?.(observedVideo);
-          } catch (_) {}
+        const candidate = document.getElementById?.("zentral-video-watch-queue") || null;
+        // The owner confirmed that the sidebar queue and tray are siblings.
+        // Never measure widget free space to size the queue: this is one-way.
+        const queueEl = candidate?.parentNode === observedHost ? candidate : null;
+        if (videoEl !== observedVideo) {
+          if (observedVideo) { try { resizeObserver.unobserve?.(observedVideo); } catch (_) {} }
+          observedVideo = videoEl;
+          if (observedVideo) { try { resizeObserver.observe(observedVideo); } catch (_) {} }
         }
-        observedVideo = videoEl;
-        if (observedVideo) {
-          try {
-            resizeObserver.observe(observedVideo);
-          } catch (_) {}
+        if (queueEl !== observedQueue) {
+          if (observedQueue) { try { resizeObserver.unobserve?.(observedQueue); } catch (_) {} }
+          observedQueue = queueEl;
+          if (observedQueue) { try { resizeObserver.observe(observedQueue); } catch (_) {} }
         }
       }
 
