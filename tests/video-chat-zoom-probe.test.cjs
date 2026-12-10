@@ -7,6 +7,10 @@ let bc={fullZoom:.7,textZoom:1};assert.match(run(src,{browsingContext:bc}),/befo
 const opted=src.replace('const SET_TEXT_ZOOM = false;', 'const SET_TEXT_ZOOM = true;');assert.notEqual(opted,src,'explicit opt-in is present');
 assert.match(run(opted,{browsingContext:bc}),/write=ok .*after-text=1\.3/);assert.equal(bc.textZoom,1.3);assert.equal(bc.fullZoom,.7,'video/full zoom unchanged');
 assert.match(run(opted,{browsingContext:{fullZoom:.7}}),/write=unsupported/);
+let rounded=1; const float32={fullZoom:.7,get textZoom(){return rounded},set textZoom(v){rounded=Math.fround(v)}};
+assert.match(run(opted,{browsingContext:float32}),/write=ok .*after-text=1\.2999999523162842/,'float32 zoom readback is accepted');
+const refused={fullZoom:.7,get textZoom(){return 1},set textZoom(v){}};
+assert.match(run(opted,{browsingContext:refused}),/write=not-applied .*after-text=1(?:;| )/,'unchanged readback is not mistaken for success');
 const denied={fullZoom:.7,get textZoom(){return 1},set textZoom(v){throw Error('denied')}};assert.match(run(opted,{browsingContext:denied}),/write=failed/);
 assert.match(run(src,null),/SKIP=chat-unavailable/);assert.doesNotMatch(src,/\.currentURI|\.contentDocument|\.textContent|\.loadURI|fetch\(/,'no provider content access');
 console.log('fake explicit opt-in chat text zoom probe passed');

@@ -20,7 +20,7 @@
     let write = 'not-requested';
     if (SET_TEXT_ZOOM) {
       if (beforeText === 'unsupported') write = 'unsupported';
-      else { try { bc.textZoom = 1.3; write = read('textZoom') === '1.3' ? 'ok' : 'not-applied'; } catch (_) { write = 'failed'; } }
+      else { try { bc.textZoom = 1.3; write = Math.abs(Number(read('textZoom')) - 1.3) < 0.000001 ? 'ok' : 'not-applied'; } catch (_) { write = 'failed'; } }
     }
     emit('before-full=' + beforeFull + ' before-text=' + beforeText + ' write=' + write +
       ' after-full=' + read('fullZoom') + ' after-text=' + read('textZoom') + '; owner-confirm-text-buttons-layout-and-typing');

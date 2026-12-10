@@ -32,7 +32,7 @@ Extend `tests/console/video-chat-layout-probe.js` and its fake test. Print/copy 
 <a id="3-t1"></a>
 ### VCL-1 · Big no dead area
 - Change: Big no dead area.
-- Gate: Owner checks geometry; measurements remain unverified.
+- Gate: READY: the owner reports too much side preference and an undersized picture in two current Big samples. Preserve playback and chat ownership; red-first geometry and drag-write tests before changing policy.
 - Where: additional/video and focused tests.
 - Owner check: Resize narrow and wide Big with chat open/closed; check player continuity.
 
@@ -60,7 +60,7 @@ Owner check: video stays pinned while lower body scrolls, no whole-card scrollba
 <a id="5-t3"></a>
 ### VCL-3 · Chat text and fullscreen scale
 - Change: Chat text size.
-- Gate: WAIT for explicit owner-run opt-in text zoom probe; scale controls are not implemented until text grows without breaking layout.
+- Gate: READY: the owner explicitly tested textZoom and reports text can be changed without changing UI element size. Implement only independent chat text zoom as planned; login and typing have not been separately reported and still need live checks.
 - Where: additional/video and focused tests.
 - Owner check: Confirm text size and buttons, then fullscreen 90%.
 
@@ -79,26 +79,34 @@ No new permanent timers/subtree observers without documented measured costs. Tes
 
 ## Owner gates and unresolved questions
 
-T0 four samples are required as above; T3 text-zoom probe needs explicit owner confirmation. If measurements do not settle it, ask about sidebar tab reserve, side vs picture at 4:3, or permission for provider user stylesheet. These must not be silently assumed. Keep autoplay and provider/private isolation as separately unconfirmed.
+T0 initial samples are recorded above; the owner has now confirmed text-only zoom behavior for T3. If measurements do not settle it, ask about sidebar tab reserve, side vs picture at 4:3, or permission for provider user stylesheet. These must not be silently assumed. Keep autoplay and provider/private isolation as separately unconfirmed.
 
 ## Revised plan and native library stacking
 
-The owner-supplied [revised full plan](video-chat-layout-updated.md) changes T1: narrow compact uses below layout, and wide/short Big needs the three-column C arrangement, not the shipped two-column 332×187 calculation. Its fullscreen 480px chat width is a proposal for owner evaluation; text zoom is still gated on the owner probe. T2 uses the proposed 58vh cap, pending owner trade-off. Probe dock rectangle is unavailable because `display:contents`; report seek and controls separately.
+The owner-supplied [revised full plan](video-chat-layout-updated.md) changes T1: narrow compact uses below layout, and wide/short Big needs the three-column C arrangement, not the shipped two-column 332×187 calculation. Its fullscreen 480px chat width is a proposal for owner evaluation; the text-only zoom probe has now been owner-tested. T2 uses the proposed 58vh cap, pending owner trade-off. Probe dock rectangle is unavailable because `display:contents`; report seek and controls separately.
 
-The owner also requests the video and chat above the sidebar but below Zen’s library download stack. Zen upstream identifies `#zen-sidebar-foot-buttons[zen-library-stack-open]` and `#zen-library-download-list`. A CSS z-index alone cannot place a normal-layer native stack above a top-layer popover; do not claim this is fixed until a non-destructive solution and live Zen ordering are verified.
+The owner also requests the video and chat above the sidebar but below Zen’s library download stack. Zen upstream identifies `#zen-sidebar-foot-buttons[zen-library-stack-open]` and `#zen-library-download-list`. A CSS z-index alone cannot place a normal-layer native stack above a top-layer popover. The owner now reports the z-height issue is solved after a browser update; no code change or mechanism attribution is claimed here.
 
 ### VCL-5 · Zen library stack ordering
 - Change: Keep video and independent chat above the sidebar but below the native library download stack.
-- Gate: BLOCKED: native XUL download-list stacking is below top-layer video/chat popovers; a z-index change cannot fix it. No safe way to promote the XUL list or demote/mask both live browsers without changing input, transparency, focus or playback has been established. Research and a real Zen check are required.
+- Gate: DONE by owner report after the browser update: the library z-height issue is solved. The sample lines below had `library-open=no`, so they do not independently show the open stack or explain the change; no mechanism is inferred.
 - Where: Video surface ownership and Zen native library stack.
 - Owner check: Open the library stack over both player and chat; close it and confirm playback, focus and chat survive.
 
 ### VCL-6 · Embedded player and chat full zoom settings
 - Change: Expose narrow-sidebar video, Big/wide-sidebar video and whole-chat zoom percentages in Zentral Settings and both generated Sine preferences. Existing defaults remain 62%, 75% and 70%. Big's existing plus/minus control multiplies the Big setting.
-- Gate: WAIT for real Zen; chat text-only zoom remains independently blocked under VCL-3. Embedded-video pref audit found only `queue_saved` absent from schema; it is persisted playlist state, not a user-facing setting.
+- Gate: WAIT for real Zen settings/persistence checks; chat text-only zoom is separately authorized under VCL-3. Embedded-video pref audit found only `queue_saved` absent from schema; it is persisted playlist state, not a user-facing setting.
 - Where: Video settings and full/standalone numeric preference metadata, zoom consumers.
 - Owner check: Change each zoom, confirm the appropriate provider UI scales live; restart to confirm persistence, then restore preferred values. Check controls remain reachable and playback continues.
 
 ### Native library investigation (VCL-5)
 
 Zen upstream [`ZenLibraryWidget.sys.mjs`](https://github.com/zen-browser/desktop/blob/826dd8e0aacb5cc69a28ba73b2a1c9822471fc62/src/zen/library/ZenLibraryWidget.sys.mjs) builds `#zen-library-download-list` as a XUL `box` under `#zen-sidebar-foot-buttons`, toggles `zen-library-stack-open` on the footer and toolbar, and owns close timing and downloads interactions. Upstream [`zen-library-widget.css`](https://github.com/zen-browser/desktop/blob/826dd8e0aacb5cc69a28ba73b2a1c9822471fc62/src/zen/common/styles/zen-library-widget.css) uses an absolutely positioned normal-layer list and footer z-index 3 when open. This upstream source may not match the owner's Zen build; no live DOM or paint order was established here. A larger z-index cannot overtake the queue or chat top layer. Moving/replacing native controls, forcing the video popovers closed, or cutting a rectangular hole in them could break focus, playback, input or transparent areas, so none is shipped on speculation. The existing read-only layout probe reports `library-open` and `library-rect` for a later bounded live investigation.
+
+## Latest owner session: Big geometry, text zoom and library
+
+Owner reports the native library z-height issue is solved after the browser update. No mechanism, installed version or playback/focus result was provided; the two samples below have `library-open=no`.
+
+- Tall Big: card `[1511,49,633,1383]`, side layout, video `[1516,100.6,323,181.7]`, chat `[1843,100.6,296,1326.4]`, details `[1516,357.9,323,1069.1]`. Owner reports unnecessary room below the player and excessive preference for side chat.
+- Medium-wide Big: card `[717,451,1441,573]`, side layout, video `[722,502.6,570.7,321]`, chat `[1297,502.6,856,516.4]`, details `[722,898.9,571,120.1]`. Owner requests a larger picture. Both samples show one connected chat surface, matching measured context and no overlap; neither proves chat isolation, typing or player continuity.
+- Text zoom: default `before-full=0.699999988079071 before-text=1`, opt-in `after-full=0.699999988079071 after-text=1.2999999523162842`. The probe incorrectly printed `write=not-applied` because it compared the float readback as the exact string `1.3`; the changed numerical value is real evidence of the property write. Owner confirms text can be adjusted without resizing UI elements. Typing, login and all layouts were not separately reported. Probe comparison now tolerates float representation; its default is still read-only and closing/reopening chat restores the prior context.

@@ -22,15 +22,15 @@
 
 ## List — next first
 
-MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
+Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 
+- [ ] **VCL-1** · READY · Big: improve video priority with chat · [details](work/video-chat-layout-plan.md#vcl-1)
+- [ ] **VCL-3** · READY · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
 - [ ] **VCL-6** · WAIT · Embedded player and chat zoom settings · [details](work/video-chat-layout-plan.md#vcl-6)
 - [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
-- [ ] **VCL-1** · WAIT · Big: no dead area under/beside the picture · [details](work/video-chat-layout-plan.md#vcl-1)
 - [ ] **VCL-2** · WAIT · Sidebar chat: pinned video, scrolling body, taller card, widgets contract · [details](work/video-chat-layout-plan.md#vcl-2)
-- [ ] **VCL-3** · WAIT · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
 - [ ] **VCL-4** · WAIT · Chat layout performance checks · [details](work/video-chat-layout-plan.md#vcl-4)
-- [ ] **VCL-5** · BLOCKED · Video below Zen library stack · [details](work/video-chat-layout-plan.md#vcl-5)
+- [x] **VCL-5** · DONE · Library stacking owner-confirmed · [details](work/video-chat-layout-plan.md#vcl-5)
 - [ ] **VIDEO-DURATION-COUNT** · WAIT · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
