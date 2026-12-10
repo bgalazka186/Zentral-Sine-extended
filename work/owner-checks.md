@@ -49,3 +49,9 @@
 #### Additional historical Notes color checks (OW-66)
 - OW-131: In a disposable reminder or event, check the inherited category color, set an item override, save and reopen; confirm the category remains unchanged and the calendar shows the intended color. Restore inheritance and check again.
 - OW-132: Check the Help-folder demo notes have distinct colors; do not overwrite an edited demo note merely to test reinstall. These shipped, fake-tested subsets have historical owner gates, not recorded live acceptance.
+
+#### Further roadmap owner gates (OW-66)
+- OW-124 and OW-120: Check EN/PL Notes sidebar labels are not doubled, and Notes/Agenda placeholder alignment, icons and contrast with compact mode and a collapsed folder. Confirm ordinary tabs remain unaffected; third-party grayscale/opacity behavior needs the actual installed styles.
+- OW-127–129: In a narrow sidebar, check configured widget priority and scroll access, current weather rain wording/timing in both languages, and the clock quick-note chevron, click and label. Avoid sending note contents or location.
+- OW-130 and OW-133: In a disposable profile check the panel-pill and docked Notes short click, hold, cancellation and reveal edge; confirm a composer color selection is saved and the window remains clickable after closing its card with a picker open. Do not treat a fake popup as native Zen evidence.
+- OW-134: Only if performance symptoms recur, rerun comparable level and feature-cost measurements; the owner later said whole-browser performance improved, which does not establish individual mutation counts. Never attribute noise to a single feature without comparable results.
