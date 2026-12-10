@@ -30,7 +30,7 @@ Work authorized Video tasks in order; otherwise MIG-1 is the first READY migrati
 - [ ] **VCL-2** · WAIT · Sidebar chat: pinned video, scrolling body, taller card, widgets contract · [details](work/video-chat-layout-plan.md#vcl-2)
 - [ ] **VCL-3** · WAIT · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
 - [ ] **VCL-4** · WAIT · Chat layout performance checks · [details](work/video-chat-layout-plan.md#vcl-4)
-- [ ] **VCL-5** · READY · Video below Zen library stack · [details](work/video-chat-layout-plan.md#vcl-5)
+- [ ] **VCL-5** · BLOCKED · Video below Zen library stack · [details](work/video-chat-layout-plan.md#vcl-5)
 - [ ] **VIDEO-DURATION-COUNT** · WAIT · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)

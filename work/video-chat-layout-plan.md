@@ -89,7 +89,7 @@ The owner also requests the video and chat above the sidebar but below Zen’s l
 
 ### VCL-5 · Zen library stack ordering
 - Change: Keep video and independent chat above the sidebar but below the native library download stack.
-- Gate: Top-layer popovers outrank ordinary z-index; verify a safe non-destructive approach against the actual Zen DOM and browser moves.
+- Gate: BLOCKED: native XUL download-list stacking is below top-layer video/chat popovers; a z-index change cannot fix it. No safe way to promote the XUL list or demote/mask both live browsers without changing input, transparency, focus or playback has been established. Research and a real Zen check are required.
 - Where: Video surface ownership and Zen native library stack.
 - Owner check: Open the library stack over both player and chat; close it and confirm playback, focus and chat survive.
 
@@ -98,3 +98,7 @@ The owner also requests the video and chat above the sidebar but below Zen’s l
 - Gate: WAIT for real Zen; chat text-only zoom remains independently blocked under VCL-3. Embedded-video pref audit found only `queue_saved` absent from schema; it is persisted playlist state, not a user-facing setting.
 - Where: Video settings and full/standalone numeric preference metadata, zoom consumers.
 - Owner check: Change each zoom, confirm the appropriate provider UI scales live; restart to confirm persistence, then restore preferred values. Check controls remain reachable and playback continues.
+
+### Native library investigation (VCL-5)
+
+Zen upstream [`ZenLibraryWidget.sys.mjs`](https://github.com/zen-browser/desktop/blob/826dd8e0aacb5cc69a28ba73b2a1c9822471fc62/src/zen/library/ZenLibraryWidget.sys.mjs) builds `#zen-library-download-list` as a XUL `box` under `#zen-sidebar-foot-buttons`, toggles `zen-library-stack-open` on the footer and toolbar, and owns close timing and downloads interactions. Upstream [`zen-library-widget.css`](https://github.com/zen-browser/desktop/blob/826dd8e0aacb5cc69a28ba73b2a1c9822471fc62/src/zen/common/styles/zen-library-widget.css) uses an absolutely positioned normal-layer list and footer z-index 3 when open. This upstream source may not match the owner's Zen build; no live DOM or paint order was established here. A larger z-index cannot overtake the queue or chat top layer. Moving/replacing native controls, forcing the video popovers closed, or cutting a rectangular hole in them could break focus, playback, input or transparent areas, so none is shipped on speculation. The existing read-only layout probe reports `library-open` and `library-rect` for a later bounded live investigation.
