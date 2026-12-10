@@ -12,10 +12,7 @@
   change `[ ]` to `[x]`, append one line to `docs/LEGACY_done_rows.md`, then remove both row and details in a later cleanup.
 - Keep each detail concise: problem/change, gate or dependencies, where, and a 30-second owner check. Split large work
   into independently shippable children before it is READY. No histories, pasted reports or duplicate task copies.
-- Keep this file under 40,000 bytes. If more work will exceed the limit, move **details** into small linked `work/` files,
-  retaining one authoritative index row per task, linked to its detail; never silently drop a task. If the list itself
-  outgrows the limit, put consecutive rows in `work/` index pages linked in order as `- [index](work/name.md)`.
-  Archived lists are frozen history, not a work queue. Migration may consult them only to complete MIG-1.
+- Keep under 40,000 bytes; move details to linked `work/` files, retaining one authoritative row per task. If needed, link ordered index pages. Archives are frozen history; migration may consult them only for MIG-1.
 - Video is frozen except tasks that name it. Do not read the Notes monolith or generated bundles. No version bump.
 - Run `node tools/check-todo.cjs` on every list edit and the AGENTS.md verify chain before each commit; preserve owner
   decisions, safety gates and real/fake distinctions.
@@ -80,7 +77,13 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 - [ ] **OW-126** · WAIT · Little Zen and Twilight compatibility
 - [ ] **OW-137** · WAIT · Boost tray owner diagnostic
 - [ ] **CSS-12** · WAIT · Zen Internet styles in web panels
-- [ ] **PERF-14** · WAIT · Outstanding feature-cost measurements
+- [ ] **PERF-14** · WAIT · Feature-cost measurement coverage · [details](work/performance-investigation.md#perf-14)
+- [ ] **PERF-15** · WAIT · Panel transitions and later stalls · [details](work/performance-investigation.md#perf-15)
+- [ ] **PERF-16** · WAIT · RSS-off and tab mutations · [details](work/performance-investigation.md#perf-16)
+- [ ] **PERF-17** · WAIT · Video-off transition stalls · [details](work/performance-investigation.md#perf-17)
+- [ ] **PERF-18** · WAIT · Variable Notes-off CPU · [details](work/performance-investigation.md#perf-18)
+- [ ] **PERF-19** · WAIT · Panel off-state mismatch · [details](work/performance-investigation.md#perf-19)
+- [ ] **PERF-20** · WAIT · Real-use CPU, paint and process/memory churn · [details](work/performance-investigation.md#perf-20)
 - [ ] **AUD-01-02-16** · WAIT · Player move and top-layer survival
 - [ ] **AUD-06-07** · WAIT · Observer and batch costs
 - [ ] **AUD-08** · WAIT · Idle Video scheduler
@@ -267,12 +270,6 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 - Gate: Need live zen-css probe result; do not switch actor/message-manager path based only on a fake.
 - Where: docs/zen-internet-panel-css.md; tools/console/zen-css-probe.js
 - Owner check: Open a web panel with Zen Internet styles and verify appearance and idle behavior.
-
-### PERF-14 · Outstanding feature-cost measurements
-- Change: Revisit unexplained off-state stalls and mutations (14.1–14.5 and 14.8) using comparable runs; never interpret noisy overrun or suspended-state mismatches as savings.
-- Gate: Fresh comparable Zen measurements and attribution; 14.6 and the 14.7 report label are already implemented fake-only.
-- Where: tools/console/probe-feature-cost.js; tools/console/tile-sync-probe.js
-- Owner check: Compare repeat runs with the same tabs and share bounded counts, not private content.
 
 ### AUD-01-02-16 · Player move and top-layer survival
 - Change: Verify the already-implemented atomic player moves and top-layer transitions in Gecko; fix only a reproduced failure.

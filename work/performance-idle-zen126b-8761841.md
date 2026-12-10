@@ -2,7 +2,7 @@
 
 ## Setup and scope
 
-Owner-provided run, 2026-12-02, from `87618410511283e15688632644b4fbc38a3c4f26`: no sites loaded, sidebar visible; owner reports “launch at startup disabled” and that the only visible change was sidebar items disappearing during their tests. The precise setting named by “launch at startup” was not supplied. Screen 2560×1440, scale 1, six reported logical cores; Zen 1.26b, Zentral 3.5.1. Three passes, 12 seconds per row, seven features, two baselines per pass: 27 rows. The browser console and probe were active. No URLs or page titles are needed to interpret this report.
+Owner-provided run (date not supplied), from `87618410511283e15688632644b4fbc38a3c4f26`: no sites loaded, sidebar visible; owner reports “launch at startup disabled” and that the only visible change was sidebar items disappearing during their tests. The precise setting named by “launch at startup” was not supplied. Screen 2560×1440, scale 1, six reported logical cores; Zen 1.26b, Zentral 3.5.1. Three passes, 12 seconds per row, seven features, two baselines per pass: 27 rows. The browser console and probe were active. No URLs or page titles are needed to interpret this report.
 
 Important: the probe reported Hardcore `on: true`, `level: 0`, `effects: true`, with `paused: false` and no pause holds. This is the effects-only level, not evidence that Hardcore was completely off. It did not report a change to that level. The owner reported no sites loaded, but the browser still had a web process, an extension process and browser UI activity; their presence does not prove a site was loaded or identify what was running.
 

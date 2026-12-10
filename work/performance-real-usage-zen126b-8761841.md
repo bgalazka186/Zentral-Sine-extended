@@ -2,7 +2,7 @@
 
 ## Setup and scope
 
-Owner-provided run, 2026-12-02: multiple sites loaded, Zentral panel autolaunch enabled, a video playing, a queue/playlist loaded, and other normal activity. The precise sites, panel contents, player state throughout the run, and whether activity was otherwise identical across rows are not known. No URLs, titles or private page information are needed here. The probe is an intervention: it suspends and reinitializes features and their dependent surfaces; it is not a passive view of uninterrupted normal usage.
+Owner-provided run (date not supplied): multiple sites loaded, Zentral panel autolaunch enabled, a video playing, a queue/playlist loaded, and other normal activity. The precise sites, panel contents, player state throughout the run, and whether activity was otherwise identical across rows are not known. No URLs, titles or private page information are needed here. The probe is an intervention: it suspends and reinitializes features and their dependent surfaces; it is not a passive view of uninterrupted normal usage.
 
 Zen 1.26b, Zentral 3.5.1, 2560×1440, scale 1, six logical cores reported, build `87618410511283e15688632644b4fbc38a3c4f26`. Three passes, seven features and before/after baselines: 27 rows, 12-second target. Visibility and screen size/scale at row boundaries stayed the same. Hardcore reported `on: true`, level 0, effects enabled, not paused, no pause holds; this is not a completely off Hardcore mode. The probe reported all features active after their respective rows and zero features not verified restored. This does not by itself establish playback continuity or unchanged site state.
 
