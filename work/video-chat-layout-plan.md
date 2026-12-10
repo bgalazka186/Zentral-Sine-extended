@@ -92,3 +92,9 @@ The owner also requests the video and chat above the sidebar but below Zen’s l
 - Gate: Top-layer popovers outrank ordinary z-index; verify a safe non-destructive approach against the actual Zen DOM and browser moves.
 - Where: Video surface ownership and Zen native library stack.
 - Owner check: Open the library stack over both player and chat; close it and confirm playback, focus and chat survive.
+
+### VCL-6 · Embedded player and chat full zoom settings
+- Change: Expose narrow-sidebar video, Big/wide-sidebar video and whole-chat zoom percentages in Zentral Settings and both generated Sine preferences. Existing defaults remain 62%, 75% and 70%. Big's existing plus/minus control multiplies the Big setting.
+- Gate: WAIT for real Zen; chat text-only zoom remains independently blocked under VCL-3. Embedded-video pref audit found only `queue_saved` absent from schema; it is persisted playlist state, not a user-facing setting.
+- Where: Video settings and full/standalone numeric preference metadata, zoom consumers.
+- Owner check: Change each zoom, confirm the appropriate provider UI scales live; restart to confirm persistence, then restore preferred values. Check controls remain reachable and playback continues.

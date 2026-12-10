@@ -2571,6 +2571,42 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
+      "label": "Embedded video zoom · narrow sidebar (%)",
+      "description": "Scales the provider interface in the sidebar. Wide sidebar stages use the Big default.",
+      "type": "input",
+      "defaultValue": 62,
+      "numeric": {
+        "min": 30,
+        "max": 150,
+        "unit": "%"
+      }
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.embed_big_zoom",
+      "label": "Embedded video zoom · Big and wide sidebar (%)",
+      "description": "Sets the base provider zoom in Big or wide sidebar. Big −/Fit/+ scales it further.",
+      "type": "input",
+      "defaultValue": 75,
+      "numeric": {
+        "min": 30,
+        "max": 150,
+        "unit": "%"
+      }
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.chat_full_zoom",
+      "label": "Stream chat interface zoom (%)",
+      "description": "Scales all chat content when chat is opened and when changed. Text-only zoom is not yet available.",
+      "type": "input",
+      "defaultValue": 70,
+      "numeric": {
+        "min": 30,
+        "max": 150,
+        "unit": "%"
+      }
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.live_max_minutes",
       "label": "Stop waiting for a stream that never starts (minutes; 0 = wait forever)",
       "type": "input",
@@ -3126,6 +3162,21 @@
     "zen.workspace.zentral.post_frame_script_paths": {
       "category": "video-experiments",
       "section": "Experimental methods & tests",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.embed_sidebar_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.embed_big_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.chat_full_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.live_max_minutes": {

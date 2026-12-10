@@ -1,4 +1,10 @@
 {
+  "Embedded video zoom · narrow sidebar (%)": "Powiększenie osadzonego wideo · wąski pasek boczny (%)",
+  "Scales the provider interface in the sidebar. Wide sidebar stages use the Big default.": "Skaluje interfejs dostawcy na pasku bocznym. Szeroki obszar używa ustawienia powiększonego widoku.",
+  "Embedded video zoom · Big and wide sidebar (%)": "Powiększenie osadzonego wideo · duży widok i szeroki pasek (%)",
+  "Sets the base provider zoom in Big or wide sidebar. Big −/Fit/+ scales it further.": "Ustawia podstawowe powiększenie dostawcy w dużym widoku lub szerokim pasku. Przyciski −/Dopasuj/+ dodatkowo je skalują.",
+  "Stream chat interface zoom (%)": "Powiększenie interfejsu czatu transmisji (%)",
+  "Scales all chat content when chat is opened and when changed. Text-only zoom is not yet available.": "Skaluje całą zawartość czatu po otwarciu oraz po zmianie ustawienia. Powiększanie samego tekstu nie jest jeszcze dostępne.",
   "Stream chat": "Czat transmisji",
   "Show or hide stream chat": "Pokaż lub ukryj czat transmisji",
   "Provider chat": "Czat dostawcy",

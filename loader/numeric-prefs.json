@@ -805,6 +805,27 @@
     "def": 720
   },
   {
+    "key": "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
+    "text": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 62
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.embed_big_zoom",
+    "text": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 75
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.chat_full_zoom",
+    "text": "zen.workspace.zentral.video_preview.chat_full_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 70
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.live_max_minutes",
     "text": "zen.workspace.zentral.video_preview.live_max_minutes_text",
     "min": 0,

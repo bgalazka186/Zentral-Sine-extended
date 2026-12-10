@@ -24,6 +24,7 @@
 
 Work authorized Video tasks in order; otherwise MIG-1 is the first READY migration. `VQ-12.2` was cancelled and its ID is not reused.
 
+- [ ] **VCL-6** · WAIT · Embedded player and chat zoom settings · [details](work/video-chat-layout-plan.md#vcl-6)
 - [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
 - [ ] **VCL-1** · WAIT · Big: no dead area under/beside the picture · [details](work/video-chat-layout-plan.md#vcl-1)
 - [ ] **VCL-2** · WAIT · Sidebar chat: pinned video, scrolling body, taller card, widgets contract · [details](work/video-chat-layout-plan.md#vcl-2)

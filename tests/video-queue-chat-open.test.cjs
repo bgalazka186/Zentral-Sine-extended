@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {functionBlock}=require('./helpers/source-blocks.cjs');
 const src=fs.readFileSync(process.env.VIDEO_CHAT_SOURCE||'additional/video/ZentralVideoPreview.uc.js','utf8');
-const names=['queueChatAddress','queueChatIsolation','queueChatContextMatches','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
+const names=['queueChatAddress','queueChatIsolation','queueZoomPreference','queueApplyChatFullZoom','queueChatContextMatches','queueChatLayout','queueChatCapture','queueChatCaptureCurrent','queueChatTopLevelAllowed','queueChatClose','queueChatSync','queueChatSwitch','queueOpenChat'];
 function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  const opened=[],notices=[],nodes=[],frames=[];
  const attrs={userContextId:2,privateBrowsingId:1,firstPartyDomain:'',partitionKey:''};
@@ -19,7 +19,7 @@ function world(chatContext = {userContextId:2,privateBrowsingId:1}){
  queueGlobal:()=>global,canonicalMediaKey:raw=>raw?.includes('youtu')?'yt:abcdefghijk':raw?.includes('/videos/')?'tw:v:123':'tw:c:example',
  MEDIA_KEY_YOUTUBE_MODES:new Set(['videoseries','live_stream']),MEDIA_KEY_TWITCH_RESERVED:new Set(['directory']),
  t:s=>s,notifyQueue:s=>notices.push(s),watchControls(){},applyQueueBigRect(){},watchFailed(){},
- Services:{scriptSecurityManager:{createNullPrincipal:origin=>({origin})},io:{newURI:uri=>uri}},
+ Services:{prefs:{getIntPref:(_key,def)=>def},scriptSecurityManager:{createNullPrincipal:origin=>({origin})},io:{newURI:uri=>uri}},
  Ci:{nsIWebProgressListener:{STATE_START:1},nsIWebProgress:{NOTIFY_STATE_NETWORK:1,NOTIFY_STATE_DOCUMENT:2},nsIChannel:{}},Cr:{NS_BINDING_ABORTED:1},ChromeUtils:{generateQI:()=>()=>{}},
  window:{innerWidth:1000,innerHeight:800,ZentralMediaPlayer:{current:lease},gBrowser:{selectedBrowser:{contentPrincipal:{originAttributes:{...attrs}}},addTab(){throw Error('must not open tab')}},
  requestAnimationFrame(f){frames.push(f);return frames.length},cancelAnimationFrame(){},addEventListener(){},removeEventListener(){}},

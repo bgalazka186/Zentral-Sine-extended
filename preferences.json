@@ -4208,95 +4208,6 @@
     "defaultValue": true
   },
   {
-    "type": "text",
-    "label": "**Video Playback · Enlarged preview**",
-    "size": "16px"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.double_click_enlarge",
-    "label": "Double-click video to enlarge temporarily",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_keyboard_controls",
-    "label": "Enable focused Big Preview keyboard controls",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_click_toggle",
-    "label": "Click the enlarged video to play/pause",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text",
-    "label": "Default enlarged preview bottom clearance (px) [6 to 960 px; e.g. 12, 48, 64, 80, 96, 128, 192, 240]",
-    "type": "string",
-    "defaultValue": "64",
-    "placeholder": "64"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_keep_aspect",
-    "label": "Keep video proportions when resizing enlarged preview",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_hover_controls",
-    "label": "Show enlarged controls on bottom-edge hover",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_width_text",
-    "label": "Remembered enlarged video width (px) [320 to 3840 px]",
-    "type": "string",
-    "defaultValue": "1280",
-    "placeholder": "1280"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_height_text",
-    "label": "Remembered enlarged video height (px) [320 to 3840 px]",
-    "type": "string",
-    "defaultValue": "720",
-    "placeholder": "720"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_remember_position",
-    "label": "Remember enlarged preview position (otherwise open at sidebar bottom corner)",
-    "type": "checkbox",
-    "defaultValue": false
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.enlarged_position",
-    "label": "Remembered enlarged position (used only when Remember position is enabled)",
-    "type": "string",
-    "defaultValue": ""
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.live_max_minutes_text",
-    "label": "Stop waiting for a stream that never starts (minutes; 0 = wait forever) [0 to 60 min]",
-    "type": "string",
-    "defaultValue": "0",
-    "placeholder": "0"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
-    "label": "Delay before playing the next video (seconds; 0 = immediately) [0 to 10 s]",
-    "type": "string",
-    "defaultValue": "3",
-    "placeholder": "3"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",
-    "label": "Skip a video that cannot play after (seconds; 0 = never) [0 to 300 s]",
-    "type": "string",
-    "defaultValue": "0",
-    "placeholder": "0"
-  },
-  {
     "property": "zen.workspace.zentral.video_preview.queue_autoplay_next",
     "label": "Automatically play the next queue item",
     "type": "checkbox",
@@ -4382,6 +4293,116 @@
     "type": "string",
     "defaultValue": "https://io.github.bgalazka186.zentral/",
     "border": "value"
+  },
+  {
+    "type": "text",
+    "label": "**Video Playback · Enlarged preview**",
+    "size": "16px"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.double_click_enlarge",
+    "label": "Double-click video to enlarge temporarily",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_keyboard_controls",
+    "label": "Enable focused Big Preview keyboard controls",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_click_toggle",
+    "label": "Click the enlarged video to play/pause",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text",
+    "label": "Default enlarged preview bottom clearance (px) [6 to 960 px; e.g. 12, 48, 64, 80, 96, 128, 192, 240]",
+    "type": "string",
+    "defaultValue": "64",
+    "placeholder": "64"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_keep_aspect",
+    "label": "Keep video proportions when resizing enlarged preview",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_hover_controls",
+    "label": "Show enlarged controls on bottom-edge hover",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_width_text",
+    "label": "Remembered enlarged video width (px) [320 to 3840 px]",
+    "type": "string",
+    "defaultValue": "1280",
+    "placeholder": "1280"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_height_text",
+    "label": "Remembered enlarged video height (px) [320 to 3840 px]",
+    "type": "string",
+    "defaultValue": "720",
+    "placeholder": "720"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_remember_position",
+    "label": "Remember enlarged preview position (otherwise open at sidebar bottom corner)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.enlarged_position",
+    "label": "Remembered enlarged position (used only when Remember position is enabled)",
+    "type": "string",
+    "defaultValue": ""
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
+    "label": "Embedded video zoom · narrow sidebar (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "62",
+    "placeholder": "62"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
+    "label": "Embedded video zoom · Big and wide sidebar (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "75",
+    "placeholder": "75"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.chat_full_zoom_text",
+    "label": "Stream chat interface zoom (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "70",
+    "placeholder": "70"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.live_max_minutes_text",
+    "label": "Stop waiting for a stream that never starts (minutes; 0 = wait forever) [0 to 60 min]",
+    "type": "string",
+    "defaultValue": "0",
+    "placeholder": "0"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
+    "label": "Delay before playing the next video (seconds; 0 = immediately) [0 to 10 s]",
+    "type": "string",
+    "defaultValue": "3",
+    "placeholder": "3"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",
+    "label": "Skip a video that cannot play after (seconds; 0 = never) [0 to 300 s]",
+    "type": "string",
+    "defaultValue": "0",
+    "placeholder": "0"
   },
   {
     "type": "text",
@@ -4906,13 +4927,6 @@
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.zentral.post_frame_script_paths",
-    "label": "Keep the legacy frame-script paths available",
-    "description": "Controls legacy frame-script paths for Video and panel styling. Availability depends on the browser. Turning this off disables these paths; leaving it on does not guarantee they work.",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
     "property": "zen.workspace.zentral.video_preview.audio_probe_cache",
     "label": "Cache audio-track checks for 30 seconds",
     "type": "checkbox",
@@ -5414,6 +5428,13 @@
     "type": "text",
     "label": "**Video Experiments · Experimental methods & tests**",
     "size": "16px"
+  },
+  {
+    "property": "zen.workspace.zentral.post_frame_script_paths",
+    "label": "Keep the legacy frame-script paths available",
+    "description": "Controls legacy frame-script paths for Video and panel styling. Availability depends on the browser. Turning this off disables these paths; leaving it on does not guarantee they work.",
+    "type": "checkbox",
+    "defaultValue": true
   },
   {
     "property": "zen.workspace.zentral.video_preview.disable_experimental_bridge",

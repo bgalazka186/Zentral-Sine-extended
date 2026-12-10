@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-41-big-wide-fix";
+        const BUILD = "video-preview-2026-12-02-42-zoom-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7206,6 +7206,24 @@
         // Verify the created browser's own load context before any provider
         // request. An attribute on the element or triggering principal alone
         // does not establish where the browser will store its data.
+        // Percent values are shared by Zentral Settings and Sine numeric twins.
+        // Clamp again at the consumer for about:config/imported values.
+        function queueZoomPreference(name, fallback) {
+          try {
+            const value = Services.prefs.getIntPref('zen.workspace.zentral.video_preview.' + name, fallback);
+            return Number.isFinite(value) ? Math.max(30, Math.min(150, value)) / 100 : fallback / 100;
+          } catch (_) { return fallback / 100; }
+        }
+        function queueApplyChatFullZoom(chat) {
+          if (!chat?.browser || !queueChatContextMatches(chat.browser, chat.origin)) return false;
+          try {
+            const context = chat.browser.browsingContext;
+            if (!context) return false;
+            const next = queueZoomPreference('chat_full_zoom', 70);
+            if (context.fullZoom !== next) context.fullZoom = next;
+            return queueChatContextMatches(chat.browser, chat.origin);
+          } catch (error) { watchFailed('could not scale chat', error); return false; }
+        }
         function queueChatContextMatches(browser, expected) {
           try {
             const attrs = browser?.browsingContext?.originAttributes;
@@ -7483,8 +7501,7 @@
             if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed');
             // Scope zoom to this dedicated browsing context; never modify the
             // managed video browser or site-wide zoom preferences.
-            try { browser.browsingContext.fullZoom = 0.7; }
-            catch (error) { watchFailed('could not scale chat', error); }
+            queueApplyChatFullZoom({browser, origin:c.origin});
             if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
             const chat = {host,browser,progress,status,switchButton,origin:c.origin,entry:c.entry,session:c.session,destination:c.destination,rect:null,layout:'below',observed:null,observer:null,reposition:null,checkedCard:null,modeKey:null};
             chat.reposition = () => { if (queueChatSurface === chat) queueChatSync(true); };
@@ -9568,10 +9585,12 @@
           // In the big view the owner controls the scale; in the sidebar it is the fixed pair
           // that made the provider's buttons clickable.
           const big = !!watchCard?.hasAttribute('data-enlarged');
-          let zoom = big ? QUEUE_ZOOM.big * queueBigZoom : QUEUE_ZOOM.small;
+          const smallZoom = queueZoomPreference('embed_sidebar_zoom', 62);
+          const bigZoom = queueZoomPreference('embed_big_zoom', 75);
+          let zoom = big ? bigZoom * queueBigZoom : smallZoom;
           try {
             const host = target.parentNode?.getBoundingClientRect?.();
-            if (!big && host && host.width >= 340) zoom = QUEUE_ZOOM.big;
+            if (!big && host && host.width >= 340) zoom = bigZoom;
             if (typeof ZoomManager !== 'undefined' && ZoomManager?.setZoomForBrowser) {
               ZoomManager.setZoomForBrowser(target, zoom);
             } else {
@@ -10667,6 +10686,11 @@
             }
             const changes = new Set(changedVideoPrefs);
             changedVideoPrefs.clear();
+            if (changes.has("zen.workspace.zentral.video_preview.embed_sidebar_zoom") || changes.has("zen.workspace.zentral.video_preview.embed_big_zoom")) {
+              if (watchBrowser) applyQueueZoom(watchBrowser);
+            }
+            if (changes.has("zen.workspace.zentral.video_preview.chat_full_zoom") && queueChatSurface)
+              queueApplyChatFullZoom(queueChatSurface);
             if (changes.has(QUEUE_REMEMBER_PREF)) {
               // A disabled save may already have marked this list seen. Save the current queue once on re-enable,
               // including a poster with no clock poll; disabling does not write or clear the existing preference.
