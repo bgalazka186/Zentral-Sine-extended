@@ -212,6 +212,25 @@ const ok = (name) => { passed++; console.log('ok -', name); };
   assert.deepEqual({ ...w.api.rect() }, { x: 600, y: 300, w: 560, h: 400 },
     'a card that already fits is not moved by a no-op pass');
 
+  // Regression for the audit's confirmed soft-lock: a 960x540 card at (500,300) was only
+  // leniently bounded, leaving 460 px outside a 1000px window and 62% outside at 800px.
+  // A resize must fit the entire card whenever its bounded size can fit.
+  const strict = boot({ flag: true });
+  strict.resize(1600, 900);
+  strict.api.place({ x: 500, y: 300, w: 960, h: 540 });
+  strict.resize(1000, 700);
+  assert.equal(strict.api.queueBigClampNow(), true, 'a shrink applies a strict placement');
+  let fitted = strict.api.rect();
+  assert.ok(fitted.x >= 4 && fitted.x + fitted.w <= 1000 - 4,
+    'the whole card fits after 1600x900 -> 1000x700: ' + JSON.stringify(fitted));
+  strict.resize(800, 500);
+  assert.equal(strict.api.queueBigClampNow(), true, 'a further shrink applies strict placement');
+  fitted = strict.api.rect();
+  assert.ok(fitted.x >= 4 && fitted.x + fitted.w <= 800 - 4,
+    'the whole card fits after 1000x700 -> 800x500: ' + JSON.stringify(fitted));
+  assert.ok(fitted.y >= 4 && fitted.y + fitted.h <= 500 - 4,
+    'the whole card fits vertically after the second shrink: ' + JSON.stringify(fitted));
+
   // The window shrinks to 700 px wide: the card must still be reachable.
   w.resize(700, 500);
   assert.equal(w.api.queueBigClamp(), true, 'a viewport change schedules a clamp');

@@ -6372,6 +6372,24 @@
         // ends up somewhere its own clamp would not allow -- and it SKIPS while a gesture is in
         // flight, because re-clamping mid-drag fights the pointer that is moving the card.
         let queueBigClampTick = null;
+        function queueBigStrictBounds(next) {
+          const margin = 4;
+          const bounded = queueBigBounds(next);
+          // If the whole card fits, keep the whole card inside the viewport. The drag bounds
+          // intentionally allow a partial card off-screen so its mover stays reachable; that
+          // is not appropriate after the viewport itself shrinks, because the right-hand grips
+          // and controls can otherwise disappear beyond the window.
+          if (bounded.w <= window.innerWidth - margin * 2 && bounded.h <= window.innerHeight - margin * 2) {
+            return {
+              ...bounded,
+              x: Math.round(Math.min(Math.max(margin, bounded.x), window.innerWidth - bounded.w - margin)),
+              y: Math.round(Math.min(Math.max(margin, bounded.y), window.innerHeight - bounded.h - margin)),
+            };
+          }
+          // On viewports too small to fit even the minimum card, retain the lenient reachable
+          // grip/head guarantee from queueBigBounds rather than forcing an impossible fit.
+          return bounded;
+        }
         function queueBigClampNow() {
           queueBigClampTick = null;
           const card = watchCard;
@@ -6387,7 +6405,7 @@
           // placed one is clamped. Both go through the same pass.
           if (!queueBigRect) { applyQueueBigRect(); return true; }
           if (queueBigDrag || queueBigPending) return false;
-          const next = queueBigBounds(queueBigRect);
+          const next = queueBigStrictBounds(queueBigRect);
           const same = ['x', 'y', 'w', 'h'].every((k) => Math.round(next[k]) === Math.round(queueBigRect[k]));
           // Write the clamped value back too: otherwise the stored geometry stays off screen and
           // the very next drag starts from a rect the pointer cannot reach.
@@ -6475,8 +6493,16 @@
           if (queueBigPending) { queueBigRect = queueBigPending; queueBigPending = null; }
           watchCard?.removeAttribute('data-big-moving');
           watchCard?.removeAttribute('data-big-resizing');
-          if (!drag.moved) return;
+          if (!drag.moved) {
+            // Even a click/no-op gesture can overlap a viewport resize that was deferred above.
+            queueBigClampNow();
+            return;
+          }
           try { drag.target.releasePointerCapture(drag.id); } catch (error) { watchFailed('queueBigDragEnd: release pointer', error); }
+          // A viewport resize can arrive during a drag, when the scheduled clamp deliberately
+          // stands down. Apply the strict post-gesture clamp now so the card cannot remain
+          // stranded beyond the resized window.
+          if (queueBigRect) queueBigRect = queueBigStrictBounds(queueBigRect);
           applyQueueBigRect();
           queueBigSave();
         }
