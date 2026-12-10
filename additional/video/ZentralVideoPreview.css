@@ -1764,3 +1764,23 @@
 #zentral-video-watch-queue[data-chat-layout="sidebar"]:not([data-enlarged]) .zvp-chat-slot {
   flex: 1 0 auto; height: auto; min-height: clamp(260px, 38vh, 480px);
 }
+
+/* VCL-1 revised: in short wide Big windows, controls and chat each get a
+   column, so controls do not take height from an already height-limited video. */
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"][data-big-wide="true"][data-chat-layout]:not([data-audio-only]):not([data-foreign-player]):not([data-enlarged-fullscreen]) {
+  grid-template-columns: minmax(0, var(--zvp-big-video-w)) minmax(300px, 380px) minmax(300px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"][data-big-wide="true"][data-chat-layout]:not([data-audio-only]):not([data-foreign-player]):not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-dock {
+  display: flex; flex-direction: column; grid-column: 2; grid-row: 2;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"][data-big-wide="true"][data-chat-layout]:not([data-audio-only]):not([data-foreign-player]):not([data-enlarged-fullscreen]) .zvp-chat-slot {
+  grid-column: 3; grid-row: 2; height: 100%;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-dock {
+  display: flex; flex-direction: column;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) .zvp-queue-details {
+  flex: 1 1 auto; max-height: none; min-height: 0; overflow-y: auto;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-aux="side"]:not([data-enlarged-fullscreen]) :is(.zvp-queue-seek-row,.zvp-queue-controls,.zvp-queue-item,.zvp-queue-notice) { flex: 0 0 auto; }

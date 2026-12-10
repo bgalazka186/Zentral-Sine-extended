@@ -8,7 +8,7 @@ const geometry=vm.runInNewContext(lift('queueChatLayout')+'\n'+lift('queueBigVid
 for(const [w,h] of [[316,1325],[1693,439],[440,360],[300,200],[2560,1440],[10,10]]) for(const open of [true,false]){
  const b=geometry(w,h,open,'below');assert.ok(['side','below'].includes(b.aux));assert.ok(Number.isFinite(b.width)&&Number.isFinite(b.height));assert.ok(b.width>=0&&b.width<=w&&b.height>=0&&b.height<=h);assert.ok(Math.abs(b.width*9/16-b.height)<.001);if(b.aux==='side')assert.ok(b.width+Math.min(300,w)<=w+.001,JSON.stringify({w,h,b}));
 }
-const narrow=geometry(316,1325,true,'below'),wide=geometry(1693,439,true,'side');assert.equal(narrow.aux,'below');assert.equal(wide.aux,'side');assert.ok(narrow.height<200);assert.ok(wide.width<500);
+const narrow=geometry(316,1325,true,'below'),wide=geometry(1693,439,true,'side');assert.equal(narrow.aux,'below');assert.equal(wide.aux,'side');assert.ok(narrow.height<200);assert.ok(wide.width>680);
 assert.match(src,/el\('div','zvp-queue-body'\)/);assert.match(src,/body\.append\(dock, chatSlot\)/);assert.match(src,/card\.append\(head, stage\)/,'stage remains a direct child');assert.match(src,/card\.append\(body\)/);
 assert.match(src,/queueBigVideoBox\(/);assert.doesNotMatch(src,/--zvp-big-stage-h/,'unused stage property and its fullscreen restoration removed');
 assert.match(css,/\.zvp-queue-body\s*\{[^}]*display:\s*contents/s);assert.match(css,/data-big-aux="side"[^{}]*\.zvp-chat-slot\s*\{[^}]*grid-row:\s*2\s*\/\s*4/s,'chat spans video and controls');
@@ -16,3 +16,14 @@ assert.match(css,/data-big-aux="side"[^{}]*:not\(\[data-chat-layout\]\)/s,'close
 console.log('fake Big geometry and ownership contract passed');
 assert.match(css,/data-big-moved[^{}]*:is\(\[data-audio-only\],\[data-foreign-player\]\)[^{}]*\.zvp-queue-stage\s*\{[^}]*;\s*height:\s*0\s*;/s,'audio/foreign ownership still hides the Big stage');
 assert.match(css,/data-big-aux="side"[^{}]*:is\(\[data-audio-only\],\[data-foreign-player\]\)[^{}]*\{[^}]*grid-template-rows:\s*auto\s+0/s,'no empty picture track when stage is suppressed');
+// Updated owner measurement: short, wide windows need three columns, not a
+// picture squeezed by controls underneath it. The threshold is hysteretic.
+const wideLive=geometry(1693,439,true,'side',false);
+assert.equal(wideLive.wide,true,'1693x439 chat-open uses short-wide arrangement');
+assert.ok(wideLive.width>=680,'wide live picture grows instead of shrinking below the old 470px');
+const wideClosed=geometry(1693,439,false,'side',false);
+assert.equal(wideClosed.wide,false);assert.ok(wideClosed.width>=680,'closed chat puts controls beside, not below the picture');
+const boundary=geometry(1400,439,true,'side',false);assert.equal(boundary.wide,false);
+const held=geometry(1400,439,true,'side',true);assert.equal(held.wide,true,'wide mode holds through boundary noise');
+assert.match(css,/data-big-wide="true"[^{}]*\{[^}]*grid-template-columns:[^}]*380px[^}]*1fr/s,'short-wide grid reserves separate dock and chat columns');
+assert.match(css,/data-big-wide="true"[^{}]*\.zvp-chat-slot\s*\{[^}]*grid-column:\s*3/s,'short-wide chat occupies third column');

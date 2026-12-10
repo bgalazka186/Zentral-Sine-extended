@@ -55,11 +55,12 @@ function world(rect) {
   const bag = styleBag();
   const state = { rect: { ...rect } };
   const attrs = new Map();
+  const attrWrites = [];
   const card = {
     style: bag.style,
     hasAttribute: (name) => name === "data-enlarged" || attrs.has(name),
     getAttribute: (name) => attrs.get(name) ?? null,
-    setAttribute: (name, value) => { attrs.set(name, value); },
+    setAttribute: (name, value) => { attrWrites.push(name); attrs.set(name, value); },
     removeAttribute: (name) => { attrs.delete(name); },
   };
   const scope = {
@@ -78,7 +79,7 @@ function world(rect) {
   // Two steps, because that is what the drag does: the pending rect becomes the current one, then one apply per frame.
   const setRect = (next) => { state.rect.x = next.x; state.rect.y = next.y; state.rect.w = next.w; state.rect.h = next.h; };
   const moveTo = (next) => { setRect(next); apply(); };
-  return { apply, moveTo, setRect, bag, card, attrs };
+  return { apply, moveTo, setRect, bag, card, attrs, attrWrites };
 }
 
 function test(name, fn) { fn(); console.log("ok -", name); }
@@ -140,4 +141,11 @@ test("B2: the rounding is the comparison, so a sub-pixel move still moves", () =
   // Six style properties and the placement attribute; `data-big-moved` is an attribute, so it is not in `writes`.
   assert.equal(first.length, 6, "the first frame writes card and video geometry once");
   assert.equal(w.attrs.get("data-big-moved"), "true", "and marks the card as placed, once");
+});
+
+test("VCL-1: 60 move frames do not rewrite Big layout decisions", () => {
+  const w = world({x:0,y:0,w:1693,h:439}); w.apply(); w.attrWrites.length=0; w.bag.writes.length=0;
+  for(let i=1;i<=60;i++)w.moveTo({x:i,y:0,w:1693,h:439});
+  assert.equal(w.attrWrites.filter(x=>x==='data-big-aux'||x==='data-big-wide').length,0);
+  assert.ok(w.bag.writes.every(x=>x.name==='--zvp-big-x'));
 });

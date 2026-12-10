@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-40-sidebar-chat-fix";
+        const BUILD = "video-preview-2026-12-02-41-big-wide-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -6074,8 +6074,10 @@
           setBigVar(card, '--zvp-big-w', Math.round(rect.w) + 'px');
           setBigVar(card, '--zvp-big-h', Math.round(rect.h) + 'px');
           if (card.getAttribute('data-big-moved') !== 'true') card.setAttribute('data-big-moved', 'true');
-          const box = queueBigVideoBox(rect.w, rect.h, !!queueChatSurface, card.getAttribute('data-big-aux'));
+          const box = queueBigVideoBox(rect.w, rect.h, !!queueChatSurface, card.getAttribute('data-big-aux'), card.hasAttribute('data-big-wide'));
           if (card.getAttribute('data-big-aux') !== box.aux) card.setAttribute('data-big-aux', box.aux);
+          if (box.wide && !card.hasAttribute('data-big-wide')) card.setAttribute('data-big-wide', 'true');
+          else if (!box.wide && card.hasAttribute('data-big-wide')) card.removeAttribute('data-big-wide');
           setBigVar(card, '--zvp-big-video-w', Math.round(box.width) + 'px');
           setBigVar(card, '--zvp-big-video-h', Math.round(box.height) + 'px');
           // Move-only drags do not trigger ResizeObserver. Schedule after the
@@ -6698,6 +6700,7 @@
               card.style.setProperty("--zvp-big-h", Math.round(saved.height) + "px");
             } catch (_) {}
           }
+          try { applyQueueBigRect(); } catch (error) { watchFailed('fullscreen exit: restore big geometry', error); }
           try { watchControls(); } catch (_) {}
           return true;
         }
@@ -6939,6 +6942,11 @@
             if (popped) { try { queueTopLayer(false); changed = true; } catch (error) { watchFailed('queueBigNormalize: remove top layer', error); } }
           } else if (popped && !enlarged && !adopted) {
             try { queueTopLayer(false); changed = true; } catch (error) { watchFailed('queueBigNormalize: remove stray top layer', error); }
+          }
+          if (!card.hasAttribute('data-enlarged')) {
+            for (const name of ['data-big-aux', 'data-big-wide']) {
+              if (card.hasAttribute(name)) { card.removeAttribute(name); changed = true; }
+            }
           }
           return changed;
         }
@@ -7222,17 +7230,20 @@
         // Work from the requested rectangle, never read layout on a drag frame.
         // Reserve room for controls and, when open, a readable chat. Tiny
         // rectangles degrade to zero rather than asking CSS for negative tracks.
-        function queueBigVideoBox(width, height, chatOpen, previous) {
+        function queueBigVideoBox(width, height, chatOpen, previous, previousWide = false) {
           const w = Number.isFinite(width) ? Math.max(0, width) : 0;
           const h = Number.isFinite(height) ? Math.max(0, height) : 0;
           const choice = queueChatLayout(w, h, previous);
           const aux = choice === 'side' ? 'side' : 'below';
           const innerW = Math.max(0, w - 10);
           const innerH = Math.max(0, h - 52);
-          const reserveW = aux === 'side' ? Math.min(300, innerW) : 0;
-          const reserveH = aux === 'side' ? 200 : 190 + (chatOpen ? 140 : 0);
+          // In a short, wide window put controls beside the picture too;
+          // ±40px hysteresis prevents resize chatter around the boundary.
+          const wide = aux === 'side' && chatOpen && innerH * 16 / 9 + 680 + (previousWide ? -40 : 40) <= innerW;
+          const reserveW = aux === 'side' ? Math.min(wide ? 600 : chatOpen ? 300 : 320, innerW) : 0;
+          const reserveH = aux === 'side' ? (chatOpen && !wide ? 200 : 0) : 190 + (chatOpen ? 140 : 0);
           const videoW = Math.max(0, Math.min(innerW - reserveW, Math.max(0, innerH - reserveH) * 16 / 9));
-          return {aux, width:videoW, height:videoW * 9 / 16};
+          return {aux, wide, width:videoW, height:videoW * 9 / 16};
         }
         // The chat browser stays in its own window-level host, never inside the
         // moving video card. A geometry slot reserves its space without moving

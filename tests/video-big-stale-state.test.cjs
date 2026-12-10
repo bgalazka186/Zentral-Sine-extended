@@ -105,3 +105,7 @@ test("OW-159: setQueueBig normalises before AND after, so no press can walk into
   assert.notEqual(first, last, "at least twice: a stale state before the press and a half-built one after it");
   assert.ok(/if \(big\)[\s\S]*queueBigNormalize\(/.test(fn), "the early `enterBigPreview` return path is covered too");
 });
+test('VCL-1: sidebar does not retain Big layout flags', () => {
+  const {api,el}=world(card({'data-big-aux':'side','data-big-wide':'true'}));
+  assert.equal(api.normalize(),true);assert.equal(el.getAttribute('data-big-aux'),null);assert.equal(el.getAttribute('data-big-wide'),null);
+});

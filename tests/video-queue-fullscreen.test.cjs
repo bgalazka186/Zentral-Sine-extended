@@ -76,6 +76,8 @@ function world({ controller = "auto", windowFullscreen = false, audioOnly = fals
   const calls = {};
   const scope = {
     watchCard, t,
+    applyQueueBigRect: () => { calls.geometry = (calls.geometry || 0) + 1; },
+    watchFailed: () => {},
     disposed: false,
     window: { fullScreen: windowFullscreen, ZentralVideoPreview: preview },
     // The real variable the card reads for its audio-only state, and the setter the big-view guard uses.
@@ -336,3 +338,8 @@ test("16.13 (owner: 'cant exit the embeded full screen big picture with a button
   for (const [name, fn] of tests) { await fn(); passed += 1; console.log("ok -", name); }
   console.log("\nvideo-queue-fullscreen (" + passed + " passed)");
 })().catch((error) => { console.error(error); process.exit(1); });
+
+test("VCL-1: exiting fullscreen recomputes Big layout after chat changes", () => {
+ const w=world();w.api.queueFullscreen(true);assert.equal(w.calls.geometry||0,0);w.api.queueExitFullscreen();
+ assert.equal(w.calls.geometry,1,'recompute Big geometry after leaving fullscreen');
+});
