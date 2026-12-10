@@ -1,0 +1,20 @@
+'use strict';
+// FAKE-SUBSET: chrome-side measurement; compositor artifacts and hit testing require Zen.
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const src=fs.readFileSync(process.env.DETACHED_PROBE || 'tests/console/video-chat-detached-probe.js','utf8');
+let output='', copied='', hosts=[], target=null, card=null, libraryOpen=false;
+const host={isConnected:true,matches:()=>true,contains:n=>n===target && target?.owner==='chat',getBoundingClientRect:()=>({left:20,top:30,width:300,height:400})};
+const library={contains:n=>n?.owner==='library'}, widgets={contains:n=>n?.owner==='widgets'};
+const foot={hasAttribute:()=>libraryOpen};
+const doc={querySelectorAll:()=>hosts,getElementById:id=>({'zentral-video-watch-queue':card,'zen-library-download-list':library,'zentral-sidebar-widgets':widgets,'zen-sidebar-foot-buttons':foot})[id]||null,elementFromPoint:()=>target};
+const win={document:doc,innerWidth:1000,innerHeight:800,getComputedStyle:()=>({display:'flex',visibility:'visible'})};
+const ctx={Services:{wm:{getMostRecentWindow:()=>win}},console:{log:s=>output=s},Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:s=>copied=s})}},Ci:{nsIClipboardHelper:{}},Number,Math};
+const run=()=>{vm.runInNewContext(src,ctx);assert.equal(copied,output);return output};
+hosts=[host];target={owner:'chat'};
+assert.match(run(),/queue=absent hosts=1 host-connected=yes popover=yes visible=yes rect=\[20,30,300,400\] header-hit=chat library-open=no/);
+target={owner:'widgets'};libraryOpen=true;assert.match(run(),/header-hit=widgets library-open=yes/);
+target={owner:'library'};assert.match(run(),/header-hit=library/);
+hosts=[];assert.match(run(),/hosts=0 host-connected=no popover=unknown visible=unknown rect=unknown header-hit=unknown/);
+card={isConnected:true};assert.match(run(),/queue=connected/);
+assert.doesNotMatch(src,/\.currentURI|\.contentDocument|\.textContent|\.loadURI|fetch\(/,'no provider content, URL or network access');
+console.log('fake detached chat diagnostics are bounded and read-only');
