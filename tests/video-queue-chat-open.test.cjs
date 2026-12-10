@@ -69,12 +69,12 @@ w.ctx.watchCard={_controls:{chatSlot:slot},hasAttribute:k=>k==='data-enlarged'?b
  getAttribute:k=>cardAttrs[k],setAttribute:(k,v)=>{cardAttrs[k]=v},removeAttribute:k=>{delete cardAttrs[k]},
  getBoundingClientRect:()=>({width:cardWidth,height:cardHeight})};
 assert.equal(w.api.queueOpenChat(trusted),true);let panel=w.ctx.queueChatSurface, owned=panel.browser;
-w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'sidebar');assert.equal(panel.browser,owned);
+w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'sidebar');assert.equal(panel.browser,owned);assert.equal(owned.browsingContext.fullZoom,.7,'sidebar interface zoom');
 w.api.queueChatSync();assert.equal(w.frames.length,0,'clock refresh without geometry change does not schedule another layout read');
-big=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'side');assert.equal(panel.browser,owned,'Big does not replace chat browser');
+big=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'side');assert.equal(panel.browser,owned,'Big does not replace chat browser');assert.equal(owned.browsingContext.fullZoom,.8,'Big interface zoom');
 cardWidth=500;cardHeight=1100;w.api.queueChatSync(true);w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'below');
-full=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'fullscreen');assert.equal(panel.browser,owned,'fullscreen does not replace chat browser');
-w.ctx.watchCard=null;w.ctx.watchItems=[];w.ctx.watchBrowser=null;w.ctx.watchLease=null;w.api.queueChatSync();w.frames.shift()();assert.equal(w.ctx.queueChatSurface.browser,owned,'closing the queue does not destroy chat');
+full=true;w.api.queueChatSync();w.frames.shift()();assert.equal(cardAttrs['data-chat-layout'],'fullscreen');assert.equal(panel.browser,owned,'fullscreen does not replace chat browser');assert.equal(owned.browsingContext.fullZoom,.9,'fullscreen interface zoom');
+w.ctx.watchCard=null;w.ctx.watchItems=[];w.ctx.watchBrowser=null;w.ctx.watchLease=null;w.api.queueChatSync();w.frames.shift()();assert.equal(w.ctx.queueChatSurface.browser,owned,'closing the queue does not destroy chat');assert.equal(owned.browsingContext.fullZoom,.7,'detached interface zoom');
 assert.equal(w.api.queueChatClose(),true);assert.equal(panel.host.isConnected,false);assert.equal(panel.browser.progress,null,'close disconnects the progress listener');
 console.log('fake chat geometry and independent browser lifetime passed');
 // A late layout callback from a closed panel must not clear the newer panel's

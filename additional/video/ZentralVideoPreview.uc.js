@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-46-text-fix";
+        const BUILD = "video-preview-2026-12-02-47-chat-modes-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7214,13 +7214,16 @@
             return Number.isFinite(value) ? Math.max(30, Math.min(150, value)) / 100 : fallback / 100;
           } catch (_) { return fallback / 100; }
         }
-        function queueApplyChatFullZoom(chat) {
+        function queueApplyChatFullZoom(chat, mode = 'sidebar') {
           if (!chat?.browser || !queueChatContextMatches(chat.browser, chat.origin)) return false;
           try {
             const context = chat.browser.browsingContext;
             if (!context) return false;
-            const next = queueZoomPreference('chat_full_zoom', 70);
-            if (context.fullZoom !== next) context.fullZoom = next;
+            const next = mode === 'fullscreen' ? queueZoomPreference('chat_fullscreen_full_zoom', 90) :
+              mode === 'big' ? queueZoomPreference('chat_big_full_zoom', 80) : queueZoomPreference('chat_full_zoom', 70);
+            const current = context.fullZoom;
+            if (!queueChatContextMatches(chat.browser, chat.origin)) return false;
+            if (!Number.isFinite(current) || Math.abs(current - next) > 0.000001) context.fullZoom = next;
             return queueChatContextMatches(chat.browser, chat.origin);
           } catch (error) { watchFailed('could not scale chat', error); return false; }
         }
@@ -7376,6 +7379,8 @@
             const previousModeKey = chat.modeKey;
             chat.modeKey = card?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
               card?.hasAttribute('data-enlarged') ? 'big' : card ? 'sidebar' : 'detached';
+            if (previousModeKey !== chat.modeKey) queueApplyChatFullZoom(chat, chat.modeKey);
+            if (queueChatSurface !== chat || watchCard !== card) return;
             if (card && slot) {
               const rect = card.getBoundingClientRect();
               const mode = card.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
@@ -7539,7 +7544,9 @@
             if (!principal || !queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed');
             // Scope zoom to this dedicated browsing context; never modify the
             // managed video browser or site-wide zoom preferences.
-            queueApplyChatFullZoom({browser, origin:c.origin});
+            const initialChatMode = watchCard?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+              watchCard?.hasAttribute('data-enlarged') ? 'big' : watchCard ? 'sidebar' : 'detached';
+            queueApplyChatFullZoom({browser, origin:c.origin}, initialChatMode);
             if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
             queueApplyChatTextZoom({browser, origin:c.origin});
             if (!queueChatCaptureCurrent(c) || !queueChatContextMatches(browser, c.origin)) throw Error('Chat context changed during scaling');
@@ -10736,8 +10743,13 @@
             if (changes.has("zen.workspace.zentral.video_preview.embed_sidebar_zoom") || changes.has("zen.workspace.zentral.video_preview.embed_big_zoom")) {
               if (watchBrowser) applyQueueZoom(watchBrowser);
             }
-            if (changes.has("zen.workspace.zentral.video_preview.chat_full_zoom") && queueChatSurface)
-              queueApplyChatFullZoom(queueChatSurface);
+            if ((changes.has("zen.workspace.zentral.video_preview.chat_full_zoom") ||
+                 changes.has("zen.workspace.zentral.video_preview.chat_big_full_zoom") ||
+                 changes.has("zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom")) && queueChatSurface) {
+              const mode = watchCard?.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+                watchCard?.hasAttribute('data-enlarged') ? 'big' : watchCard ? 'sidebar' : 'detached';
+              queueApplyChatFullZoom(queueChatSurface, mode);
+            }
             if (changes.has("zen.workspace.zentral.video_preview.chat_text_zoom") && queueChatSurface)
               queueApplyChatTextZoom(queueChatSurface);
             if (changes.has(QUEUE_REMEMBER_PREF)) {

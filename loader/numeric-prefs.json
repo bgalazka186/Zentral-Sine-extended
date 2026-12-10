@@ -826,6 +826,20 @@
     "def": 70
   },
   {
+    "key": "zen.workspace.zentral.video_preview.chat_big_full_zoom",
+    "text": "zen.workspace.zentral.video_preview.chat_big_full_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 80
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom",
+    "text": "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 90
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.chat_text_zoom",
     "text": "zen.workspace.zentral.video_preview.chat_text_zoom_text",
     "min": 100,

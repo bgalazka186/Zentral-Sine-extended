@@ -9,7 +9,7 @@ assert.ok(layout, 'video-chat-layout group is available');
 for (const name of ['video-chat-layout.test.cjs', 'video-chat-sidebar-body.test.cjs', 'video-big-no-dead-space.test.cjs',
   'video-big-stale-state.test.cjs', 'video-big-drag-writes.test.cjs', 'video-queue-fullscreen.test.cjs',
   'video-chat-layout-probe.test.cjs', 'video-queue-chat-open.test.cjs', 'video-chat-controller.test.cjs',
-  'video-embed-zoom-settings.test.cjs', 'video-chat-zoom-probe.test.cjs']) {
+  'video-embed-zoom-settings.test.cjs', 'video-chat-zoom-probe.test.cjs', 'video-chat-text-zoom.test.cjs', 'video-chat-detached-probe.test.cjs']) {
   assert.ok(layout.includes(name), `${name} is a neighboring behavior in the group`);
   assert.ok(fs.existsSync(path.join(__dirname, name)), `${name} still exists as an independently discoverable test`);
 }

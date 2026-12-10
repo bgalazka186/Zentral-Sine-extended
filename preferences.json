@@ -4378,10 +4378,24 @@
   },
   {
     "property": "zen.workspace.zentral.video_preview.chat_full_zoom_text",
-    "label": "Stream chat interface zoom (%) [30 to 150 %]",
+    "label": "Stream chat interface zoom · sidebar and detached (%) [30 to 150 %]",
     "type": "string",
     "defaultValue": "70",
     "placeholder": "70"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.chat_big_full_zoom_text",
+    "label": "Stream chat interface zoom · Big (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "80",
+    "placeholder": "80"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom_text",
+    "label": "Stream chat interface zoom · fullscreen (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "90",
+    "placeholder": "90"
   },
   {
     "property": "zen.workspace.zentral.video_preview.chat_text_zoom_text",

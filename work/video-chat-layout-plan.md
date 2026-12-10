@@ -60,7 +60,7 @@ Owner check: video stays pinned while lower body scrolls, no whole-card scrollba
 <a id="5-t3"></a>
 ### VCL-3 · Chat text and fullscreen scale
 - Change: Chat text size.
-- Gate: READY: the owner tested textZoom and reports text can change without changing UI element size. A text-only 100–250% preference (default 145%) and trusted A−/A+ controls are now fake-tested on the dedicated chat context; existing full-zoom settings remain independent. The per-mode full/text scale table and fullscreen sizing proposal are not yet implemented. Login, typing and actual layout still need live checks.
+- Gate: WAIT for real Zen checks. The owner confirmed the textZoom probe changed text without changing UI element size; the new preference and controls still need live layout, typing and persistence checks. Sidebar/detached, Big and fullscreen whole-chat zoom now have independent preferences (70/80/90% defaults). The single global text setting deliberately remains consistent across modes; the proposed per-mode text defaults and fullscreen width proposal are not implemented.
 - Where: additional/video and focused tests.
 - Owner check: Confirm text size and buttons, then fullscreen 90%.
 
@@ -119,4 +119,4 @@ Owner reports the native library z-height issue is solved after the browser upda
 
 The owner says the other requested checks seem fine, without separate per-step results; retain detailed autoplay, fullscreen, typing, widget stability and zoom persistence gates until their specific observations are known.
 
-VCL-3 text-control subset: existing `chat_full_zoom` remains the whole-chat control and the new `chat_text_zoom` is independent of video zoom. `A−`/`A+` change the same saved text preference. No per-mode defaults are claimed; a separately scoped follow-up must reconcile the planned 70/80/90% mode table with existing user-set full zoom.
+VCL-3 implementation: `chat_full_zoom` preserves the existing sidebar/detached preference, and Big and fullscreen have separate whole-chat preferences. `chat_text_zoom` is independent of video and whole-chat zoom; `A−`/`A+` change the same saved global text preference. This differs from the proposed per-mode text table so that the owner’s explicit adjustment remains stable across mode changes.

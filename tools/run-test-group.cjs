@@ -18,6 +18,8 @@ const groups = Object.freeze({
     'video-chat-layout-probe.test.cjs',
     'video-embed-zoom-settings.test.cjs',
     'video-chat-zoom-probe.test.cjs',
+    'video-chat-text-zoom.test.cjs',
+    'video-chat-detached-probe.test.cjs',
     'video-zoom-persistence-probe.test.cjs',
   ]),
 });

@@ -2596,8 +2596,8 @@
     },
     {
       "property": "zen.workspace.zentral.video_preview.chat_full_zoom",
-      "label": "Stream chat interface zoom (%)",
-      "description": "Scales the whole chat interface. Text size is controlled separately.",
+      "label": "Stream chat interface zoom · sidebar and detached (%)",
+      "description": "Scales the whole chat interface in the sidebar and detached view. Text size is controlled separately.",
       "type": "input",
       "defaultValue": 70,
       "numeric": {
@@ -2605,6 +2605,22 @@
         "max": 150,
         "unit": "%"
       }
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.chat_big_full_zoom",
+      "label": "Stream chat interface zoom · Big (%)",
+      "description": "Scales the whole chat interface in Big. Text size is controlled separately.",
+      "type": "input",
+      "defaultValue": 80,
+      "numeric": { "min": 30, "max": 150, "unit": "%" }
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom",
+      "label": "Stream chat interface zoom · fullscreen (%)",
+      "description": "Scales the whole chat interface in fullscreen. Text size is controlled separately.",
+      "type": "input",
+      "defaultValue": 90,
+      "numeric": { "min": 30, "max": 150, "unit": "%" }
     },
     {
       "property": "zen.workspace.zentral.video_preview.chat_text_zoom",
@@ -3183,6 +3199,16 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.chat_full_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.chat_big_full_zoom": {
+      "category": "video-playback",
+      "section": "Enlarged preview",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom": {
       "category": "video-playback",
       "section": "Enlarged preview",
       "owner": "video"
