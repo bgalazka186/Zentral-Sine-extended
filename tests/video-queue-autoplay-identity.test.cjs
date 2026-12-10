@@ -28,7 +28,7 @@ const Actor=vm.runInNewContext(script+'\nZentralVideoBridgeChild',{JSWindowActor
  const a=new Actor();a.document=doc;a.elements=new Map([[1,media]]);
  const msg={id:1,action:'playIfPausedAtStart',pageMediaKey:'',currentSrc:'blob:one',queueAutoGuard:true,queueAutoActivate:true,queueExpectedVideoId:id};
  let reply;
- doc.readyState='loading';reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'loading document cannot start');doc.readyState='complete';
+ doc.readyState='loading';reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'loading document cannot start');assert.equal(reply.queueAutoIdentity,'not-requested');assert.equal(reply.queueAutoActivation,'not-ready');assert.equal(reply.queueAutoPlayResult,'not-requested','retryable response proves actor did not try to play');doc.readyState='complete';
  media.readyState=1;reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'no decoded frame cannot start');media.readyState=2;
  doc.defaultView.document={};reply=await a.control(msg);assert.equal(activations,0);assert.equal(plays,0,'inactive document cannot start');doc.defaultView.document=doc;
  reply=await a.control({...msg,queueExpectedMuted:false,queueExpectedVolume:0.4});assert.equal(activations,0);assert.equal(plays,0,'do not start with stale volume');

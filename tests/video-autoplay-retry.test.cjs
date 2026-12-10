@@ -57,3 +57,44 @@ Object.assign(m,{paused:true,currentTime:0,ended:false});run(m,()=>true);assert.
 assert.doesNotMatch(body,/muted\s*=|\.pause\(/,'no mute or pause side effects');
 assert.match(src,/maybeStartQueuePlayback\(media, browser, global\)/);
 console.log('one-shot play-only autoplay fake safeguards passed');
+
+// FAKE: actor can reject before activation/play because readiness changed between IPC reads.
+// A bounded retry on a later clock sample must never override newer user input.
+(async () => {
+ let now = 1000, resolve, calls = 0, revokes = 0;
+ const b={}, g={}, lease={browser:b}, session={};
+ const m={browser:b,global:g,id:1,pageMediaKey:'key',currentSrc:'src',readyState:2,queueDocumentReady:true,paused:true,currentTime:0,ended:false,adShowing:false};
+ const ctx={watchBrowser:b,watchLease:lease,watchAutoStartFor:null,watchAutoStartPending:null,watchAutoStartFlight:null,watchItems:[{}],watchIndex:0,
+  queueGestureSession:session,queueSettings:{learned:false},Date:{now:()=>now},Services:{prefs:{getBoolPref:()=>true}},
+  queueGlobal:()=>g,queueMedia:()=>m,queueSessionMatchesDocument:()=>true,queueVideoId:()=> 'aaaaaaaaaaa',queueRevokeSession(){revokes++},
+  actorQuery(){calls++;return new Promise(r=>{resolve=r})}};
+ const start=vm.runInNewContext('('+fn+')',ctx);
+ const notReady={queueAutoIdentity:'not-requested',queueAutoActivation:'not-ready',queueAutoPlayResult:'not-requested',queueAutoRejection:'none'};
+ start(m,b,g);assert.equal(calls,1);start(m,b,g);assert.equal(calls,1,'no duplicate request while actor reply is pending');
+ resolve(notReady);await Promise.resolve();await Promise.resolve();start(m,b,g);
+ assert.equal(calls,2,'actor not-ready before play should allow a bounded fresh-state retry');
+ // Run the real transport's cancellation path while the second request is in flight.
+ ctx.queueMedia=()=>null;ctx.notifyQueue=()=>{};ctx.t=x=>x;
+ const send=vm.runInNewContext('('+functionBlock(src,'sendTransport').text+')',ctx);
+ send({action:'seek',value:4});ctx.queueMedia=()=>m;
+ resolve(notReady);await Promise.resolve();await Promise.resolve();start(m,b,g);
+ assert.equal(calls,2,'an explicit seek while actor replies must win over a retry');
+ assert.equal(revokes,0,'stale not-ready response after a seek must not revoke the running session');
+ // Each actual transport path must invalidate a pending actor reply.
+ for(const action of ['toggle','seek','mute','unmute','playMuted','volumeRelative']) {
+  ctx.watchAutoStartFor=null;ctx.watchAutoStartPending=null;ctx.watchAutoStartFlight=null;calls=0;
+  ctx.queueMedia=()=>m;start(m,b,g);ctx.queueMedia=()=>null;send({action,value:0});ctx.queueMedia=()=>m;
+  resolve(notReady);await Promise.resolve();await Promise.resolve();start(m,b,g);
+  assert.equal(calls,1,action+' must cancel in-flight readiness retry');
+ }
+ // Repeated preflight refusals are bounded across IPC, not ten attempts per reply.
+ ctx.watchAutoStartFor=null;ctx.watchAutoStartPending=null;ctx.watchAutoStartFlight=null;calls=0;
+ for(let i=0;i<10;i++){start(m,b,g);assert.equal(calls,i+1);resolve(notReady);await Promise.resolve();await Promise.resolve();}
+ start(m,b,g);assert.equal(calls,10,'at most ten readiness samples across actor races');
+ // Expired or replaced session cannot re-arm the retry.
+ ctx.watchAutoStartFor=null;ctx.watchAutoStartPending=null;ctx.watchAutoStartFlight=null;calls=0;
+ start(m,b,g);now+=20001;resolve(notReady);await Promise.resolve();await Promise.resolve();start(m,b,g);assert.equal(calls,1,'readiness deadline remains bounded');
+ ctx.watchAutoStartFor=null;ctx.watchAutoStartPending=null;ctx.watchAutoStartFlight=null;calls=0;ctx.queueGestureSession=session;
+ start(m,b,g);ctx.queueGestureSession={newer:true};resolve(notReady);await Promise.resolve();await Promise.resolve();start(m,b,g);assert.equal(calls,1,'a stale reply cannot retry under a newer session');
+ console.log('fake actor readiness race retries without overriding user input');
+})().catch(e=>{console.error(e);process.exitCode=1});

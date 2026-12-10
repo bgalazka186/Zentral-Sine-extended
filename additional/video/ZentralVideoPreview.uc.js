@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-47-chat-modes-fix";
+        const BUILD = "video-preview-2026-12-02-48-autoplay-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3675,6 +3675,7 @@
         let watchAutoplay = null, watchAutoplayReads = 0, watchAutoplayWarned = false;
         let watchAutoStartFor = null; // one attempt or retired startup per opened browser
         let watchAutoStartPending = null; // bounded wait for carried settings
+        let watchAutoStartFlight = null; // invalidated by user choices, replacement or teardown
         // Private authority: only actual queue-owned UI listeners can grant it.
         // A session is tied to its exact managed browser and lease; merely calling
         // public queue APIs or providing a source label never creates authority.
@@ -3815,6 +3816,7 @@
               // Do not play after an unconfirmed settings write, but allow
               // later ordinary reads to learn deliberate user adjustments.
               if (typeof watchAutoStartFor !== 'undefined') watchAutoStartFor = watchBrowser;
+              if (typeof watchAutoStartFlight !== 'undefined') watchAutoStartFlight = null;
               settingsSettle = null;
               return false;
             }
@@ -7622,6 +7624,9 @@
           if (!hit || !lease || !Number.isFinite(rate)) return false;
           const target = Math.max(0.5, Math.min(2, rate + direction * 0.25));
           if (target === rate) return false;
+          // An explicit adjustment must not be followed by a delayed autoplay retry.
+          if (typeof watchAutoStartFor !== 'undefined') watchAutoStartFor = watchBrowser;
+          if (typeof watchAutoStartFlight !== 'undefined') watchAutoStartFlight = null;
           const pending = queueRatePending = { lease, hit };
           const stillCurrent = () => {
             const current = queueMedia();
@@ -7656,6 +7661,8 @@
           if (!hit || !lease || !Number.isFinite(volume)) return false;
           const target = Math.max(0, Math.min(1, Math.round((volume + direction * 0.05) * 100) / 100));
           if (target === volume) return false;
+          if (typeof watchAutoStartFor !== 'undefined') watchAutoStartFor = watchBrowser;
+          if (typeof watchAutoStartFlight !== 'undefined') watchAutoStartFlight = null;
           const pending = queueVolumePending = { lease, hit };
           const stillCurrent = () => {
             const current = queueMedia();
@@ -7761,8 +7768,10 @@
               ['toggle', 'playMuted'].includes(command.action)) queueRevokeSession();
           // A deliberate transport/audio choice wins over deferred startup, even
           // when the element has not answered yet. Carried settings use a separate path.
-          if (['toggle', 'seek', 'mute', 'unmute', 'playMuted', 'volumeRelative'].includes(command.action))
+          if (['toggle', 'seek', 'mute', 'unmute', 'playMuted', 'volumeRelative'].includes(command.action)) {
             watchAutoStartFor = watchBrowser;
+            watchAutoStartFlight = null;
+          }
           const hit = queueMedia();
           if (!hit) {
             // Silence here was the bug: with no actor, `queueMedia()` stayed null and every
@@ -7935,7 +7944,13 @@
               else if (pending.reads >= 10) retire();
               return;
             }
+            // Keep the original readiness budget across IPC preflight races. A
+            // not-ready actor response is safe to sample again only because it
+            // occurs before activation or play and only while this token lives.
+            if (!pending) pending = { browser, global, id:media.id, pageMediaKey:media.pageMediaKey,
+              currentSrc:media.currentSrc, reads:1, deadline:Date.now() + 20000 };
             retire();
+            const flight = watchAutoStartFlight = {};
             const lease = watchLease;
             // A later trusted Play may grant a new session while this promise is
             // pending. This reply may retire only the authority it observed.
@@ -7954,8 +7969,16 @@
                 watchAutoActivation = ['requested','not-requested','not-authorized','stale','not-paused','not-ready','ad','ad-unknown','unsupported','refused'].includes(data?.queueAutoActivation) ? data.queueAutoActivation : null;
                 watchAutoPlay = ['resolved','refused','not-requested'].includes(data?.queueAutoPlayResult) ? data.queueAutoPlayResult : null;
                 watchAutoRejection = ['policy','unsupported','interrupted','security','other'].includes(data?.queueAutoRejection) ? data.queueAutoRejection : null;
+                const activeFlight = watchAutoStartFlight === flight;
+                const retryReady = activeFlight &&
+                  (typeof queueGestureSession === 'undefined' || queueGestureSession === attemptSession) &&
+                  data?.queueAutoIdentity === 'not-requested' && data?.queueAutoActivation === 'not-ready' &&
+                  data?.queueAutoPlayResult === 'not-requested' && pending.reads < 10 && Date.now() <= pending.deadline;
+                if (activeFlight) watchAutoStartFlight = null;
+                if (retryReady) { watchAutoStartFor = null; watchAutoStartPending = pending; }
                 if ((watchAutoIdentity === 'mismatch' || watchAutoIdentity === 'unknown' ||
-                     ['ad','ad-unknown','refused','unsupported','stale','not-paused','not-ready'].includes(watchAutoActivation) || watchAutoPlay === 'refused') &&
+                     ['ad','ad-unknown','refused','unsupported','stale','not-paused'].includes(watchAutoActivation) ||
+                     (watchAutoActivation === 'not-ready' && !retryReady && activeFlight) || watchAutoPlay === 'refused') &&
                     typeof queueRevokeSession === 'function' &&
                     (typeof queueGestureSession === 'undefined' || queueGestureSession === attemptSession)) queueRevokeSession();
               }).catch(() => {});
@@ -8188,7 +8211,7 @@
           queueRatePending = null; queueVolumePending = null; queueVolumeUntil = 0; queueLoopState = null;
           watchOpenedAt = 0;
           watchAutoplay = null; watchAutoplayReads = 0;
-          watchAutoStartFor = null; watchAutoStartPending = null;
+          watchAutoStartFor = null; watchAutoStartPending = null; watchAutoStartFlight = null;
           watchPosterWarned = false; watchEnded = false;
         }
         function fillQueueList(ui) {

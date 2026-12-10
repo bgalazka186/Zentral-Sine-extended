@@ -4,16 +4,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const {functionBlock} = require('./helpers/source-blocks.cjs');
-const src = fs.readFileSync('additional/video/ZentralVideoPreview.uc.js','utf8');
+const src = fs.readFileSync(process.env.AUTOPLAY_CONTROL_SOURCE || 'additional/video/ZentralVideoPreview.uc.js','utf8');
 const lift = name => functionBlock(src,name).text;
 let resolve, requests=[], learned=[], notices=[];
 const lease = {}, hit={id:1,browser:{},pageMediaKey:'k',currentSrc:'s'};
-const ctx={watchLease:lease, watchState:{rate:1}, queueMedia:()=>hit,
+const autoBrowser={}, autoFlight={};
+const ctx={watchBrowser:autoBrowser,watchAutoStartFor:null,watchAutoStartFlight:autoFlight,watchLease:lease, watchState:{rate:1}, queueMedia:()=>hit,
  actorQuery: (kind, body) => { requests.push({kind,body}); return new Promise(r => resolve=r); },
  queueSettingsLearnReply: data => learned.push(data.playbackRate), watchControls:()=>{}, notifyQueue:x=>notices.push(x), t:x=>x};
 const api=vm.runInNewContext(`(() => { let queueRatePending = null, queueVolumePending = null, settingsSettle = null; ${lift('queueRateStep')}; return {step:queueRateStep, get pending(){return !!queueRatePending}}; })()`,ctx);
 (async()=>{
- assert.equal(api.step(1),true); assert.equal(requests[0].body.action,'setRate'); assert.equal(requests[0].body.value,1.25);
+ assert.equal(api.step(1),true); assert.equal(ctx.watchAutoStartFor,autoBrowser,'manual speed choice retires autoplay'); assert.equal(ctx.watchAutoStartFlight,null,'manual speed cancels in-flight readiness reply'); assert.equal(requests[0].body.action,'setRate'); assert.equal(requests[0].body.value,1.25);
  assert.equal(api.step(1),false,'rapid second press cannot race the first');
  resolve({playbackRate:1.25,selfActionAt:1}); await new Promise(setImmediate);
  assert.equal(ctx.watchState.rate,1.25); assert.deepEqual(learned,[1.25]);
