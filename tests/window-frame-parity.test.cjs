@@ -11,9 +11,11 @@
  * They are one thing to the owner, so they have to be one thing in the stylesheet too: the same
  * hairline frame, the same eight thin edges, the same "nothing over the picture" rule. This file
  * pins that, so a future change to either surface cannot silently give the owner two windows
- * that behave differently again. It deliberately does NOT require identical class names -- the
- * clone's handles are its controller's and the card's are the queue's; what must match is what
- * the owner sees and can grab.
+ * that behave differently again. Contract update (audit 2.2): the queue's embedded player needs
+ * a 12 px padding ring because its remote <browser> composites over HTML siblings; the clone is
+ * a local preview and stays ring-free. Both surfaces must keep all eight resize handles active.
+ * It deliberately does NOT require identical class names -- what must match is what the owner
+ * sees and can grab.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -53,9 +55,11 @@ const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
     assert.match(body, /!important/, name + ': a user sheet, so appearance presets cannot win');
     // Nothing bigger than a hairline-plus-a-few-pixels: "borders and unnecessary elements small".
     assert.ok(!/border(?:-width)?:\s*(?:[2-9]|\d\d+)px/.test(body), name + ': never a thick bezel');
-    assert.ok(!/padding:\s*(?:1[0-9]|[2-9]\d)px/.test(body), name + ': never a ring of padding');
+    // The queue alone needs a real ring so its HTML grips do not overlap the remote browser.
+    if (name === 'preview') assert.ok(!/padding:\s*\d+px/.test(body), 'preview: remains ring-free');
   }
-  ok('both enlarged surfaces carry the same hairline frame and shadow');
+  assert.match(queue, /padding:\s*12px\s*!important/, 'queue: a full grip-sized hit-test ring');
+  ok('both enlarged surfaces carry a hairline frame; the embedded queue has its required grip ring');
 }
 
 // ---- 2. eight edges on both, and they are thin ----------------------------------------------
@@ -116,6 +120,27 @@ const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
   const resize = rules.filter((r) => r.selector.includes('.zentral-video-enlarge-resize') && /display:\s*block/.test(r.body));
   assert.ok(resize.length > 0, 'the clone\'s resize handles are display:block when enlarged');
   ok('every handle exists while the window is open');
+}
+
+// ---- 4b. remote-browser grips stay outside its surface; preview grips survive auto-hide -----
+{
+  const queueGrip = rules.find((r) => r.selector === '#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip');
+  assert.ok(queueGrip, 'the embedded player has a dedicated grip rule');
+  assert.match(queueGrip.body, /pointer-events:\s*auto/, 'queue grips actively receive pointer events');
+  const ring = rules.find((r) => r.selector === '#zentral-video-watch-queue[data-enlarged]');
+  assert.match(ring.body, /padding:\s*12px\s*!important/, 'the ring exceeds the six-pixel edges and reaches the corners');
+  assert.match(css, /:has\(\.zvp-queue-grip:hover\)::before/, 'queue tint appears only when a ring grip is actually hovered');
+  assert.doesNotMatch(css, /data-enlarged\]:hover \.zvp-queue-grip/, 'picture hover does not advertise dead handles');
+
+  // The clone's handles are appended directly to the card, not inside the auto-hidden controls
+  // container. That keeps their hit targets live when hover controls set pointer-events:none.
+  const appendControls = enlarge.indexOf('box.append(controls)');
+  const appendHandle = enlarge.indexOf('box.append(handle)');
+  assert.ok(appendControls >= 0 && appendHandle > appendControls,
+    'clone resize handles are direct card children alongside controls');
+  assert.doesNotMatch(enlarge.slice(appendHandle, appendHandle + 120), /controls\.append/,
+    'resize handles are not children of the auto-hidden controls');
+  ok('the remote player has a real grip ring and the clone grips stay active during auto-hide');
 }
 
 // ---- 5. the card keeps the parts the owner asked for ---------------------------------------

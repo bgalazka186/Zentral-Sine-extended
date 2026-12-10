@@ -280,10 +280,11 @@ let rect = api.queueBigDefaultRect();
 
 // ---- 5. and the handles look like something you can press ---------------------------------
 {
-  // The owner's note: the panel shows a handle you can see. Ours were invisible.
-  assert.match(css, /\[data-enlarged\]:hover::before[\s\S]{0,200}opacity: 1/,
-    'hovering the window draws its frame');
-  assert.match(css, /\[data-enlarged\]:hover \.zvp-queue-grip/, 'and reveals the corner knobs');
+  // After audit 2.2 the queue tint and corner knobs follow the actual ring grips, not card hover:
+  // a pointer over the remote picture cannot reach those HTML siblings and must not advertise them.
+  assert.match(css, /:has\(\.zvp-queue-grip:hover\)::before[\s\S]{0,200}opacity: 1/,
+    'hovering an actual ring grip draws its frame');
+  assert.match(css, /\.zvp-queue-grip:hover/, 'and reveals the corner knobs only when a grip is hovered');
   assert.match(css, /radial-gradient\(circle, color-mix\(in srgb, currentColor 55%/, 
     'the grip bar shows a row of dots, like the panel handle');
   assert.match(css, /data-big-moving\][^{]*::before|data-big-moving\] \.zvp-queue-grip/,

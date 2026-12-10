@@ -1342,7 +1342,9 @@
   transform: translate(-50%, -50%);
   width: min(1280px, calc(100vw - 32px)) !important;
   max-height: calc(100vh - 24px) !important; overflow: hidden !important;
-  padding: 4px !important; border-width: 1px !important;
+  /* The remote <browser> composites above HTML siblings and steals their pointer events.
+     Keep all 8 edge grips in a real 12 px padding ring outside the stage. */
+  padding: 12px !important; border-width: 1px !important;
   box-shadow: 0 12px 40px #0009 !important; clip-path: none !important;
   background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor))) !important;
 }
@@ -1489,7 +1491,8 @@
    properties are stated here once and `tests/window-frame-parity.test.cjs` holds both surfaces
    to them -- a future tweak to either cannot quietly give him two windows that behave
    differently again:
-     frame    1 px hairline + one shadow, never a bezel or a padding ring;
+     frame    1 px hairline + one shadow; the queue surface has a 12 px hit-test ring so
+              resize grips stay outside its remote <browser>; the clone remains ring-free;
      edges    eight of them (four sides, four corners), 6-14 px thick, on the frame;
      picture  NO handle over the middle. The queue's stage is a remote <browser> which eats
               pointer events; the clone's picture is its own hit zone. Both are drag surfaces
@@ -1508,7 +1511,7 @@
 #zentral-video-watch-queue .zvp-queue-bigscale { display: none; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-grip {
   display: block; position: absolute; z-index: 6; touch-action: none;
-  background: transparent;
+  pointer-events: auto; background: transparent;
 }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-mover {
   display: block; position: absolute; z-index: 7; top: 0; left: 12px; right: 96px; height: 18px;
@@ -1557,7 +1560,7 @@
   border-radius: inherit; opacity: 0; transition: opacity .12s ease;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
 }
-#zentral-video-watch-queue[data-enlarged]:hover::before,
+#zentral-video-watch-queue[data-enlarged]:has(.zvp-queue-grip:hover)::before,
 #zentral-video-watch-queue[data-big-moving]::before,
 #zentral-video-watch-queue[data-big-resizing]::before { opacity: 1; }
 /* The corner knobs: two short strokes, drawn by the grip itself so there is no extra node. */
@@ -1573,7 +1576,7 @@
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"] { border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 3px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"] { border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 3px; }
 #zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 3px; }
-#zentral-video-watch-queue[data-enlarged]:hover .zvp-queue-grip,
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip:hover,
 #zentral-video-watch-queue[data-big-moving] .zvp-queue-grip,
 #zentral-video-watch-queue[data-big-resizing] .zvp-queue-grip { opacity: 1; }
 #zentral-video-watch-queue[data-big-moving] .zvp-queue-mover { cursor: grabbing; }
