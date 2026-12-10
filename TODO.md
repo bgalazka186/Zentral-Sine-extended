@@ -22,7 +22,7 @@
 
 ## List — next first
 
-Video tasks are authorized; MIG-1 is the first READY migration. `VQ-12.2` was cancelled; never reuse its ID.
+MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
 
 - [ ] **VCL-6** · WAIT · Embedded player and chat zoom settings · [details](work/video-chat-layout-plan.md#vcl-6)
 - [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
@@ -247,7 +247,7 @@ Video tasks are authorized; MIG-1 is the first READY migration. `VQ-12.2` was ca
 - Change: Check the previously shipped OW-58–65, OW-73–76 and OW-80–86 behavior in a real Zen sidebar.
 - Gate: Live owner validation, not a fresh implementation.
 - Where: extension/panels/; additional/notes/zen/
-- Owner check: Exercise the affected sidebar fixes and report exact failures.
+- Owner check: Exercise the affected fixes and the composer/demo color checks in work/owner-checks.md; report failures.
 
 ### OW-125 · Zen 1.24.3b compatibility
 - Change: Complete real Zen compatibility checks for the already-written static audit.
