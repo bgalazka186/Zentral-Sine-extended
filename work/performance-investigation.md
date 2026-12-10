@@ -89,3 +89,13 @@ These are **leads, not diagnosed bugs**. The [idle](performance-idle-zen126b-876
 ## Developer checks
 
 `node tests/performance-passive-probe.test.cjs` runs a bounded fake-window test of the observer, state transition summaries, allowlisted attribute buckets, rAF counting, duplicate refusal, timer cleanup and no IDs/content in the report. It does **not** run Zen, measure real overhead, verify real process counters or prove causal attribution. Run the full AGENTS.md verification chain for repository changes. Owner live captures remain necessary even when all fakes pass.
+
+## Possible improvements to the passive test
+
+These are proposals, not implemented measurements or proof of a fault:
+
+1. **Make timing actionable.** Add bounded, fixed-interval time buckets for mutations and long-frame gaps, and record visibility/size *changes*, not only the start/end values. This would show whether spikes align with an intentional action and flag a window hidden and shown mid-run, without collecting URLs, titles, or page contents. Bucketing adds work and cannot establish causality.
+2. **Describe gaps honestly.** Distinguish current/end snapshot failure from the last successful sample, and label transitions spanning a failed sample as uncertain. Include snapshot duration and counts of unavailable or delayed samples; one-second sampling can still miss brief states.
+3. **Measure overhead separately.** Compare repeated matched runs with and without the observer using an independent OS counter, and test a lower sampling frequency. The probe itself calls a full runtime snapshot every second, so its observations are not an uninstrumented baseline.
+4. **Strengthen fake coverage before changes.** Add stop, unload, failed setup, clipboard failure, pending observer records, missing/throwing snapshots, state-transition overflow, and private-data sentinel cases. Run mutation tests against cleanup and redaction. Fakes establish bounded behavior, not Gecko performance or actual privacy of other scripts.
+5. **Use paired live trials.** Repeat idle/no-action and deliberate-action runs with the same duration and conditions, counterbalance workload order, and report per-run values and missing coverage rather than only averages. Avoid the intrusive writer-stack probe until a separately reviewed attribution method is available.

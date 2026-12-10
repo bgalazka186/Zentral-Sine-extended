@@ -120,3 +120,10 @@ Owner reports the native library z-height issue is solved after the browser upda
 The owner says the other requested checks seem fine, without separate per-step results; retain detailed autoplay, fullscreen, typing, widget stability and zoom persistence gates until their specific observations are known.
 
 VCL-3 implementation: `chat_full_zoom` preserves the existing sidebar/detached preference, and Big and fullscreen have separate whole-chat preferences. `chat_text_zoom` is independent of video and whole-chat zoom; `A−`/`A+` change the same saved global text preference. This differs from the proposed per-mode text table so that the owner’s explicit adjustment remains stable across mode changes.
+
+<a id="vcl-8"></a>
+### VCL-8 · Big controls auto-hide
+- Change: Big header toggle enables a left-edge hover/focus dock without replacing the player; normal Big remains default.
+- Gate: WAIT for real Zen playback, keyboard and chat geometry checks; source/fake tests do not render Gecko.
+- Where: `additional/video/ZentralVideoPreview.uc.js`, `ZentralVideoPreview.css`, `tests/video-one-slot.test.cjs`.
+- Owner check: With a test video playing in Big, press ◧ in the header. Move to the left strip or tab to it to reveal controls; move away to hide. Press ◧ again to keep them visible. Resize wide/narrow with chat closed/open, try fullscreen and return to sidebar, and confirm controls, chat and playback remain usable. Audio-only retains controls.

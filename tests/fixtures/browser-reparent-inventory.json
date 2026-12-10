@@ -29,6 +29,7 @@
   "additional/video/ZentralVideoPreview.uc.js | dockPanel.append(dockContent);",
   "additional/video/ZentralVideoPreview.uc.js | document.documentElement.append(box);",
   "additional/video/ZentralVideoPreview.uc.js | h.append(button);",
+  "additional/video/ZentralVideoPreview.uc.js | head.append(bigControls);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(chatFullscreen, titleEl, position, exitFullscreen);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(position);",
   "additional/video/ZentralVideoPreview.uc.js | head.append(rateLabel);",

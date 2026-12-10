@@ -6972,6 +6972,15 @@
           // not there, and the press would do nothing at all.
           try { queueBigNormalize(); } catch (error) { watchFailed('setQueueBig: normalize before transition', error); }
           const big = !!on;
+          if (!big) {
+            card.removeAttribute('data-big-controls-auto');
+            const control = card.querySelector?.('.zvp-queue-big-controls');
+            if (control) {
+              control.setAttribute('aria-pressed', 'false');
+              control.title = t("Auto-hide video controls");
+              control.setAttribute('aria-label', control.title);
+            }
+          }
           if (big) {
             // EMBEDDED FIRST. The big view used to be the enlarged clone and nothing else --
             // `enterBigPreview()` switches the preview to the queue's source and enlarges it --
@@ -8430,7 +8439,24 @@
           chatFullscreen.type = 'button'; chatFullscreen.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ");
           chatFullscreen.setAttribute('aria-label', chatFullscreen.title);
           chatFullscreen.addEventListener('click', event => queueOpenChat(event));
+          // Opt-in Big chrome auto-hide; it never changes the provider or player lease.
+          const bigControls = el('button','zvp-queue-big-controls','◧');
+          bigControls.type = 'button'; bigControls.dataset.zvpAction = 'big-controls';
+          const syncBigControls = () => {
+            const on = card.hasAttribute('data-big-controls-auto');
+            bigControls.setAttribute('aria-pressed', String(on));
+            bigControls.title = on ? t("Keep video controls visible") : t("Auto-hide video controls");
+            bigControls.setAttribute('aria-label', bigControls.title);
+          };
+          bigControls.addEventListener('click', () => {
+            if (!card.hasAttribute('data-enlarged') || card.hasAttribute('data-enlarged-fullscreen')) return;
+            card.toggleAttribute('data-big-controls-auto');
+            syncBigControls();
+            if (typeof queueChatSync === 'function') queueChatSync(true);
+          });
+          syncBigControls();
           head.append(chatFullscreen, titleEl, position, exitFullscreen);
+          head.append(bigControls);
           // The slot: one stage per renderer, only one of them visible ever.
           const stage = el('div','zvp-queue-stage');
           // The stage must exist in the card before anything mounts into it: the player

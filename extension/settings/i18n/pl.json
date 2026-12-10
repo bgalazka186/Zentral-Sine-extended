@@ -51,6 +51,8 @@
   "Play next": "Odtwórz jako następne",
   "More controls": "Więcej elementów sterujących",
   "Show video controls": "Pokaż sterowanie wideo",
+  "Auto-hide video controls": "Automatycznie ukrywaj sterowanie wideo",
+  "Keep video controls visible": "Zawsze pokazuj sterowanie wideo",
   "Filter titles": "Filtruj tytuły",
   "Add from the clipboard": "Dodaj ze schowka",
   "Added from the clipboard": "Dodano ze schowka",

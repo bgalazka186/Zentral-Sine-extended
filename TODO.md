@@ -21,6 +21,7 @@
 
 Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 
+- [ ] **VCL-8** · WAIT · Big controls auto-hide · [details](work/video-chat-layout-plan.md#vcl-8)
 - [ ] **VCL-7** · WAIT · Detached chat overlaps widgets and library · [details](work/video-chat-layout-plan.md#vcl-7)
 - [ ] **VCL-1** · WAIT · Big: improve video priority with chat · [details](work/video-chat-layout-plan.md#vcl-1)
 - [ ] **VCL-3** · WAIT · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
