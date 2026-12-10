@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-43-chat-perf-fix";
+        const BUILD = "video-preview-2026-12-02-44-live-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -6205,14 +6205,14 @@
               watchState.paused === true && !(Number(watchState.time) > 0))
             return { kind: 'paused-at-start', reason: null };
           const duration = Number(watchState.duration);
+          // A provider-confirmed live item can legitimately report a zero or finite DVR clock. Do not let the
+          // VOD unreachable heuristic turn that clock into a failed item or an automatic failed-skip.
+          if (watchState.live === true) return { kind: 'live', reason: null };
           // An element that says it is playing while its clock never moves is the old `> 6 polls` case, and it is a
           // failure — but the count is a settling signal HERE, inside the one function that decides, not a message
           // source in two places.
           if (autoplay === 'playing' && !(Number(watchState.time) > 0) && !(duration > 0) && watchPollCount > 6)
             return { kind: 'failed:unreachable', reason: 'unreachable' };
-          // A confirmed provider live mode may have a finite DVR clock. It is not a
-          // VOD and must not arm the legacy failed-live timeout for a playing stream.
-          if (watchState.live === true) return { kind: 'live', reason: null };
           const live = autoplay === 'playing' && !Number.isFinite(duration);
           if (live) {
             const limit = queueLiveLimitSeconds();

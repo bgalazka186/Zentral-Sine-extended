@@ -23,6 +23,14 @@ assert.match(functionBlock(source,'watchControls').text,/watchState\.live\s*===\
 const stateScope={watchBrowser:{},watchLease:{},watchState:{live:true,duration:1700000000,time:200,paused:false},watchAutoplay:{result:'playing'},watchMedia:{},watchClockFailures:0,watchClockGaveUp:()=>false,providerErrorKind:()=>null,watchPollCount:10,queueLiveLimitSeconds:()=>60,watchOpenedAt:1,Date};
 const entryState=vm.runInNewContext(functionBlock(source,'entryState').text+'\nentryState',stateScope);
 assert.equal(entryState().kind,'live','a finite live timeline displays live and is not marked expired by a previously stored limit');
+stateScope.watchState.duration=0; stateScope.watchState.time=0;
+assert.equal(entryState().kind,'live','confirmed live at zero must not be labelled unreachable');
+stateScope.watchState.live=false;
+assert.equal(entryState().kind,'failed:unreachable','zero-clock non-live failure still reports unreachable');
+stateScope.watchState.live=true; stateScope.watchState.adShowing=true;
+assert.equal(entryState().kind,'ad','ads retain priority over confirmed live');
+stateScope.watchState.adShowing=false; stateScope.watchAutoplay.result='paused-at-start'; stateScope.watchState.paused=true;
+assert.equal(entryState().kind,'paused-at-start','blocked autoplay remains actionable for a live item');
 const learn=vm.runInNewContext(functionBlock(source,'queueLearnDuration').text+'\nqueueLearnDuration',{Number});
 const entry={queueDuration:7200};
 assert.equal(learn(entry,{duration:1700000000,live:true,adShowing:false},false),false);
