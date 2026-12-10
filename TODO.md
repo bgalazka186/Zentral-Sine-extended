@@ -26,6 +26,11 @@ No code task is currently verified READY. The first owner evidence request is **
 unfinished migration, not a license to repeat broad audits or feature work. Sort new READY bugs before new features;
 retain this relative order unless the owner changes it. `VQ-12.2` was cancelled and its ID is not reused.
 
+- [ ] **VCL-0** · WAIT · Chat/Big layout probe numbers (read-only) · [details](work/video-chat-layout-plan.md#vcl-0)
+- [ ] **VCL-1** · READY · Big: no dead area under/beside the picture · [details](work/video-chat-layout-plan.md#vcl-1)
+- [ ] **VCL-2** · READY · Sidebar chat: pinned video, scrolling body, taller card, widgets contract · [details](work/video-chat-layout-plan.md#vcl-2)
+- [ ] **VCL-3** · READY · Chat text size, fullscreen 90 % · [details](work/video-chat-layout-plan.md#vcl-3)
+- [ ] **VCL-4** · READY · Chat layout performance checks · [details](work/video-chat-layout-plan.md#vcl-4)
 - [ ] **VIDEO-DURATION-COUNT** · WAIT · Duration check count may be misleading · [details](work/video-reconcile.md#video-duration-count)
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)

@@ -1,0 +1,74 @@
+# Video chat / Big layout plan
+
+This is a working transcription of the owner-supplied advanced-model plan in chat (base `955e5ec`); consult that message for the full original text. Its screenshot reports and Chromium measurements are third-party evidence, not Zen verification. `layout-harness/` was mentioned but is absent from this checkout.
+
+## Working order and constraints
+
+T0 → T1 → T2 → T3 → T4, one task per commit, red-first + `/tmp` mutation proof, then the full ordered AGENTS.md verification chain and `node tools/check-todo.cjs`. Keep Video build IDs synchronized via `additional/video/build.json` and `node tools/sync-video-build.cjs`; never edit generated standalone by hand. Each completed task stays WAIT until the owner's Zen check. The owner explicitly authorizes these named Video tasks despite the Video freeze. No new provider scripts/styles, weakened URL gate, unauthorized mute changes, or chat ownership of the managed video lease. Preserve atomic remote-browser movement; see AGENTS.md and `docs/video-chat-surface-contract.md`. T5 is optional and not authorized. The request expressly skips section 9.
+
+## Owner observations and supplied evidence
+
+The supplied screenshot transcript reports (1) a narrow Big Twitch stage about 297×479.5 with a 297×167 picture and a large empty band above a small chat, and (2) a 167×560 sidebar card whose whole-card scrollbar moves the video off-screen and whose chat input is clipped. A second wide Big screenshot shows chat limited to the stage row rather than extending beside controls. The plan reports a Chromium CSS harness (not present here) which approximates the symptoms and prototypes more efficient allocations; it is not evidence of Gecko rendering. The plan observes a 560 px card cap, `min(220px,36%)` below-chat height, a 300 px side-column cap, and a written-but-unread `--zvp-big-stage-h`. Other hypotheses: the queue may be a sibling counted as other chrome by Widgets; Widgets may not observe its height; `textZoom` may be writable/effective. Owner measurements must settle these.
+
+Widget loop rule: card height may depend only on viewport, sidebar width and constants; never on widget tray/free-space measurements or sidebar flex growth. Widgets may measure card height, but tray output must not feed back into the card. The existing global capture scroll listener may perform needless geometry work; inner scrolling ancestors must be included in the clip calculation.
+
+<a id="2-t0"></a>
+### VCL-0 · Read-only measurement
+- Change: Read-only measurement.
+- Gate: Owner Zen data needed before T2.5.
+- Where: additional/video and focused tests.
+- Owner check: Run probe in sidebar, narrow Big, wide Big, fullscreen and share sanitized lines. first
+
+Extend `tests/console/video-chat-layout-probe.js` and its fake test. Print/copy a sanitized one-line sample, no URLs, titles or chat text. Measure: bounded queue and widget ancestor chains up to navigator-toolbox; card, stage, stage browser, chat slot, chat surface, dock content and playlist details rectangles; card computed max-height/overflow/display; Big dead-stage height/width; sidebar card top/bottom, toolbox bottom, viewport height and devicePixelRatio; chat browsing context fullZoom/textZoom; card's computed max-height. Missing nodes and unavailable values must yield `unknown` or `unsupported`, never throw. Record actual data in sidebar, Big narrow, Big wide and fullscreen with chat. **Do not do T2.5 without the sidebar sample confirming the widget/card parent relationship.**
+
+<a id="3-t1"></a>
+### VCL-1 · Big no dead area
+- Change: Big no dead area.
+- Gate: Owner checks geometry; measurements remain unverified.
+- Where: additional/video and focused tests.
+- Owner check: Resize narrow and wide Big with chat open/closed; check player continuity.
+
+Keep `queueChatLayout` policy. Make `applyQueueBigRect` choose and publish one `queueBigAux`/`data-big-aux` for both open and closed chat, and have chat placement use that same choice. Pure rectangle math only on drag, no DOM reads. Replace unused `--zvp-big-stage-h` (including any save/restore references). The proposed `queueBigVideoBox` uses 16:9 with `QUEUE_BIG_HEAD=52`, `QUEUE_BIG_CTRL=200`, chat column 300, dock column 320, below-controls 190, below-chat minimum 140. Validate the numbers and handle tiny windows before implementation: the plan's proposed minimum 160 cannot coexist with a 300px side column inside a 297px window.
+
+Create `.zvp-queue-body` around dock and chat slot but never move the video browser: stage remains the card's direct child, chat remains independently hosted. Default wrapper `display:contents; order:2` (G1). Below: aspect-ratio stage, fixed-height essential controls (G2), scrollable playlist and flexible readable chat. Side/chat open: video + controls left, chat spans stage and control rows and may take surplus width. Side/chat closed: video left, controls/playlist right; distinguish with `[data-big-aux=side][data-chat-layout]` versus `:not([data-chat-layout])` (G3). Reserve at least 200px for controls (G4). Limit Twitch-live container fit rule to contexts where needed. Tests: `tests/video-big-no-dead-space.test.cjs`, min/max rectangle matrix and real transition ownership tests, no unused Big custom properties, `tests/video-big-drag-writes.test.cjs` drag budget. The supplied harness measurements are documentation, not test dependencies.
+
+Owner 30-second check: narrow/tall and wide Big, chat open/closed; picture followed by controls/chat without dead bands, Twitch/YouTube centred, drag and resize smooth; fullscreen → Big → sidebar and back retain one playing browser and working chat.
+
+<a id="4-t2"></a>
+### VCL-2 · Sidebar pinned video and scrolling body
+- Change: Sidebar chat and widgets.
+- Gate: T2.5 requires T0 sidebar owner sample.
+- Where: additional/video and focused tests.
+- Owner check: Check pinned video, lower scrolling, tab space and widget stability.
+
+Viewport-only sizing, no widget feedback: proposed open-chat card max-height `clamp(560px, calc(100vh - var(--zvp-sidebar-tab-reserve, 380px)), 1100px)`, overflow hidden; closed card unchanged. Stage/head stay pinned; body alone scrolls with thin visible scrollbar, and controls/seek/label are `flex:0 0 auto`. Suggested chat slot min-height `clamp(260px,38vh,480px)` inside the flexible body. Default body remains `display:contents` in other modes; avoid moving live video or chat browsers. The owner changed the prior `tests/video-chat-layout.test.cjs` whole-card scrollbar requirement; cite this section in the commit.
+
+Clip walk must start from `slot.parentElement`, include body and card, and stop at card for Big/fullscreen (do not inherit former sidebar clips). Cache scroller list per card/slot and invalidate on card/mode change. Test inner-scroller clipping, scrolling and no unrelated overlap. No wheel forwarding or sticky stage.
+
+T2.5, **blocked until T0 sidebar owner sample confirms the parent chain**: Widgets `syncVideoResizeTarget()` can observe the queue card using its existing ResizeObserver/rAF-coalesced scheduling; no new timer/subtree observer. Preserve one-way dependency `viewport → card → widgets otherChrome → tray`, never tray → card. Extend widget tests for one scheduled measure/frame and no oscillation.
+
+Owner check: video stays pinned while lower body scrolls, no whole-card scrollbar; 1440p card can exceed 560px, tabs retain space, widgets shrink/hide without flicker.
+
+<a id="5-t3"></a>
+### VCL-3 · Chat text and fullscreen scale
+- Change: Chat text size.
+- Gate: Text zoom requires explicit successful owner probe first.
+- Where: additional/video and focused tests.
+- Owner check: Confirm text size and buttons, then fullscreen 90%.
+
+First create a separate explicit owner-run `tests/console/video-chat-zoom-probe.js`; read fullZoom/textZoom and only set textZoom to 1.3 behind an explicit opt-in constant. **Do not proceed to text-zoom implementation until owner confirms text gets bigger while buttons stay similar and layout survives.** Never inject provider CSS/JS. Proposed mode table: sidebar full=.70/text=1.45, Big .80/1.30, fullscreen .90/1.00, detached .70/1.30. Scale only the independent chat browsing context; verify its context before/after, make writes idempotent, no site-wide ZoomManager. Re-evaluate fullscreen width with owner evidence.
+
+If validated: text-size integer preference `zen.workspace.zentral.video_preview.chat_text_zoom`, 100–250 default 145, in video settings, numeric prefs and settings layout; organize layout, regenerate preferences and run settings checks. Add trusted A−/A+ controls in chat header, 10-point steps, live pref observer. Cover mode changes, refused contexts and unchanged video zoom. If text zoom fails or breaks layout, ask owner before any user-stylesheet proposal. Owner check: bigger text without bigger buttons, working A−/A+, fullscreen 90%.
+
+<a id="6-t4"></a>
+### VCL-4 · Performance
+- Change: Performance.
+- Gate: Live process and resize costs need owner measurement.
+- Where: additional/video and focused tests.
+- Owner check: Check resize smoothness and compare process cost before/after.
+
+No new permanent timers/subtree observers without documented measured costs. Test ≤1 coalesced chat layout pass/frame, no style reads in Big geometry writes; unrelated scroll 100× causes zero sync; ancestor/body scroll ≤1/frame; ≤8 chat observed nodes, widget observer +1; cached ancestor walk ≤1 per mode/card change; widget measurements ≤2 per state change, no 10-second idle oscillation. Owner measures `about:processes` before/after busy Twitch chat for two minutes in sidebar/Big/fullscreen; record MB and CPU, not assumptions. `docShellIsActive` experiment only ships after owner verifies lower CPU and safe resume; otherwise drop. Fakes do not establish compositor behavior.
+
+## Owner gates and unresolved questions
+
+T0 four samples are required as above; T3 text-zoom probe needs explicit owner confirmation. If measurements do not settle it, ask about sidebar tab reserve, side vs picture at 4:3, or permission for provider user stylesheet. These must not be silently assumed. Keep autoplay and provider/private isolation as separately unconfirmed.

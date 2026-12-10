@@ -1,7 +1,7 @@
 'use strict';
 // Fake-only: the probe never reads URLs, titles, messages or provider documents.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const src=fs.readFileSync('tests/console/video-chat-layout-probe.js','utf8');
+const src=fs.readFileSync(process.env.VCL_PROBE_SOURCE || 'tests/console/video-chat-layout-probe.js','utf8');
 let line='';const r=(l,t,w,h)=>({left:l,top:t,width:w,height:h,right:l+w,bottom:t+h});
 const attrs={userContextId:2,privateBrowsingId:1};
 const video={contentPrincipal:{originAttributes:attrs},getBoundingClientRect:()=>r(0,0,600,400)};
@@ -15,3 +15,22 @@ vm.runInNewContext(src,context);assert.match(line,/mode=fullscreen layout=fullsc
 cb.contentPrincipal.originAttributes.privateBrowsingId=0;vm.runInNewContext(src,context);assert.match(line,/context=mismatch/);
 assert.doesNotMatch(src,/\.currentURI|\.contentDocument|\.textContent|\.loadURI|fetch\(/,'probe does not expose or load private provider content');
 console.log('fake read-only chat geometry probe passed');
+// T0: bounded geometry, chat-only zoom, known-safe ancestor names, and clipboard.
+const toolbox={id:'navigator-toolbox',localName:'toolbox',parentElement:null,getBoundingClientRect:()=>r(0,0,1200,850)};
+const host={id:'zen-sidebar',localName:'vbox',parentElement:toolbox};
+card.hasAttribute=n=>n==='data-enlarged';card.id='zentral-video-watch-queue';card.localName='section';card.parentElement=host;card.getBoundingClientRect=()=>r(10,20,700,600);
+const stage={getBoundingClientRect:()=>r(20,50,600,500)},dock={getBoundingClientRect:()=>r(20,560,600,60)},details={getBoundingClientRect:()=>r(20,620,600,100)};
+card.querySelector=s=>({'.zvp-queue-browser':video,'.zvp-chat-slot':slot,'.zvp-queue-stage':stage,'.zvp-queue-fullscreen-content':dock,'.zvp-queue-details':details})[s]||null;
+cb.browsingContext={fullZoom:.7,textZoom:1.2};
+const tray={id:'zentral-sidebar-widgets',localName:'div',parentElement:host};
+document.querySelector=s=>s==='[data-zw-video-avoiding]'?tray:null;
+document.getElementById=id=>id==='navigator-toolbox'?toolbox:id==='zentral-video-watch-queue'?card:null;
+let copied='';context.Cc={'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:v=>copied=v})}};context.Ci={nsIClipboardHelper:{}};
+const win={document,innerHeight:900,devicePixelRatio:2,getComputedStyle:()=>({maxHeight:'560px',overflowY:'hidden',display:'grid'})};context.Services.wm.getMostRecentWindow=()=>win;
+vm.runInNewContext(src,context);
+for(const re of [/card-rect=\[10,20,700,600\]/,/stage-rect=\[20,50,600,500\]/,/dead-stage=100/,/dead-stage-x=0/,/max-height=560px/,/card-chain=.*zen-sidebar.*navigator-toolbox/,/widget-chain=.*zen-sidebar.*navigator-toolbox/,/same-parent=yes/,/zoom-full=0\.7/,/zoom-text=1\.2/,/viewport-h=900/,/dpr=2/]) assert.match(line,re,'missing sanitized T0 measurement '+re);
+assert.equal(copied,line,'single measurement line is copied to clipboard');
+card.parentElement={id:'private-tab-title-secret',localName:'div',parentElement:toolbox};vm.runInNewContext(src,context);assert.match(line,/same-parent=no/);assert.doesNotMatch(line,/private-tab-title-secret/,'arbitrary chrome ids are not leaked');
+win.document={querySelectorAll:()=>[],querySelector:()=>null,getElementById:()=>null};vm.runInNewContext(src,context);
+assert.match(line,/card-rect=unknown/,'missing card is unknown');assert.match(line,/zoom-full=unsupported/,'missing chat zoom is unsupported');assert.doesNotMatch(line,/SKIP=sample-unavailable/,'missing elements do not abort the sample');
+console.log('fake T0 read-only geometry, zoom, ancestor and missing-node measurements passed');
