@@ -32,7 +32,7 @@ Extend `tests/console/video-chat-layout-probe.js` and its fake test. Print/copy 
 <a id="3-t1"></a>
 ### VCL-1 · Big no dead area
 - Change: Big no dead area.
-- Gate: READY: the owner reports too much side preference and an undersized picture in two current Big samples. Preserve playback and chat ownership; red-first geometry and drag-write tests before changing policy.
+- Gate: WAIT: pure geometry now puts the owner’s 633×1383 sample below and permits the 1441×573 sample to use three columns for a larger picture; real Zen geometry, chat and playback remain unverified. Layout hysteresis and neighbor tests remain fake-only.
 - Where: additional/video and focused tests.
 - Owner check: Resize narrow and wide Big with chat open/closed; check player continuity.
 
@@ -110,3 +110,11 @@ Owner reports the native library z-height issue is solved after the browser upda
 - Tall Big: card `[1511,49,633,1383]`, side layout, video `[1516,100.6,323,181.7]`, chat `[1843,100.6,296,1326.4]`, details `[1516,357.9,323,1069.1]`. Owner reports unnecessary room below the player and excessive preference for side chat.
 - Medium-wide Big: card `[717,451,1441,573]`, side layout, video `[722,502.6,570.7,321]`, chat `[1297,502.6,856,516.4]`, details `[722,898.9,571,120.1]`. Owner requests a larger picture. Both samples show one connected chat surface, matching measured context and no overlap; neither proves chat isolation, typing or player continuity.
 - Text zoom: default `before-full=0.699999988079071 before-text=1`, opt-in `after-full=0.699999988079071 after-text=1.2999999523162842`. The probe incorrectly printed `write=not-applied` because it compared the float readback as the exact string `1.3`; the changed numerical value is real evidence of the property write. Owner confirms text can be adjusted without resizing UI elements. Typing, login and all layouts were not separately reported. Probe comparison now tolerates float representation; its default is still read-only and closing/reopening chat restores the prior context.
+
+### VCL-7 · Detached chat overlaps widgets and library
+- Change: Keep chat open after closing the queue while preventing it obscuring widgets and the Zen downloads stack. The owner reports overlap when chat remains active after closing the playlist; the overlapping chat appeared stale, its buttons did not respond, and it disappeared after a browser resize. It is not yet known whether this was an actual popover or a compositor artifact.
+- Gate: READY for investigation. `queueChatSync` uses the previous slot rectangle for detached chat and its independent popover remains in the top layer; this alone does not establish the cause of the unresponsive visual remnant. Do not close chat, move a live browser, suppress widgets/downloads, or claim the separate attached-player VCL-5 confirmation proves detached-chat ordering. Preserve context, login, stale-item controls and playback. A reservation or other safe placement must be checked for sidebar, viewport, widget and native-library behavior; avoid feedback loops and extra polling.
+- Where: `additional/video/ZentralVideoPreview.uc.js`, `.css`; `additional/widgets/ZentralWidgets.uc.js`; `tests/video-queue-chat-open.test.cjs`.
+- Owner check: Open chat, close the queue, use widgets and open recent downloads; check no obscuring, chat remains usable and close/reopen does not disturb other surfaces.
+
+The owner says the other requested checks seem fine, without separate per-step results; retain detailed autoplay, fullscreen, typing, widget stability and zoom persistence gates until their specific observations are known.

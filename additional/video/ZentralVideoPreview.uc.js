@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-44-live-fix";
+        const BUILD = "video-preview-2026-12-02-45-big-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -7242,7 +7242,7 @@
         function queueChatLayout(width, height, previous) {
           if (!Number.isFinite(width) || !Number.isFinite(height) || width < 440 || height < 360) return 'compact';
           const tall = previous === 'below' ? 1.65 : 1.85;
-          const narrow = previous === 'below' ? 630 : 600;
+          const narrow = previous === 'below' ? 720 : 680;
           return width < narrow && height > width * tall ? 'below' : 'side';
         }
         // Work from the requested rectangle, never read layout on a drag frame.
@@ -7255,9 +7255,14 @@
           const aux = choice === 'side' ? 'side' : 'below';
           const innerW = Math.max(0, w - 10);
           const innerH = Math.max(0, h - 52);
-          // In a short, wide window put controls beside the picture too;
-          // ±40px hysteresis prevents resize chatter around the boundary.
-          const wide = aux === 'side' && chatOpen && innerH * 16 / 9 + 680 + (previousWide ? -40 : 40) <= innerW;
+          // Compare the actual fitted pictures, not the width needed to fill
+          // the entire height: a somewhat shorter picture can still gain much
+          // more room when controls and chat sit alongside it. Hysteresis
+          // prevents switching back and forth while a grip crosses the boundary.
+          const sidePicture = Math.max(0, Math.min(innerW - 300, (innerH - 200) * 16 / 9));
+          const widePicture = Math.max(0, Math.min(innerW - 600, innerH * 16 / 9));
+          const wide = aux === 'side' && chatOpen && widePicture >= 160 &&
+            widePicture > sidePicture + (previousWide ? -40 : 40);
           const reserveW = aux === 'side' ? Math.min(wide ? 600 : chatOpen ? 300 : 320, innerW) : 0;
           const reserveH = aux === 'side' ? (chatOpen && !wide ? 200 : 0) : 190 + (chatOpen ? 140 : 0);
           const videoW = Math.max(0, Math.min(innerW - reserveW, Math.max(0, innerH - reserveH) * 16 / 9));

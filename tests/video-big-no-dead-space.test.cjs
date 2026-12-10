@@ -23,7 +23,16 @@ assert.equal(wideLive.wide,true,'1693x439 chat-open uses short-wide arrangement'
 assert.ok(wideLive.width>=680,'wide live picture grows instead of shrinking below the old 470px');
 const wideClosed=geometry(1693,439,false,'side',false);
 assert.equal(wideClosed.wide,false);assert.ok(wideClosed.width>=680,'closed chat puts controls beside, not below the picture');
-const boundary=geometry(1400,439,true,'side',false);assert.equal(boundary.wide,false);
-const held=geometry(1400,439,true,'side',true);assert.equal(held.wide,true,'wide mode holds through boundary noise');
+// Owner's actual samples: tall chat should move below so video uses the width;
+// medium-wide chat should share width with controls instead of monopolizing it.
+const tallOwner=geometry(633,1383,true,'side',false);
+assert.equal(tallOwner.aux,'below','633x1383 uses the space below the player');
+assert.ok(tallOwner.width>=620,'tall Big picture uses the available width');
+const mediumOwner=geometry(1441,573,true,'side',false);
+assert.equal(mediumOwner.wide,true,'1441x573 shares width across video, controls and chat');
+assert.ok(mediumOwner.width>=800,'medium-wide video grows beyond the 571px owner sample');
+const boundary=geometry(980,439,true,'side',false);assert.equal(boundary.wide,false);
+const held=geometry(980,439,true,'side',true);assert.equal(held.wide,true,'wide mode holds through boundary noise');
+assert.equal(geometry(610,360,true,'side',true).wide,false,'wide hysteresis cannot collapse the picture at tiny widths');
 assert.match(css,/data-big-wide="true"[^{}]*\{[^}]*grid-template-columns:[^}]*380px[^}]*1fr/s,'short-wide grid reserves separate dock and chat columns');
 assert.match(css,/data-big-wide="true"[^{}]*\.zvp-chat-slot\s*\{[^}]*grid-column:\s*3/s,'short-wide chat occupies third column');
