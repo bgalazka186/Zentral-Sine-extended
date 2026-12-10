@@ -42,3 +42,21 @@ This is a targeted cross-check of the named sections, not a claim that all histo
 - Roadmap task details can contradict their master table: OW-131 says OPEN but its implementation and legacy record say shipped with an outstanding live owner gate; OW-132 is likewise fake-tested with a live gate. OW-66 now points to both checks rather than creating duplicate implementation tasks or declaring them accepted.
 - The roadmap master explicitly marks OW-124, OW-127–134 as shipped with live gates. OW-66 now points to specific safe checks for labels/placeholder neighbors, narrow widget behavior, rain text, quick note, pill gestures, native picker teardown and performance measurement; no already-shipped row is reimplemented. Existing BOOST-LIVE, NOTES-PARK-LIVE and PERF-14 remain the relevant detailed neighboring gates.
 - Archived §6l.1 tab-context action is already present and destructive source closure remains VIDEO-CLOSE-SOURCE HOLD. The separate shipped one-press closing-tab offer and ordinary handoff still need the disposable live check retained in OWNER-VIDEO-EXTRAS.
+
+### LANG-2 · Additional language
+- Change: Consider adding another bundled language only if requested; third-party extensibility is tracked separately as LANG-DATA.
+- Gate: Owner explicitly said no additional language now; preserve Polish and English coverage.
+- Where: docs/ADDING_A_LANGUAGE.md
+- Owner check: Switch languages in an open Settings window and check translated labels.
+
+### PANEL-EDGE · Historical clipped resize handles
+- Change: Determine whether the old report of left/right resize handles being clipped at window edges still applies to a current panel surface before planning a fix.
+- Gate: The handoff deliberately left it alone; its precise affected surface and current geometry have not been confirmed. Later layout work may supersede it; do not infer a present defect from the old report.
+- Where: archived `TODO_handoff.md` §3; panel and resize style history.
+- Owner check: If the issue is established, use a disposable window and check both side edges and neighboring top/bottom handles in Zen.
+
+### PANEL-TRACK · Historical panel position cost
+- Change: Reconcile the old concern that the position tracker can repeat layout work during window/sidebar resize with later P2/P3 changes and actual measurements.
+- Gate: `docs/perf-audit-p3.md` records a targeted sidebar-reveal optimization, not a complete drag profile. Timing-sensitive transform transitions must keep following the panel; do not rewrite scheduling or the pointer-return generation counter on suspicion.
+- Where: archived `TODO_handoff.md` §3; `extension/panels/`, `docs/perf-audit-p3.md`.
+- Owner check: If still relevant, profile disposable panel resize/drag and compare with Library and Big Preview separately; report bounded timings without private data.

@@ -35,6 +35,8 @@ MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
 - [ ] **ADVANCED-MODEL** · REVIEW · Things i need some more advanced model to check · [details](work/advanced-model-review.md#advanced-model)
 - [ ] **VIDEO-QUEUE-RESTART** · WAIT · Playlist queue should survive browser restart · [details](work/video-reconcile.md#video-queue-restart)
 - [ ] **MIG-1** · READY · Finish checking the old work lists for anything missed
+- [ ] **PANEL-EDGE** · REVIEW · Historical clipped resize handles · [details](work/migration-followups.md#panel-edge)
+- [ ] **PANEL-TRACK** · REVIEW · Historical panel position cost · [details](work/migration-followups.md#panel-track)
 - [ ] **BOOT-COVERAGE** · REVIEW · Complete per-feature boot coverage · [details](work/migration-followups.md#boot-coverage)
 - [ ] **RUNTIME-STARTUP-COST** · WAIT · Compare runtime startup cost · [details](work/migration-followups.md#runtime-startup-cost)
 - [ ] **OWNER-GENERAL-PROBE** · WAIT · General read-only owner check · [details](work/owner-checks.md#owner-general-probe)
@@ -66,7 +68,7 @@ MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
 - [ ] **NOTES-FILES** · WAIT · Check existing Notes file actions
 - [ ] **NOTES-FILE-IDEAS** · HOLD · Additional Notes file options
 - [ ] **NOTES-IDEAS** · HOLD · Other parked Notes and Agenda proposals
-- [ ] **LANG-2** · HOLD · Additional language
+- [ ] **LANG-2** · HOLD · Additional language · [details](work/migration-followups.md#lang-2)
 - [ ] **LANG-DATA** · REVIEW · Language files · [details](work/migration-followups.md#lang-data)
 - [ ] **HW-Q2-Q4** · WAIT · Display and monitor context for performance
 - [ ] **TRIPLE-1** · REVIEW · Triple View startup and Notes height
@@ -230,12 +232,6 @@ MIG-1 is first READY; `VQ-12.2` is cancelled and never reused.
 - Gate: Owner approval required per idea; preserve recurrence, Google-shaped model and no-network constraints.
 - Where: additional/notes/calendar/; additional/notes/zen/
 - Owner check: For a promoted idea, specify a safe disposable-note check before implementation.
-
-### LANG-2 · Additional language
-- Change: Consider adding another bundled language only if requested; third-party extensibility is tracked separately as LANG-DATA.
-- Gate: Owner explicitly said no additional language now; preserve Polish and English coverage.
-- Where: docs/ADDING_A_LANGUAGE.md
-- Owner check: Switch languages in an open Settings window and check translated labels.
 
 ### HW-Q2-Q4 · Display and monitor context for performance
 - Change: Record display refresh rate and whether another monitor borders the Zen window for interpreting performance and pointer observations.
