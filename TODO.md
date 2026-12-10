@@ -54,6 +54,7 @@ Video live-test follow-ups first; `VQ-12.2` is cancelled and never reused.
 - [ ] **SEP-P3** · HOLD · Off-chrome technical-tab program
 - [ ] **VIDEO-AB** · BLOCKED · Keep A–B marks across a replaced player document
 - [ ] **VIDEO-SETTINGS-RACE** · BLOCKED · Queue settings reply order · [details](work/video-reconcile.md#video-settings-race)
+- [ ] **MINI-PLAYER** · HOLD · Separate lightweight mini player remains owner-blocked · [details](work/migration-followups.md#mini-player)
 - [ ] **VIDEO-CLOSE-SOURCE** · HOLD · Transfer video and close its source · [details](work/video-reconcile.md#video-close-source)
 - [ ] **VIDEO-RESTORE** · WAIT · Clarify what disappeared after restart
 - [ ] **NOTES-SLOT-LIVE** · WAIT · Notes sheet and panel geometry in Zen · [details](work/notes-live.md#notes-slot-live)
