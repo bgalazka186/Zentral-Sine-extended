@@ -48,8 +48,12 @@
       ? '[' + [x.left,x.top,x.width,x.height].map(numeric).join(',') + ']' : 'unknown'; };
     const stage = card?.querySelector('.zvp-queue-stage');
     const dock = card?.querySelector('.zvp-queue-fullscreen-content');
+    const seek = card?.querySelector('.zvp-queue-seek-row');
+    const controls = card?.querySelector('.zvp-queue-controls');
     const details = card?.querySelector('.zvp-queue-details');
     const toolbox = d.getElementById('navigator-toolbox');
+    const foot = d.getElementById('zen-sidebar-foot-buttons');
+    const library = d.getElementById('zen-library-download-list');
     const tray = d.querySelector?.('[data-zw-video-avoiding]') || null;
     const stageRect = rect(stage), cardRect = rect(card), toolboxRect = rect(toolbox);
     const dead = mode === 'big' && stageRect && vr ? numeric(stageRect.height - vr.height) : 'unknown';
@@ -71,12 +75,14 @@
     const sameParent = card?.parentElement && tray?.parentElement ? (card.parentElement === tray.parentElement ? 'yes' : 'no') : 'unknown';
     const sample = ' card-chain=' + chain(card) + ' widget-chain=' + chain(tray) + ' same-parent=' + sameParent +
       ' card-rect=' + box(card) + ' stage-rect=' + box(stage) + ' video-rect=' + box(video) +
-      ' slot-rect=' + box(slot) + ' chat-rect=' + box(chat) + ' dock-rect=' + box(dock) + ' details-rect=' + box(details) +
+      ' slot-rect=' + box(slot) + ' chat-rect=' + box(chat) + ' dock-rect=' + box(dock) + ' seek-rect=' + box(seek) +
+      ' controls-rect=' + box(controls) + ' details-rect=' + box(details) +
       ' max-height=' + maxHeight + ' overflow-y=' + overflow + ' display=' + display +
       ' dead-stage=' + dead + ' dead-stage-x=' + deadX + ' card-top=' + numeric(cardRect?.top) +
       ' card-bottom=' + numeric(cardRect?.bottom) + ' toolbox-bottom=' + numeric(toolboxRect?.bottom) +
       ' viewport-h=' + numeric(w.innerHeight) + ' dpr=' + numeric(w.devicePixelRatio) +
-      ' zoom-full=' + fullZoom + ' zoom-text=' + textZoom + ' fit-live=' + (fitLive === 'true' ? 'yes' : fitLive === 'false' ? 'no' : 'unknown');
+      ' library-open=' + (foot ? (foot.hasAttribute('zen-library-stack-open') ? 'yes' : 'no') : 'unknown') +
+      ' library-rect=' + box(library) + ' zoom-full=' + fullZoom + ' zoom-text=' + textZoom + ' fit-live=' + (fitLive === 'true' ? 'yes' : fitLive === 'false' ? 'no' : 'unknown');
     emit('mode=' + mode + ' layout=' + (allowed.includes(layout) ? layout : 'unknown') + ' surfaces=' + Math.min(surfaces.length, 2) +
       ' chat-browser=' + (cb?.isConnected ? 'connected' : 'missing') + ' popover=' + popover + ' slot-aligned=' + aligned +
       ' video-overlap=' + overlap + ' context=' + context + sample + '; owner-confirm-chat-and-typing');

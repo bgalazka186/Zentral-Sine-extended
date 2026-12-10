@@ -60,7 +60,7 @@ Owner check: video stays pinned while lower body scrolls, no whole-card scrollba
 <a id="5-t3"></a>
 ### VCL-3 · Chat text and fullscreen scale
 - Change: Chat text size.
-- Gate: Text zoom requires explicit successful owner probe first.
+- Gate: WAIT for explicit owner-run opt-in text zoom probe; scale controls are not implemented until text grows without breaking layout.
 - Where: additional/video and focused tests.
 - Owner check: Confirm text size and buttons, then fullscreen 90%.
 
