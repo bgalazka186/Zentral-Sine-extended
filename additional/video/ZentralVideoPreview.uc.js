@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-02-48-autoplay-fix";
+        const BUILD = "video-preview-2026-12-11-49-autoplay-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -8005,6 +8005,7 @@
             actorQuery('Control', { id: media.id, pageMediaKey: media.pageMediaKey,
               currentSrc: media.currentSrc, action: 'playIfPausedAtStart',
               queueAutoGuard: /^[A-Za-z0-9_-]{11}$/.test(expected), queueAutoActivate: authorized === true && /^[A-Za-z0-9_-]{11}$/.test(expected), queueExpectedVideoId: expected,
+              queueAutoPermitted: typeof queueAutoplayPermitted === 'function' && queueAutoplayPermitted() === true,
               queueExpectedMuted: queueSettings.learned ? queueSettings.muted : null,
               queueExpectedVolume: queueSettings.learned ? queueSettings.volume : null }).then(data => {
                 const now = queueMedia();
@@ -9487,6 +9488,53 @@
           try { return Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_next', true); }
           catch (_) { return true; }
         }
+        // Embedded players load a NEW document for every queue item, and a new document has no user
+        // activation, so Firefox's autoplay policy refuses an audible play() there. Gesture tricks cannot
+        // reach a natural "next video". The supported switch is the per-site "autoplay-media" permission
+        // (the same one as the padlock menu > Permissions > Autoplay). It is opt-out here, limited to the
+        // embed hosts below, never overrides a block the owner set, and only permissions this module
+        // added are removed again when the setting is turned off.
+        const QUEUE_AUTOPLAY_PERMISSION_PREF = 'zen.workspace.zentral.video_preview.queue_autoplay_permission';
+        const QUEUE_AUTOPLAY_OWNED_PREF = 'zen.workspace.zentral.video_preview.queue_autoplay_permission_owned';
+        const QUEUE_AUTOPLAY_ORIGINS = ['https://www.youtube-nocookie.com', 'https://player.twitch.tv', 'https://clips.twitch.tv'];
+        function queueAutoplayPermitted() {
+          try { return Services.prefs.getBoolPref(QUEUE_AUTOPLAY_PERMISSION_PREF, true); }
+          catch (_) { return true; }
+        }
+        function queueSyncAutoplayPermission() {
+          try {
+            const perms = Services.perms;
+            if (!perms || typeof perms.addFromPrincipal !== 'function') return;
+            const priv = window.browsingContext?.usePrivateBrowsing === true;
+            const principalFor = origin => Services.scriptSecurityManager.createContentPrincipal(
+              Services.io.newURI(origin), priv ? { privateBrowsingId: 1 } : {});
+            let owned = [];
+            try {
+              const raw = JSON.parse(Services.prefs.getStringPref(QUEUE_AUTOPLAY_OWNED_PREF, '[]'));
+              if (Array.isArray(raw)) owned = raw.filter(origin => QUEUE_AUTOPLAY_ORIGINS.includes(origin));
+            } catch (_) { owned = []; }
+            const before = owned.join('|');
+            if (queueAutoplayPermitted()) {
+              for (const origin of QUEUE_AUTOPLAY_ORIGINS) {
+                const principal = principalFor(origin);
+                const now = perms.testExactPermissionFromPrincipal(principal, 'autoplay-media');
+                // Only an unset permission is filled in. Allowed already: leave it. Anything else is the
+                // owner's explicit choice (block audible / block all) and stays untouched.
+                if (now !== perms.UNKNOWN_ACTION) continue;
+                perms.addFromPrincipal(principal, 'autoplay-media', perms.ALLOW_ACTION, perms.EXPIRE_NEVER);
+                if (!priv && !owned.includes(origin)) owned.push(origin);
+              }
+            } else if (!priv) {
+              for (const origin of owned) {
+                const principal = principalFor(origin);
+                if (perms.testExactPermissionFromPrincipal(principal, 'autoplay-media') === perms.ALLOW_ACTION)
+                  perms.removeFromPrincipal(principal, 'autoplay-media');
+              }
+              owned = [];
+            }
+            if (owned.join('|') !== before) Services.prefs.setStringPref(QUEUE_AUTOPLAY_OWNED_PREF, JSON.stringify(owned));
+          } catch (error) { try { console.warn('[Zentral video] autoplay permission unavailable', error); } catch (_) {} }
+        }
         // VQ-12.10: a single named platform alert is replaced on the next change. Only the
         // new title is supplied; no URL, image, or timer is involved. Off unless opted in.
         function queueTrackChangeNotice(before, after) {
@@ -9609,6 +9657,7 @@
         function playWatch(index, startSeconds) {
           if (disposed || !enabled() || !watchItems[index]) return false;
           queueAdvanceCancel();
+          if (typeof queueSyncAutoplayPermission === 'function') queueSyncAutoplayPermission();
           mount();
           if (!box?.parentNode) return false;
           const priorEntry = watchCard ? watchItems[watchIndex] : null;
@@ -10807,6 +10856,7 @@
         let videoSettingFromMenu = false;
         const videoSettingsBranch = "zen.workspace.zentral.video_preview.";
         const directlyObservedVideoPrefs = new Set([
+          QUEUE_AUTOPLAY_OWNED_PREF,
           PREF,
           EXPERIMENTAL_DISABLED_PREF,
           PAUSE_COMPACT_PREF,
@@ -10834,6 +10884,7 @@
             }
             const changes = new Set(changedVideoPrefs);
             changedVideoPrefs.clear();
+            if (changes.has("zen.workspace.zentral.video_preview.queue_autoplay_permission") && typeof queueSyncAutoplayPermission === 'function') queueSyncAutoplayPermission();
             if (changes.has("zen.workspace.zentral.video_preview.embed_sidebar_zoom") || changes.has("zen.workspace.zentral.video_preview.embed_big_zoom")) {
               if (watchBrowser) applyQueueZoom(watchBrowser);
             }

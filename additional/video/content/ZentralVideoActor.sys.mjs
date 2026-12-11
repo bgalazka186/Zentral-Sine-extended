@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-02-48-autoplay-fix";
+const EXPERIMENT_BUILD = "video-preview-2026-12-11-49-autoplay-fix";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -1680,7 +1680,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     this.captureCanvas = this.captureContext = null;
   }
 
-  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible, queueActivate, queueExpectedPaused, queueAutoGuard, queueAutoActivate, queueExpectedVideoId, queueExpectedMuted, queueExpectedVolume } = {}) {
+  control({ id, action, value, end, pageMediaKey: pageKey, currentSrc, queueAudible, queueActivate, queueExpectedPaused, queueAutoGuard, queueAutoActivate, queueAutoPermitted, queueExpectedVideoId, queueExpectedMuted, queueExpectedVolume } = {}) {
     const media = this.elements?.get(id);
     if (!validMediaRequest(media, { pageMediaKey: pageKey, currentSrc }))
       return null;
@@ -1724,7 +1724,10 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       if (adAfterIdentity !== "clear") return { queueAutoIdentity: queueAutoIdentity, queueAutoActivation: adAfterIdentity };
       if (queueAutoIdentity === "match" && queueAutoActivate === true)
         queueAutoActivation = queueTrustedActivation(media, this.document, true);
-      if (queueAutoIdentity !== "match" || queueAutoActivation === "ad" || queueAutoActivation === "ad-unknown")
+      // With the owner's site autoplay permission a plain play() needs no activation, so an identity the
+      // embed cannot report ("unknown") no longer blocks it. A reported MISMATCH still does.
+      const identityOk = queueAutoIdentity === "match" || (queueAutoPermitted === true && queueAutoIdentity === "unknown");
+      if (!identityOk || queueAutoActivation === "ad" || queueAutoActivation === "ad-unknown")
         return { queueAutoIdentity: queueAutoIdentity, queueAutoActivation: queueAutoActivation,
           queueAutoPlayResult: "not-requested", queueAutoRejection: "none" };
       return queueAutoPlayAttempt(media).then(outcome => ({

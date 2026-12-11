@@ -453,6 +453,9 @@
       "owner": "video",
       "sections": [
         {
+          "label": "Embedded player"
+        },
+        {
           "label": "Playback & captions"
         },
         {
@@ -1435,24 +1438,33 @@
     },
     {
       "type": "text",
+      "label": "**Video Playback · Embedded player**",
+      "size": "16px"
+    },
+    "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
+    "zen.workspace.zentral.video_preview.embed_big_zoom",
+    "zen.workspace.zentral.video_preview.queue_advance_delay",
+    "zen.workspace.zentral.video_preview.queue_autoplay_next",
+    "zen.workspace.zentral.video_preview.queue_retry_autoplay",
+    "zen.workspace.zentral.video_preview.queue_autoplay_permission",
+    "zen.workspace.zentral.video_preview.queue_copy_short_link",
+    "zen.workspace.zentral.video_preview.queue_captions",
+    "zen.workspace.zentral.video_preview.queue_volume_wheel",
+    "zen.workspace.zentral.video_preview.queue_referrer",
+    {
+      "type": "text",
       "label": "**Video Playback · Playback & captions**",
       "size": "16px"
     },
     "zen.workspace.zentral.video_preview.renderer",
     "zen.workspace.zentral.video_preview.selected_mode_only",
     "zen.workspace.zentral.video_preview.keep_source_visible",
-    "zen.workspace.zentral.video_preview.queue_autoplay_next",
-    "zen.workspace.zentral.video_preview.queue_retry_autoplay",
-    "zen.workspace.zentral.video_preview.queue_copy_short_link",
     "zen.workspace.zentral.video_preview.queue_notify_hidden",
-    "zen.workspace.zentral.video_preview.queue_captions",
-    "zen.workspace.zentral.video_preview.queue_volume_wheel",
     "zen.workspace.zentral.video_preview.queue_context_menu",
     "zen.workspace.zentral.video_preview.queue_remember",
     "zen.workspace.zentral.video_preview.queue_include_pinned",
     "zen.workspace.zentral.video_preview.queue_send_shortcut",
     "zen.workspace.zentral.video_preview.single_window_playback",
-    "zen.workspace.zentral.video_preview.queue_referrer",
     {
       "type": "text",
       "label": "**Video Playback · Enlarged preview**",
@@ -1468,14 +1480,11 @@
     "zen.workspace.zentral.video_preview.enlarged_height",
     "zen.workspace.zentral.video_preview.enlarged_remember_position",
     "zen.workspace.zentral.video_preview.enlarged_position",
-    "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
-    "zen.workspace.zentral.video_preview.embed_big_zoom",
     "zen.workspace.zentral.video_preview.chat_full_zoom",
     "zen.workspace.zentral.video_preview.chat_big_full_zoom",
     "zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom",
     "zen.workspace.zentral.video_preview.chat_text_zoom",
     "zen.workspace.zentral.video_preview.live_max_minutes",
-    "zen.workspace.zentral.video_preview.queue_advance_delay",
     "zen.workspace.zentral.video_preview.skip_failed_after",
     {
       "type": "text",

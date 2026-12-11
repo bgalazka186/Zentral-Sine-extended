@@ -784,6 +784,27 @@
     "def": -1
   },
   {
+    "key": "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
+    "text": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 62
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.embed_big_zoom",
+    "text": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
+    "min": 30,
+    "max": 150,
+    "def": 75
+  },
+  {
+    "key": "zen.workspace.zentral.video_preview.queue_advance_delay",
+    "text": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
+    "min": 0,
+    "max": 10,
+    "def": 3
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px",
     "text": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text",
     "min": 6,
@@ -803,20 +824,6 @@
     "min": 320,
     "max": 3840,
     "def": 720
-  },
-  {
-    "key": "zen.workspace.zentral.video_preview.embed_sidebar_zoom",
-    "text": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
-    "min": 30,
-    "max": 150,
-    "def": 62
-  },
-  {
-    "key": "zen.workspace.zentral.video_preview.embed_big_zoom",
-    "text": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
-    "min": 30,
-    "max": 150,
-    "def": 75
   },
   {
     "key": "zen.workspace.zentral.video_preview.chat_full_zoom",
@@ -852,13 +859,6 @@
     "min": 0,
     "max": 60,
     "def": 0
-  },
-  {
-    "key": "zen.workspace.zentral.video_preview.queue_advance_delay",
-    "text": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
-    "min": 0,
-    "max": 10,
-    "def": 3
   },
   {
     "key": "zen.workspace.zentral.video_preview.skip_failed_after",

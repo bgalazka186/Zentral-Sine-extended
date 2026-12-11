@@ -67,6 +67,7 @@
     "zen.workspace.bgalazka.panel_retry_limit",
     "ui.mouse.double_click_interval",
     "zen.workspace.zentral.boost.game_mode",
+    "zen.workspace.zentral.video_preview.queue_autoplay_permission_owned",
     "zen.workspace.zentral.video_preview.queue_saved"
   ],
   "preferenceOrder": [
@@ -167,6 +168,7 @@
     "zen.workspace.zentral.video_preview.skip_failed_after",
     "zen.workspace.zentral.video_preview.queue_autoplay_next",
     "zen.workspace.zentral.video_preview.queue_retry_autoplay",
+    "zen.workspace.zentral.video_preview.queue_autoplay_permission",
     "zen.workspace.zentral.video_preview.queue_copy_short_link",
     "zen.workspace.zentral.video_preview.queue_notify_hidden",
     "zen.workspace.zentral.video_preview.queue_captions",

@@ -509,6 +509,12 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_autoplay_permission",
+    "label": "Allow sound autoplay for queue embeds (sets the browser's Autoplay permission for YouTube's embed player and Twitch's player)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_copy_short_link",
     "label": "Copy current-time YouTube links in short form",
     "type": "checkbox",

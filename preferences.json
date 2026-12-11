@@ -4152,6 +4152,89 @@
   },
   {
     "type": "text",
+    "label": "**Video Playback · Embedded player**",
+    "size": "16px"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
+    "label": "Embedded video zoom · narrow sidebar (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "62",
+    "placeholder": "62"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
+    "label": "Embedded video zoom · Big and wide sidebar (%) [30 to 150 %]",
+    "type": "string",
+    "defaultValue": "75",
+    "placeholder": "75"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
+    "label": "Delay before playing the next video (seconds; 0 = immediately) [0 to 10 s]",
+    "type": "string",
+    "defaultValue": "3",
+    "placeholder": "3"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_autoplay_next",
+    "label": "Automatically play the next queue item",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_retry_autoplay",
+    "label": "Retry starting embedded queue videos automatically",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_autoplay_permission",
+    "label": "Allow sound autoplay for queue embeds (sets the browser's Autoplay permission for YouTube's embed player and Twitch's player)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_copy_short_link",
+    "label": "Copy current-time YouTube links in short form",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_captions",
+    "label": "YouTube queue captions",
+    "type": "dropdown",
+    "defaultValue": "off",
+    "options": [
+      {
+        "label": "Off",
+        "value": "off"
+      },
+      {
+        "label": "On",
+        "value": "on"
+      },
+      {
+        "label": "Follow Zentral language",
+        "value": "follow"
+      }
+    ]
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_volume_wheel",
+    "label": "Enable queue volume icon and mouse wheel",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_referrer",
+    "label": "Referrer sent to YouTube for an embed (empty = none)",
+    "type": "string",
+    "defaultValue": "https://io.github.bgalazka186.zentral/",
+    "border": "value"
+  },
+  {
+    "type": "text",
     "label": "**Video Playback · Playback & captions**",
     "size": "16px"
   },
@@ -4208,52 +4291,8 @@
     "defaultValue": true
   },
   {
-    "property": "zen.workspace.zentral.video_preview.queue_autoplay_next",
-    "label": "Automatically play the next queue item",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_retry_autoplay",
-    "label": "Retry starting embedded queue videos automatically",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_copy_short_link",
-    "label": "Copy current-time YouTube links in short form",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
     "property": "zen.workspace.zentral.video_preview.queue_notify_hidden",
     "label": "Show a system notification when the hidden queue changes item",
-    "type": "checkbox",
-    "defaultValue": false
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_captions",
-    "label": "YouTube queue captions",
-    "type": "dropdown",
-    "defaultValue": "off",
-    "options": [
-      {
-        "label": "Off",
-        "value": "off"
-      },
-      {
-        "label": "On",
-        "value": "on"
-      },
-      {
-        "label": "Follow Zentral language",
-        "value": "follow"
-      }
-    ]
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_volume_wheel",
-    "label": "Enable queue volume icon and mouse wheel",
     "type": "checkbox",
     "defaultValue": false
   },
@@ -4286,13 +4325,6 @@
     "label": "Only one window plays at a time (the others keep their queue)",
     "type": "checkbox",
     "defaultValue": true
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_referrer",
-    "label": "Referrer sent to YouTube for an embed (empty = none)",
-    "type": "string",
-    "defaultValue": "https://io.github.bgalazka186.zentral/",
-    "border": "value"
   },
   {
     "type": "text",
@@ -4363,20 +4395,6 @@
     "defaultValue": ""
   },
   {
-    "property": "zen.workspace.zentral.video_preview.embed_sidebar_zoom_text",
-    "label": "Embedded video zoom · narrow sidebar (%) [30 to 150 %]",
-    "type": "string",
-    "defaultValue": "62",
-    "placeholder": "62"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.embed_big_zoom_text",
-    "label": "Embedded video zoom · Big and wide sidebar (%) [30 to 150 %]",
-    "type": "string",
-    "defaultValue": "75",
-    "placeholder": "75"
-  },
-  {
     "property": "zen.workspace.zentral.video_preview.chat_full_zoom_text",
     "label": "Stream chat interface zoom · sidebar and detached (%) [30 to 150 %]",
     "type": "string",
@@ -4410,13 +4428,6 @@
     "type": "string",
     "defaultValue": "0",
     "placeholder": "0"
-  },
-  {
-    "property": "zen.workspace.zentral.video_preview.queue_advance_delay_text",
-    "label": "Delay before playing the next video (seconds; 0 = immediately) [0 to 10 s]",
-    "type": "string",
-    "defaultValue": "3",
-    "placeholder": "3"
   },
   {
     "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",

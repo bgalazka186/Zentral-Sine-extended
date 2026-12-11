@@ -202,6 +202,7 @@
   "seconds": "sekund",
   "Retry starting embedded queue videos automatically": "Ponów automatyczne uruchamianie osadzonych filmów w kolejce",
   "Automatically play the next queue item": "Automatycznie odtwarzaj następny film w kolejce",
+  "Allow sound autoplay for queue embeds (sets the browser's Autoplay permission for YouTube's embed player and Twitch's player)": "Zezwalaj na autoodtwarzanie z dźwiękiem w osadzonych odtwarzaczach kolejki (ustawia uprawnienie przeglądarki „Autoodtwarzanie” dla odtwarzacza YouTube i Twitch)",
   "Skip a video that cannot play after (seconds; 0 = never)": "Pomiń film, który nie może zagrać, po (sekundy; 0 = nigdy)",
   "Clear skipped marks": "Wyczyść oznaczenia pominiętych",
   "Repeat off": "Powtarzanie wyłączone",
@@ -1639,5 +1640,6 @@
   "Playlist is too long to import completely": "Playlista jest zbyt długa, aby zaimportować ją w całości",
   "Playlist could not be read safely": "Nie udało się bezpiecznie odczytać playlisty",
   "New durations found": "Nowo znalezione długości",
-  "Checked": "Sprawdzono"
+  "Checked": "Sprawdzono",
+  "Embedded player": "Odtwarzacz osadzony"
 }
