@@ -1526,3 +1526,78 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - VQ-3.4 — Implemented opt-out one-shot play-only retry for newly opened queue embeds; fake-tested, real Zen playback and audio unverified; owner will report if it fails.
 
 - `VCL-5` — Owner reports the Zen library z-height issue solved after a browser update; open-stack mechanics and playback/focus were not independently measured.
+
+
+## 2026-12-11 TODO queue cleanup
+- VCL-5 — removed from active TODO per audit disposition: Library stacking owner-confirmed.
+- VCL-0 — removed from active TODO per audit disposition: Chat/Big layout probe numbers (read-only).
+- VCL-4 — removed from active TODO per audit disposition: Chat layout performance checks.
+- OWNER-GENERAL-PROBE — removed from active TODO per audit disposition: General read-only owner check.
+- OWNER-VIDEO-PROBE — removed from active TODO per audit disposition: Combined fullscreen Video check.
+- OWNER-CHECKS — removed from active TODO per audit disposition: Check shipped UI and lifecycle changes in Zen.
+- OWNER-VIDEO-EXTRAS — removed from active TODO per audit disposition: Check delivered queue controls and integrations.
+- OWNER-WINDOWS — removed from active TODO per audit disposition: Window, language, status and Triple View checks.
+- OW-66 — removed from active TODO per audit disposition: Live checks for earlier sidebar fixes.
+- OW-125 — removed from active TODO per audit disposition: Zen 1.24.3b compatibility.
+- OW-126 — removed from active TODO per audit disposition: Little Zen and Twilight compatibility.
+- OW-137 — removed from active TODO per audit disposition: Boost tray owner diagnostic.
+- HW-Q2-Q4 — removed from active TODO per audit disposition: Display and monitor context for performance.
+- VIDEO-PROCESSES — removed from active TODO per audit disposition: Compare Video receiver process counts.
+- RUNTIME-STARTUP-COST — removed from active TODO per audit disposition: Compare runtime startup cost.
+- BOOT-COVERAGE — removed from active TODO per audit disposition: Complete per-feature boot coverage.
+- MIG-1 — removed from active TODO per audit disposition: Review completed archive reconciliation.
+- VQ-1.35 — removed from active TODO per audit disposition: Distinguish similar Video icons.
+- VQ-1.36 — removed from active TODO per audit disposition: Readable embedded-player top bar.
+- VQ-3.6-3.8 — removed from active TODO per audit disposition: Check queue advance and countdown in Zen.
+- NOTES-SLOT-LIVE — removed from active TODO per audit disposition: Notes sheet and panel geometry in Zen.
+- NOTES-PARK-LIVE — removed from active TODO per audit disposition: Notes/Agenda parked sidebar rows.
+- NOTES-IDLE — removed from active TODO per audit disposition: Calendar work while Notes is closed.
+- NOTES-EXPORT-LIVE — removed from active TODO per audit disposition: Export notes with pictures.
+- SINE-INPUTS — removed from active TODO per audit disposition: Verify Sine text fields and standalone installs.
+- BOOST-MEMORY — removed from active TODO per audit disposition: Compare Boost and OS memory readings.
+- BOOST-TEARDOWN — removed from active TODO per audit disposition: Check Game Mode after Boost reinitialization.
+- BOOST-LIVE — removed from active TODO per audit disposition: Boost widget, Game Mode and Restore owner checks.
+- LIBRARY-REINIT — removed from active TODO per audit disposition: Library cleanup after reinitialization.
+- AUD-01-02-16 — removed from active TODO per audit disposition: Player move and top-layer survival.
+- AUD-06-07 — removed from active TODO per audit disposition: Observer and batch costs.
+- AUD-08 — removed from active TODO per audit disposition: Idle Video scheduler.
+- AUD-11 — removed from active TODO per audit disposition: Player liveness detection.
+- VQ-1.19 — removed from active TODO per audit disposition: Twitch provider health.
+- VIDEO-DURATION-COUNT — removed from active TODO per audit disposition: Duration check count may be misleading.
+- VIDEO-LIVE-DURATION — removed from active TODO per audit disposition: Embedded live streams display incorrect durations.
+- VQ-1.37 — removed from active TODO per audit disposition: Fullscreen picture and controls.
+- VQ-8.1 — removed from active TODO per audit disposition: Video zoom persistence.
+- VQ-10.5 — removed from active TODO per audit disposition: Stress report console coverage.
+- VQ-10.6 — removed from active TODO per audit disposition: Stress report ownership sensors.
+- VQ-10.7 — removed from active TODO per audit disposition: Queue idle matrix.
+- VQ-10.9 — removed from active TODO per audit disposition: Autoplay chain stress scenario.
+- VQ-10.10 — removed from active TODO per audit disposition: Failure-path stress scenario.
+- VQ-10.11 — removed from active TODO per audit disposition: Queue management stress scenario.
+- VQ-10.12 — removed from active TODO per audit disposition: Queue lifecycle stress scenario.
+- VQ-10.13 — removed from active TODO per audit disposition: Send-active-tab stress scenario.
+- VQ-10.14 — removed from active TODO per audit disposition: Window and focus stress scenario.
+- VQ-10.15 — removed from active TODO per audit disposition: Embed zoom stress scenario.
+- VQ-10.20 — removed from active TODO per audit disposition: Stress queue resume and failure scenarios.
+- VQ-10.21 — removed from active TODO per audit disposition: Stress queue input and live-item scenarios.
+- PERF-14 — removed from active TODO per audit disposition: Feature-cost measurement coverage.
+- PERF-15 — removed from active TODO per audit disposition: Panel transitions and later stalls.
+- PERF-16 — removed from active TODO per audit disposition: RSS-off and tab mutations.
+- PERF-17 — removed from active TODO per audit disposition: Video-off transition stalls.
+- PERF-18 — removed from active TODO per audit disposition: Variable Notes-off CPU.
+- PERF-19 — removed from active TODO per audit disposition: Panel off-state mismatch.
+- PERF-20 — removed from active TODO per audit disposition: Real-use CPU, paint and process/memory churn.
+- VCL-1 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VCL-2 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VCL-3 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VCL-6 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VCL-7 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VCL-8 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VQ-12.12 — merged into VIDEO-CHAT-LAYOUT; no longer a separate active row.
+- VIDEO-AUTOPLAY-OBS — merged into VIDEO-AUTOPLAY; no longer a separate active row.
+- VQ-3.5 — merged into VIDEO-AUTOPLAY; no longer a separate active row.
+- ADVANCED-MODEL — merged into VIDEO-AUTOPLAY; no longer a separate active row.
+- CLONING-DIAG — merged into VIDEO-AUTOPLAY; no longer a separate active row.
+- VQ-3b.4 — merged into BIG-1 (implemented in code in commits e639875, ceff8c6, 4dfa637); no longer a separate active row.
+- AUD-12 — merged into BIG-1 (implemented in code in commits e639875, ceff8c6, 4dfa637); no longer a separate active row.
+- BIG-1 — completed in code; strict shrink clamp, resize ring and listener cleanup shipped.
+- PERF-RESIZE — completed in code; PanelHover, Video Preview and Widgets resize work coalesced.

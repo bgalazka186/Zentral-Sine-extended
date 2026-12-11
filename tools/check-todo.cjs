@@ -29,16 +29,17 @@ index = index.replace(/^- \[index\]\((work\/[A-Za-z0-9._/-]+\.md)\)$/gm, (line, 
     return content;
   } catch (error) { problems.push(`cannot read index ${file}: ${error.message}`); return ''; }
 });
-const rows = [...index.matchAll(/^- \[([ x])\] \*\*([A-Za-z0-9.-]+)\*\* · (READY|WAIT|BLOCKED|HOLD|REVIEW|DONE) · ([^\n]+)$/gm)];
+const rows = [...index.matchAll(/^- \[ \] \*\*([A-Za-z0-9.-]+)\*\* · (READY|BLOCKED|HOLD|REVIEW) · ([^\n]+)$/gm)];
 const candidates = index.split('\n').filter(line => /^- \[/.test(line));
 if (rows.length !== candidates.length || !rows.length) problems.push('invalid or missing list rows');
+const MAX_ROWS = 40;
+if (rows.length > MAX_ROWS) problems.push(`TODO.md: ${rows.length} rows exceeds the ${MAX_ROWS}-row limit`);
 const ids = new Set();
 const detailsByFile = new Map([['TODO.md', localDetails]]);
 for (const row of rows) {
-  const [, flag, id, status, title] = row;
+  const [, id, status, title] = row;
   if (ids.has(id)) problems.push(`duplicate row: ${id}`);
   ids.add(id);
-  if ((flag === 'x') !== (status === 'DONE')) problems.push(`${id}: flag and DONE must agree`);
   const link = title.match(/ · \[details\]\((work\/[A-Za-z0-9._/-]+\.md)#([A-Za-z0-9.-]+)\)$/);
   const file = link ? link[1] : 'TODO.md';
   if (link && link[2] !== id.toLowerCase()) problems.push(`${id}: incorrect detail anchor`);
@@ -59,7 +60,7 @@ for (const [file, text] of detailsByFile) {
     if (detailIds.has(id)) problems.push(`${file}: duplicate detail ${id}`);
     detailIds.add(id);
     const block = text.slice(heading.index, headings[i + 1]?.index ?? text.length);
-    for (const field of ['Change', 'Gate', 'Where', 'Owner check']) {
+    for (const field of ['Change', 'Gate', 'Where']) {
       if (!new RegExp(`^- ${field}: .+`, 'm').test(block)) problems.push(`${id}: missing ${field}`);
     }
   }
