@@ -706,9 +706,15 @@
             "pointerup",
             "pointercancel",
             "lostpointercapture",
-            "blur",
           ])
             listen(window, type, finish, true);
+          // Window capture also sees blur from descendants. Only the window itself losing focus
+          // cancels a drag; an input or button blur must not discard the pending resize rect.
+          const onWindowBlur = (event) => {
+            if (event.target !== window) return;
+            finish(event);
+          };
+          listen(window, "blur", onWindowBlur, true);
           listen(
             window,
             "keydown",
