@@ -19536,11 +19536,30 @@ __zentralShim.register = function (def) {
         compactTabs.addEventListener("pointerenter", onCompactEnter);
         compactTabs.addEventListener("pointerleave", onCompactLeave);
         let visibilityWakeFrame = null;
+        let visibilityWakeResizeFrame = null;
+        let lastVisibilityWakeSize = null;
         const runVisibilityWake = () => {
           visibilityWakeFrame = null;
           if (disposed || !enabled() || compactPaused || !current) return;
           suspendHiddenReceiver();
           wakePaint();
+        };
+        const runResizeVisibilityWake = () => {
+          visibilityWakeResizeFrame = null;
+          if (disposed || !enabled() || compactPaused || !current) return;
+          const target = box || watchCard;
+          let size = null;
+          try {
+            const rect = target?.getBoundingClientRect?.();
+            if (rect) size = { width: Math.round(rect.width), height: Math.round(rect.height) };
+          } catch (_) {}
+          if (size && lastVisibilityWakeSize &&
+              size.width === lastVisibilityWakeSize.width &&
+              size.height === lastVisibilityWakeSize.height)
+            return;
+          lastVisibilityWakeSize = size;
+          mount();
+          runVisibilityWake();
         };
         const onVisibilityWake = (event) => {
           // The enlarged controller coalesces window geometry and owns its final
@@ -19559,6 +19578,15 @@ __zentralShim.register = function (def) {
           // to re-derive either: the settled pass at the end of the gesture is.
           if (event?.type === "resize" && watchCard?.hasAttribute("data-window-resizing"))
             return;
+          if (event?.type === "resize") {
+            if (visibilityWakeResizeFrame === null)
+              visibilityWakeResizeFrame = window.requestAnimationFrame(runResizeVisibilityWake);
+            return;
+          }
+          if (visibilityWakeResizeFrame !== null) {
+            window.cancelAnimationFrame(visibilityWakeResizeFrame);
+            visibilityWakeResizeFrame = null;
+          }
           if (event?.type === "zentral-video-enlarge-return")
             syncCompactVisibility();
           if (event?.type === "scroll") {
@@ -19630,6 +19658,10 @@ __zentralShim.register = function (def) {
           if (visibilityWakeFrame !== null)
             window.cancelAnimationFrame(visibilityWakeFrame);
           visibilityWakeFrame = null;
+          if (visibilityWakeResizeFrame !== null)
+            window.cancelAnimationFrame(visibilityWakeResizeFrame);
+          visibilityWakeResizeFrame = null;
+          lastVisibilityWakeSize = null;
           changedVideoPrefs.clear();
           window.removeEventListener("zentral-language-change",onLanguageChange);
           try { Services.obs.removeObserver(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC); } catch (_) {}

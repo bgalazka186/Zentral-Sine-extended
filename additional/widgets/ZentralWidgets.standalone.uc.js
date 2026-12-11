@@ -6837,7 +6837,29 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         });
       }
 
-      const onVisibilityOrResize = () => scheduleMeasure({ force: true });
+      let resizeMeasureSettle = null;
+      const onVisibilityOrResize = (event) => {
+        if (event?.type === "resize") {
+          // During a window drag, compare the cheap input key once per frame; force one full
+          // geometry pass only after resizing settles, rather than bypassing the cache every frame.
+          scheduleMeasure();
+          if (resizeMeasureSettle !== null) window.clearTimeout(resizeMeasureSettle);
+          resizeMeasureSettle = window.setTimeout(() => {
+            resizeMeasureSettle = null;
+            scheduleMeasure({ force: true });
+          }, 160);
+          return;
+        }
+        if (resizeMeasureSettle !== null) {
+          window.clearTimeout(resizeMeasureSettle);
+          resizeMeasureSettle = null;
+        }
+        scheduleMeasure({ force: true });
+      };
+      registerCleanup(() => {
+        if (resizeMeasureSettle !== null) window.clearTimeout(resizeMeasureSettle);
+        resizeMeasureSettle = null;
+      });
       const listen = (target, type, fn, opts) => {
         if (!target || typeof target.addEventListener !== "function") return;
         target.addEventListener(type, fn, opts);

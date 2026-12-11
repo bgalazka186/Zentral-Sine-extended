@@ -48,6 +48,40 @@ test("hover reveal edge geometry on window resize is coalesced to one run per fr
   assert.match(src, /window\.removeEventListener\("resize", onRevealEdgeResize\)/);
   assert.ok(!/addEventListener\("resize", updateRevealEdgeGeometry\)/.test(src));
 });
+test("PanelHover resize ignores idle/outside sessions and only settles an active ledge once per frame", () => {
+  const src = read("extension/panels/interaction/ZentralPanelHover.js");
+  assert.match(src, /const onHoverLedgeWindowResize = \(\) => \{[\s\S]*?if \(!hoverRevealLedgeBounds \|\| hoverLedgeResizeFrame !== null\) return;[\s\S]*?requestAnimationFrame/);
+  assert.match(src, /window\.addEventListener\("resize", onHoverLedgeWindowResize\)/);
+  assert.doesNotMatch(src, /window\.addEventListener\("resize", onPanelOutsideWindowReturn\)/,
+    "resizing does not end the outside-window session");
+  assert.match(src, /removeEventListener\("resize", onHoverLedgeWindowResize\)[\s\S]*?cancelAnimationFrame\(hoverLedgeResizeFrame\)/,
+    "the pending resize frame is canceled during cleanup");
+});
+test("VideoPreview coalesces ordinary resize wakes and skips unchanged card sizes", () => {
+  const src = read("additional/video/ZentralVideoPreview.uc.js");
+  const wake = slice(src, "const onVisibilityWake = (event) => {", "const onBigViewportChange =");
+  assert.match(wake, /if \(event\?\.type === "resize"\)[\s\S]*?requestAnimationFrame\(runResizeVisibilityWake\)[\s\S]*?return;/);
+  const pass = slice(src, "const runResizeVisibilityWake = () => {", "const onVisibilityWake =");
+  assert.match(pass, /getBoundingClientRect/);
+  assert.match(pass, /size\.width === lastVisibilityWakeSize\.width/);
+  assert.match(pass, /size\.height === lastVisibilityWakeSize\.height[\s\S]*?return;/,
+    "unchanged surfaces do not mount or wake capture");
+  assert.match(pass, /mount\(\);[\s\S]*runVisibilityWake\(\)/);
+  assert.match(src, /cancelAnimationFrame\(visibilityWakeResizeFrame\)/,
+    "teardown cancels the pending frame");
+});
+test("Widgets avoid forced measuring during resize and force once after the drag settles", () => {
+  const src = read("additional/widgets/ZentralWidgets.uc.js");
+  const handler = slice(src, "const onVisibilityOrResize = (event) => {", "const listen = (");
+  const resize = slice(handler, 'if (event?.type === "resize") {', "return;");
+  assert.match(resize, /scheduleMeasure\(\)/, "per-frame reads do not bypass the unchanged-input cache");
+  assert.doesNotMatch(resize.slice(0, resize.indexOf("resizeMeasureSettle =")), /force:\s*true/,
+    "the live resize path does not force measurement");
+  assert.match(resize, /setTimeout\([\s\S]*scheduleMeasure\(\{ force: true \}\)[\s\S]*, 160\)/,
+    "one forced measure runs after the 160 ms settle");
+  assert.match(handler, /registerCleanup\(\(\) => \{[\s\S]*clearTimeout\(resizeMeasureSettle\)/,
+    "the settle timer is cleared during teardown");
+});
 test("new resize observers in the notes module are frame-throttled", () => {
   const src = readNotesSource();
   assert.match(src, /const scheduleLayout = \(force = false\) => \{\s*if \(force === true\) layoutForced = true;\s*if \(!rafLayout\)/);

@@ -53,9 +53,10 @@ test("Q3: no mod of this tree writes the two compact prefs the owner asked about
 });
 
 test("Q3: the citations it gives are readers, and the two it calls settings rows really are rows", () => {
-  const hover = lines("extension/panels/interaction/ZentralPanelHover.js");
-  assert.match(hover[1427], /zen\.view\.compact\.sidebar-keep-hover\.duration/, "the clamp reads it at :1428");
-  assert.match(hover[1423], /250/, "and the clamp's floor is 250");
+  const hover = read("extension/panels/interaction/ZentralPanelHover.js");
+  const clamp = hover.slice(hover.indexOf("function syncPanelWindowEntry()"), hover.indexOf("pushStateObserver.disconnect()"));
+  assert.match(clamp, /zen\.view\.compact\.sidebar-keep-hover\.duration/, "the hover duration is read in the window-entry clamp");
+  assert.match(clamp, /Math\.max\(\s*250/, "and the clamp's floor is 250");
   const settings = lines("extension/settings/controllers/ZentralNativeBrowserSettings.js");
   assert.match(settings[59], /zen\.view\.compact\.sidebar-keep-hover\.duration/, "the row at :60");
   assert.match(settings[66], /zen\.view\.compact\.outside-window-edge-offset\.horizontal/, "the row at :67");

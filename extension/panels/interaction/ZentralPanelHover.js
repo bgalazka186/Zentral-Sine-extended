@@ -55,6 +55,7 @@
       let hoverRevealTimer = null;
       let hoverRevealSurface = null;
       let hoverRevealLedgeBounds = null;
+      let hoverLedgeResizeFrame = null;
       const HIDDEN_PANEL_REVEAL_DEFAULT_MS = 160;
       const HIDDEN_PANEL_REVEAL_DEFAULT_WIDTH_PX = 1;
       // OW-130 / 3.4.1: copy the pill pin button's proven click/hold
@@ -241,7 +242,7 @@
         true,
       );
       window.addEventListener("blur", onPanelOutsideWindowReturn);
-      window.addEventListener("resize", onPanelOutsideWindowReturn);
+      // Window resize is not a pointer return; preserve the outside-window session.
       Services.obs.addObserver(
         panelOutsideExitObserver,
         "zen-mouse-tracker:exited",
@@ -270,7 +271,7 @@
           true,
         );
         window.removeEventListener("blur", onPanelOutsideWindowReturn);
-        window.removeEventListener("resize", onPanelOutsideWindowReturn);
+        // No resize cleanup: this factory no longer subscribes to resize as a hover exit.
         Services.obs.removeObserver(
           panelOutsideExitObserver,
           "zen-mouse-tracker:exited",
@@ -465,13 +466,25 @@
         hoverRevealLedgeBounds = null;
         onHoverRootLeave();
       };
+      const onHoverLedgeWindowResize = () => {
+        // A resize is not a hover exit. Only settle an active ledge session, once per frame;
+        // idle window resizes should not clear hover state or write panel attributes.
+        if (!hoverRevealLedgeBounds || hoverLedgeResizeFrame !== null) return;
+        hoverLedgeResizeFrame = window.requestAnimationFrame(() => {
+          hoverLedgeResizeFrame = null;
+          if (!hoverRevealLedgeBounds) return;
+          clearHoverReveal();
+          hoverRevealLedgeBounds = null;
+          onHoverRootLeave();
+        });
+      };
       document.addEventListener("pointermove", onHoverLedgePointerMove, true);
       document.documentElement.addEventListener(
         "pointerleave",
         onHoverLedgeWindowLeave,
       );
       window.addEventListener("blur", onHoverLedgeWindowLeave);
-      window.addEventListener("resize", onHoverLedgeWindowLeave);
+      window.addEventListener("resize", onHoverLedgeWindowResize);
       registerCleanup(() => {
         clearHoverReveal();
         hoverRevealLedgeBounds = null;
@@ -485,7 +498,11 @@
           onHoverLedgeWindowLeave,
         );
         window.removeEventListener("blur", onHoverLedgeWindowLeave);
-        window.removeEventListener("resize", onHoverLedgeWindowLeave);
+        window.removeEventListener("resize", onHoverLedgeWindowResize);
+        if (hoverLedgeResizeFrame !== null) {
+          window.cancelAnimationFrame(hoverLedgeResizeFrame);
+          hoverLedgeResizeFrame = null;
+        }
       });
 
       function clearHoverHide() {
