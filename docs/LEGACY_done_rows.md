@@ -1601,3 +1601,4 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - AUD-12 — merged into BIG-1 (implemented in code in commits e639875, ceff8c6, 4dfa637); no longer a separate active row.
 - BIG-1 — completed in code; strict shrink clamp, resize ring and listener cleanup shipped.
 - PERF-RESIZE — completed in code; PanelHover, Video Preview and Widgets resize work coalesced.
+- VIDEO-QUEUE-RESTART — remembered queue, selected index, teardown preservation, explicit-close clearing and fake cross-window protections are implemented and covered by tests. Removed from active work under “done in code = done”; fake tests do not establish a real Zen restart or multi-window result. If the owner observes a failure, add a new focused bug row.

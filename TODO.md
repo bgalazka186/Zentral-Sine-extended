@@ -21,7 +21,6 @@
 - [ ] **NOTES-FILES** · REVIEW · Trash / Show in folder: investigate only if still broken · [details](work/current-queue.md#notes-files)
 - [ ] **AGENDA-1** · REVIEW · Agenda favicon colour vs reminder/event colour · [details](work/current-queue.md#agenda-1)
 - [ ] **CSS-12** · REVIEW · Zen Internet styles in web panels · [details](work/current-queue.md#css-12)
-- [ ] **VIDEO-QUEUE-RESTART** · READY · Playlist queue should survive browser restart · [details](work/current-queue.md#video-queue-restart)
 - [ ] **VIDEO-RESTORE** · REVIEW · Clarify what disappeared after restart · [details](work/current-queue.md#video-restore)
 - [ ] **T3.3** · BLOCKED · Drag Notes rows to reorder · [details](work/current-queue.md#t3.3)
 - [ ] **VIDEO-AB** · BLOCKED · Keep A–B marks across a replaced player document · [details](work/current-queue.md#video-ab)

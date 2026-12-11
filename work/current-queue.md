@@ -60,11 +60,6 @@
 - Gate: Need live zen-css probe result; do not switch actor/message-manager path based only on a fake.
 - Where: docs/zen-internet-panel-css.md; tools/console/zen-css-probe.js
 
-### VIDEO-QUEUE-RESTART · Playlist queue should survive browser restart
-- Change: Preserve the active playlist and selected item across a normal browser restart, while retaining deliberate queue-close semantics and restoring without unexpectedly starting playback.
-- Gate: Module teardown now preserves the saved preference and suppresses its final paint write, while explicit queue close still clears it. Fake tests cover selected row and idle/stale other-window teardown; real Zen restart, shutdown ordering and multi-window ownership remain unverified. The preference remains shared across windows, so concurrent active queues can still compete; this change does not solve general multi-window arbitration. Restoration remains a poster, not automatic playback; resume time is separate.
-- Where: additional/video/ZentralVideoPreview.uc.js; tests/video-queue-remember-reopen.test.cjs
-
 ### VIDEO-RESTORE · Clarify what disappeared after restart
 - Change: Identify the reported item that disappeared after restart before changing persistence; queue and progress were observed to survive.
 - Gate: The owner’s wording did not identify what disappeared.
