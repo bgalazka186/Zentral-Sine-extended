@@ -10,7 +10,7 @@
 
 ## List — next first
 - [ ] **VIDEO-CHAT-LAYOUT** · REVIEW · Big/sidebar chat layout: report remaining problems · [details](work/current-queue.md#video-chat-layout)
-- [ ] **VIDEO-AUTOPLAY** · HOLD · Playlist autoplay: same-document prototype; permission fallback needs owner approval · [details](work/current-queue.md#video-autoplay)
+- [ ] **VIDEO-AUTOPLAY** · REVIEW · Verify the guarded playlist autoplay candidate in Zen; permission fallback remains on hold · [details](work/current-queue.md#video-autoplay)
 - [ ] **PERF-TOGGLE** · REVIEW · Isolated panels/Boost/Game Mode suspend-resume cost · [details](work/current-queue.md#perf-toggle)
 - [ ] **PERF-PAINT** · REVIEW · Explain chrome-document paints while video plays · [details](work/current-queue.md#perf-paint)
 - [ ] **TRIPLE-1** · REVIEW · Triple View startup and remembered Notes height · [details](work/current-queue.md#triple-1)

@@ -5,10 +5,10 @@
 - Gate: No new layout change without a concrete report and a focused test.
 - Where: additional/video/ZentralVideoPreview.uc.js and its stylesheet.
 
-### VIDEO-AUTOPLAY · Playlist autoplay and user-activation decision
-- Change: Prototype swapping playlist items inside one live embed document with the provider message API.
-- Gate: HOLD for disposable-profile verification; any per-site autoplay permission must be opt-in, default off, reversible, and explicitly approved. Do not change permissions or claim audible playback without Zen testing.
-- Where: additional/video/ZentralVideoPreview.uc.js; work/video-autoplay-test-plan.md.
+### VIDEO-AUTOPLAY · Verify the guarded playlist autoplay candidate
+- Change: Verify the existing guarded candidate in Zen; no additional automatic-activation or same-document protocol change is authorized by this queue cleanup.
+- Gate: REVIEW using the owner-provided plan in `work/video-autoplay-test-plan.md`. Exact installed candidate/build remains unconfirmed. Confirm first-item and natural-next audible playback, intentional mute/pause preservation and no unrelated activation effects. Per-site permission fallback remains HOLD and requires explicit owner approval; do not change permissions, force mute, or claim success from fakes or method-presence probes.
+- Where: additional/video/ZentralVideoPreview.uc.js; additional/video/content/ZentralVideoActor.sys.mjs; work/advanced-model-review.md; work/video-autoplay-test-plan.md.
 
 ### PERF-TOGGLE · Feature suspend/resume performance
 - Change: Determine whether toggling panels, Boost or Game Mode causes avoidable suspend/resume stalls or process growth.
