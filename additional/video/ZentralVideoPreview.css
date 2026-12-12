@@ -1908,3 +1908,19 @@
   background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 88%, rgba(0, 0, 0, 0.5)));
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 8px;
 }
+
+/* ---- BIG: NOTHING IN THE WINDOW IS A WINDOW-DRAG REGION (owner 2026-12-12) ------------------------------------------
+   Zen's sidebar and titlebar strip are native window-drag regions. The OS collects those regions from the DOM and does
+   NOT respect stacking: a button of the Big window that sits over such a region is dragged, not clicked, so it looks
+   dead -- the owner's worst case was the exit-fullscreen button. The preview card avoids it by marking its buttons
+   `-moz-window-dragging: no-drag` (see .zentral-video-preview-bar > button); the queue card never did. A no-drag region
+   cuts the hole out of the drag region, so the whole enlarged card, every control inside it, the grips and the chat
+   surface are marked. This changes nothing about moving the Big window itself: that is the card's own mover/grips,
+   handled by pointer events, not by the OS. */
+#zentral-video-watch-queue[data-enlarged],
+#zentral-video-watch-queue[data-enlarged] *,
+#zentral-video-big-host,
+.zvp-chat-surface,
+.zvp-chat-surface * {
+  -moz-window-dragging: no-drag !important;
+}

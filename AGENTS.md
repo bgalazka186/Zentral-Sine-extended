@@ -84,7 +84,9 @@ node tools/tests-baseline.cjs                      # "N/N test files passed"
 node tools/check-settings-consistency.cjs          # "catalog checks passed"
 ```
 
-`--keep-version` while the version is pinned; never `--bump` unless the release actually moves. A red test that
+**Owner policy (2026-12-12): every rebuild of the standalone packages raises the version.** Run
+`node tools/build-standalone.cjs --bump && node tools/sync-version.cjs && node tools/build-standalone.cjs` (the whole repo moves to the
+new patch version, see Version bumps above). `--keep-version` is only for a rebuild the owner explicitly pins. A red test that
 passes when its own file is run alone is an ordering or shared-state defect: fix the leak, do not retry it.
 
 **Prove the fix, then prove the test.** Fixing the source is half the job: a test that has never failed proves
