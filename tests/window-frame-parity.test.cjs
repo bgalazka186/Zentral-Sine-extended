@@ -58,7 +58,7 @@ const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
     // The queue alone needs a real ring so its HTML grips do not overlap the remote browser.
     if (name === 'preview') assert.ok(!/padding:\s*\d+px/.test(body), 'preview: remains ring-free');
   }
-  assert.match(queue, /padding:\s*12px\s*!important/, 'queue: a full grip-sized hit-test ring');
+  assert.match(queue, /padding:\s*8px\s*!important/, 'queue: a grip-sized (8 px) hit-test ring, PIP-like');
   ok('both enlarged surfaces carry a hairline frame; the embedded queue has its required grip ring');
 }
 
@@ -128,7 +128,7 @@ const ruleFor = (needle) => rules.filter((r) => r.selector.includes(needle));
   assert.ok(queueGrip, 'the embedded player has a dedicated grip rule');
   assert.match(queueGrip.body, /pointer-events:\s*auto/, 'queue grips actively receive pointer events');
   const ring = rules.find((r) => r.selector === '#zentral-video-watch-queue[data-enlarged]');
-  assert.match(ring.body, /padding:\s*12px\s*!important/, 'the ring exceeds the six-pixel edges and reaches the corners');
+  assert.match(ring.body, /padding:\s*8px\s*!important/, 'the ring exceeds the six-pixel edges and reaches the corners');
   assert.match(css, /:has\(\.zvp-queue-grip:hover\)::before/, 'queue tint appears only when a ring grip is actually hovered');
   assert.doesNotMatch(css, /data-enlarged\]:hover \.zvp-queue-grip/, 'picture hover does not advertise dead handles');
 

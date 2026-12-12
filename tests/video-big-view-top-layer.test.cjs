@@ -132,7 +132,7 @@ function documentWorld({ popover = true, sidebarHidden = true } = {}) {
   };
   const warnings = [];
   const scope = {
-    watchCard: card, box, document,
+    watchCard: card, queueBigControlsAuto: false, box, document,
     disposed: false,
     console: { warn: (...a) => warnings.push(a.join(" ")), log() {} },
     t: (s) => s,
@@ -194,7 +194,7 @@ function world({ popover = true } = {}) {
   };
   root.children.push(host);
   const scope = {
-    watchCard: card,
+    watchCard: card, queueBigControlsAuto: false,
     watchCardHome: null,
     watchLease: null,
     box: { parentNode: inner },

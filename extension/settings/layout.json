@@ -1448,6 +1448,7 @@
     "zen.workspace.zentral.video_preview.queue_retry_autoplay",
     "zen.workspace.zentral.video_preview.queue_autoplay_permission",
     "zen.workspace.zentral.video_preview.queue_copy_short_link",
+    "zen.workspace.zentral.video_preview.queue_big_controls_auto",
     "zen.workspace.zentral.video_preview.queue_captions",
     "zen.workspace.zentral.video_preview.queue_volume_wheel",
     "zen.workspace.zentral.video_preview.queue_referrer",

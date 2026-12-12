@@ -50,7 +50,7 @@ function world({ atomic }) {
   if (atomic) { host.moveBefore = (c, b) => { log.push('moveBefore'); const was = c._pop; host.children.push(c); c.remove?.call(c); c.parentNode = host; host.children = host.children.filter((x) => x !== c); host.children.push(c); c._pop = was; }; }
   const document = { documentElement: html, body: null, getElementById: (id) => (id === 'zentral-video-big-host' ? host : null), createElement: () => host };
   const warnings = [];
-  const scope = { watchCard: card, box: { parentNode: sidebar }, document, disposed: false,
+  const scope = { queueBigControlsAuto: false, watchCard: card, box: { parentNode: sidebar }, document, disposed: false,
     console: { warn() {}, log() {} }, t: (s) => s, watchFailed: (m) => warnings.push(m), watchLease: null, notifyQueue() {},
     watchBrowser: null, watchControls() {}, enterBigPreview: () => false, leaveBigPreview: () => false,
     queueBigRestore() {}, applyQueueBigRect() {}, applyQueueZoom() {}, syncBigAvailability() {}, playQueue: { close() {} },

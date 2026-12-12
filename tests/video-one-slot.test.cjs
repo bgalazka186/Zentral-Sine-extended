@@ -293,19 +293,20 @@ assert.equal(byAction('big').title, 'Back to sidebar');
 assert.equal(byAction('big').getAttribute('aria-label'), byAction('big').title);
 const hideDock = byAction('big-controls');
 assert.ok(hideDock, 'Big has a dedicated, reachable controls auto-hide toggle');
-assert.equal(hideDock.getAttribute('aria-pressed'), 'false');
+// Owner 2026-12-12: the controls are hidden by default in Big; the header toggle turns auto-hide off.
+assert.ok(card().hasAttribute('data-big-controls-auto'), 'Big opens with the controls hidden (edge dock) by default');
+assert.equal(hideDock.getAttribute('aria-pressed'), 'true');
 const startsBeforeDock = starts;
 hideDock.click();
-assert.ok(card().hasAttribute('data-big-controls-auto'), 'Big opt-in enables the edge dock');
+assert.equal(card().hasAttribute('data-big-controls-auto'), false, 'the head toggle restores normal controls');
+assert.equal(hideDock.getAttribute('aria-pressed'), 'false');
+hideDock.click();
+assert.ok(card().hasAttribute('data-big-controls-auto'), 'and turns the edge dock back on');
 assert.equal(hideDock.getAttribute('aria-pressed'), 'true');
 assert.ok(active === leaseAfterOpen && starts === startsBeforeDock, 'hiding chrome does not replace or restart player');
 assert.match(css, /\[data-big-controls-auto\][^{}]*\.zvp-queue-fullscreen-dock:hover/, 'Big dock opens on hover');
 assert.match(css, /\[data-big-controls-auto\][^{}]*\.zvp-queue-fullscreen-dock:has\(:focus-visible\)/, 'Big dock is keyboard accessible');
 assert.match(css, /\[data-big-controls-auto\][^{}]*\.zvp-queue-stage\s*\{[^}]*grid-column:\s*2/, 'Big dock pushes the picture, not over it');
-hideDock.click();
-assert.equal(card().hasAttribute('data-big-controls-auto'), false, 'the head toggle restores normal controls');
-assert.equal(hideDock.getAttribute('aria-pressed'), 'false');
-hideDock.click();
 byAction('big').click();
 assert.equal(card().hasAttribute('data-enlarged'), false, 'Big can always be exited');
 assert.equal(card().hasAttribute('data-big-controls-auto'), false, 'sidebar is not left in auto-hide');
@@ -313,7 +314,8 @@ assert.equal(hideDock.getAttribute('aria-pressed'), 'false', 'toggle resets on e
 assert.ok(active === leaseAfterOpen && starts === startsBeforeDock, 'leaving Big keeps the same player');
 byAction('big').click();
 assert.equal(card().hasAttribute('data-enlarged'), true, 'Big reopens normally');
-assert.equal(card().hasAttribute('data-big-controls-auto'), false, 'Big reopens with controls visible');
+assert.equal(card().hasAttribute('data-big-controls-auto'), true, 'Big reopens with the controls hidden again');
+assert.equal(hideDock.getAttribute('aria-pressed'), 'true');
 assert.match(css, /\[data-big-controls-auto\][^{}]*:not\(\[data-audio-only\]\)/, 'audio-only retains its controls');
 assert.match(css, /\[data-big-controls-auto\][^{}]*:not\(\[data-enlarged-fullscreen\]\)/, 'fullscreen retains its own layout');
 

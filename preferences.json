@@ -4201,6 +4201,12 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_big_controls_auto",
+    "label": "Hide the embedded player's controls in the Big view until the left edge is hovered",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_captions",
     "label": "YouTube queue captions",
     "type": "dropdown",

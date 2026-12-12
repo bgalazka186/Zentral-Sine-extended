@@ -1298,7 +1298,7 @@
 #zentral-video-watch-queue .zvp-card-head { order: 0; padding: 3px 2px; font: 600 12px/1.3 system-ui; }
 /* The drag strip and scale controls are absolutely positioned at the top of Big.
    Reserve their own band rather than painting them over the title and position. */
-#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head { padding-top: 24px; }
+#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head { padding-top: 0; }
 /* ONE LINE, AND THE POSITION IS NEVER THE THING THAT GIVES. `1/1` is one short token; if it
    is the flex item that shrinks it is crushed to nothing and wraps to one character per line
    ("1 / 1"), which is what the owner saw under a long title. So: the position takes whatever
@@ -1344,9 +1344,10 @@
   max-height: calc(100vh - 24px) !important; overflow: hidden !important;
   /* The remote <browser> composites above HTML siblings and steals their pointer events.
      Keep all 8 edge grips in a real 12 px padding ring outside the stage. */
-  padding: 12px !important; border-width: 1px !important;
-  box-shadow: 0 12px 40px #0009 !important; clip-path: none !important;
-  background: var(--zl-video-canvas, var(--zen-colors-tertiary, var(--toolbar-bgcolor))) !important;
+  padding: 8px !important; border-width: 1px !important;
+  box-shadow: 0 6px 20px #0006 !important; clip-path: none !important;
+  /* OWNER (2026-12-12): PIP-like. Whatever the player does not use is see-through. */
+  background: transparent !important;
 }
 /* VQ-3b.1 (owner report: the big view "reacts to … semi transparency when unfocused"). The card is enlarged into the
    browser's top layer by `setQueueTopLayer()` (an attribute + showPopover), which is what takes it out of the chrome
@@ -1535,14 +1536,14 @@
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 #zentral-video-watch-queue .zvp-queue-bigscale button:nth-child(2) { width: auto; padding: 0 4px; font-size: 9px; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="n"] { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="s"] { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="w"] { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="e"] { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="nw"] { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"] { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"] { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
-#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="n"] { top: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="s"] { bottom: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="w"] { left: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="e"] { right: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="nw"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="ne"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="sw"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip[data-edge="se"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 /* One hairline instead of a ring: the frame is the window's edge, not a border to look at. */
 #zentral-video-watch-queue[data-enlarged] { outline: 1px solid color-mix(in srgb, currentColor 22%, transparent); outline-offset: -1px; }
 
@@ -1702,7 +1703,11 @@
 #zentral-video-watch-queue[data-enlarged][data-chat-layout="side"]:not([data-enlarged-fullscreen]) .zvp-queue-fullscreen-content > * { grid-column: 1; }
 #zentral-video-watch-queue[data-enlarged]:is([data-chat-layout="below"],[data-chat-layout="compact"]):not([data-enlarged-fullscreen]) .zvp-chat-slot { height: min(220px, 36%); min-height: 100px; }
 #zentral-video-watch-queue[data-enlarged-fullscreen] { grid-template-columns: auto minmax(0,1fr); }
-#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen"] { grid-template-columns: auto minmax(0,1fr) minmax(0, min(30vw, 360px)); }
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen"] { grid-template-columns: auto minmax(0,1fr) minmax(0, clamp(320px, 24%, 420px)); }
+/* Fullscreen with the chat UNDER the picture: chosen when that leaves the larger picture (queueChatLayout). */
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen-below"] { grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) minmax(0, clamp(220px, 28%, 340px)); }
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen-below"] .zvp-queue-fullscreen-dock { grid-row: 2 / 4; }
+#zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen-below"] .zvp-chat-slot { grid-column: 2; grid-row: 3; width: 100%; height: 100%; min-height: 0; }
 #zentral-video-watch-queue[data-enlarged-fullscreen][data-chat-layout="fullscreen"] .zvp-chat-slot { grid-column: 3; grid-row: 2; width: 100%; height: 100%; min-height: 0; }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-chat-fullscreen-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 26px; width: 26px; height: 22px; padding: 0; cursor: pointer; }
 
@@ -1803,12 +1808,18 @@
   grid-column: 1 / -1; grid-row: 1;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-stage {
-  grid-column: 2; grid-row: 2; width: 100% !important; height: 100% !important;
-  min-width: 0; min-height: 0; max-height: none; aspect-ratio: auto;
+  /* OWNER (2026-12-12): the picture is ALWAYS 16:9 -- the box queueBigVideoBox computes -- and the chat/controls take
+     whatever room is left. It used to fill its grid cell, which became 591x673 or 1823x47 depending on the window. */
+  grid-column: 2; grid-row: 2; width: var(--zvp-big-video-w, 100%) !important; height: var(--zvp-big-video-h, 100%) !important;
+  min-width: 0; min-height: 0; max-height: none; aspect-ratio: 16 / 9; align-self: start; justify-self: start;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock {
   display: flex; flex-direction: row; grid-column: 1; grid-row: 2; min-width: 0; min-height: 0;
-  overflow: hidden; background: rgba(0,0,0,.6); color: #fff;
+  overflow: hidden; background: transparent; color: #fff;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:hover,
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) {
+  background: rgba(0,0,0,.72);
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-panel {
   display: block; width: 0; min-width: 0; overflow: hidden;
@@ -1828,14 +1839,72 @@
   color: rgba(255,255,255,.35); background: transparent; cursor: pointer;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto][data-chat-layout="side"]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, min(30%, 360px)) !important;
+  grid-template-columns: auto var(--zvp-big-video-w) minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto][data-chat-layout="side"]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-chat-slot {
-  grid-column: 3; grid-row: 2; width: 100%; height: 100%; min-height: 0;
+  grid-column: 3; grid-row: 2 / -1; width: 100%; height: 100%; min-height: 0;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:is([data-chat-layout="below"],[data-chat-layout="compact"]):not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) {
-  grid-template-rows: auto minmax(0, 1fr) minmax(0, 30%) !important;
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  grid-template-rows: auto var(--zvp-big-video-h) minmax(0, 1fr) !important;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:is([data-chat-layout="below"],[data-chat-layout="compact"]):not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-chat-slot {
   grid-column: 2; grid-row: 3; width: 100%; height: 100%; min-height: 0;
+}
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:is([data-chat-layout="below"],[data-chat-layout="compact"]):not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock {
+  grid-row: 2 / -1;
+}
+
+/* ---- BIG / FULLSCREEN: SLIM PERMANENT CHROME (owner 2026-12-12) -------------------------------------------------
+   The controls are hidden by default (data-big-controls-auto, the left strip reveals them on hover). What stays on
+   screen all the time is ONE 16 px line: title, position, the auto-hide toggle, and on the right the scale trio. It used
+   to be two lines (a 15 px band for the absolutely placed drag/scale furniture, then the head), and an earlier slim rule
+   forced the Fit button to 14 px so its label ("Dopasuj") spilled over its neighbours. Nothing here changes what a
+   control does. The card, the head and the empty grid areas are transparent: the owner can see what is under the player. */
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head {
+  position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; height: 16px; min-height: 16px;
+  box-sizing: border-box; padding: 0 104px 0 3px; margin: 0; overflow: hidden; background: transparent;
+  font-size: 11px; line-height: 16px;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-card-head button { position: relative; z-index: 9; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover {
+  top: 9px; left: 9px; right: 110px; height: 16px; background: none;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale { top: 9px; right: 9px; height: 16px; gap: 1px; align-items: center; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale button,
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale button.zvp-queue-fullscreen {
+  flex: 0 0 auto; width: 16px; height: 16px; min-width: 0; padding: 0; font-size: 10px; line-height: 1;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale button:nth-child(2) {
+  width: auto; max-width: 52px; padding: 0 4px; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-queue-big-controls { width: 16px; height: 14px; padding: 0; font-size: 10px; line-height: 1; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head { padding: 0 4px; font-size: 11px; background: transparent; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-exit-fullscreen,
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-chat-fullscreen-toggle { width: 18px; height: 16px; flex-basis: 18px; font-size: 11px; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-handle { flex-basis: 6px; width: 6px; }
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-controls-auto] .zvp-queue-fullscreen-handle { flex-basis: 6px; width: 6px; }
+
+/* ---- WIDGET LOOK (owner 2026-12-12: "readable, and look more like the widgets' standard look: transparent and pretty") ----
+   The sidebar queue card, the Big header and the opened controls dock use the same translucent card the sidebar
+   widgets use (additional/widgets/ZentralWidgets.css .zw-card): 78 % of the theme's card colour over whatever is behind,
+   a quiet 11 % border, a 10 px radius, and a light blur so text stays readable on busy wallpaper. --zw-card-bg and
+   --zw-card-line are the widgets' own variables, so one customisation moves both. The picture itself stays opaque, and
+   the empty parts of the Big window stay fully transparent. */
+#zentral-video-watch-queue#zentral-video-watch-queue:not([data-enlarged]) {
+  padding: 8px 10px; border-radius: var(--zw-radius, 10px);
+  border: 1px solid var(--zw-card-line, color-mix(in srgb, currentColor 11%, transparent));
+  background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 78%, transparent));
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1);
+  color: var(--zl-video-text, inherit);
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head {
+  border-radius: 6px;
+  background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 78%, transparent));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-controls-auto] .zvp-queue-fullscreen-dock:is(:hover, :has(:focus-visible)) {
+  background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 88%, rgba(0, 0, 0, 0.5)));
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 8px;
 }

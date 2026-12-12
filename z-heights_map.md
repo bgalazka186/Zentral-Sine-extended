@@ -86,7 +86,7 @@ when the ordering rules below are broken.
 Ordering inside one component. Listed by file; values only matter relative to siblings.
 
 <details>
-<summary>81 local z-index declarations</summary>
+<summary>82 local z-index declarations</summary>
 
 | File | Line | z-index | Selector / code |
 | --- | ---: | ---: | --- |
@@ -127,13 +127,14 @@ Ordering inside one component. Listed by file; values only matter relative to si
 | additional/video/ZentralVideoPreview.css | 855 | 20 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-controls` |
 | additional/video/ZentralVideoPreview.css | 893 | 40 | `#zentral-video-preview#zentral-video-preview[data-enlarged] .zentral-video-enlarge-resize` |
 | additional/video/ZentralVideoPreview.css | 1111 | 3 | `#zentral-video-watch-queue .zvp-queue-edge` |
-| additional/video/ZentralVideoPreview.css | 1420 | 9 | `#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head` |
-| additional/video/ZentralVideoPreview.css | 1513 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
-| additional/video/ZentralVideoPreview.css | 1517 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
-| additional/video/ZentralVideoPreview.css | 1528 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
-| additional/video/ZentralVideoPreview.css | 1559 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
-| additional/video/ZentralVideoPreview.css | 1612 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
-| additional/video/ZentralVideoPreview.css | 1657 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1421 | 9 | `#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-card-head` |
+| additional/video/ZentralVideoPreview.css | 1514 | 6 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-grip` |
+| additional/video/ZentralVideoPreview.css | 1518 | 7 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-mover` |
+| additional/video/ZentralVideoPreview.css | 1529 | 8 | `#zentral-video-watch-queue[data-enlarged] .zvp-queue-bigscale` |
+| additional/video/ZentralVideoPreview.css | 1560 | 5 | `#zentral-video-watch-queue[data-enlarged]::before` |
+| additional/video/ZentralVideoPreview.css | 1613 | 11 | `#zentral-video-preview .zentral-video-preview-picture > .zentral-video-preview-skip:not([hidden])` |
+| additional/video/ZentralVideoPreview.css | 1658 | 8 | `#zentral-video-preview .zvp-feedback:not(:empty)` |
+| additional/video/ZentralVideoPreview.css | 1870 | 9 | `#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged] .zvp-card-head button` |
 | extension/appearance/ZentralAppearance.css | 422 | 3 | `:root[bgalazka-tab-isolation="true"] .tabbrowser-tab .bgalazka-tab-icon-panel[data-loaded="true"]::after` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 248 | 2 | `.zen-app-tile .bgalazka-tile-audio` |
 | extension/panels/browsers/ZentralBrowserIntegrations.css | 410 | 1 | `:root[bgalazka-corner-tiles="true"] :is( .tabbrowser-tab, #zen-essentials-container .tabbrowser-tab, [zen-essential="true"] ) .zen-app-tile.bgalazka-tab-icon-panel` |

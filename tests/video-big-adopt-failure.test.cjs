@@ -39,7 +39,7 @@ function model({ poster = true, moveThrows = true, insertThrows = true } = {}) {
   if (insertThrows) w.host.insertBefore = () => { throw new Error('no placement at all'); };
   const failures = [], notices = [], closed = [];
   const scope = {
-    watchCard: w.card,
+    watchCard: w.card, queueBigControlsAuto: false,
     watchCardHome: null,
     watchLease: poster ? null : { browser: w.browser, src: 'https://example.test/v' },
     watchBrowser: null,
@@ -100,7 +100,7 @@ test('AUD-04 §3: pressing Big on a card that is already in the host is not a fa
   const w = world({ atomic: true });
   const failures = [], notices = [], closed = [];
   const scope = {
-    watchCard: w.card, watchCardHome: null, watchLease: null, watchBrowser: null, disposed: false,
+    watchCard: w.card, queueBigControlsAuto: false, watchCardHome: null, watchLease: null, watchBrowser: null, disposed: false,
     box: { parentNode: w.sidebar },
     document: { documentElement: w.html, body: null, getElementById: () => w.host, createElement: () => w.host },
     queueBigHost: () => w.host,

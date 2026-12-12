@@ -22,7 +22,7 @@ for (const audioOnly of [false, true]) {
         focus() {},
       };
       const context = {
-        watchCard: card, watchBrowser: browser, watchAudioOnly: audioOnly, disposed: false,
+        queueBigControlsAuto: false, watchCard: card, watchBrowser: browser, watchAudioOnly: audioOnly, disposed: false,
         sources: browser ? [{ browser, data: { kind: 'video' } }] : [{ browser: {}, data: { kind: 'video' } }],
         current: null, box: { hidden: sidebarHidden, hasAttribute: () => false },
         openEnlarged() { events.push('open-clone'); }, closeEnlargedAction() {}, select() {},

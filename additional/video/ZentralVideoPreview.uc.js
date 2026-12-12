@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-11-49-autoplay-fix";
+        const BUILD = "video-preview-2026-12-11-51-big-chat-ui-opentab-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -5153,6 +5153,39 @@
           try { notifyQueue(ok ? t("Copied to the clipboard") : t("Could not copy the current time")); } catch (_) {}
           return ok;
         }
+        // OWNER (2026-12-12): "open the current moment of the video in a new tab; when it opened successfully, delete the item
+        // from the queue". A real click only (a tab is something the owner asked for). Live streams, ads and a diverged
+        // player have no safe clock, so those open the entry's own link. The entry leaves the queue ONLY after the tab
+        // exists, and through queueRemoveEntry, so the player is stopped and the usual 5 s undo still applies.
+        function queueOpenCurrentInTab(event) {
+          if (event?.isTrusted !== true) return false;
+          const index = watchIndex, entry = watchItems[index];
+          if (!entry?.url) return false;
+          const safeClock = watchBrowser && watchMedia && !watchState.live && !watchState.adShowing && !watchDiverged();
+          const target = (safeClock ? queueCurrentTimeURL(entry.url, watchState.time, false) : '') || entry.url;
+          let href = '';
+          try {
+            const parsed = new URL(target);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') href = parsed.href;
+          } catch (_) {}
+          let tab = null;
+          if (href) {
+            try {
+              let principal = null;
+              try { principal = Services?.scriptSecurityManager?.getSystemPrincipal?.() || null; } catch (_) {}
+              // loadOneTab opens AND selects the tab (inBackground:false); nothing else is woken or reloaded.
+              tab = window.gBrowser.loadOneTab(href, principal ? { triggeringPrincipal: principal, inBackground: false } : { inBackground: false });
+            } catch (error) { tab = null; watchFailed('could not open the video in a new tab', error); }
+          }
+          if (!tab) {
+            try { notifyQueue(t("Could not open the video in a new tab")); } catch (_) {}
+            return false;
+          }
+          // The queue can change while the tab opens: take out the SAME entry wherever it is now.
+          const at = watchItems[index] === entry ? index : watchItems.indexOf(entry);
+          if (at >= 0) queueRemoveEntry(at);
+          return true;
+        }
         // VQ-6.10: THE SLEEP TIMER. One one-shot timeout, never an interval, and never two at once: each change arms the
         // new deadline and cancels the old id first. `off -> item -> 15 -> 30 -> 60 -> off` is the whole control, because
         // five buttons on a 175 px sidebar would cost more room than the feature is worth. "item" means "stop when the
@@ -5900,6 +5933,10 @@
         // in my browser".
         const QUEUE_BIG_Z = { min: 0.6, max: 1.6, step: 0.1 };
         let queueBigRect = null;          // { x, y, w, h } in viewport px, null = default placement
+        // OWNER (2026-12-12): the Big view's controls are hidden by default (the left strip reveals them on hover). The
+        // header toggle still turns it off, and the choice is remembered in this pref.
+        let queueBigControlsAuto = true;
+        try { queueBigControlsAuto = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_big_controls_auto', true); } catch (_) {}
         let queueBigZoom = 1;             // one value for the provider's own UI and the stage
         let queueBigDrag = null;
         let queueBigTick = null;
@@ -6078,7 +6115,7 @@
           setBigVar(card, '--zvp-big-w', Math.round(rect.w) + 'px');
           setBigVar(card, '--zvp-big-h', Math.round(rect.h) + 'px');
           if (card.getAttribute('data-big-moved') !== 'true') card.setAttribute('data-big-moved', 'true');
-          const box = queueBigVideoBox(rect.w, rect.h, !!queueChatSurface, card.getAttribute('data-big-aux'), card.hasAttribute('data-big-wide'));
+          const box = queueBigVideoBox(rect.w, rect.h, !!queueChatSurface, card.getAttribute('data-big-aux'), card.hasAttribute('data-big-wide'), card.hasAttribute('data-big-controls-auto'));
           if (card.getAttribute('data-big-aux') !== box.aux) card.setAttribute('data-big-aux', box.aux);
           if (box.wide && !card.hasAttribute('data-big-wide')) card.setAttribute('data-big-wide', 'true');
           else if (!box.wide && card.hasAttribute('data-big-wide')) card.removeAttribute('data-big-wide');
@@ -7054,6 +7091,8 @@
           // fullscreen at the same time. Entering leaves it alone.
           if (!big) { try { queueExitFullscreen(); } catch (error) { watchFailed('setQueueBig: exit fullscreen', error); } }
           card.toggleAttribute("data-enlarged", big);
+          card.toggleAttribute('data-big-controls-auto', big && queueBigControlsAuto);
+          card.querySelector?.('.zvp-queue-big-controls')?.syncPressed?.();
           // AUD-02: MOVE FIRST, PROMOTE SECOND.
           //
           // It used to be the other way round (`setQueueTopLayer(big)` and then adoption), and that is wrong in both
@@ -7325,34 +7364,45 @@
         // Chat needs readable width and height, not just maximum video area.
         // Prefer the side except in a genuinely narrow, very tall window;
         // use hysteresis so a grip hovering near the boundary cannot oscillate.
-        function queueChatLayout(width, height, previous) {
+        // OWNER (2026-12-12): "chat should be readable and the goal is to make the video player as big as possible".
+        // So the arrangement is not a preference for the side: it is whichever of side / below leaves the larger FITTED
+        // picture while the chat keeps a readable minimum (side: >= 320 px wide, below: >= 220 px tall). Whatever room the
+        // picture cannot use (it is limited by the other dimension) goes to the chat. `auto` is the default Big mode,
+        // whose controls are hidden and reserve nothing; without it the controls dock reserves 200 / 190 px as before.
+        // Previous arrangement gets a 6 % hysteresis so a grip crossing the boundary cannot flip it back and forth.
+        function queueChatLayout(width, height, previous, auto = true) {
           if (!Number.isFinite(width) || !Number.isFinite(height) || width < 440 || height < 360) return 'compact';
-          const tall = previous === 'below' ? 1.65 : 1.85;
-          const narrow = previous === 'below' ? 720 : 680;
-          return width < narrow && height > width * tall ? 'below' : 'side';
+          const innerW = Math.max(0, width - 10), innerH = Math.max(0, height - (auto ? 24 : 52));
+          const fit = (fw, fh) => { const vw = Math.max(0, Math.min(fw, fh * 16 / 9)); return vw * vw * 9 / 16; };
+          const sideChat = Math.min(innerW, Math.min(420, Math.max(320, width * 0.24)));
+          const belowChat = Math.min(innerH, Math.min(340, Math.max(220, height * 0.28)));
+          const sideArea = fit(innerW - sideChat, innerH - (auto ? 0 : 200));
+          const belowArea = fit(innerW, innerH - belowChat - (auto ? 0 : 190));
+          const bias = previous === 'side' ? 0.94 : previous === 'below' ? 1.06 : 1;
+          return sideArea >= belowArea * bias ? 'side' : 'below';
         }
         // Work from the requested rectangle, never read layout on a drag frame.
-        // Reserve room for controls and, when open, a readable chat. Tiny
-        // rectangles degrade to zero rather than asking CSS for negative tracks.
-        function queueBigVideoBox(width, height, chatOpen, previous, previousWide = false) {
+        // Reserve room for controls (only when they are shown) and, when open, a readable
+        // chat. Tiny rectangles degrade to zero rather than asking CSS for negative tracks.
+        function queueBigVideoBox(width, height, chatOpen, previous, previousWide = false, auto = false) {
           const w = Number.isFinite(width) ? Math.max(0, width) : 0;
           const h = Number.isFinite(height) ? Math.max(0, height) : 0;
-          const choice = queueChatLayout(w, h, previous);
-          const aux = choice === 'side' ? 'side' : 'below';
           const innerW = Math.max(0, w - 10);
-          const innerH = Math.max(0, h - 52);
-          // Compare the actual fitted pictures, not the width needed to fill
-          // the entire height: a somewhat shorter picture can still gain much
-          // more room when controls and chat sit alongside it. Hysteresis
-          // prevents switching back and forth while a grip crosses the boundary.
-          const sidePicture = Math.max(0, Math.min(innerW - 300, (innerH - 200) * 16 / 9));
-          const widePicture = Math.max(0, Math.min(innerW - 600, innerH * 16 / 9));
-          const wide = aux === 'side' && chatOpen && widePicture >= 160 &&
-            widePicture > sidePicture + (previousWide ? -40 : 40);
-          const reserveW = aux === 'side' ? Math.min(wide ? 600 : chatOpen ? 300 : 320, innerW) : 0;
-          const reserveH = aux === 'side' ? (chatOpen && !wide ? 200 : 0) : 190 + (chatOpen ? 140 : 0);
-          const videoW = Math.max(0, Math.min(innerW - reserveW, Math.max(0, innerH - reserveH) * 16 / 9));
-          return {aux, wide, width:videoW, height:videoW * 9 / 16};
+          const innerH = Math.max(0, h - (auto ? 24 : 52));
+          const fit = (fw, fh) => { const vw = Math.max(0, Math.min(fw, fh * 16 / 9)); return vw * vw * 9 / 16; };
+          const sideChat = Math.min(innerW, Math.min(420, Math.max(320, w * 0.24)));
+          const belowChat = Math.min(innerH, Math.min(340, Math.max(220, h * 0.28)));
+          // [reserved width, reserved height] per arrangement.
+          const side = chatOpen ? [sideChat, auto ? 0 : 200] : [auto ? 0 : Math.min(320, innerW), 0];
+          const below = chatOpen ? [0, (auto ? 0 : 190) + belowChat] : [0, auto ? 0 : 190];
+          const sideArea = fit(innerW - side[0], innerH - side[1]);
+          const belowArea = fit(innerW - below[0], innerH - below[1]);
+          const bias = previous === 'side' ? 0.94 : previous === 'below' ? 1.06 : 1;
+          const tiny = w < 440 || h < 360;
+          const aux = !tiny && (chatOpen || !auto) && sideArea >= belowArea * bias ? 'side' : 'below';
+          const reserve = aux === 'side' ? side : below;
+          const videoW = Math.max(0, Math.min(innerW - reserve[0], Math.max(0, innerH - reserve[1]) * 16 / 9));
+          return {aux, wide:false, width:videoW, height:videoW * 9 / 16};
         }
         // The chat browser stays in its own window-level host, never inside the
         // moving video card. A geometry slot reserves its space without moving
@@ -7405,6 +7455,22 @@
           try { watchControls(); } catch (_) {}
           return true;
         }
+        // The chat is an independent top-layer popover, so it cannot inherit the sidebar's compact-mode hiding the way the
+        // queue card does. True only when Zen's compact mode is on and has NOT revealed the sidebar (no hover/flash/user-show
+        // marker, pointer not on the tabs). Unknown layout (no toolbox) never hides the chat.
+        function queueChatCompactHidden() {
+          try {
+            const root = document.documentElement;
+            if (root?.getAttribute('zen-compact-mode') !== 'true') return false;
+            if (compactHovering || root.hasAttribute('zen-compact-sidebar-visible')) return false;
+            const toolbox = document.getElementById('navigator-toolbox');
+            if (!toolbox?.isConnected) return false;
+            for (const name of ['zen-has-hover', 'zen-user-show', 'flash-popup', 'has-popup-menu'])
+              if (toolbox.hasAttribute(name)) return false;
+            if (toolbox.matches(':hover') || toolbox.matches(':focus-within')) return false;
+            return true;
+          } catch (_) { return false; }
+        }
         function queueChatSync(forceLayout = false) {
           const chat = queueChatSurface;
           if (!chat) return;
@@ -7439,7 +7505,11 @@
             if (queueChatSurface !== chat || watchCard !== card) return;
             if (card && slot) {
               const rect = card.getBoundingClientRect();
-              const mode = card.hasAttribute('data-enlarged-fullscreen') ? 'fullscreen' :
+              // Fullscreen follows the same rule as Big (largest picture with a readable chat): beside the picture on
+              // wide screens, under it when that leaves the larger picture.
+              const fullscreenArrangement = () => queueChatLayout(rect.width, rect.height,
+                chat.layout === 'fullscreen' ? 'side' : chat.layout === 'fullscreen-below' ? 'below' : undefined, true) === 'below' ? 'fullscreen-below' : 'fullscreen';
+              const mode = card.hasAttribute('data-enlarged-fullscreen') ? fullscreenArrangement() :
                 card.hasAttribute('data-enlarged') ? (card.getAttribute('data-big-aux') || queueChatLayout(rect.width, rect.height, chat.layout)) : 'sidebar';
               chat.layout = mode;
               if (card.getAttribute('data-chat-layout') !== mode) {
@@ -7493,6 +7563,8 @@
                   for (const ancestor of chat.clipChain) {
                     const style = window.getComputedStyle(ancestor);
                     if (style.display === 'none' || style.visibility === 'hidden') { visibleStyle = false; break; }
+                    // Compact mode can fade the sidebar out without moving or resizing anything.
+                    if (!enlarged && Number(style.opacity) < 0.05) { visibleStyle = false; break; }
                     const clipX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
                     const clipY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
                     if ((clipX || clipY) && typeof ancestor.getBoundingClientRect === 'function') {
@@ -7507,6 +7579,7 @@
                   }
                 } catch (_) { visibleStyle = false; }
               }
+              if (visibleStyle && !card.hasAttribute('data-enlarged') && queueChatCompactHidden()) visibleStyle = false;
               const visible = visibleStyle && r.width >= 1 && r.height >= 1 && rightEdge > leftEdge && bottomEdge > topEdge &&
                 bottomEdge > 0 && rightEdge > 0 && leftEdge < window.innerWidth && topEdge < window.innerHeight;
               const visibility = visible ? 'visible' : 'hidden';
@@ -8520,9 +8593,13 @@
           bigControls.addEventListener('click', () => {
             if (!card.hasAttribute('data-enlarged') || card.hasAttribute('data-enlarged-fullscreen')) return;
             card.toggleAttribute('data-big-controls-auto');
+            queueBigControlsAuto = card.hasAttribute('data-big-controls-auto');
+            try { Services.prefs.setBoolPref('zen.workspace.zentral.video_preview.queue_big_controls_auto', queueBigControlsAuto); } catch (_) {}
             syncBigControls();
+            try { applyQueueBigRect(); } catch (_) {}
             if (typeof queueChatSync === 'function') queueChatSync(true);
           });
+          bigControls.syncPressed = syncBigControls;
           syncBigControls();
           head.append(chatFullscreen, titleEl, position, exitFullscreen);
           head.append(bigControls);
@@ -8574,7 +8651,7 @@
             (name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
-              name === 'ab-loop' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
+              name === 'ab-loop' || name === 'open-in-tab' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
             return node;
@@ -8619,6 +8696,8 @@
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
+          const openTab = button('','⇗',event => queueOpenCurrentInTab(event),'open-in-tab');
+          openTab.title = t("Open the current moment in a new tab and remove it from the queue"); openTab.setAttribute('aria-label', openTab.title);
           const chat = button('','☏',event => queueOpenChat(event),'queue-chat');
           chat.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ"); chat.setAttribute('aria-label', t("Show or hide stream chat"));
           const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
@@ -11059,8 +11138,21 @@
         });
         // Also apply it to the lease that was already live when the card mounted.
         try { if (watchCard) syncWatchSurface(window.ZentralMediaPlayer?.current || null); } catch (_) {}
+        // The chat popover is not inside the sidebar, so it must be told when compact mode shows or hides the sidebar.
+        let chatCompactSettleTimer = null;
+        const syncChatForCompact = () => {
+          if (!queueChatSurface) return;
+          try { queueChatSync(true); } catch (_) {}
+          clearTimeout(chatCompactSettleTimer);
+          // Once more after Zen's reveal/hide transition has settled.
+          chatCompactSettleTimer = setTimeout(() => {
+            chatCompactSettleTimer = null;
+            if (queueChatSurface) { try { queueChatSync(true); } catch (_) {} }
+          }, 400);
+        };
         const compactObserver = new MutationObserver(() => {
           syncCompactVisibility();
+          syncChatForCompact();
           // Compact mode narrows the sidebar, which makes the viewport narrower too.
           try { queueBigClamp(); } catch (_) {}
         });
@@ -11073,15 +11165,31 @@
             "zen-compact-sidebar-visible",
           ],
         });
+        const chatToolbox = document.getElementById("navigator-toolbox");
+        const chatToolboxObserver = chatToolbox ? new MutationObserver(syncChatForCompact) : null;
+        try {
+          chatToolboxObserver?.observe(chatToolbox, {
+            attributes: true,
+            attributeFilter: ["zen-has-hover", "zen-user-show", "flash-popup", "has-popup-menu", "zen-sidebar-hidden"],
+          });
+        } catch (_) {}
+        // Capture sees every transition inside the sidebar (tab hovers, buttons); only the toolbox's own reveal/hide
+        // moves matter, so everything else returns before doing any work.
+        const onChatToolboxTransition = (event) => {
+          if (event.target === chatToolbox && /^(opacity|transform|margin|translate|visibility|width|left|right)/.test(event.propertyName || '')) syncChatForCompact();
+        };
+        chatToolbox?.addEventListener("transitionend", onChatToolboxTransition, true);
         const compactTabs = gBrowser.tabContainer;
         const onCompactEnter = () => {
           compactHovering = true;
           compactHiddenSince = 0;
           syncCompactVisibility();
+          syncChatForCompact();
         };
         const onCompactLeave = () => {
           compactHovering = false;
           compactHiddenSince = Date.now();
+          syncChatForCompact();
           clearTimeout(compactCheckTimer);
           compactCheckTimer = setTimeout(
             () => syncCompactVisibility(true),
@@ -11222,6 +11330,10 @@
           try { Services.obs.removeObserver(queueOtherWindowObserver, QUEUE_PLAYBACK_TOPIC); } catch (_) {}
           Services.prefs.removeObserver(videoSettingsBranch, onVideoSetting);
           compactObserver.disconnect();
+          chatToolboxObserver?.disconnect();
+          chatToolbox?.removeEventListener("transitionend", onChatToolboxTransition, true);
+          clearTimeout(chatCompactSettleTimer);
+          chatCompactSettleTimer = null;
           pictureObserver?.disconnect();
           pictureObserver = null;
           visibilityObserver?.disconnect();

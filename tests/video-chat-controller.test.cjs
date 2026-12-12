@@ -16,9 +16,9 @@ assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:attrs}},{s
 assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:{...attrs,partitionKey:'x'}}},{selectedBrowser:{contentPrincipal:{originAttributes:attrs}}}),null,'partition cannot be flattened');
 assert.equal(f.queueChatIsolation({contentPrincipal:{originAttributes:{...attrs,addonId:'unexpected'}}},{selectedBrowser:{contentPrincipal:{originAttributes:attrs}}}),null,'unknown non-default origin attributes cannot be flattened');
 assert.equal(f.queueChatLayout(1300,500,'below'),'side','wide box gives larger picture side-by-side');
-assert.equal(f.queueChatLayout(650,1100,'side'),'side','moderately tall box retains readable side chat');
+assert.equal(f.queueChatLayout(650,1100,'side'),'below','tall narrow box puts the chat under the larger picture');
 assert.equal(f.queueChatLayout(200,150,'side'),'compact','too-small box uses fallback');
-assert.equal(f.queueChatLayout(1000,750,'below'),'side','ordinary Big proportions prefer readable side chat');
-assert.equal(f.queueChatLayout(700,1100,'side'),'side','moderately tall Big still prefers side chat');
+assert.equal(f.queueChatLayout(1000,750,'side'),'below','ordinary 4:3 Big keeps the larger picture with the chat under it');
+assert.equal(f.queueChatLayout(700,1100,'side'),'below','tall Big puts the chat under the picture');
 assert.equal(f.queueChatLayout(500,1100,'side'),'below','very narrow and tall Big may use below');
 console.log('fake chat target, privacy and geometry policy passed');
