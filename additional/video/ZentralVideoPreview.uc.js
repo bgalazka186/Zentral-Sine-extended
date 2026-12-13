@@ -3142,7 +3142,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-11-51-big-chat-ui-opentab-fix";
+        const BUILD = "video-preview-2026-12-11-52-audit-undefined-names-fix";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -5659,7 +5659,7 @@
               if (!stage) return false;
               const rect = stage.getBoundingClientRect?.();
               if (!rect) return false;
-              const at = queuePointerAt();
+              const at = queuePointer;
               if (!at) return false;
               return at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom;
             } catch (_) { return false; }
@@ -7372,7 +7372,7 @@
         // Previous arrangement gets a 6 % hysteresis so a grip crossing the boundary cannot flip it back and forth.
         function queueChatLayout(width, height, previous, auto = true) {
           if (!Number.isFinite(width) || !Number.isFinite(height) || width < 440 || height < 360) return 'compact';
-          const innerW = Math.max(0, width - 10), innerH = Math.max(0, height - (auto ? 24 : 52));
+          const innerW = Math.max(0, width - (auto ? 24 : 18)), innerH = Math.max(0, height - 34);
           const fit = (fw, fh) => { const vw = Math.max(0, Math.min(fw, fh * 16 / 9)); return vw * vw * 9 / 16; };
           const sideChat = Math.min(innerW, Math.min(420, Math.max(320, width * 0.24)));
           const belowChat = Math.min(innerH, Math.min(340, Math.max(220, height * 0.28)));
@@ -7387,8 +7387,10 @@
         function queueBigVideoBox(width, height, chatOpen, previous, previousWide = false, auto = false) {
           const w = Number.isFinite(width) ? Math.max(0, width) : 0;
           const h = Number.isFinite(height) ? Math.max(0, height) : 0;
-          const innerW = Math.max(0, w - 10);
-          const innerH = Math.max(0, h - (auto ? 24 : 52));
+          // Frame chrome: (1 px border + 8 px ring) per side = 18, plus the 6 px reveal strip in auto mode; vertically the
+          // ring and the single 16 px header line = 34. These were 10 / 24 / 52 before the PIP frame and overflowed.
+          const innerW = Math.max(0, w - (auto ? 24 : 18));
+          const innerH = Math.max(0, h - 34);
           const fit = (fw, fh) => { const vw = Math.max(0, Math.min(fw, fh * 16 / 9)); return vw * vw * 9 / 16; };
           const sideChat = Math.min(innerW, Math.min(420, Math.max(320, w * 0.24)));
           const belowChat = Math.min(innerH, Math.min(340, Math.max(220, h * 0.28)));
@@ -9212,7 +9214,7 @@
           // own play button keeps its own path; this is the transport row's, so the owner never has to find the poster.
           try {
             if (ui.play) {
-              const plays = entryStatePlaysOnPress(state);
+              const plays = entryStatePlaysOnPress(entryState());
               setIfChanged(ui.play, 'data-entry-plays-on-press', plays ? 'true' : null);
               const playTitle = plays ? t("Press play to start this video") : t("Play");
               if (ui.play.getAttribute('title') !== playTitle) {

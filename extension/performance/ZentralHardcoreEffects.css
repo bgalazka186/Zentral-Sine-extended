@@ -88,6 +88,15 @@
 #zentral-video-watch-queue[data-enlarged] {
   box-shadow: none !important;
 }
+#zentral-video-watch-queue#zentral-video-watch-queue:not([data-enlarged]) {
+  backdrop-filter: none !important;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head {
+  backdrop-filter: none !important;
+}
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-controls-auto] .zvp-queue-fullscreen-dock:is(:hover, :has(:focus-visible)) {
+  backdrop-filter: none !important;
+}
 
 /* ---- additional/widgets/ZentralWidgets.css ---- */
 #zentral-sidebar-widgets .zw-grip-menu {

@@ -10,22 +10,14 @@
   },
   "scripts": {
     "ZentralWidgets.standalone.uc.js": {
-      "include": [
-        "chrome://browser/content/browser.xhtml"
-      ],
+      "include": ["chrome://browser/content/browser.xhtml"],
       "loadOrder": 2
     }
   },
   "author": "bgalazka186",
   "version": "3.6.1",
   "preferences": "preferences.json",
-  "tags": [
-    "widgets",
-    "sidebar",
-    "zen"
-  ],
-  "fork": [
-    "zen"
-  ],
+  "tags": ["widgets", "sidebar", "zen"],
+  "fork": ["zen"],
   "readme": "https://raw.githubusercontent.com/bgalazka186/Zentral-Sine-extended/main/additional/widgets/README.md"
 }

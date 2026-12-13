@@ -77,7 +77,7 @@ you just reintroduced is doing its job. Fix the source.
 "cannot affect it"):
 
 ```
-node tools/build-standalone.cjs --keep-version     # regenerate bundles from content
+node tools/build-standalone.cjs --bump             # new patch version (owner policy), then sync-version + rebuild below
 node tools/build-standalone.cjs --check            # "Standalone packages are up to date"
 node tools/build-z-map.cjs --check
 node tools/tests-baseline.cjs                      # "N/N test files passed"

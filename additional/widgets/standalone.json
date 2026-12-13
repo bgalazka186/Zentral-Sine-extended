@@ -8,14 +8,8 @@
   "output": "ZentralWidgets.standalone.uc.js",
   "settings": "settings.json",
   "css": "ZentralWidgets.css",
-  "fullPackOnly": [
-    "services"
-  ],
-  "tags": [
-    "widgets",
-    "sidebar",
-    "zen"
-  ],
+  "fullPackOnly": ["services"],
+  "tags": ["widgets", "sidebar", "zen"],
   "preferenceOrder": [
     {
       "type": "text",
@@ -78,9 +72,7 @@
     "zen.workspace.zentral.widgets.appearance.text",
     "zen.workspace.zentral.widgets.pause_when_hidden"
   ],
-  "sharedSources": [
-    "loader/ZentralSidebarMount.js"
-  ],
+  "sharedSources": ["loader/ZentralSidebarMount.js"],
   "externalPrefs": [
     "zen.workspace.zentral.widgets.timer.enabled",
     "zen.workspace.zentral.widgets.weather.view"
@@ -89,9 +81,7 @@
   "borrowedSettings": [
     {
       "from": "loader/settings.json",
-      "properties": [
-        "zen.workspace.zentral.language"
-      ]
+      "properties": ["zen.workspace.zentral.language"]
     }
   ]
 }

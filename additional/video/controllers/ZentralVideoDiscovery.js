@@ -438,6 +438,8 @@
           // clip from a player.
           const width = Math.min(win.innerWidth, rect.right) - Math.max(0, rect.left);
           const height = Math.min(win.innerHeight, rect.bottom) - Math.max(0, rect.top);
+          const x = Math.max(0, rect.left);
+          const y = Math.max(0, rect.top);
           if (
             width < 240 ||
             height < 135 ||

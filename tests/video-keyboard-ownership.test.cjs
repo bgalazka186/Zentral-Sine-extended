@@ -63,9 +63,9 @@ function world({ focus = null, pointer = null, enlarged = false, stage = STAGE }
   // The rule as shipped, with the card/box members it reads supplied above. The lifted text is `(event) => {…}`, so the
   // factory RETURNS it -- calling `owns(...)` once yields the rule, and the rule is what an event goes through. (The
   // first version of this helper called the factory per assertion and compared a function to `true`.)
-  const rule = new Function("watchCard", "box", "document", "queuePointerAt",
+  const rule = new Function("watchCard", "box", "document", "queuePointer",
     lift(preview, "const queueOwnsKeys = (event) => {").replace("const queueOwnsKeys =", "return") + ";")(
-    card, box, scope.document, () => pointer);
+    card, box, scope.document, pointer);
   return {
     card,
     owns: (event = {}) => rule(event),
@@ -112,7 +112,7 @@ test("VQ-1.25: hover is remembered, not queried -- the rule never reads :hover o
   // `:hover` cannot answer this: over the picture the pointer is inside a `<browser>` and the outer document's hover chain
   // stops at it. The rule must read the remembered pointer, and the module must remember one.
   const rule = lift(preview, "const queueOwnsKeys = (event) => {");
-  assert.match(rule, /queuePointerAt\(\)/, "the rule asks for the remembered pointer");
+  assert.match(rule, /const at = queuePointer;/, "the rule reads the remembered pointer variable that really exists (it used to call a queuePointerAt() nobody defined)");
   assert.ok(!/:hover/.test(rule), "and never asks the DOM to guess");
   assert.match(preview, /addEventListener\("pointermove", queueTrackPointer/, "one capture-phase pointermove feeds it");
   assert.match(preview, /removeEventListener\("pointermove", queueTrackPointer/, "and it is removed with the card");

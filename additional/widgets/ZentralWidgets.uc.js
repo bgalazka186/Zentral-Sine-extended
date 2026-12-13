@@ -48,12 +48,14 @@
     WEATHER_LATITUDE: "zen.workspace.zentral.widgets.weather.latitude",
     WEATHER_LONGITUDE: "zen.workspace.zentral.widgets.weather.longitude",
     WEATHER_UNITS: "zen.workspace.zentral.widgets.weather.units",
-    WEATHER_REFRESH_MINUTES: "zen.workspace.zentral.widgets.weather.refresh_minutes",
+    WEATHER_REFRESH_MINUTES:
+      "zen.workspace.zentral.widgets.weather.refresh_minutes",
     WEATHER_PLACES: "zen.workspace.zentral.widgets.weather.places",
     WEATHER_DEFAULT_VIEW: "zen.workspace.zentral.widgets.weather.default_view",
     WEATHER_VIEW: "zen.workspace.zentral.widgets.weather.view",
     TIMER_ENABLED: "zen.workspace.zentral.widgets.timer.enabled",
-    TIMER_CLICK_STOPWATCH: "zen.workspace.zentral.widgets.timer.click_stopwatch",
+    TIMER_CLICK_STOPWATCH:
+      "zen.workspace.zentral.widgets.timer.click_stopwatch",
     CLOCK_QUICK_NOTE: "zen.workspace.zentral.widgets.clock.quick_note",
     ORDER: "zen.workspace.zentral.widgets.order",
     // OW-127: two text policies, not one guessed "pinned widget". Empty means today's behavior.
@@ -115,7 +117,9 @@
   const WIDGET_LANGUAGES = Object.freeze(["auto", "en", "pl"]);
   // Lower-cased before the check: a pref is a person's text, and "PL" is not a different language from "pl".
   const cleanWidgetLanguage = (v) => {
-    const value = String(v ?? "").trim().toLowerCase();
+    const value = String(v ?? "")
+      .trim()
+      .toLowerCase();
     return WIDGET_LANGUAGES.includes(value) ? value : "auto";
   };
   const ZENTRAL_LANGUAGE_PREF = "zen.workspace.zentral.language";
@@ -164,8 +168,10 @@
       "weather.view.week": "Week",
       "weather.viewsLabel": "Weather views",
       "weather.weekTitle": "This week",
-      "weather.tomorrowUnavailable": "Tomorrow's forecast is not in this reading",
-      "weather.cardAria": "{place}showing {view}. Click for the next view{placesHint}, hold to go back to default",
+      "weather.tomorrowUnavailable":
+        "Tomorrow's forecast is not in this reading",
+      "weather.cardAria":
+        "{place}showing {view}. Click for the next view{placesHint}, hold to go back to default",
     }),
     pl: Object.freeze({
       "clock.title": "Zegar",
@@ -176,7 +182,8 @@
       "tray.moveUp": "Przenieś ten widget wyżej",
       "tray.moveDown": "Przenieś ten widget niżej",
       "tray.moved": "{title} przeniesiono na pozycję {position} z {total}",
-      "tray.moveHint": "Przenieś ten widget: kliknij albo użyj Alt+góra / Alt+dół",
+      "tray.moveHint":
+        "Przenieś ten widget: kliknij albo użyj Alt+góra / Alt+dół",
       "clock.aria": "Zegar. Kliknij, aby otworzyć minutnik.",
       "clock.quickNoteOpen": "Pokaż szybką notatkę",
       "clock.quickNoteClose": "Ukryj szybką notatkę",
@@ -209,13 +216,19 @@
       "weather.view.week": "Tydzie\u0144",
       "weather.viewsLabel": "Widoki pogody",
       "weather.weekTitle": "Ten tydzie\u0144",
-      "weather.tomorrowUnavailable": "Prognoza na jutro nie jest dost\u0119pna w tym odczycie",
-      "weather.cardAria": "{place}widok: {view}. Kliknij, aby prze\u0142\u0105czy\u0107 widok{placesHint}, przytrzymaj, aby wr\u00f3ci\u0107 do domy\u015blnego",
+      "weather.tomorrowUnavailable":
+        "Prognoza na jutro nie jest dost\u0119pna w tym odczycie",
+      "weather.cardAria":
+        "{place}widok: {view}. Kliknij, aby prze\u0142\u0105czy\u0107 widok{placesHint}, przytrzymaj, aby wr\u00f3ci\u0107 do domy\u015blnego",
     }),
   });
   // What the widgets are really set to right now. `notesRaw` is the Notes language as read from its pref; the caller
   // passes it in so this stays a pure function.
-  function resolveWidgetLanguage(setting, centralRaw = "auto", browserRaw = "") {
+  function resolveWidgetLanguage(
+    setting,
+    centralRaw = "auto",
+    browserRaw = "",
+  ) {
     return zentralResolveLanguage({
       override: cleanWidgetLanguage(setting),
       central: centralRaw,
@@ -226,8 +239,17 @@
   // ---- language resolution: this module's own choice, else the central Zentral language, else the browser's ----
   // (The same block, word for word, is in ZentralNotes.uc.js: each standalone mod carries its own copy, and
   // tests/language-resolution.test.cjs fails when the two differ.)
-  function zentralResolveLanguage({ override = "inherit", central = "auto", browser = "", available = null } = {}) {
-    const norm = (value) => String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+  function zentralResolveLanguage({
+    override = "inherit",
+    central = "auto",
+    browser = "",
+    available = null,
+  } = {}) {
+    const norm = (value) =>
+      String(value ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/_/g, "-");
     const usable = (code) => {
       if (!code) return "";
       if (!available) return code;
@@ -255,7 +277,9 @@
     if (text === undefined) text = WIDGET_STRINGS.en[key];
     if (text === undefined) return String(key);
     if (params && typeof params === "object")
-      text = text.replace(/\{([a-z]+)\}/gi, (all, name) => (Object.hasOwn(params, name) ? String(params[name]) : all));
+      text = text.replace(/\{([a-z]+)\}/gi, (all, name) =>
+        Object.hasOwn(params, name) ? String(params[name]) : all,
+      );
     return text;
   }
 
@@ -269,25 +293,56 @@
   const WEATHER_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
   // A week is what the card needs: today, tomorrow, and the first day that looks wet. One request, same host.
   const WEATHER_FORECAST_DAYS = 7;
-  const WET_ICON_GROUPS = Object.freeze(["rain", "snow", "sleet", "storm", "drizzle"]);
+  const WET_ICON_GROUPS = Object.freeze([
+    "rain",
+    "snow",
+    "sleet",
+    "storm",
+    "drizzle",
+  ]);
   // OW-128: rain, freezing rain, showers and thunderstorms are "wet"; snow is
   // deliberately not called rain. WMO 65/67/82 or >=3 mm/h are "heavy rain".
-  const WEATHER_RAIN_ICON_GROUPS = Object.freeze(["rain", "sleet", "storm", "drizzle"]);
-  const WEATHER_RAIN_CODES = Object.freeze([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
+  const WEATHER_RAIN_ICON_GROUPS = Object.freeze([
+    "rain",
+    "sleet",
+    "storm",
+    "drizzle",
+  ]);
+  const WEATHER_RAIN_CODES = Object.freeze([
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99,
+  ]);
   const WEATHER_HEAVY_RAIN_CODES = Object.freeze([65, 67, 82]);
   const WEATHER_RAIN_MMH = 0.1;
   const WEATHER_HEAVY_RAIN_MMH = 3;
   const WEATHER_RAIN_TEXT = Object.freeze({
     en: Object.freeze({
-      rain: "Rain", now: "now", today: "today", tomorrow: "tomorrow", dayAfter: "in 2 days",
-      inDays: "in {n} days", minutesShort: "~{n} min", minutesLong: "in ~{n} min",
-      hoursShort: "~{n} h", hoursLong: "in ~{n} h", allDay: "all day", heavy: "heavy rain",
+      rain: "Rain",
+      now: "now",
+      today: "today",
+      tomorrow: "tomorrow",
+      dayAfter: "in 2 days",
+      inDays: "in {n} days",
+      minutesShort: "~{n} min",
+      minutesLong: "in ~{n} min",
+      hoursShort: "~{n} h",
+      hoursLong: "in ~{n} h",
+      allDay: "all day",
+      heavy: "heavy rain",
       noRain: "No rain this week",
     }),
     pl: Object.freeze({
-      rain: "Deszcz", now: "teraz", today: "dzisiaj", tomorrow: "jutro", dayAfter: "pojutrze",
-      inDays: "za {n} dni", minutesShort: "~{n} min", minutesLong: "za ~{n} min",
-      hoursShort: "~{n} godz.", hoursLong: "za ~{n} godz.", allDay: "cały dzień", heavy: "ulewa",
+      rain: "Deszcz",
+      now: "teraz",
+      today: "dzisiaj",
+      tomorrow: "jutro",
+      dayAfter: "pojutrze",
+      inDays: "za {n} dni",
+      minutesShort: "~{n} min",
+      minutesLong: "za ~{n} min",
+      hoursShort: "~{n} godz.",
+      hoursLong: "za ~{n} godz.",
+      allDay: "cały dzień",
+      heavy: "ulewa",
       noRain: "Brak deszczu w tym tygodniu",
     }),
   });
@@ -398,7 +453,9 @@
   }
   // The stored order after moving `id` one place in `dir` (-1 up, +1 down), among the ids that exist right now.
   function moveInOrder(ids, id, dir, existing) {
-    const list = (Array.isArray(ids) ? ids : []).filter((x) => !existing || existing.includes(x));
+    const list = (Array.isArray(ids) ? ids : []).filter(
+      (x) => !existing || existing.includes(x),
+    );
     const at = list.indexOf(id);
     if (at < 0) return list;
     const to = at + (dir < 0 ? -1 : 1);
@@ -414,12 +471,16 @@
   // "none" = no overflow access, otherwise only the named ids. Unknown ids never
   // turn into hidden widgets. No choice is made for the owner by default.
   function cleanWidgetSpacePolicy(priorityRaw, scrollRaw, registeredIds = []) {
-    const ids = Array.isArray(registeredIds) ? registeredIds.map(normalizeWidgetId).filter(Boolean) : [];
+    const ids = Array.isArray(registeredIds)
+      ? registeredIds.map(normalizeWidgetId).filter(Boolean)
+      : [];
     const known = (id) => ids.includes(id);
     const chosen = cleanWidgetOrder(priorityRaw).filter(known);
     const priority = [...chosen];
     for (const id of ids) if (!priority.includes(id)) priority.push(id);
-    const rawScroll = String(scrollRaw ?? "").trim().toLowerCase();
+    const rawScroll = String(scrollRaw ?? "")
+      .trim()
+      .toLowerCase();
     let scroll = [];
     let scrollMode = "some";
     if (!rawScroll || rawScroll === "all") {
@@ -439,14 +500,22 @@
   function planWidgetSpace(defs, policy = {}, opts = {}) {
     const list = Array.isArray(defs) ? defs.filter(Boolean) : [];
     const ids = list.map((d) => normalizeWidgetId(d.id)).filter(Boolean);
-    const priority = Array.isArray(policy.priority) ? policy.priority.filter((id) => ids.includes(id)) : [];
+    const priority = Array.isArray(policy.priority)
+      ? policy.priority.filter((id) => ids.includes(id))
+      : [];
     const order = [...priority];
     for (const id of ids) if (!order.includes(id)) order.push(id);
-    const scrollSet = new Set(Array.isArray(policy.scroll) ? policy.scroll : []);
+    const scrollSet = new Set(
+      Array.isArray(policy.scroll) ? policy.scroll : [],
+    );
     const pressure = Boolean(opts.pressure);
     const minHeight = Math.max(1, Math.floor(Number(opts.minHeight) || 48));
     let budget = Math.max(0, Math.floor(Number(opts.maxHeight) || 0));
-    const byId = new Map(list.filter((d) => normalizeWidgetId(d.id)).map((d) => [normalizeWidgetId(d.id), d]));
+    const byId = new Map(
+      list
+        .filter((d) => normalizeWidgetId(d.id))
+        .map((d) => [normalizeWidgetId(d.id), d]),
+    );
     const visible = [];
     const scroll = [];
     const never = [];
@@ -464,8 +533,15 @@
       };
     }
     for (const id of order) {
-      const need = Math.max(1, Math.floor(Number(byId.get(id)?.minHeight) || minHeight));
-      if (budget >= need) { visible.push(id); budget -= need; continue; }
+      const need = Math.max(
+        1,
+        Math.floor(Number(byId.get(id)?.minHeight) || minHeight),
+      );
+      if (budget >= need) {
+        visible.push(id);
+        budget -= need;
+        continue;
+      }
       if (scrollSet.has(id)) scroll.push(id);
       else never.push(id);
     }
@@ -500,19 +576,29 @@
   // Anything stored is normalised to lowercase #rrggbb, so a half-typed value can never reach the stylesheet.
   const THEME_COLOR = /^#[0-9a-f]{6}$/;
   function cleanWidgetColor(raw) {
-    const v = String(raw ?? "").trim().toLowerCase();
+    const v = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     if (!v) return "";
-    if (/^#[0-9a-f]{3}$/.test(v)) return "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    if (/^#[0-9a-f]{3}$/.test(v))
+      return "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
     if (THEME_COLOR.test(v)) return v;
     // A named colour is accepted only when the platform can parse it (rgb/name/hsl all come back as rgb()).
     return "";
   }
   function parseWidgetColor(raw) {
-    const v = String(raw ?? "").trim().toLowerCase();
+    const v = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     if (!v) return null;
     if (/^#[0-9a-f]{3}([0-9a-f]{3})?$/.test(v)) {
-      const hex = v.length === 4 ? "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
-      return { r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) };
+      const hex =
+        v.length === 4 ? "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
+      return {
+        r: parseInt(hex.slice(1, 3), 16),
+        g: parseInt(hex.slice(3, 5), 16),
+        b: parseInt(hex.slice(5, 7), 16),
+      };
     }
     const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(v);
     if (m) return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) };
@@ -540,14 +626,26 @@
   function widgetAppearanceVars(bgRaw, textRaw) {
     const bg = cleanWidgetColor(bgRaw);
     const text = cleanWidgetColor(textRaw);
-    if (!bg && !text) return { vars: {}, readable: true, contrast: 0, refused: false };
+    if (!bg && !text)
+      return { vars: {}, readable: true, contrast: 0, refused: false };
     const refused =
-      Boolean(bg && text) && contrastRatio(parseWidgetColor(bg), parseWidgetColor(text)) < CONTRAST_MIN;
-    if (refused) return { vars: {}, readable: false, contrast: contrastRatio(parseWidgetColor(bg), parseWidgetColor(text)), refused: true };
+      Boolean(bg && text) &&
+      contrastRatio(parseWidgetColor(bg), parseWidgetColor(text)) <
+        CONTRAST_MIN;
+    if (refused)
+      return {
+        vars: {},
+        readable: false,
+        contrast: contrastRatio(parseWidgetColor(bg), parseWidgetColor(text)),
+        refused: true,
+      };
     const vars = {};
     if (bg) vars["--zw-card-bg"] = bg;
     if (text) vars["--zw-card-text"] = text;
-    const contrast = bg && text ? contrastRatio(parseWidgetColor(bg), parseWidgetColor(text)) : 0;
+    const contrast =
+      bg && text
+        ? contrastRatio(parseWidgetColor(bg), parseWidgetColor(text))
+        : 0;
     return { vars, readable: true, contrast, refused: false };
   }
 
@@ -649,7 +747,12 @@
   // `force` is the repaint path (OW-67): a card that is being shown again must be written even when the value looks
   // unchanged, because the DOM may have been emptied while the sidebar was folded. Without it the "nothing changed"
   // shortcut kept a blank clock blank forever — the owner's "sometimes it stays not rendered".
-  function renderClockElements(elements, value, previousStaticKey = "", force = false) {
+  function renderClockElements(
+    elements,
+    value,
+    previousStaticKey = "",
+    force = false,
+  ) {
     if (!elements || !value) return previousStaticKey;
     const minuteKey = value.minuteKey || value.key || "";
     const staticKey = [
@@ -670,13 +773,13 @@
       setClockHiddenIfChanged(elements.zoneEl, !value.zoneLabel);
       setClockAttributeIfChanged(elements.wrap, "data-zw-clock-key", minuteKey);
       // OW-56: the card labels itself for whichever face is up; the clock's own text only wins while the clock is up.
-    if (elements.wrap?.getAttribute?.("data-zw-clock-face") !== "timer") {
-      setClockAttributeIfChanged(
-        elements.wrap,
-        "aria-label",
-        value.accessibleText || value.time || "Clock",
-      );
-    }
+      if (elements.wrap?.getAttribute?.("data-zw-clock-face") !== "timer") {
+        setClockAttributeIfChanged(
+          elements.wrap,
+          "aria-label",
+          value.accessibleText || value.time || "Clock",
+        );
+      }
     }
     setClockTextIfChanged(
       elements.secEl,
@@ -718,9 +821,7 @@
         const hour = Number(map.hour) % 24;
         const minute = Number(map.minute);
         const second = Number(map.second);
-        if (
-          [year, month, day, hour, minute, second].every(Number.isFinite)
-        ) {
+        if ([year, month, day, hour, minute, second].every(Number.isFinite)) {
           return { year, month, day, hour, minute, second };
         }
       } catch (_) {}
@@ -766,7 +867,8 @@
       for (const p of parts) {
         if (!(p.type in map)) map[p.type] = p.value;
       }
-      if (map.hour != null) hours = format === "24h" ? pad2(Number(map.hour) % 24) : map.hour;
+      if (map.hour != null)
+        hours = format === "24h" ? pad2(Number(map.hour) % 24) : map.hour;
       if (map.minute != null) minutes = map.minute;
       if (map.second != null) seconds = map.second;
       if (map.dayPeriod) meridiem = map.dayPeriod.trim();
@@ -833,10 +935,22 @@
     } catch (_) {
       const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const MONTHS = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
       ];
-      const utcDow = new Date(Date.UTC(civil.year, civil.month - 1, civil.day)).getUTCDay();
+      const utcDow = new Date(
+        Date.UTC(civil.year, civil.month - 1, civil.day),
+      ).getUTCDay();
       weekdayShort = DAYS[utcDow] || "";
       weekdayLong = weekdayShort;
       monthLabel = MONTHS[civil.month - 1] || "";
@@ -895,7 +1009,10 @@
       const c = civilPartsOf(nowMs, { timeZone });
       const elapsedSec = c.hour * 3600 + c.minute * 60 + c.second;
       const msInSec = ((nowMs % 1000) + 1000) % 1000;
-      const approx = Math.max(1000, (86400 - elapsedSec) * 1000 - msInSec + 100);
+      const approx = Math.max(
+        1000,
+        (86400 - elapsedSec) * 1000 - msInSec + 100,
+      );
       return Math.min(86400000, approx);
     }
     const d = new Date(nowMs);
@@ -1218,7 +1335,10 @@
   function trayPlacementOk(tray, target) {
     if (!tray || !target?.parent) return false;
     if (tray.parentNode !== target.parent) return false;
-    if (!target.before) return tray === target.parent.lastElementChild || tray.nextSibling === null;
+    if (!target.before)
+      return (
+        tray === target.parent.lastElementChild || tray.nextSibling === null
+      );
     // The tabs branch of `chooseBottomMount` states its target as `before: tabs.nextSibling`, so once the tray is
     // seated there the next pass computes `before === tray`: the tray is its own anchor, and that is the most settled
     // it can be. Answering `false` here re-inserted it on every pass — a move per frame, and each move un-seated the
@@ -1244,7 +1364,11 @@
       if ((position & 2) !== 2) return false;
     }
     // No compareDocumentPosition (a minimal fake): accept "immediately before, or before with our own kind between".
-    for (let node = target.before.previousSibling; node; node = node.previousSibling) {
+    for (
+      let node = target.before.previousSibling;
+      node;
+      node = node.previousSibling
+    ) {
       if (node === tray) return true;
       if (!isTrayPlacementNeighbour(node)) return false;
     }
@@ -1382,7 +1506,11 @@
     try {
       workspaces = Array.from(
         tabsHost.querySelectorAll("zen-workspace, .zen-workspace-tabs-section"),
-      ).filter((el) => String(el?.localName || el?.tagName || "").toLowerCase() === "zen-workspace");
+      ).filter(
+        (el) =>
+          String(el?.localName || el?.tagName || "").toLowerCase() ===
+          "zen-workspace",
+      );
     } catch (_) {
       workspaces = [];
     }
@@ -1391,7 +1519,8 @@
     const explicit = workspaces.find(
       (ws) =>
         (ws.getAttribute?.("active") === "true" ||
-          (ws.hasAttribute?.("active") && ws.getAttribute?.("active") !== "false")) &&
+          (ws.hasAttribute?.("active") &&
+            ws.getAttribute?.("active") !== "false")) &&
         !isElementHidden(ws, win),
     );
     if (explicit) return explicit;
@@ -1400,7 +1529,9 @@
       workspaces.find((ws) => {
         if (isElementHidden(ws, win)) return false;
         const r = safeRect(ws);
-        return Boolean(r && r.height > 0 && isRectHorizontallyInHost(r, hostRect));
+        return Boolean(
+          r && r.height > 0 && isRectHorizontallyInHost(r, hostRect),
+        );
       }) || null
     );
   }
@@ -1445,7 +1576,10 @@
     // (hostRect.height - emptySpace.height) equals the exact occupied height of
     // all tab chrome — and stays invariant before AND after the widget tray opens
     // (preventing shrink-then-hide oscillation).
-    if (overflowHeight === 0 && typeof scopeRoot.querySelectorAll === "function") {
+    if (
+      overflowHeight === 0 &&
+      typeof scopeRoot.querySelectorAll === "function"
+    ) {
       let emptyNodes = [];
       try {
         emptyNodes = Array.from(
@@ -1517,23 +1651,21 @@
     const root = doc?.documentElement;
     const windowHidden = Boolean(
       doc?.hidden ||
-        (Number.isFinite(win?.STATE_MINIMIZED) &&
-          win?.windowState === win?.STATE_MINIMIZED),
+      (Number.isFinite(win?.STATE_MINIMIZED) &&
+        win?.windowState === win?.STATE_MINIMIZED),
     );
 
     const compactHidden = Boolean(
       root?.getAttribute?.("zen-sidebar-hidden") === "true" ||
-        (root?.getAttribute?.("zen-compact-mode") === "true" &&
-          root?.getAttribute?.("zen-compact-sidebar-visible") !== "true" &&
-          root?.getAttribute?.("zen-sidebar-expanded") !== "true"),
+      (root?.getAttribute?.("zen-compact-mode") === "true" &&
+        root?.getAttribute?.("zen-compact-sidebar-visible") !== "true" &&
+        root?.getAttribute?.("zen-sidebar-expanded") !== "true"),
     );
 
     const mountHost =
       tray?.parentNode && tray.parentNode.nodeType === 1
         ? tray.parentNode
-        : doc?.getElementById?.("navigator-toolbox") ||
-          fallbackSidebar ||
-          null;
+        : doc?.getElementById?.("navigator-toolbox") || fallbackSidebar || null;
 
     if (!mountHost || compactHidden || isElementHidden(mountHost, win)) {
       return {
@@ -1576,9 +1708,9 @@
     const videoEnlarged = Boolean(videoEl?.hasAttribute?.("data-enlarged"));
     const videoVisible = Boolean(
       videoEl &&
-        videoEl.isConnected !== false &&
-        !videoEnlarged &&
-        !isElementHidden(videoEl, win),
+      videoEl.isConnected !== false &&
+      !videoEnlarged &&
+      !isElementHidden(videoEl, win),
     );
     const videoPlayerHeight = videoVisible
       ? Math.ceil(outerVerticalSize(videoEl, win))
@@ -1591,10 +1723,7 @@
     for (const child of children) {
       if (!child || child === tray || child === videoEl) continue;
       if (isFlexibleSpacerElement(child)) continue;
-      if (
-        tabsHost &&
-        (child === tabsHost || child.contains?.(tabsHost))
-      )
+      if (tabsHost && (child === tabsHost || child.contains?.(tabsHost)))
         continue;
       if (isElementHidden(child, win)) continue;
       const st = safeStyle(child, win);
@@ -1749,7 +1878,8 @@
         } catch (err) {
           onError(id, err);
         }
-        if (entry.intervalMs > 0) scheduleNext(entry, { lastValue: cached?.value });
+        if (entry.intervalMs > 0)
+          scheduleNext(entry, { lastValue: cached?.value });
         return Promise.resolve(true);
       }
 
@@ -1776,7 +1906,8 @@
             area,
           });
         } catch (_) {}
-        if (!idle()) scheduleNext(entry, { isError: true, lastValue: cached?.value });
+        if (!idle())
+          scheduleNext(entry, { isError: true, lastValue: cached?.value });
         return Promise.resolve(false);
       }
 
@@ -1805,7 +1936,10 @@
         // calendar after the cache has changed so its next render sees the new forecast (or cleared error).
         if (id === "weather" && value !== undefined) {
           try {
-            const Evt = typeof window.CustomEvent === "function" ? window.CustomEvent : window.Event;
+            const Evt =
+              typeof window.CustomEvent === "function"
+                ? window.CustomEvent
+                : window.Event;
             window.dispatchEvent?.(new Evt("zentral-weather-updated"));
           } catch (_) {}
         }
@@ -1829,7 +1963,8 @@
             area,
           });
         } catch (_) {}
-        if (!idle()) scheduleNext(current, { isError: true, lastValue: prev?.value });
+        if (!idle())
+          scheduleNext(current, { isError: true, lastValue: prev?.value });
         return false;
       };
 
@@ -1910,7 +2045,10 @@
         // A pure render-only widget has no fetched value to paint from, so it must be asked to draw itself: that is
         // the case the owner hit (the Clock has no `fetch`). A widget WITH a cache keeps the "fresh cache is painted,
         // not refetched" rule and only asks for a refresh when its value is actually stale.
-        refresh(entry.def.id, { force: !painted && typeof entry.instance?.fetch !== "function", area });
+        refresh(entry.def.id, {
+          force: !painted && typeof entry.instance?.fetch !== "function",
+          area,
+        });
       }
     }
 
@@ -1920,7 +2058,8 @@
     function repaintAll(area) {
       for (const entry of entries.values()) {
         const painted = paintCached(entry, area);
-        if (!painted && typeof entry.instance?.fetch !== "function") refresh(entry.def.id, { force: true, area });
+        if (!painted && typeof entry.instance?.fetch !== "function")
+          refresh(entry.def.id, { force: true, area });
       }
     }
 
@@ -2010,7 +2149,9 @@
   // "none"), which is the promise TIMER_CLICK_STOPWATCH always made.
   const WIDGET_MODES = Object.freeze(["clock", "timer"]);
   function cleanWidgetMode(raw) {
-    const mode = String(raw ?? "").trim().toLowerCase();
+    const mode = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     return WIDGET_MODES.includes(mode) ? mode : "clock";
   }
   // `event`: "click" (the card is turned over), or anything else (a setting change) which never flips it.
@@ -2027,11 +2168,15 @@
   const TIMER_END_SOUNDS = Object.freeze(["none", "beep", "chime"]);
   const TIMER_END_NOTICES = Object.freeze(["none", "toast", "system"]);
   function cleanTimerEndSound(raw) {
-    const v = String(raw ?? "").trim().toLowerCase();
+    const v = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     return TIMER_END_SOUNDS.includes(v) ? v : "beep";
   }
   function cleanTimerEndNotice(raw) {
-    const v = String(raw ?? "").trim().toLowerCase();
+    const v = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     return TIMER_END_NOTICES.includes(v) ? v : "none";
   }
   // Every question a finished countdown asks, answered once: what to play, what to show, and whether the clock turns
@@ -2062,18 +2207,36 @@
   function clockPanelControls(state = {}, opts = {}) {
     const timer = state.timer;
     const stopwatch = state.stopwatch;
-    const usingTimer = Boolean(timer && (timer.running || (timer.remainingMs > 0 && timer.remainingMs < timer.durationMs)));
+    const usingTimer = Boolean(
+      timer &&
+      (timer.running ||
+        (timer.remainingMs > 0 && timer.remainingMs < timer.durationMs)),
+    );
     const primary = usingTimer
-      ? timer.running ? "Stop" : "Resume"
-      : stopwatch && stopwatch.running ? "Stop" : "Start";
+      ? timer.running
+        ? "Stop"
+        : "Resume"
+      : stopwatch && stopwatch.running
+        ? "Stop"
+        : "Start";
     return {
       primary,
       lap: Boolean(stopwatch && stopwatch.running),
-      reset: Boolean((stopwatch && (stopwatch.running || stopwatch.accumulatedMs > 0)) || usingTimer),
+      reset: Boolean(
+        (stopwatch && (stopwatch.running || stopwatch.accumulatedMs > 0)) ||
+        usingTimer,
+      ),
       field: !usingTimer, // while a countdown runs the readout replaces the field, not sits next to it
       presets: Boolean(opts.wide) && !usingTimer,
       note: Boolean(opts.quickNote),
-      controls: ["primary", ...(stopwatch && stopwatch.running ? ["lap"] : []), ...((stopwatch && (stopwatch.running || stopwatch.accumulatedMs > 0)) || usingTimer ? ["reset"] : [])],
+      controls: [
+        "primary",
+        ...(stopwatch && stopwatch.running ? ["lap"] : []),
+        ...((stopwatch && (stopwatch.running || stopwatch.accumulatedMs > 0)) ||
+        usingTimer
+          ? ["reset"]
+          : []),
+      ],
     };
   }
 
@@ -2081,8 +2244,16 @@
   function clockBadge(state = {}, nowMs = 0) {
     const timer = state.timer;
     const stopwatch = state.stopwatch;
-    if (timer && timer.running) return { kind: "countdown", text: formatDuration(timerRemaining(timer, nowMs)) };
-    if (stopwatch && stopwatch.running) return { kind: "stopwatch", text: formatDuration(stopwatchElapsed(stopwatch, nowMs)) };
+    if (timer && timer.running)
+      return {
+        kind: "countdown",
+        text: formatDuration(timerRemaining(timer, nowMs)),
+      };
+    if (stopwatch && stopwatch.running)
+      return {
+        kind: "stopwatch",
+        text: formatDuration(stopwatchElapsed(stopwatch, nowMs)),
+      };
     return { kind: "none", text: "" };
   }
 
@@ -2094,11 +2265,15 @@
 
   // All three are pure state machines over a clock value the caller supplies: nothing in this part reads the wall
   // clock, so a suspended window catches up instead of drifting.
-  const TIMER_PRESETS_MS = Object.freeze([60, 300, 600, 1800, 3600].map((s) => s * 1000));
+  const TIMER_PRESETS_MS = Object.freeze(
+    [60, 300, 600, 1800, 3600].map((s) => s * 1000),
+  );
 
   // "5", "5m", "2 min", "90s", "1h30", "1:30" -> milliseconds. Words in both languages the mod ships.
   function parseTimerDuration(text) {
-    const raw = String(text ?? "").trim().toLowerCase();
+    const raw = String(text ?? "")
+      .trim()
+      .toLowerCase();
     if (!raw) return 0;
     const clock = raw.match(/^(\d{1,3}):([0-5]?\d)(?::([0-5]?\d))?$/);
     if (clock) {
@@ -2109,7 +2284,9 @@
       return Math.max(0, Math.min(24 * 3600, seconds)) * 1000;
     }
     // Split at the unit letters first ("1h30" -> "1h", "30"), then read each piece on its own.
-    const parts = raw.match(/\d+(?:[.,]\d+)?\s*(?:godz\w*|hours?|h|min\w*|minutes?|m|sec\w*|sek\w*|s)?/g);
+    const parts = raw.match(
+      /\d+(?:[.,]\d+)?\s*(?:godz\w*|hours?|h|min\w*|minutes?|m|sec\w*|sek\w*|s)?/g,
+    );
     if (!parts) return 0;
     let total = 0;
     let sawHour = false;
@@ -2118,8 +2295,10 @@
       if (!Number.isFinite(value)) continue;
       const unit = part.replace(/[0-9.,\s]+/g, "");
       // The unit decides the scale; the letters are matched whole, so "1h30" reads as an hour and thirty minutes.
-      if (/^(h|godz\w*|hours?)$/.test(unit)) { total += value * 3600; sawHour = true; }
-      else if (/^(m|min\w*|minutes?)$/.test(unit)) total += value * 60;
+      if (/^(h|godz\w*|hours?)$/.test(unit)) {
+        total += value * 3600;
+        sawHour = true;
+      } else if (/^(m|min\w*|minutes?)$/.test(unit)) total += value * 60;
       // A bare number after an hour is minutes ("1h30"), otherwise seconds ("90" means ninety seconds).
       else if (sawHour) total += value * 60;
       else total += value;
@@ -2136,22 +2315,45 @@
     return h ? h + ":" + pad2(m) + ":" + pad2(s) : m + ":" + pad2(s);
   }
 
-  const STOPWATCH_IDLE = Object.freeze({ running: false, startedAt: 0, accumulatedMs: 0, laps: [] });
+  const STOPWATCH_IDLE = Object.freeze({
+    running: false,
+    startedAt: 0,
+    accumulatedMs: 0,
+    laps: [],
+  });
 
   function stopwatchElapsed(state, nowMs) {
     const acc = Number(state?.accumulatedMs) || 0;
     if (!state?.running) return Math.max(0, acc);
-    return Math.max(0, acc + Math.max(0, Number(nowMs) - Number(state.startedAt || nowMs)));
+    return Math.max(
+      0,
+      acc + Math.max(0, Number(nowMs) - Number(state.startedAt || nowMs)),
+    );
   }
 
   function stopwatchStart(state, nowMs) {
     if (state?.running) return { ...state };
-    return { running: true, startedAt: Number(nowMs) || 0, accumulatedMs: Number(state?.accumulatedMs) || 0, laps: [...(state?.laps || [])] };
+    return {
+      running: true,
+      startedAt: Number(nowMs) || 0,
+      accumulatedMs: Number(state?.accumulatedMs) || 0,
+      laps: [...(state?.laps || [])],
+    };
   }
 
   function stopwatchStop(state, nowMs) {
-    if (!state?.running) return { ...STOPWATCH_IDLE, accumulatedMs: Number(state?.accumulatedMs) || 0, laps: [...(state?.laps || [])] };
-    return { running: false, startedAt: 0, accumulatedMs: stopwatchElapsed(state, nowMs), laps: [...(state.laps || [])] };
+    if (!state?.running)
+      return {
+        ...STOPWATCH_IDLE,
+        accumulatedMs: Number(state?.accumulatedMs) || 0,
+        laps: [...(state?.laps || [])],
+      };
+    return {
+      running: false,
+      startedAt: 0,
+      accumulatedMs: stopwatchElapsed(state, nowMs),
+      laps: [...(state.laps || [])],
+    };
   }
 
   function stopwatchLap(state, nowMs) {
@@ -2164,11 +2366,26 @@
   const stopwatchReset = () => ({ ...STOPWATCH_IDLE, laps: [] });
 
   // ---- countdown ("timer in X seconds/minutes", quick alarm) ----
-  const TIMER_IDLE = Object.freeze({ running: false, endsAt: 0, remainingMs: 0, durationMs: 0, rung: false });
+  const TIMER_IDLE = Object.freeze({
+    running: false,
+    endsAt: 0,
+    remainingMs: 0,
+    durationMs: 0,
+    rung: false,
+  });
 
   function timerStart(durationMs, nowMs) {
-    const span = Math.max(1000, Math.min(24 * 3600 * 1000, Math.round(Number(durationMs) || 0)));
-    return { running: true, endsAt: Number(nowMs) + span, remainingMs: span, durationMs: span, rung: false };
+    const span = Math.max(
+      1000,
+      Math.min(24 * 3600 * 1000, Math.round(Number(durationMs) || 0)),
+    );
+    return {
+      running: true,
+      endsAt: Number(nowMs) + span,
+      remainingMs: span,
+      durationMs: span,
+      rung: false,
+    };
   }
   function timerRemaining(state, nowMs) {
     if (!state?.running) return Math.max(0, Number(state?.remainingMs) || 0);
@@ -2180,7 +2397,10 @@
     const left = timerRemaining(state, nowMs);
     if (left > 0) return { state, finished: false };
     if (state.rung) return { state, finished: false };
-    return { state: { ...state, running: false, remainingMs: 0, rung: true }, finished: true };
+    return {
+      state: { ...state, running: false, remainingMs: 0, rung: true },
+      finished: true,
+    };
   }
   // Stopping freezes what is left; the caller says when, so the value is the same on every machine.
   function timerStop(state, nowMs) {
@@ -2253,13 +2473,20 @@
   // written before this) keeps exactly the words it had.
   function weatherCodeInfo(code, lang = "en") {
     const entry = WMO_CODES[Math.round(Number(code))];
-    if (!entry) return { code: -1, label: lang === "pl" ? "Nieznana" : "Unknown", icon: "unknown" };
+    if (!entry)
+      return {
+        code: -1,
+        label: lang === "pl" ? "Nieznana" : "Unknown",
+        icon: "unknown",
+      };
     const label = lang === "pl" && entry[2] ? entry[2] : entry[0];
     return { code: Math.round(Number(code)), label, icon: entry[1] };
   }
 
   function cleanWeatherUnits(raw) {
-    const value = String(raw ?? "").trim().toLowerCase();
+    const value = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     return WEATHER_UNITS.includes(value) ? value : "auto";
   }
 
@@ -2267,13 +2494,19 @@
   function resolveWeatherUnits(units, countryCode) {
     const chosen = cleanWeatherUnits(units);
     if (chosen !== "auto") return chosen;
-    return String(countryCode || "").trim().toUpperCase() === "US" ? "imperial" : "metric";
+    return String(countryCode || "")
+      .trim()
+      .toUpperCase() === "US"
+      ? "imperial"
+      : "metric";
   }
 
   function cleanRefreshMinutes(raw) {
     const n = Number(raw);
     if (!Number.isFinite(n)) return DEFAULTS.WEATHER_REFRESH_MINUTES;
-    return Math.round(Math.max(WEATHER_REFRESH_MIN, Math.min(WEATHER_REFRESH_MAX, n)));
+    return Math.round(
+      Math.max(WEATHER_REFRESH_MIN, Math.min(WEATHER_REFRESH_MAX, n)),
+    );
   }
 
   // A place needs both numbers, in their real ranges: no request is made from half a place.
@@ -2286,7 +2519,10 @@
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
     if (lat === 0 && lon === 0) return null; // the null island is never a place somebody chose
-    return { latitude: Math.round(lat * 10000) / 10000, longitude: Math.round(lon * 10000) / 10000 };
+    return {
+      latitude: Math.round(lat * 10000) / 10000,
+      longitude: Math.round(lon * 10000) / 10000,
+    };
   }
 
   // OW-57/OW-95: any number of places, cycled by hand. One JSON pref holds the list; the old single place (name +
@@ -2299,10 +2535,17 @@
   const WEATHER_PLACES_MAX = 48;
   const WEATHER_PLACE_NAME_MAX = 60;
   function cleanWeatherPlaceName(raw) {
-    return String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, WEATHER_PLACE_NAME_MAX);
+    return String(raw ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, WEATHER_PLACE_NAME_MAX);
   }
   function cleanWeatherPlaceId(raw, fallback) {
-    const id = String(raw ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+    const id = String(raw ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
     return id ? id.slice(0, 40) : fallback;
   }
   // `raw` is the stored JSON (string) or an already-parsed value. Returns [] for junk, at most WEATHER_PLACES_MAX entries, each
@@ -2318,7 +2561,11 @@
         return [];
       }
     }
-    const list = Array.isArray(value) ? value : Array.isArray(value?.places) ? value.places : [];
+    const list = Array.isArray(value)
+      ? value
+      : Array.isArray(value?.places)
+        ? value.places
+        : [];
     const out = [];
     const seen = new Set();
     for (const entry of list) {
@@ -2331,7 +2578,11 @@
       let id = cleanWeatherPlaceId(entry?.id, "place-" + (out.length + 1));
       while (seen.has(id)) id += "-2";
       seen.add(id);
-      out.push(place ? { id, name, latitude: place.latitude, longitude: place.longitude } : { id, name, latitude: null, longitude: null });
+      out.push(
+        place
+          ? { id, name, latitude: place.latitude, longitude: place.longitude }
+          : { id, name, latitude: null, longitude: null },
+      );
     }
     return out;
   }
@@ -2340,7 +2591,8 @@
   }
   // The place that is showing: the one the person last cycled to, if it still exists, else the first ready one. An
   // entry whose name was typed but whose numbers are still being looked up is skipped: there is nothing to fetch yet.
-  const weatherPlaceReady = (p) => Boolean(cleanWeatherPlace(p?.latitude, p?.longitude));
+  const weatherPlaceReady = (p) =>
+    Boolean(cleanWeatherPlace(p?.latitude, p?.longitude));
   function currentWeatherPlace(list, currentId) {
     const places = cleanWeatherPlaces(list);
     if (!places.length) return null;
@@ -2362,7 +2614,15 @@
   function weatherPlacesFromLegacy(name, latitude, longitude) {
     const place = cleanWeatherPlace(latitude, longitude);
     if (!place) return [];
-    return cleanWeatherPlaces([{ id: "place-1", name: cleanWeatherPlaceName(name) || `${place.latitude}, ${place.longitude}`, ...place }]);
+    return cleanWeatherPlaces([
+      {
+        id: "place-1",
+        name:
+          cleanWeatherPlaceName(name) ||
+          `${place.latitude}, ${place.longitude}`,
+        ...place,
+      },
+    ]);
   }
   // The cache key of the weather card: one entry per place, or the plain id when there is no place yet.
   function weatherCacheKeyFor(baseId, place) {
@@ -2426,7 +2686,9 @@
       "precipitation_unit=mm",
       "timeformat=unixtime",
       "timezone=auto",
-      resolveWeatherUnits(units) === "imperial" ? "temperature_unit=fahrenheit&wind_speed_unit=mph" : "temperature_unit=celsius&wind_speed_unit=kmh",
+      resolveWeatherUnits(units) === "imperial"
+        ? "temperature_unit=fahrenheit&wind_speed_unit=mph"
+        : "temperature_unit=celsius&wind_speed_unit=kmh",
     ];
     return WEATHER_ENDPOINT + "?" + params.join("&");
   }
@@ -2439,9 +2701,18 @@
   };
 
   // ---- OW-128 / Open-Meteo Option A: pure rain-timing rules -------------------------------
-  const weatherRainLanguage = (lang) => String(lang || "").toLowerCase().startsWith("pl") ? "pl" : "en";
-  const weatherRainStrings = (lang) => WEATHER_RAIN_TEXT[weatherRainLanguage(lang)];
-  const weatherRainFill = (template, params = {}) => String(template).replace(/\{(\w+)\}/g, (_m, key) => String(params[key] ?? ""));
+  const weatherRainLanguage = (lang) =>
+    String(lang || "")
+      .toLowerCase()
+      .startsWith("pl")
+      ? "pl"
+      : "en";
+  const weatherRainStrings = (lang) =>
+    WEATHER_RAIN_TEXT[weatherRainLanguage(lang)];
+  const weatherRainFill = (template, params = {}) =>
+    String(template).replace(/\{(\w+)\}/g, (_m, key) =>
+      String(params[key] ?? ""),
+    );
   const weatherRainNumber = (value) => {
     const n = Number(value);
     return Number.isFinite(n) ? Math.max(0, n) : 0;
@@ -2450,33 +2721,48 @@
   function isWetRainSample(sample) {
     if (!sample || typeof sample !== "object") return false;
     const info = weatherCodeInfo(sample.code);
-    if (!WEATHER_RAIN_ICON_GROUPS.includes(info.icon) && !WEATHER_RAIN_CODES.includes(Number(sample.code))) return false;
-    return weatherRainNumber(sample.precipitation) > WEATHER_RAIN_MMH ||
+    if (
+      !WEATHER_RAIN_ICON_GROUPS.includes(info.icon) &&
+      !WEATHER_RAIN_CODES.includes(Number(sample.code))
+    )
+      return false;
+    return (
+      weatherRainNumber(sample.precipitation) > WEATHER_RAIN_MMH ||
       WEATHER_RAIN_CODES.includes(Number(sample.code)) ||
-      weatherRainNumber(sample.probability) >= 40;
+      weatherRainNumber(sample.probability) >= 40
+    );
   }
   function isHeavyRainSample(sample) {
     if (!sample || typeof sample !== "object") return false;
-    return WEATHER_HEAVY_RAIN_CODES.includes(Number(sample.code)) ||
-      weatherRainNumber(sample.precipitation) >= WEATHER_HEAVY_RAIN_MMH;
+    return (
+      WEATHER_HEAVY_RAIN_CODES.includes(Number(sample.code)) ||
+      weatherRainNumber(sample.precipitation) >= WEATHER_HEAVY_RAIN_MMH
+    );
   }
   function normalizeWeatherRainSeries(raw, intervalSeconds, cap) {
     const source = raw && typeof raw === "object" ? raw : {};
     const times = Array.isArray(source.time) ? source.time : [];
     const columns = ["precipitation", "rain", "showers"];
     const codes = Array.isArray(source.weather_code) ? source.weather_code : [];
-    const chances = Array.isArray(source.precipitation_probability) ? source.precipitation_probability : [];
+    const chances = Array.isArray(source.precipitation_probability)
+      ? source.precipitation_probability
+      : [];
     const out = [];
     for (let i = 0; i < Math.min(times.length, cap); i++) {
       const time = Number(times[i]);
       if (!Number.isFinite(time)) continue;
-      const amounts = columns.map((key) => weatherRainNumber(Array.isArray(source[key]) ? source[key][i] : 0));
+      const amounts = columns.map((key) =>
+        weatherRainNumber(Array.isArray(source[key]) ? source[key][i] : 0),
+      );
       const sample = {
         time,
         intervalSeconds,
         code: Math.round(Number(codes[i]) || 0),
         precipitation: roundWeather(Math.max(...amounts), 2),
-        probability: chances.length > i && Number.isFinite(Number(chances[i])) ? roundWeather(chances[i]) : null,
+        probability:
+          chances.length > i && Number.isFinite(Number(chances[i]))
+            ? roundWeather(chances[i])
+            : null,
       };
       sample.wet = isWetRainSample(sample);
       sample.heavy = isHeavyRainSample(sample);
@@ -2506,15 +2792,23 @@
     };
   }
   function weatherRainWindow(run, offsetSeconds, intervalSeconds) {
-    const first = run[0], last = run[run.length - 1];
+    const first = run[0],
+      last = run[run.length - 1];
     const start = weatherRainLocalParts(first.time, offsetSeconds);
-    const end = weatherRainLocalParts(last.time + intervalSeconds, offsetSeconds);
+    const end = weatherRainLocalParts(
+      last.time + intervalSeconds,
+      offsetSeconds,
+    );
     let endHour = end.dayIndex > start.dayIndex ? 24 : end.hour;
-    if (end.dayIndex === start.dayIndex && end.minute > 0) endHour = Math.min(24, endHour + 1);
+    if (end.dayIndex === start.dayIndex && end.minute > 0)
+      endHour = Math.min(24, endHour + 1);
     const startHour = start.hour;
-    const hours = run.length * intervalSeconds / 3600;
+    const hours = (run.length * intervalSeconds) / 3600;
     return {
-      window: startHour === endHour ? String(startHour) : startHour + "\u2013" + endHour,
+      window:
+        startHour === endHour
+          ? String(startHour)
+          : startHour + "\u2013" + endHour,
       startHour,
       endHour,
       hours,
@@ -2523,53 +2817,103 @@
   }
   function weatherRainText(plan, lang) {
     const s = weatherRainStrings(lang);
-    const dayWord = plan.dayOffset === 0 ? s.today
-      : plan.dayOffset === 1 ? s.tomorrow
-        : plan.dayOffset === 2 ? s.dayAfter
-          : weatherRainFill(s.inDays, { n: plan.dayOffset });
-    const useHours = plan.onsetMinutes >= 90 || (plan.onsetMinutes >= 60 && plan.source !== "minutely_15");
+    const dayWord =
+      plan.dayOffset === 0
+        ? s.today
+        : plan.dayOffset === 1
+          ? s.tomorrow
+          : plan.dayOffset === 2
+            ? s.dayAfter
+            : weatherRainFill(s.inDays, { n: plan.dayOffset });
+    const useHours =
+      plan.onsetMinutes >= 90 ||
+      (plan.onsetMinutes >= 60 && plan.source !== "minutely_15");
     const onsetShort = !useHours
       ? weatherRainFill(s.minutesShort, { n: plan.onsetMinutes })
-      : weatherRainFill(s.hoursShort, { n: Math.max(1, Math.round(plan.onsetMinutes / 60)) });
+      : weatherRainFill(s.hoursShort, {
+          n: Math.max(1, Math.round(plan.onsetMinutes / 60)),
+        });
     const onsetLong = !useHours
       ? weatherRainFill(s.minutesLong, { n: plan.onsetMinutes })
-      : weatherRainFill(s.hoursLong, { n: Math.max(1, Math.round(plan.onsetMinutes / 60)) });
-    const timedOnset = !plan.allDay && plan.dayOffset === 0 && plan.source !== "daily" && plan.onsetMinutes > 0 && plan.onsetMinutes < 180;
-    const head = plan.allDay ? s.allDay : timedOnset ? onsetShort : plan.onsetMinutes <= 0 ? s.now : dayWord;
-    const headLong = plan.allDay || (plan.dayOffset > 0 && plan.source !== "minutely_15") || plan.source === "daily"
-      ? head
-      : timedOnset ? onsetLong : plan.onsetMinutes <= 0 ? s.now : head;
+      : weatherRainFill(s.hoursLong, {
+          n: Math.max(1, Math.round(plan.onsetMinutes / 60)),
+        });
+    const timedOnset =
+      !plan.allDay &&
+      plan.dayOffset === 0 &&
+      plan.source !== "daily" &&
+      plan.onsetMinutes > 0 &&
+      plan.onsetMinutes < 180;
+    const head = plan.allDay
+      ? s.allDay
+      : timedOnset
+        ? onsetShort
+        : plan.onsetMinutes <= 0
+          ? s.now
+          : dayWord;
+    const headLong =
+      plan.allDay ||
+      (plan.dayOffset > 0 && plan.source !== "minutely_15") ||
+      plan.source === "daily"
+        ? head
+        : timedOnset
+          ? onsetLong
+          : plan.onsetMinutes <= 0
+            ? s.now
+            : head;
     const detail = plan.allDay ? [] : [plan.window].filter(Boolean);
     const short = [s.rain, head, ...detail].filter(Boolean).join(" \u00b7 ");
-    const long = [s.rain, headLong, ...detail, plan.heavy ? s.heavy : ""].filter(Boolean).join(" \u00b7 ");
+    const long = [s.rain, headLong, ...detail, plan.heavy ? s.heavy : ""]
+      .filter(Boolean)
+      .join(" \u00b7 ");
     return { short, long, text: long };
   }
   function weatherRainPlan(value, opts = {}) {
     const v = value && typeof value === "object" ? value : {};
     const lang = weatherRainLanguage(opts.lang);
     const strings = weatherRainStrings(lang);
-    const rain = v.rain && typeof v.rain === "object" ? v.rain : readWeatherRainSeries(v);
+    const rain =
+      v.rain && typeof v.rain === "object" ? v.rain : readWeatherRainSeries(v);
     const offset = Number(rain.utcOffsetSeconds || v.utcOffsetSeconds || 0);
-    const nowMs = Number(opts.nowMs) || Number(v.observedAt || rain.observedAt) || Date.now();
+    const nowMs =
+      Number(opts.nowMs) ||
+      Number(v.observedAt || rain.observedAt) ||
+      Date.now();
     const now = nowMs / 1000;
     const days = Array.isArray(v.week) ? v.week : [];
     const fromSeries = (samples, intervalSeconds, source) => {
       const candidates = (Array.isArray(samples) ? samples : [])
-        .filter((sample) => sample.time >= now - intervalSeconds && sample.time <= now + 48 * 3600)
+        .filter(
+          (sample) =>
+            sample.time >= now - intervalSeconds &&
+            sample.time <= now + 48 * 3600,
+        )
         .sort((a, b) => a.time - b.time);
-      const at = candidates.findIndex((sample) => sample.wet && sample.time + intervalSeconds > now);
+      const at = candidates.findIndex(
+        (sample) => sample.wet && sample.time + intervalSeconds > now,
+      );
       if (at < 0) return null;
       const run = [];
       for (let i = at; i < candidates.length; i++) {
         const sample = candidates[i];
         if (!sample.wet) break;
-        if (run.length && sample.time !== run[run.length - 1].time + intervalSeconds) break;
+        if (
+          run.length &&
+          sample.time !== run[run.length - 1].time + intervalSeconds
+        )
+          break;
         run.push(sample);
       }
       const onset = candidates[at];
       const rawMinutes = Math.max(0, Math.round((onset.time - now) / 60));
       const intervalMinutes = intervalSeconds / 60;
-      const onsetMinutes = rawMinutes <= 0 ? 0 : Math.max(intervalMinutes, Math.round(rawMinutes / intervalMinutes) * intervalMinutes);
+      const onsetMinutes =
+        rawMinutes <= 0
+          ? 0
+          : Math.max(
+              intervalMinutes,
+              Math.round(rawMinutes / intervalMinutes) * intervalMinutes,
+            );
       const localOnset = weatherRainLocalParts(onset.time, offset);
       const localNow = weatherRainLocalParts(now, offset);
       const window = weatherRainWindow(run, offset, intervalSeconds);
@@ -2585,21 +2929,49 @@
       const text = weatherRainText(plan, lang);
       return { ...plan, short: text.short, long: text.long, text: text.text };
     };
-    const minutely = (rain.minutely15 || []).filter((sample) => sample.time >= now - 900 && sample.time <= now + 3 * 3600);
+    const minutely = (rain.minutely15 || []).filter(
+      (sample) => sample.time >= now - 900 && sample.time <= now + 3 * 3600,
+    );
     const hourly = rain.hourly || [];
-    const plan = fromSeries(minutely, 900, "minutely_15") ||
+    const plan =
+      fromSeries(minutely, 900, "minutely_15") ||
       fromSeries(hourly, 3600, "hourly") ||
       (() => {
         const wet = nextWetDay(days, 0, lang);
-        if (!wet) return { source: "daily", onsetMinutes: 0, dayOffset: 0, window: "", allDay: false, heavy: false, noRain: true, short: "", long: "", text: "" };
+        if (!wet)
+          return {
+            source: "daily",
+            onsetMinutes: 0,
+            dayOffset: 0,
+            window: "",
+            allDay: false,
+            heavy: false,
+            noRain: true,
+            short: "",
+            long: "",
+            text: "",
+          };
         const day = days[wet.index] || {};
         // Daily `precipitation_hours` is a duration, not an mm/h intensity.
         // Only WMO 65/67/82 can honestly claim heavy rain on the daily fallback.
         const heavy = WEATHER_HEAVY_RAIN_CODES.includes(Number(wet.code));
         const allDay = weatherRainNumber(day.precipitationHours) >= 8;
-        const dailyPlan = { source: "daily", onsetMinutes: 999, dayOffset: wet.index, window: "", allDay, heavy, noRain: false };
+        const dailyPlan = {
+          source: "daily",
+          onsetMinutes: 999,
+          dayOffset: wet.index,
+          window: "",
+          allDay,
+          heavy,
+          noRain: false,
+        };
         const text = weatherRainText(dailyPlan, lang);
-        return { ...dailyPlan, short: text.short, long: text.long, text: text.text };
+        return {
+          ...dailyPlan,
+          short: text.short,
+          long: text.long,
+          text: text.text,
+        };
       })();
     return { ...plan, noRainText: strings.noRain };
   }
@@ -2644,13 +3016,19 @@
   // so a view is a lens on the same cached value: switching never fetches, and the numbers compared are from the same instant.
   const WEATHER_VIEWS = Object.freeze(["today", "tomorrow", "week"]);
   const cleanWeatherView = (raw) => {
-    const value = String(raw ?? "").trim().toLowerCase();
+    const value = String(raw ?? "")
+      .trim()
+      .toLowerCase();
     return WEATHER_VIEWS.includes(value) ? value : "today";
   };
   function resolveWeatherView(savedView, defaultView) {
-    const saved = String(savedView ?? "").trim().toLowerCase();
+    const saved = String(savedView ?? "")
+      .trim()
+      .toLowerCase();
     if (WEATHER_VIEWS.includes(saved)) return saved;
-    const fallback = String(defaultView ?? "").trim().toLowerCase();
+    const fallback = String(defaultView ?? "")
+      .trim()
+      .toLowerCase();
     return WEATHER_VIEWS.includes(fallback) ? fallback : "today";
   }
   function weatherDayNumberLabel(rawDate, opts = {}) {
@@ -2659,11 +3037,27 @@
     const y = Number(key.slice(0, 4));
     const m = Number(key.slice(5, 7));
     const d = Number(key.slice(8, 10));
-    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || d < 1 || d > 31) return "";
-    const locale = opts.locale || (String(opts.lang || "").toLowerCase().startsWith("pl") ? "pl" : "en");
+    if (
+      !Number.isFinite(y) ||
+      !Number.isFinite(m) ||
+      !Number.isFinite(d) ||
+      d < 1 ||
+      d > 31
+    )
+      return "";
+    const locale =
+      opts.locale ||
+      (String(opts.lang || "")
+        .toLowerCase()
+        .startsWith("pl")
+        ? "pl"
+        : "en");
     let dayNum = "";
     try {
-      dayNum = getClockDateTimeFormat(locale, { timeZone: "UTC", day: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+      dayNum = getClockDateTimeFormat(locale, {
+        timeZone: "UTC",
+        day: "numeric",
+      }).format(new Date(Date.UTC(y, m - 1, d)));
     } catch (_) {
       dayNum = String(d);
     }
@@ -2678,18 +3072,33 @@
   // here is testable without a sidebar, a place or a network.
   function weatherViewParts(value, view, opts = {}) {
     const days = Array.isArray(value?.week) ? value.week : [];
-    const lang = opts.lang ? (String(opts.lang).toLowerCase().startsWith("pl") ? "pl" : "en") : null;
+    const lang = opts.lang
+      ? String(opts.lang).toLowerCase().startsWith("pl")
+        ? "pl"
+        : "en"
+      : null;
     const uiLang = lang || "en";
     const timeZone = opts.timeZone || value?.timezone || "";
     // The reading's own units always win over the caller's: a cached metric value labelled °F is a lie, and the caller
     // (the card, a test) cannot know better than the value itself. `opts.units` is only the fallback for a hand-made
     // value that carries none.
-    const units = cleanWeatherUnits(value?.units) || cleanWeatherUnits(opts.units);
-    const labels = weatherUnitLabels(units, value?.countryCode || opts.countryCode);
-    const temp = (n) => (n == null || !Number.isFinite(Number(n)) ? "" : Math.round(Number(n)) + labels.temperature);
-    const range = (day) => (day && (day.high != null || day.low != null) ? temp(day.high) + " / " + temp(day.low) : "");
+    const units =
+      cleanWeatherUnits(value?.units) || cleanWeatherUnits(opts.units);
+    const labels = weatherUnitLabels(
+      units,
+      value?.countryCode || opts.countryCode,
+    );
+    const temp = (n) =>
+      n == null || !Number.isFinite(Number(n))
+        ? ""
+        : Math.round(Number(n)) + labels.temperature;
+    const range = (day) =>
+      day && (day.high != null || day.low != null)
+        ? temp(day.high) + " / " + temp(day.low)
+        : "";
     const resolveLabel = (entry) => {
-      if (lang && entry?.code != null) return weatherCodeInfo(entry.code, lang).label;
+      if (lang && entry?.code != null)
+        return weatherCodeInfo(entry.code, lang).label;
       if (entry?.label) return String(entry.label);
       if (entry?.code != null) return weatherCodeInfo(entry.code, uiLang).label;
       return "";
@@ -2697,7 +3106,12 @@
     const icon = cleanWeatherView(view);
     if (icon === "tomorrow") {
       const day = days[1] || null;
-      if (!day) return { view: icon, empty: true, text: widgetText(uiLang, "weather.tomorrowUnavailable") };
+      if (!day)
+        return {
+          view: icon,
+          empty: true,
+          text: widgetText(uiLang, "weather.tomorrowUnavailable"),
+        };
       const label = resolveLabel(day);
       const tomorrowWord = widgetText(uiLang, "weather.view.tomorrow");
       return {
@@ -2716,7 +3130,11 @@
       // alongside a compact day-of-month label (18., 19., 20., ...).
       const lines = days.map((day, index) => {
         const label = resolveLabel(day);
-        const dateLabel = weatherDayNumberLabel(day?.date, { timeZone, lang: uiLang, locale: opts.locale });
+        const dateLabel = weatherDayNumberLabel(day?.date, {
+          timeZone,
+          lang: uiLang,
+          locale: opts.locale,
+        });
         const when = index === 0 ? todayWord : index === 1 ? tomorrowWord : "";
         return {
           index,
@@ -2730,7 +3148,12 @@
           text: [dateLabel, label, range(day)].filter(Boolean).join(" "),
         };
       });
-      return { view: icon, lines, empty: !lines.length, text: lines.map((l) => l.text).join(" \u00b7 ") };
+      return {
+        view: icon,
+        lines,
+        empty: !lines.length,
+        text: lines.map((l) => l.text).join(" \u00b7 "),
+      };
     }
     // Today: the reading the card is named for.
     const todayLabel = resolveLabel(value);
@@ -2738,7 +3161,10 @@
       view: "today",
       icon: value?.icon,
       label: todayLabel,
-      range: value?.high != null || value?.low != null ? temp(value.high) + " / " + temp(value.low) : "",
+      range:
+        value?.high != null || value?.low != null
+          ? temp(value.high) + " / " + temp(value.low)
+          : "",
       temperature: temp(value?.temperature),
       text: [todayLabel, temp(value?.temperature)].filter(Boolean).join(" "),
     };
@@ -2747,7 +3173,11 @@
   // What the card's second line says. Wide: tomorrow plus the next wet day. Narrow: one of them, and a click swaps.
   // Pure, so the swap is testable without a sidebar.
   function weatherOutlookParts(raw, opts = {}) {
-    const value = Array.isArray(raw) ? { week: raw } : (raw && typeof raw === "object" ? raw : {});
+    const value = Array.isArray(raw)
+      ? { week: raw }
+      : raw && typeof raw === "object"
+        ? raw
+        : {};
     const days = Array.isArray(value.week) ? value.week : [];
     const labels = weatherUnitLabels(opts.units, opts.countryCode);
     const temp = (n) => (n == null ? "" : Math.round(n) + labels.temperature);
@@ -2761,18 +3191,28 @@
         : wet.index === 1
           ? strings.rain + " " + (lang === "pl" ? strings.tomorrow : "tomorrow")
           : wet.index === 2
-            ? strings.rain + " " + (lang === "pl" ? strings.dayAfter : "in 2 days")
-            : strings.rain + " " + weatherRainFill(strings.inDays, { n: wet.daysAhead })
+            ? strings.rain +
+              " " +
+              (lang === "pl" ? strings.dayAfter : "in 2 days")
+            : strings.rain +
+              " " +
+              weatherRainFill(strings.inDays, { n: wet.daysAhead })
       : days.length > 1
         ? strings.noRain
         : "";
     const tomorrowText = tomorrow
-      ? "Tomorrow " + temp(tomorrow.high) + " / " + temp(tomorrow.low) + (tomorrow.icon && tomorrow.icon !== "sun" ? " " + tomorrow.icon : "")
+      ? "Tomorrow " +
+        temp(tomorrow.high) +
+        " / " +
+        temp(tomorrow.low) +
+        (tomorrow.icon && tomorrow.icon !== "sun" ? " " + tomorrow.icon : "")
       : "";
     const rain = weatherRainPlan(value, opts);
     const rainShort = rain.short || "";
     const rainLong = rain.long || "";
-    const rainLines = rainShort ? [{ type: "rain", short: rainShort, long: rainLong, text: rainLong }] : [];
+    const rainLines = rainShort
+      ? [{ type: "rain", short: rainShort, long: rainLong, text: rainLong }]
+      : [];
     // OW-54: the legacy pair stays two whole lines. OW-128's precise timing is
     // a separate short/long pair so a narrow card never truncates either half.
     const lines = [tomorrowText, wetText].filter(Boolean);
@@ -2799,14 +3239,26 @@
     const info = weatherCodeInfo(cur.weather_code, lang);
     const rain = readWeatherRainSeries(payload);
     const day = payload.daily || {};
-    const high = Array.isArray(day.temperature_2m_max) ? roundWeather(day.temperature_2m_max[0]) : null;
-    const low = Array.isArray(day.temperature_2m_min) ? roundWeather(day.temperature_2m_min[0]) : null;
+    const high = Array.isArray(day.temperature_2m_max)
+      ? roundWeather(day.temperature_2m_max[0])
+      : null;
+    const low = Array.isArray(day.temperature_2m_min)
+      ? roundWeather(day.temperature_2m_min[0])
+      : null;
     // A week, reduced to one small object per day: the cache must stay tiny, and a raw payload never reaches the card.
     const codes = Array.isArray(day.weather_code) ? day.weather_code : [];
-    const highs = Array.isArray(day.temperature_2m_max) ? day.temperature_2m_max : [];
-    const lows = Array.isArray(day.temperature_2m_min) ? day.temperature_2m_min : [];
-    const chances = Array.isArray(day.precipitation_probability_max) ? day.precipitation_probability_max : [];
-    const hours = Array.isArray(day.precipitation_hours) ? day.precipitation_hours : [];
+    const highs = Array.isArray(day.temperature_2m_max)
+      ? day.temperature_2m_max
+      : [];
+    const lows = Array.isArray(day.temperature_2m_min)
+      ? day.temperature_2m_min
+      : [];
+    const chances = Array.isArray(day.precipitation_probability_max)
+      ? day.precipitation_probability_max
+      : [];
+    const hours = Array.isArray(day.precipitation_hours)
+      ? day.precipitation_hours
+      : [];
     const snows = Array.isArray(day.snowfall_sum) ? day.snowfall_sum : [];
     const dates = Array.isArray(day.time) ? day.time : [];
     const week = codes.slice(0, WEATHER_FORECAST_DAYS).map((code, index) => ({
@@ -2815,8 +3267,10 @@
       label: weatherCodeInfo(code, lang).label,
       high: index < highs.length ? roundWeather(highs[index]) : null,
       low: index < lows.length ? roundWeather(lows[index]) : null,
-      precipitationProbability: index < chances.length ? roundWeather(chances[index]) : null,
-      precipitationHours: index < hours.length ? roundWeather(hours[index], 1) : null,
+      precipitationProbability:
+        index < chances.length ? roundWeather(chances[index]) : null,
+      precipitationHours:
+        index < hours.length ? roundWeather(hours[index], 1) : null,
       snowfall: index < snows.length ? roundWeather(snows[index], 1) : null,
       date: index < dates.length ? String(dates[index]) : "",
     }));
@@ -2833,8 +3287,11 @@
       icon: info.icon,
       high,
       low,
-      countryCode: typeof payload.countryCode === "string" ? payload.countryCode : "",
-      observedAt: Number.isFinite(Number(cur.time)) ? Number(cur.time) * 1000 : 0,
+      countryCode:
+        typeof payload.countryCode === "string" ? payload.countryCode : "",
+      observedAt: Number.isFinite(Number(cur.time))
+        ? Number(cur.time) * 1000
+        : 0,
       timezone: typeof payload.timezone === "string" ? payload.timezone : "",
     };
   }
@@ -2842,19 +3299,32 @@
   // "auto" is settled by the country the geocoder reported; without one the metric world is assumed.
   function weatherUnitLabels(units, countryCode) {
     const imperial = resolveWeatherUnits(units, countryCode) === "imperial";
-    return { temperature: imperial ? "\u00b0F" : "\u00b0C", wind: imperial ? "mph" : "km/h" };
+    return {
+      temperature: imperial ? "\u00b0F" : "\u00b0C",
+      wind: imperial ? "mph" : "km/h",
+    };
   }
 
   // What the card says, as plain parts so the DOM code stays a dumb painter.
   function formatWeatherParts(value, units) {
     if (!value) return null;
     const labels = weatherUnitLabels(value.units, value.countryCode);
-    const temp = value.temperature == null ? "\u2014" : Math.round(value.temperature) + labels.temperature;
+    const temp =
+      value.temperature == null
+        ? "\u2014"
+        : Math.round(value.temperature) + labels.temperature;
     // The compact form on purpose: this range sits on the meta line beside wind and humidity, where two unit suffixes
     // would double its width. The views (OW-95) label their own numbers, so nothing is lost.
-    const range = value.high == null || value.low == null ? "" : Math.round(value.high) + "\u00b0 / " + Math.round(value.low) + "\u00b0";
+    const range =
+      value.high == null || value.low == null
+        ? ""
+        : Math.round(value.high) +
+          "\u00b0 / " +
+          Math.round(value.low) +
+          "\u00b0";
     const details = [];
-    if (value.wind != null) details.push(Math.round(value.wind) + " " + labels.wind);
+    if (value.wind != null)
+      details.push(Math.round(value.wind) + " " + labels.wind);
     if (value.humidity != null) details.push(Math.round(value.humidity) + "%");
     return {
       temperature: temp,
@@ -2862,7 +3332,9 @@
       icon: value.icon || "unknown",
       range,
       details: details.join(" \u00b7 "),
-      text: [temp, value.label || "Unknown", range, details.join(", ")].filter(Boolean).join(", "),
+      text: [temp, value.label || "Unknown", range, details.join(", ")]
+        .filter(Boolean)
+        .join(", "),
     };
   }
 
@@ -2879,7 +3351,10 @@
     const span = cleanRefreshMinutes(refreshMinutes) * 60000;
     // A value written by this cycle (originAt) is fresh; only an older write shortens the wait.
     const written = Number(updatedAt);
-    const since = Number.isFinite(written) && written > 0 && written >= Number(nowMs) - span ? Number(nowMs) - written : span;
+    const since =
+      Number.isFinite(written) && written > 0 && written >= Number(nowMs) - span
+        ? Number(nowMs) - written
+        : span;
     return Math.max(60000, span - Math.max(0, since));
   }
 
@@ -2890,14 +3365,25 @@
     if (!hit) return null;
     const place = cleanWeatherPlace(hit.latitude, hit.longitude);
     if (!place) return null;
-    const name = [hit.name, hit.admin1, hit.country].filter((x) => typeof x === "string" && x.trim()).join(", ");
-    return { ...place, name, countryCode: typeof hit.country_code === "string" ? hit.country_code : "" };
+    const name = [hit.name, hit.admin1, hit.country]
+      .filter((x) => typeof x === "string" && x.trim())
+      .join(", ");
+    return {
+      ...place,
+      name,
+      countryCode: typeof hit.country_code === "string" ? hit.country_code : "",
+    };
   }
 
   function geocodeUrl(query) {
-    const q = String(query ?? "").trim().slice(0, 80);
+    const q = String(query ?? "")
+      .trim()
+      .slice(0, 80);
     if (!q) return "";
-    return "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(q);
+    return (
+      "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" +
+      encodeURIComponent(q)
+    );
   }
 
   function resolveCalendarOpener(win) {
@@ -2984,7 +3470,11 @@
     geocodeUrl,
     TIMER_PRESETS_MS,
     cleanWidgetOrder,
-    cleanWidgetColor, parseWidgetColor, contrastRatio, widgetAppearanceVars, CONTRAST_MIN,
+    cleanWidgetColor,
+    parseWidgetColor,
+    contrastRatio,
+    widgetAppearanceVars,
+    CONTRAST_MIN,
     orderedByIds,
     moveInOrder,
     cleanWidgetSpacePolicy,
@@ -3081,7 +3571,13 @@
         resolveWidgetLanguage(
           getString(WIDGET_PREFS.LANGUAGE, DEFAULTS.LANGUAGE),
           getString(ZENTRAL_LANGUAGE_PREF, "auto"),
-          (() => { try { return Services.locale.appLocaleAsBCP47 || ""; } catch (_) { return ""; } })(),
+          (() => {
+            try {
+              return Services.locale.appLocaleAsBCP47 || "";
+            } catch (_) {
+              return "";
+            }
+          })(),
         );
       // One string, in that language. Read at call time, never cached: the same rule as the language itself.
       const tw = (key, params = null) => widgetText(widgetLang(), key, params);
@@ -3093,9 +3589,10 @@
       // OW-94 (plan B7.1): the shared pause switch. The subscription is idempotent with respect to the sidebar setting
       // because the scheduler keeps the two flags apart (see `setHeld`).
       const performanceSwitch = window.ZentralRuntime?.performance || null;
-      const unsubscribePerformance = performanceSwitch?.subscribe?.((paused) =>
-        scheduler.setHeld(paused, lastArea),
-      ) || null;
+      const unsubscribePerformance =
+        performanceSwitch?.subscribe?.((paused) =>
+          scheduler.setHeld(paused, lastArea),
+        ) || null;
 
       let tray = null;
       // A module-level counter: two different ids in one window mean the module was evaluated twice (the classic
@@ -3145,8 +3642,14 @@
           disabledIds: parseDisabledIds(
             getString(WIDGET_PREFS.DISABLED_IDS, ""),
           ),
-          spacePriority: getString(WIDGET_PREFS.SPACE_PRIORITY, DEFAULTS.SPACE_PRIORITY),
-          spaceScroll: getString(WIDGET_PREFS.SPACE_SCROLL, DEFAULTS.SPACE_SCROLL),
+          spacePriority: getString(
+            WIDGET_PREFS.SPACE_PRIORITY,
+            DEFAULTS.SPACE_PRIORITY,
+          ),
+          spaceScroll: getString(
+            WIDGET_PREFS.SPACE_SCROLL,
+            DEFAULTS.SPACE_SCROLL,
+          ),
         };
       }
 
@@ -3163,7 +3666,8 @@
         if (typeof def.resolveIntervalMs === "function") {
           try {
             const custom = def.resolveIntervalMs();
-            if (Number.isFinite(custom) && custom >= 0) return Math.round(custom);
+            if (Number.isFinite(custom) && custom >= 0)
+              return Math.round(custom);
           } catch (_) {}
         }
         let rawPref = null;
@@ -3209,7 +3713,10 @@
           // fresh window (a normal start has no existing tray and stays silent).
           if (existing) {
             const owner = existing.__zwOwner || "not ours";
-            console.warn("[ZentralWidgets] tray re-created; the node already in the document was", owner);
+            console.warn(
+              "[ZentralWidgets] tray re-created; the node already in the document was",
+              owner,
+            );
           }
           if (existing) existing.remove();
           tray = document.createElement("div");
@@ -3219,7 +3726,7 @@
           tray.setAttribute("role", "region");
           tray.setAttribute("aria-label", tw("tray.label"));
           try {
-            tray.__zwOwner = "instance:" + (instanceId++);
+            tray.__zwOwner = "instance:" + instanceId++;
           } catch (_) {}
         }
         const rt = getRuntime();
@@ -3266,19 +3773,37 @@
       function syncVideoResizeTarget() {
         if (!resizeObserver) return;
         const videoEl = document.getElementById?.(VIDEO_PLAYER_ID) || null;
-        const candidate = document.getElementById?.("zentral-video-watch-queue") || null;
+        const candidate =
+          document.getElementById?.("zentral-video-watch-queue") || null;
         // The owner confirmed that the sidebar queue and tray are siblings.
         // Never measure widget free space to size the queue: this is one-way.
-        const queueEl = candidate?.parentNode === observedHost ? candidate : null;
+        const queueEl =
+          candidate?.parentNode === observedHost ? candidate : null;
         if (videoEl !== observedVideo) {
-          if (observedVideo) { try { resizeObserver.unobserve?.(observedVideo); } catch (_) {} }
+          if (observedVideo) {
+            try {
+              resizeObserver.unobserve?.(observedVideo);
+            } catch (_) {}
+          }
           observedVideo = videoEl;
-          if (observedVideo) { try { resizeObserver.observe(observedVideo); } catch (_) {} }
+          if (observedVideo) {
+            try {
+              resizeObserver.observe(observedVideo);
+            } catch (_) {}
+          }
         }
         if (queueEl !== observedQueue) {
-          if (observedQueue) { try { resizeObserver.unobserve?.(observedQueue); } catch (_) {} }
+          if (observedQueue) {
+            try {
+              resizeObserver.unobserve?.(observedQueue);
+            } catch (_) {}
+          }
           observedQueue = queueEl;
-          if (observedQueue) { try { resizeObserver.observe(observedQueue); } catch (_) {} }
+          if (observedQueue) {
+            try {
+              resizeObserver.observe(observedQueue);
+            } catch (_) {}
+          }
         }
       }
 
@@ -3308,7 +3833,10 @@
               let relevant = false;
               for (const rec of records) {
                 // Ignore all mutations inside our own widget tray to prevent feedback loops.
-                if (tray && (rec.target === tray || tray.contains?.(rec.target)))
+                if (
+                  tray &&
+                  (rec.target === tray || tray.contains?.(rec.target))
+                )
                   continue;
                 if (rec.type === "attributes") {
                   if (
@@ -3319,8 +3847,9 @@
                     rec.target?.id === "zen-sidebar-bottom-buttons" ||
                     rec.target?.id === "vertical-tabs" ||
                     rec.target?.id === "tabbrowser-tabs" ||
-                    String(rec.target?.localName || rec.target?.tagName || "").toLowerCase() ===
-                      "zen-workspace"
+                    String(
+                      rec.target?.localName || rec.target?.tagName || "",
+                    ).toLowerCase() === "zen-workspace"
                   ) {
                     relevant = true;
                     break;
@@ -3386,7 +3915,10 @@
         grip.type = "button";
         grip.className = "zw-grip";
         grip.title = tw("tray.moveHint");
-        grip.setAttribute("aria-label", tw("tray.move") + " — " + tw("tray.moveHint"));
+        grip.setAttribute(
+          "aria-label",
+          tw("tray.move") + " — " + tw("tray.moveHint"),
+        );
         grip.textContent = "⋮⋮";
         card.appendChild(grip);
         card.setAttribute("data-zw-order-id", def.id);
@@ -3395,7 +3927,11 @@
           try {
             instance.onMountCard(card);
           } catch (err) {
-            console.warn("[ZentralWidgets] widget onMountCard failed:", def.id, err);
+            console.warn(
+              "[ZentralWidgets] widget onMountCard failed:",
+              def.id,
+              err,
+            );
           }
         }
         return { card, body };
@@ -3416,8 +3952,12 @@
         syncWidgetsAndLayout();
         // Every card's handle re-reads whether it can still move; a card at an end must not offer a dead row.
         try {
-          for (const card of document.querySelectorAll("#zentral-sidebar-widgets .zw-card")) {
-            card.dispatchEvent(new Event("zw-order-changed", { bubbles: true }));
+          for (const card of document.querySelectorAll(
+            "#zentral-sidebar-widgets .zw-card",
+          )) {
+            card.dispatchEvent(
+              new Event("zw-order-changed", { bubbles: true }),
+            );
           }
         } catch (_) {}
         announceMove();
@@ -3441,7 +3981,12 @@
         const def = registry.get(id);
         const title = def?.title || id;
         const region = ensureLiveRegion();
-        if (region) region.textContent = widgetText(widgetLang(), "tray.moved", { title, position: at + 1, total: ids.length });
+        if (region)
+          region.textContent = widgetText(widgetLang(), "tray.moved", {
+            title,
+            position: at + 1,
+            total: ids.length,
+          });
       }
       function moveCard(id, dir) {
         const ids = currentOrderIds();
@@ -3463,7 +4008,8 @@
           openGripMenu(def, card, grip);
         });
         grip.addEventListener("keydown", (e) => {
-          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown"))
+            return;
           e.preventDefault();
           e.stopPropagation();
           moveCard(def.id, e.key === "ArrowUp" ? -1 : 1);
@@ -3475,7 +4021,11 @@
           // The ORDER counts every registered widget (a widget switched off keeps its place for when it comes back),
           // but a move the person can actually make needs a second CARD on screen. One card means nothing to move.
           const home = card.parentNode;
-          const visible = home ? [...(home.children || [])].filter((el) => (el?.getAttribute?.("data-zw-widget") || "") !== "").length : 0;
+          const visible = home
+            ? [...(home.children || [])].filter(
+                (el) => (el?.getAttribute?.("data-zw-widget") || "") !== "",
+              ).length
+            : 0;
           // `dataset` is not on every DOM this runs against (the widget host is also driven by a bare test double), so the
           // state is written as attributes: the same thing in a browser, and readable everywhere.
           setAttr(grip, "data-position", at >= 0 ? String(at + 1) : "0");
@@ -3490,7 +4040,11 @@
         card.addEventListener("zw-order-changed", syncGrip);
         // The card is built before it is put in the tray, so the first count is zero. Every render pass re-reads it once
         // the cards are in place (see `syncWidgetsAndLayout`), which is when the number is real.
-        try { queueMicrotask(syncGrip); } catch (_) { syncGrip(); }
+        try {
+          queueMicrotask(syncGrip);
+        } catch (_) {
+          syncGrip();
+        }
         card._syncGrip = syncGrip;
       }
       // OW-100: the handle's menu. Two rows, each one a real move, disabled at the ends of the list rather than
@@ -3499,7 +4053,11 @@
         // The rows describe the moves a person can make on the tray they can see, so they read the cards on screen, not
         // the stored order (which also holds widgets that are switched off and keeping their place).
         const home = card.parentNode;
-        const onScreen = home ? [...(home.children || [])].map((el) => el?.getAttribute?.("data-zw-widget") || "").filter(Boolean) : [];
+        const onScreen = home
+          ? [...(home.children || [])]
+              .map((el) => el?.getAttribute?.("data-zw-widget") || "")
+              .filter(Boolean)
+          : [];
         const ids = onScreen.length ? onScreen : currentOrderIds();
         const at = ids.indexOf(def.id);
         const total = ids.length;
@@ -3529,14 +4087,24 @@
         };
         row(tw("tray.moveUp"), -1, at <= 0 || total <= 1);
         row(tw("tray.moveDown"), 1, at < 0 || at >= total - 1 || total <= 1);
-        const box = anchor.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+        const box = anchor.getBoundingClientRect?.() || {
+          left: 0,
+          top: 0,
+          width: 0,
+          height: 0,
+        };
         menu.style.position = "fixed";
         menu.style.left = Math.max(0, Math.round(box.left)) + "px";
         menu.style.top = Math.max(0, Math.round(box.top - 4)) + "px";
         menu.style.transform = "translateY(-100%)";
         card.appendChild(menu);
         openGripMenu.current = menu;
-        const away = (e) => { if (!menu.contains(e.target)) { closeGripMenu(); document.removeEventListener("mousedown", away, true); } };
+        const away = (e) => {
+          if (!menu.contains(e.target)) {
+            closeGripMenu();
+            document.removeEventListener("mousedown", away, true);
+          }
+        };
         document.addEventListener("mousedown", away, true);
         menu._away = away;
       }
@@ -3544,7 +4112,8 @@
         const menu = openGripMenu.current;
         if (!menu) return;
         openGripMenu.current = null;
-        if (menu._away) document.removeEventListener("mousedown", menu._away, true);
+        if (menu._away)
+          document.removeEventListener("mousedown", menu._away, true);
         menu.remove();
       }
 
@@ -3648,7 +4217,9 @@
             a.id.localeCompare(b.id),
         );
         // OW-71: the person's order wins where they have one; everything else keeps its default place.
-        const chosen = cleanWidgetOrder(getString(WIDGET_PREFS.ORDER, DEFAULTS.ORDER));
+        const chosen = cleanWidgetOrder(
+          getString(WIDGET_PREFS.ORDER, DEFAULTS.ORDER),
+        );
         return chosen.length ? orderedByIds(byDefault, chosen) : byDefault;
       }
 
@@ -3662,8 +4233,10 @@
 
         // Nothing this pass would read has changed: return before choosing a mount target, measuring the sidebar or
         // writing anything. `lastArea` is what the last real pass decided, which is still the truth.
-        const inputs = pendingLayoutInputs(config, enabledDefs) + "|" + (areaKey || "");
-        if (!force && !forceMeasure && lastArea && inputs === lastInputs) return lastArea;
+        const inputs =
+          pendingLayoutInputs(config, enabledDefs) + "|" + (areaKey || "");
+        if (!force && !forceMeasure && lastArea && inputs === lastInputs)
+          return lastArea;
         lastInputs = inputs;
         forceMeasure = false;
 
@@ -3695,10 +4268,20 @@
         // OW-127: decide which enabled widgets keep their place BEFORE mounting.
         // The tray already scrolls; this only prevents never-accessible cards
         // from being mounted while free height is under pressure.
-        const spacePolicy = cleanWidgetSpacePolicy(config.spacePriority, config.spaceScroll, defs.map((d) => d.id));
+        const spacePolicy = cleanWidgetSpacePolicy(
+          config.spacePriority,
+          config.spaceScroll,
+          defs.map((d) => d.id),
+        );
         const spaceMinHeight = 48;
-        const estimatedHeight = enabledDefs.length * spaceMinHeight + Math.max(0, enabledDefs.length - 1) * 6;
-        const spacePressure = Boolean(area.visible && area.maxTrayHeight > 0 && estimatedHeight > area.maxTrayHeight);
+        const estimatedHeight =
+          enabledDefs.length * spaceMinHeight +
+          Math.max(0, enabledDefs.length - 1) * 6;
+        const spacePressure = Boolean(
+          area.visible &&
+          area.maxTrayHeight > 0 &&
+          estimatedHeight > area.maxTrayHeight,
+        );
         const spacePlan = planWidgetSpace(enabledDefs, spacePolicy, {
           maxHeight: area.maxTrayHeight,
           minHeight: spaceMinHeight,
@@ -3713,7 +4296,11 @@
         }
         if (tray) {
           setAttr(tray, "data-zw-space-mode", spacePlan.spaceMode);
-          setAttr(tray, "data-zw-space-pressure", spacePressure ? "true" : "false");
+          setAttr(
+            tray,
+            "data-zw-space-pressure",
+            spacePressure ? "true" : "false",
+          );
         }
 
         // Mount newly enabled widgets in deterministic sort order.
@@ -3734,14 +4321,22 @@
                         getBool,
                         getInt,
                         requestRefresh: (opts) =>
-                          scheduler.refresh(def.id, { force: true, area: lastArea, ...opts }),
+                          scheduler.refresh(def.id, {
+                            force: true,
+                            area: lastArea,
+                            ...opts,
+                          }),
                         getCachedValue: () => scheduler.getCached(def.id),
                         setCachedValue: (v) => scheduler.setCached(def.id, v),
                         getArea: () => ({ ...lastArea }),
                       })
                     : null;
               } catch (err) {
-                console.warn("[ZentralWidgets] widget create failed:", def.id, err);
+                console.warn(
+                  "[ZentralWidgets] widget create failed:",
+                  def.id,
+                  err,
+                );
                 continue;
               }
               if (!instance) continue;
@@ -3766,12 +4361,18 @@
                 ? "scroll"
                 : "never";
             setAttr(mounted.card, "data-zw-space", role);
-            setVar(mounted.card, "order", String(Math.max(0, spacePlan.order.indexOf(id))));
+            setVar(
+              mounted.card,
+              "order",
+              String(Math.max(0, spacePlan.order.indexOf(id))),
+            );
           }
           // OW-100: the cards are in place now, so each handle re-reads whether it has anywhere to move. This runs after
           // the mount and the reorder, so the count it sees is the one a person sees.
           for (const mounted of mountedCards.values()) {
-            try { mounted.card?._syncGrip?.(); } catch (_) {}
+            try {
+              mounted.card?._syncGrip?.();
+            } catch (_) {}
           }
           // Reconcile DOM order among mounted cards only if out of order.
           let expectedIdx = 0;
@@ -3797,8 +4398,17 @@
           );
           // The target pair is decided first and then compared: removing both and setting them again every pass was
           // two writes per pass, forever, for a look that had not changed.
-          for (const name of ["--zw-card-bg", "--zw-card-text"]) setVar(tray, name, look.vars[name] ?? "");
-          setAttr(tray, "data-zw-look", look.refused ? "unreadable" : Object.keys(look.vars).length ? "custom" : "theme");
+          for (const name of ["--zw-card-bg", "--zw-card-text"])
+            setVar(tray, name, look.vars[name] ?? "");
+          setAttr(
+            tray,
+            "data-zw-look",
+            look.refused
+              ? "unreadable"
+              : Object.keys(look.vars).length
+                ? "custom"
+                : "theme",
+          );
         }
 
         // Apply layout budget & visibility without ever touching #zentral-video-preview.
@@ -3806,7 +4416,11 @@
           if (tray.hidden !== !area.visible) tray.hidden = !area.visible;
           setAttr(tray, "data-zw-reason", area.reason);
           setAttr(tray, "data-zw-density", area.density);
-          setAttr(tray, "data-zw-video-avoiding", area.videoPlayerVisible ? "true" : "false");
+          setAttr(
+            tray,
+            "data-zw-video-avoiding",
+            area.videoPlayerVisible ? "true" : "false",
+          );
           if (area.visible) {
             setVar(tray, "--zw-max-height", area.maxTrayHeight + "px");
             setVar(tray, "--zw-free-height", area.rawFreeHeight + "px");
@@ -3876,11 +4490,13 @@
         registry.set(id, cleanDef);
         if (cleanDef.pref) {
           watchPref(cleanDef.pref, () => {
-            const weatherEnabled = cleanDef.id === "weather"
-              && getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED);
+            const weatherEnabled =
+              cleanDef.id === "weather" &&
+              getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED);
             // Invalidate before syncWidgetsAndLayout unmounts the Weather card. Enabling it
             // resolves a saved name-only place after the layout has been reconciled.
-            if (cleanDef.id === "weather" && !weatherEnabled) placeLookupToken++;
+            if (cleanDef.id === "weather" && !weatherEnabled)
+              placeLookupToken++;
             syncWidgetsAndLayout();
             if (weatherEnabled) lookupMissingWeatherPlaces();
           });
@@ -3888,7 +4504,11 @@
         if (cleanDef.refreshPref) {
           watchPref(cleanDef.refreshPref, () => {
             if (mountedCards.has(id)) {
-              scheduler.updateInterval(id, widgetIntervalMs(cleanDef), lastArea);
+              scheduler.updateInterval(
+                id,
+                widgetIntervalMs(cleanDef),
+                lastArea,
+              );
             }
           });
         }
@@ -3981,9 +4601,15 @@
         try {
           const def = registry.get("clock");
           if (!def || !isWidgetEnabled(def)) return;
-          const wasOn = getBool(WIDGET_PREFS.TIMER_ENABLED, DEFAULTS.TIMER_ENABLED);
+          const wasOn = getBool(
+            WIDGET_PREFS.TIMER_ENABLED,
+            DEFAULTS.TIMER_ENABLED,
+          );
           if (!wasOn) return;
-          if (getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE) === "timer") return;
+          if (
+            getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE) === "timer"
+          )
+            return;
           writeStringPref(WIDGET_PREFS.CLOCK_MODE, "timer");
         } catch (_) {}
       }
@@ -4008,11 +4634,21 @@
       // One listener for the whole module: when Notes appears or leaves, the mounted Clock card re-checks its note chip.
       // It is registered with the module's own cleanups, so `destroy` removes it like every other shell listener.
       const onCalendarAvailability = () => {
-        try { clockNoteSync?.(); } catch (_) {}
+        try {
+          clockNoteSync?.();
+        } catch (_) {}
       };
       if (typeof window.addEventListener === "function") {
-        window.addEventListener(CALENDAR_AVAILABILITY_EVENT, onCalendarAvailability);
-        registerCleanup(() => window.removeEventListener(CALENDAR_AVAILABILITY_EVENT, onCalendarAvailability));
+        window.addEventListener(
+          CALENDAR_AVAILABILITY_EVENT,
+          onCalendarAvailability,
+        );
+        registerCleanup(() =>
+          window.removeEventListener(
+            CALENDAR_AVAILABILITY_EVENT,
+            onCalendarAvailability,
+          ),
+        );
       }
 
       // ---- Built-in widgets: Clock & Date (T3.9b) ----
@@ -4040,9 +4676,7 @@
 
       function readDateOpts() {
         return {
-          format: cleanDateFormat(
-            getString(WIDGET_PREFS.DATE_FORMAT, "long"),
-          ),
+          format: cleanDateFormat(getString(WIDGET_PREFS.DATE_FORMAT, "long")),
           showYear: getBool(WIDGET_PREFS.DATE_SHOW_YEAR, false),
           showWeekNumber: getBool(WIDGET_PREFS.DATE_SHOW_WEEK, false),
         };
@@ -4051,10 +4685,22 @@
       // OW-57/OW-95/OW-109: active place + view state. The view initializes from the persisted user selection
       // (`weather.view`) when valid, falling back to the configured `weather.default_view` (validated, default "today").
       const readDefaultWeatherView = () =>
-        cleanWeatherView(getString(WIDGET_PREFS.WEATHER_DEFAULT_VIEW, DEFAULTS.WEATHER_DEFAULT_VIEW));
+        cleanWeatherView(
+          getString(
+            WIDGET_PREFS.WEATHER_DEFAULT_VIEW,
+            DEFAULTS.WEATHER_DEFAULT_VIEW,
+          ),
+        );
       const readInitialWeatherView = () =>
-        resolveWeatherView(getString(WIDGET_PREFS.WEATHER_VIEW, DEFAULTS.WEATHER_VIEW), readDefaultWeatherView());
-      const weatherView = { placeId: "", view: readInitialWeatherView(), mounted: false };
+        resolveWeatherView(
+          getString(WIDGET_PREFS.WEATHER_VIEW, DEFAULTS.WEATHER_VIEW),
+          readDefaultWeatherView(),
+        );
+      const weatherView = {
+        placeId: "",
+        view: readInitialWeatherView(),
+        mounted: false,
+      };
       let weatherRepaintHook = null;
 
       for (const pref of [
@@ -4065,14 +4711,18 @@
       ]) {
         watchPref(pref, () => {
           weatherView.view = readInitialWeatherView();
-          try { weatherRepaintHook?.(); } catch (_) {}
+          try {
+            weatherRepaintHook?.();
+          } catch (_) {}
         });
       }
 
       // The saved places. The JSON pref is the truth once it exists; a build that only ever had the three single
       // prefs reads them as one place, and the first read writes that place into the JSON pref so nothing is lost.
       function readWeatherPlaces() {
-        const stored = cleanWeatherPlaces(getString(WIDGET_PREFS.WEATHER_PLACES, ""));
+        const stored = cleanWeatherPlaces(
+          getString(WIDGET_PREFS.WEATHER_PLACES, ""),
+        );
         if (stored.length) return stored;
         const legacy = weatherPlacesFromLegacy(
           getString(WIDGET_PREFS.WEATHER_PLACE, ""),
@@ -4081,7 +4731,10 @@
         );
         if (legacy.length) {
           try {
-            Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_PLACES, serializeWeatherPlaces(legacy));
+            Services.prefs.setStringPref(
+              WIDGET_PREFS.WEATHER_PLACES,
+              serializeWeatherPlaces(legacy),
+            );
           } catch (_) {}
         }
         return legacy;
@@ -4095,9 +4748,18 @@
           places,
           placeId: active?.id || "",
           place: active?.name || "",
-          place_: active ? cleanWeatherPlace(active.latitude, active.longitude) : null,
-          units: cleanWeatherUnits(getString(WIDGET_PREFS.WEATHER_UNITS, "auto")),
-          refreshMinutes: cleanRefreshMinutes(getInt(WIDGET_PREFS.WEATHER_REFRESH_MINUTES, DEFAULTS.WEATHER_REFRESH_MINUTES)),
+          place_: active
+            ? cleanWeatherPlace(active.latitude, active.longitude)
+            : null,
+          units: cleanWeatherUnits(
+            getString(WIDGET_PREFS.WEATHER_UNITS, "auto"),
+          ),
+          refreshMinutes: cleanRefreshMinutes(
+            getInt(
+              WIDGET_PREFS.WEATHER_REFRESH_MINUTES,
+              DEFAULTS.WEATHER_REFRESH_MINUTES,
+            ),
+          ),
         };
       }
 
@@ -4105,7 +4767,11 @@
       // the widgets registered so far. Declared further down, it was still in its temporal dead zone for the
       // first of those syncs: "can't access lexical declaration 'timerState' before initialization".
       var bootRegistering = true; // var: registerWidget is hoisted and may be reached before this line
-      const timerState = { stopwatch: stopwatchReset(), timer: timerReset(), lapsOpen: false };
+      const timerState = {
+        stopwatch: stopwatchReset(),
+        timer: timerReset(),
+        lapsOpen: false,
+      };
 
       registerWidget({
         id: "clock",
@@ -4182,9 +4848,17 @@
             timerActions.appendChild(b);
             return b;
           };
-          const startBtn = mkTimerButton("start", tw("timer.start"), tw("timer.startStopwatchTitle"));
+          const startBtn = mkTimerButton(
+            "start",
+            tw("timer.start"),
+            tw("timer.startStopwatchTitle"),
+          );
           const lapBtn = mkTimerButton("lap", tw("timer.lap"), tw("timer.lap"));
-          const resetBtn = mkTimerButton("reset", tw("timer.reset"), tw("timer.reset"));
+          const resetBtn = mkTimerButton(
+            "reset",
+            tw("timer.reset"),
+            tw("timer.reset"),
+          );
 
           // The same five durations the old card offered, as short chips.
           const presets = doc.createElement("div");
@@ -4196,7 +4870,10 @@
             b.className = "zw-timer-preset";
             b.textContent = CHIP_TEXT[index] || formatDuration(ms);
             b.title = tw("timer.presetTitle", { value: formatDuration(ms) });
-            b.setAttribute("aria-label", tw("timer.presetTitle", { value: formatDuration(ms) }));
+            b.setAttribute(
+              "aria-label",
+              tw("timer.presetTitle", { value: formatDuration(ms) }),
+            );
             presets.appendChild(b);
             return { ms, button: b };
           });
@@ -4288,7 +4965,11 @@
           let longPressTimer = null;
           let longPressFired = false;
           const cancelLongPress = () => {
-            if (longPressTimer !== null && typeof window.clearTimeout === "function") window.clearTimeout(longPressTimer);
+            if (
+              longPressTimer !== null &&
+              typeof window.clearTimeout === "function"
+            )
+              window.clearTimeout(longPressTimer);
             longPressTimer = null;
           };
           wrap.addEventListener("pointerdown", (e) => {
@@ -4304,7 +4985,10 @@
             }, 550);
           });
           wrap.addEventListener("pointerup", cancelLongPress);
-          wrap.addEventListener("pointercancel", () => { cancelLongPress(); longPressFired = false; });
+          wrap.addEventListener("pointercancel", () => {
+            cancelLongPress();
+            longPressFired = false;
+          });
           wrap.addEventListener("pointerleave", cancelLongPress);
           wrap.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -4316,11 +5000,15 @@
           // a finished countdown: the red numbers go back to their colour. The panel is still reachable — from the
           // timer face's own hint line and from a long press — but it no longer swallows the click.
           const flipFace = () => {
-            const clickEnabled = getBool(WIDGET_PREFS.TIMER_CLICK_STOPWATCH, DEFAULTS.TIMER_CLICK_STOPWATCH);
+            const clickEnabled = getBool(
+              WIDGET_PREFS.TIMER_CLICK_STOPWATCH,
+              DEFAULTS.TIMER_CLICK_STOPWATCH,
+            );
             const next = nextWidgetMode(readMode(), "click", { clickEnabled });
             const acknowledged = clockAlert.ringing;
             if (acknowledged) clockAlert.ringing = false;
-            if (next !== readMode()) writeStringPref(WIDGET_PREFS.CLOCK_MODE, next);
+            if (next !== readMode())
+              writeStringPref(WIDGET_PREFS.CLOCK_MODE, next);
             paintFace();
             // The timer loop lives on this card now, so turning it over is enough to keep the countdown moving.
             paintFace();
@@ -4330,13 +5018,20 @@
           // OW-56: which face is up, and the alert that a countdown ended while nobody was looking. `alert` is the
           // flag; it is cleared by a click, never by time.
           const faceState = { mode: "clock" };
-          const readMode = () => cleanWidgetMode(getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE));
+          const readMode = () =>
+            cleanWidgetMode(
+              getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE),
+            );
           // OW-60: one timer loop for the whole card, on the card that is actually always there. The old card owned a
           // timer of its own; this one is woken by the shared rule (`nextTimerTickDelayMs`) and only while something
           // moves, so a stopped clock still does no work.
           let pendingTick = null;
           const clearTick = () => {
-            if (pendingTick !== null && typeof window.clearTimeout === "function") window.clearTimeout(pendingTick);
+            if (
+              pendingTick !== null &&
+              typeof window.clearTimeout === "function"
+            )
+              window.clearTimeout(pendingTick);
             pendingTick = null;
           };
           const nowMs = () => Date.now();
@@ -4346,22 +5041,47 @@
             const alert = clockAlertState({ ringing: clockAlert.ringing }, {});
             const timerFaceUp = mode === "timer";
             main.hidden = timerFaceUp;
-            zoneEl.hidden = timerFaceUp || !getBool(WIDGET_PREFS.CLOCK_SHOW_ZONE, false);
+            zoneEl.hidden =
+              timerFaceUp || !getBool(WIDGET_PREFS.CLOCK_SHOW_ZONE, false);
             timerFace.hidden = !timerFaceUp;
             wrap.setAttribute("data-zw-clock-face", mode);
-            wrap.setAttribute("data-zw-clock-alert", alert.ringing ? "true" : "false");
+            wrap.setAttribute(
+              "data-zw-clock-alert",
+              alert.ringing ? "true" : "false",
+            );
 
             // The panel is drawn whatever the face is: the state it shows must be right the instant it is turned over,
             // and the Clock line's badge is read from it while the panel is hidden.
             const sw = timerState.stopwatch;
             const t = timerState.timer;
-            const usingTimer = t.running || (t.remainingMs > 0 && t.remainingMs < t.durationMs);
-            const value = usingTimer ? timerRemaining(t, nowMs()) : stopwatchElapsed(sw, nowMs());
+            const usingTimer =
+              t.running || (t.remainingMs > 0 && t.remainingMs < t.durationMs);
+            const value = usingTimer
+              ? timerRemaining(t, nowMs())
+              : stopwatchElapsed(sw, nowMs());
             timerValueEl.textContent = formatDuration(value);
-            const kindKey = usingTimer ? "timer.kind.countdown" : sw.running ? "timer.kind.stopwatch" : sw.accumulatedMs > 0 ? "timer.kind.stopped" : "";
-            timerKindEl.textContent = kindKey ? tw(kindKey).replace(/^[, ]+/, "") : "";
-            startBtn.textContent = usingTimer ? (t.running ? tw("timer.stop") : tw("timer.resume")) : sw.running ? tw("timer.stop") : tw("timer.start");
-            startBtn.title = usingTimer ? tw("timer.stopTitle") : sw.running ? tw("timer.stopStopwatchTitle") : tw("timer.startStopwatchTitle");
+            const kindKey = usingTimer
+              ? "timer.kind.countdown"
+              : sw.running
+                ? "timer.kind.stopwatch"
+                : sw.accumulatedMs > 0
+                  ? "timer.kind.stopped"
+                  : "";
+            timerKindEl.textContent = kindKey
+              ? tw(kindKey).replace(/^[, ]+/, "")
+              : "";
+            startBtn.textContent = usingTimer
+              ? t.running
+                ? tw("timer.stop")
+                : tw("timer.resume")
+              : sw.running
+                ? tw("timer.stop")
+                : tw("timer.start");
+            startBtn.title = usingTimer
+              ? tw("timer.stopTitle")
+              : sw.running
+                ? tw("timer.stopStopwatchTitle")
+                : tw("timer.startStopwatchTitle");
             startBtn.setAttribute("aria-label", startBtn.title);
             // The face changes with the state instead of showing every control at once (OW-49's rule, kept).
             const wide = (() => {
@@ -4372,7 +5092,10 @@
                 return true;
               }
             })();
-            const controls = clockPanelControls(timerState, { wide, quickNote: true });
+            const controls = clockPanelControls(timerState, {
+              wide,
+              quickNote: true,
+            });
             lapBtn.hidden = !controls.lap;
             lapBtn.disabled = !sw.running;
             resetBtn.disabled = !controls.reset;
@@ -4381,13 +5104,24 @@
             laps.hidden = !sw.laps.length || !sw.running;
             if (sw.laps.length) {
               const doc2 = laps.ownerDocument || doc;
-              laps.replaceChildren(...sw.laps.map((at, i) => {
-                const li = doc2.createElement("li");
-                li.textContent = "#" + (i + 1) + "  " + formatDuration(at);
-                return li;
-              }));
+              laps.replaceChildren(
+                ...sw.laps.map((at, i) => {
+                  const li = doc2.createElement("li");
+                  li.textContent = "#" + (i + 1) + "  " + formatDuration(at);
+                  return li;
+                }),
+              );
             }
-            wrap.setAttribute("data-zw-timer", usingTimer ? (t.running ? "countdown" : "countdown-stopped") : sw.running ? "stopwatch" : "idle");
+            wrap.setAttribute(
+              "data-zw-timer",
+              usingTimer
+                ? t.running
+                  ? "countdown"
+                  : "countdown-stopped"
+                : sw.running
+                  ? "stopwatch"
+                  : "idle",
+            );
             // OW-49: a running countdown is readable on the Clock line while the panel is closed, so it is never invisible.
             const badge = clockBadge(timerState, nowMs());
             wrap.dataset.zwBadge = badge.text;
@@ -4395,13 +5129,28 @@
               clockBadgeElement.textContent = badge.text;
               clockBadgeElement.hidden = !badge.text;
               clockBadgeElement.setAttribute("data-zw-badge", badge.kind);
-              if (badge.text) clockBadgeElement.title = badge.kind === "countdown" ? tw("timer.countdownRunning") : tw("timer.stopwatchRunning");
+              if (badge.text)
+                clockBadgeElement.title =
+                  badge.kind === "countdown"
+                    ? tw("timer.countdownRunning")
+                    : tw("timer.stopwatchRunning");
             }
 
             if (timerFaceUp) {
-              wrap.setAttribute("aria-label", tw("timer.aria", { value: timerValueEl.textContent, kind: timerKindEl.textContent ? ", " + timerKindEl.textContent : "" }));
+              wrap.setAttribute(
+                "aria-label",
+                tw("timer.aria", {
+                  value: timerValueEl.textContent,
+                  kind: timerKindEl.textContent
+                    ? ", " + timerKindEl.textContent
+                    : "",
+                }),
+              );
             } else {
-              wrap.setAttribute("aria-label", (alert.ringing ? tw("clock.ariaAlert") : "") + tw("clock.aria"));
+              wrap.setAttribute(
+                "aria-label",
+                (alert.ringing ? tw("clock.ariaAlert") : "") + tw("clock.aria"),
+              );
             }
             modeHintEl.hidden = true;
 
@@ -4409,14 +5158,24 @@
             clearTick();
             const moving = usingTimer ? t.running : sw.running;
             if (moving && typeof window.setTimeout === "function") {
-              const delay = usingTimer ? nextTimerTickDelayMs(t, nowMs()) : 1000;
-              pendingTick = window.setTimeout(() => {
-                pendingTick = null;
-                const tick = usingTimer ? timerTick(timerState.timer, nowMs()) : { state: timerState.timer, finished: false };
-                if (usingTimer && tick.state !== timerState.timer) timerState.timer = tick.state;
-                if (tick.finished) ringTimer();
-                try { paintFace(); } catch (_) {}
-              }, Math.max(200, delay));
+              const delay = usingTimer
+                ? nextTimerTickDelayMs(t, nowMs())
+                : 1000;
+              pendingTick = window.setTimeout(
+                () => {
+                  pendingTick = null;
+                  const tick = usingTimer
+                    ? timerTick(timerState.timer, nowMs())
+                    : { state: timerState.timer, finished: false };
+                  if (usingTimer && tick.state !== timerState.timer)
+                    timerState.timer = tick.state;
+                  if (tick.finished) ringTimer();
+                  try {
+                    paintFace();
+                  } catch (_) {}
+                },
+                Math.max(200, delay),
+              );
             }
           };
           faceState.paint = paintFace;
@@ -4432,11 +5191,16 @@
             } else if (t.remainingMs > 0 && t.durationMs) {
               timerState.timer = timerStart(t.remainingMs, nowMs());
             } else {
-              timerState.stopwatch = timerState.stopwatch.running ? stopwatchStop(timerState.stopwatch, nowMs()) : stopwatchStart(timerState.stopwatch, nowMs());
+              timerState.stopwatch = timerState.stopwatch.running
+                ? stopwatchStop(timerState.stopwatch, nowMs())
+                : stopwatchStart(timerState.stopwatch, nowMs());
             }
             repaint();
           };
-          startBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); startStop(); });
+          startBtn.addEventListener("click", (e) => {
+            e?.stopPropagation?.();
+            startStop();
+          });
           lapBtn.addEventListener("click", (e) => {
             e?.stopPropagation?.();
             timerState.stopwatch = stopwatchLap(timerState.stopwatch, nowMs());
@@ -4450,14 +5214,23 @@
           });
           const startFromField = () => {
             const next = quickTimerFromText(field.value, nowMs());
-            if (!next) { field.select?.(); return; }
+            if (!next) {
+              field.select?.();
+              return;
+            }
             timerState.timer = next;
             field.value = "";
             repaint();
           };
-          setBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); startFromField(); });
+          setBtn.addEventListener("click", (e) => {
+            e?.stopPropagation?.();
+            startFromField();
+          });
           field.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") { e.preventDefault(); startFromField(); }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              startFromField();
+            }
           });
           // OW-63: only a CONTROL keeps its click to itself. The timer FACE used to swallow every click here, which is
           // exactly why clicking the stopwatch never went back to the clock: the card's own handler never saw it. The
@@ -4468,7 +5241,10 @@
           }
           // A click on the numbers, the kind line or the empty part of the face is a click on the card.
           for (const el of [timerFace, readout, timerKindEl, laps]) {
-            el?.addEventListener?.("click", (e) => { e?.stopPropagation?.(); flipFace(); });
+            el?.addEventListener?.("click", (e) => {
+              e?.stopPropagation?.();
+              flipFace();
+            });
           }
           for (const { ms, button } of presetButtons) {
             button.addEventListener("click", (e) => {
@@ -4481,14 +5257,23 @@
           // OW-56: a countdown that ends answers the two settings once, and marks the card so the end is not missed.
           const ringTimer = () => {
             const plan = timerEndPlan({
-              sound: getString(WIDGET_PREFS.TIMER_END_SOUND, DEFAULTS.TIMER_END_SOUND),
-              notice: getString(WIDGET_PREFS.TIMER_END_NOTICE, DEFAULTS.TIMER_END_NOTICE),
+              sound: getString(
+                WIDGET_PREFS.TIMER_END_SOUND,
+                DEFAULTS.TIMER_END_SOUND,
+              ),
+              notice: getString(
+                WIDGET_PREFS.TIMER_END_NOTICE,
+                DEFAULTS.TIMER_END_NOTICE,
+              ),
               alreadyRung: clockAlert.ringing,
               text: timerNoticeText(),
             });
             wrap.setAttribute("data-zw-rang", "true");
             if (typeof window.setTimeout === "function") {
-              window.setTimeout(() => wrap.removeAttribute("data-zw-rang"), 4000);
+              window.setTimeout(
+                () => wrap.removeAttribute("data-zw-rang"),
+                4000,
+              );
             }
             playTimerEndSound(plan.sound);
             showTimerEndNotice(plan.notice, plan.text);
@@ -4509,7 +5294,9 @@
               syncClockNote();
               return;
             }
-            try { opener.openQuickNote(text); } catch (_) {}
+            try {
+              opener.openQuickNote(text);
+            } catch (_) {}
             clockNoteField.value = "";
             quickNoteOpen = false;
             syncClockNote();
@@ -4519,19 +5306,42 @@
           // control too — a button that cannot work is worse than none.
           const syncClockNote = () => {
             const opener = resolveCalendarOpener(window);
-            const wanted = getBool(WIDGET_PREFS.CLOCK_QUICK_NOTE, DEFAULTS.CLOCK_QUICK_NOTE);
-            const canNote = Boolean(opener && typeof opener.openQuickNote === "function");
-            const state = clockQuickNoteVisibility({ enabled: wanted, canNote, opened: quickNoteOpen });
+            const wanted = getBool(
+              WIDGET_PREFS.CLOCK_QUICK_NOTE,
+              DEFAULTS.CLOCK_QUICK_NOTE,
+            );
+            const canNote = Boolean(
+              opener && typeof opener.openQuickNote === "function",
+            );
+            const state = clockQuickNoteVisibility({
+              enabled: wanted,
+              canNote,
+              opened: quickNoteOpen,
+            });
             if (!state.available) quickNoteOpen = false;
             clockNoteChip.hidden = true;
             clockNoteToggle.hidden = state.toggleHidden;
-            clockNoteToggle.setAttribute("aria-expanded", state.expanded ? "true" : "false");
+            clockNoteToggle.setAttribute(
+              "aria-expanded",
+              state.expanded ? "true" : "false",
+            );
             clockNoteToggle.setAttribute("aria-pressed", state.ariaPressed);
-            clockNoteToggle.setAttribute("data-zw-open", state.visible ? "true" : "false");
-            clockNoteToggle.setAttribute("aria-label", tw(state.visible ? "clock.quickNoteClose" : "clock.quickNoteOpen"));
+            clockNoteToggle.setAttribute(
+              "data-zw-open",
+              state.visible ? "true" : "false",
+            );
+            clockNoteToggle.setAttribute(
+              "aria-label",
+              tw(
+                state.visible ? "clock.quickNoteClose" : "clock.quickNoteOpen",
+              ),
+            );
             clockNoteToggle.title = clockNoteToggle.getAttribute("aria-label");
             clockNoteRow.hidden = !state.visible;
-            clockNoteRow.setAttribute("data-zw-forced-off", state.available ? "false" : "true");
+            clockNoteRow.setAttribute(
+              "data-zw-forced-off",
+              state.available ? "false" : "true",
+            );
             clockNoteRow.style.display = state.visible ? "" : "none";
           };
           clockNoteToggle.addEventListener("click", (e) => {
@@ -4539,12 +5349,21 @@
             if (clockNoteToggle.hidden) return;
             quickNoteOpen = !quickNoteOpen;
             syncClockNote();
-            if (quickNoteOpen) try { clockNoteField.focus?.(); } catch (_) {}
+            if (quickNoteOpen)
+              try {
+                clockNoteField.focus?.();
+              } catch (_) {}
           });
           clockNoteRow.addEventListener("click", (e) => e?.stopPropagation?.());
-          clockNoteBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); saveClockNote(); });
+          clockNoteBtn.addEventListener("click", (e) => {
+            e?.stopPropagation?.();
+            saveClockNote();
+          });
           clockNoteField.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") { e.preventDefault(); saveClockNote(); }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              saveClockNote();
+            }
           });
           syncClockNote();
           // OW-60: the availability listener is NOT registered here. `create` runs again on every `registerWidget`, and
@@ -4559,8 +5378,17 @@
               if (!card || typeof card.addEventListener !== "function") return;
               card.addEventListener("click", (e) => {
                 if (longPressFired) return; // a long press asked for a duration; that is not a flip
-                if (e && ((e.button != null && e.button !== 0) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)) return;
-                if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+                if (
+                  e &&
+                  ((e.button != null && e.button !== 0) ||
+                    e.ctrlKey ||
+                    e.metaKey ||
+                    e.altKey ||
+                    e.shiftKey)
+                )
+                  return;
+                if (e && typeof e.stopPropagation === "function")
+                  e.stopPropagation();
                 flipFace();
               });
             },
@@ -4591,11 +5419,21 @@
             // OW-60: the old Timer card answered these (the Clock's long press / right click used to land there).
             // Now that the card is gone, the Clock answers them itself.
             clockClick(kind) {
-              if (kind === "stopwatch-start") timerState.stopwatch = stopwatchStart(timerState.stopwatch, nowMs());
-              else if (kind === "stopwatch-stop") timerState.stopwatch = stopwatchStop(timerState.stopwatch, nowMs());
-              else if (kind === "timer-stop") timerState.timer = timerStop(timerState.timer, nowMs());
+              if (kind === "stopwatch-start")
+                timerState.stopwatch = stopwatchStart(
+                  timerState.stopwatch,
+                  nowMs(),
+                );
+              else if (kind === "stopwatch-stop")
+                timerState.stopwatch = stopwatchStop(
+                  timerState.stopwatch,
+                  nowMs(),
+                );
+              else if (kind === "timer-stop")
+                timerState.timer = timerStop(timerState.timer, nowMs());
               else if (kind === "ask-duration") {
-                if (readMode() !== "timer") writeStringPref(WIDGET_PREFS.CLOCK_MODE, "timer");
+                if (readMode() !== "timer")
+                  writeStringPref(WIDGET_PREFS.CLOCK_MODE, "timer");
                 field.focus?.();
               }
               paintFace();
@@ -4716,7 +5554,10 @@
               target.setAttribute("tabindex", "0");
               target.setAttribute("data-zw-clickable", "true");
               target.setAttribute("title", "Open Calendar");
-              target.setAttribute("aria-label", `${lastAriaDate} — Open Calendar`);
+              target.setAttribute(
+                "aria-label",
+                `${lastAriaDate} — Open Calendar`,
+              );
               wrap.setAttribute("data-zw-clickable", "true");
             } else {
               target.removeAttribute("role");
@@ -4920,7 +5761,9 @@
                 if (line.icon) {
                   const glyph = doc.createElement("span");
                   glyph.className = "zw-weather-outlook-icon";
-                  glyph.textContent = WEATHER_ICON_GLYPHS[line.icon] || WEATHER_ICON_GLYPHS.unknown;
+                  glyph.textContent =
+                    WEATHER_ICON_GLYPHS[line.icon] ||
+                    WEATHER_ICON_GLYPHS.unknown;
                   row.appendChild(glyph);
                 }
                 const name = doc.createElement("span");
@@ -4938,18 +5781,29 @@
                 row.appendChild(name);
                 const temps = doc.createElement("span");
                 temps.className = "zw-weather-outlook-temps";
-                temps.textContent = [line.high, line.low].filter(Boolean).join(" / ");
+                temps.textContent = [line.high, line.low]
+                  .filter(Boolean)
+                  .join(" / ");
                 row.appendChild(temps);
-                row.title = [line.when, line.text].filter(Boolean).join(" \u2014 ");
+                row.title = [line.when, line.text]
+                  .filter(Boolean)
+                  .join(" \u2014 ");
               } else {
                 row.textContent = String(line);
               }
               outlookEl.appendChild(row);
             }
-            const flat = lines.map((line) => (line && typeof line === "object" ? line.text : String(line))).filter(Boolean);
+            const flat = lines
+              .map((line) =>
+                line && typeof line === "object" ? line.text : String(line),
+              )
+              .filter(Boolean);
             outlookEl.title = flat.join(" \u00b7 ");
             outlookEl.hidden = false;
-            outlookEl.setAttribute("aria-label", (opts?.place ? opts.place + ": " : "") + flat.join(", "));
+            outlookEl.setAttribute(
+              "aria-label",
+              (opts?.place ? opts.place + ": " : "") + flat.join(", "),
+            );
           };
           // The outlook is part of the card: a press on it must not be a second control, but it must still arm the
           // hold, so only the click and the pointer handlers below decide what happens.
@@ -4983,13 +5837,28 @@
             wrap.setAttribute("aria-roledescription", "weather card");
             const view = cleanWeatherView(weatherView.view);
             const viewName = tw("weather.view." + view);
-            const placesHint = readyPlaces.length > 1 ? `, ${readyPlaces.length} saved places` : "";
-            wrap.setAttribute("aria-label", tw("weather.cardAria", {
-              place: opts.place ? opts.place + ": " : "",
-              view: viewName,
-              placesHint,
-            }));
-            wrap.setAttribute("data-zw-weather", value ? (info.cached ? "cached" : "live") : info.error ? "error" : "empty");
+            const placesHint =
+              readyPlaces.length > 1
+                ? `, ${readyPlaces.length} saved places`
+                : "";
+            wrap.setAttribute(
+              "aria-label",
+              tw("weather.cardAria", {
+                place: opts.place ? opts.place + ": " : "",
+                view: viewName,
+                placesHint,
+              }),
+            );
+            wrap.setAttribute(
+              "data-zw-weather",
+              value
+                ? info.cached
+                  ? "cached"
+                  : "live"
+                : info.error
+                  ? "error"
+                  : "empty",
+            );
             syncViewButtons(view, Boolean(value));
             if (!value) {
               iconEl.textContent = "\u2601";
@@ -4998,7 +5867,10 @@
               rangeEl.textContent = "";
               detailsEl.textContent = "";
               outlookEl.hidden = true;
-              wrap.setAttribute("aria-label", info.error ? "Weather unavailable" : "Weather: no place set");
+              wrap.setAttribute(
+                "aria-label",
+                info.error ? "Weather unavailable" : "Weather: no place set",
+              );
               return;
             }
             const parts = formatWeatherParts(value, opts.units);
@@ -5018,10 +5890,19 @@
               console.warn("[ZentralWidgets] weather view failed:", err);
             }
             const shown = viewParts && !viewParts.empty ? viewParts : null;
-            iconEl.textContent = WEATHER_ICON_GLYPHS[(shown || parts).icon] || WEATHER_ICON_GLYPHS.unknown;
-            tempEl.textContent = view === "week" ? "" : (shown || parts).temperature ?? parts.temperature;
-            labelEl.textContent = view === "week" ? tw("weather.weekTitle") : (shown || parts).label;
-            rangeEl.textContent = view === "week" ? "" : (shown || parts).range ?? "";
+            iconEl.textContent =
+              WEATHER_ICON_GLYPHS[(shown || parts).icon] ||
+              WEATHER_ICON_GLYPHS.unknown;
+            tempEl.textContent =
+              view === "week"
+                ? ""
+                : ((shown || parts).temperature ?? parts.temperature);
+            labelEl.textContent =
+              view === "week"
+                ? tw("weather.weekTitle")
+                : (shown || parts).label;
+            rangeEl.textContent =
+              view === "week" ? "" : ((shown || parts).range ?? "");
             detailsEl.textContent = view === "today" ? parts.details : "";
             try {
               // Today keeps the OW-50 second line (tomorrow + the next wet day) because a glance at today wants what
@@ -5033,7 +5914,10 @@
                 const rainLine = (outlook.rainLines || [])[0] || null;
                 paintOutlook(
                   rainLine
-                    ? [rainLine, ...(outlook.tomorrow ? [outlook.tomorrow] : [])]
+                    ? [
+                        rainLine,
+                        ...(outlook.tomorrow ? [outlook.tomorrow] : []),
+                      ]
                     : (outlook.lines || []).map((line) => String(line)),
                   opts,
                 );
@@ -5042,7 +5926,13 @@
               outlookEl.hidden = true;
               console.warn("[ZentralWidgets] weather outlook failed:", err);
             }
-            wrap.setAttribute("aria-label", (opts.place ? opts.place + ": " : "") + (view === "week" ? tw("weather.weekTitle") : (shown || parts).text));
+            wrap.setAttribute(
+              "aria-label",
+              (opts.place ? opts.place + ": " : "") +
+                (view === "week"
+                  ? tw("weather.weekTitle")
+                  : (shown || parts).text),
+            );
           };
           repaintWeather = () => {
             if (!lastPainted) return false;
@@ -5073,7 +5963,10 @@
             btn.className = "zw-weather-view-btn";
             btn.setAttribute("data-zw-view", viewId);
             btn.textContent = tw("weather.view." + viewId);
-            btn.setAttribute("aria-pressed", viewId === weatherView.view ? "true" : "false");
+            btn.setAttribute(
+              "aria-pressed",
+              viewId === weatherView.view ? "true" : "false",
+            );
             btn.classList.toggle("is-active", viewId === weatherView.view);
             btn.addEventListener("pointerdown", (e) => e.stopPropagation());
             btn.addEventListener("click", (e) => {
@@ -5099,7 +5992,10 @@
             const main = places[0] || null;
             const notifyCalendar = () => {
               try {
-                const Evt = typeof window.CustomEvent === "function" ? window.CustomEvent : window.Event;
+                const Evt =
+                  typeof window.CustomEvent === "function"
+                    ? window.CustomEvent
+                    : window.Event;
                 window.dispatchEvent?.(new Evt("zentral-weather-updated"));
               } catch (_) {}
             };
@@ -5129,7 +6025,10 @@
             weatherView.placeId = next.id;
             requestRefresh({ force: true });
             try {
-              const Evt = typeof window.CustomEvent === "function" ? window.CustomEvent : window.Event;
+              const Evt =
+                typeof window.CustomEvent === "function"
+                  ? window.CustomEvent
+                  : window.Event;
               window.dispatchEvent?.(new Evt("zentral-weather-updated"));
             } catch (_) {}
             return true;
@@ -5199,7 +6098,6 @@
             repaintWeather?.();
           });
 
-
           return {
             element: wrap,
             cacheKey() {
@@ -5209,26 +6107,55 @@
             fetch({ now, cachedValue, updatedAt }) {
               const opts = readWeatherOpts();
               if (!opts.place_) return null; // no place, no request, no network
-              const sameUnits = cachedValue && cleanWeatherUnits(cachedValue.units) === opts.units;
-              if (cachedValue && sameUnits && isWeatherCacheFresh(now, { value: cachedValue, updatedAt }, opts.refreshMinutes)) return undefined;
+              const sameUnits =
+                cachedValue &&
+                cleanWeatherUnits(cachedValue.units) === opts.units;
+              if (
+                cachedValue &&
+                sameUnits &&
+                isWeatherCacheFresh(
+                  now,
+                  { value: cachedValue, updatedAt },
+                  opts.refreshMinutes,
+                )
+              )
+                return undefined;
               const url = weatherRequestUrl(opts.place_, opts.units);
               if (!url) return null;
-              return fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
+              return fetch(url, {
+                credentials: "omit",
+                cache: "no-store",
+                referrerPolicy: "no-referrer",
+              })
                 .then((res) => {
-                  if (!res || !res.ok) throw new Error("Weather request failed");
+                  if (!res || !res.ok)
+                    throw new Error("Weather request failed");
                   return res.json();
                 })
                 .then((payload) => {
-                  const parsed = payload ? readWeatherPayload(payload, opts.units, widgetLang()) : null;
+                  const parsed = payload
+                    ? readWeatherPayload(payload, opts.units, widgetLang())
+                    : null;
                   if (!parsed) throw new Error("Weather payload invalid");
                   return parsed;
                 });
             },
             isStale(now, cached) {
-              return !cached?.value || !isWeatherCacheFresh(now, cached, readWeatherOpts().refreshMinutes);
+              return (
+                !cached?.value ||
+                !isWeatherCacheFresh(
+                  now,
+                  cached,
+                  readWeatherOpts().refreshMinutes,
+                )
+              );
             },
             nextDelayMs(now, cached) {
-              return nextWeatherDelayMs(now, readWeatherOpts().refreshMinutes, cached?.updatedAt);
+              return nextWeatherDelayMs(
+                now,
+                readWeatherOpts().refreshMinutes,
+                cached?.updatedAt,
+              );
             },
             render(value, info) {
               try {
@@ -5239,7 +6166,8 @@
             },
             dispose() {
               cancelHold();
-              if (weatherRepaintHook === repaintWeather) weatherRepaintHook = null;
+              if (weatherRepaintHook === repaintWeather)
+                weatherRepaintHook = null;
             },
           };
         },
@@ -5261,7 +6189,10 @@
       }
       function writeWeatherPlaces(list) {
         try {
-          Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_PLACES, serializeWeatherPlaces(list));
+          Services.prefs.setStringPref(
+            WIDGET_PREFS.WEATHER_PLACES,
+            serializeWeatherPlaces(list),
+          );
           return true;
         } catch (_) {
           return false;
@@ -5273,16 +6204,26 @@
         const at = places.findIndex((p) => p.id === placeId);
         if (at < 0) return false;
         const target = places[at];
-        const name = hit.name && hit.name !== target.name ? hit.name : target.name;
+        const name =
+          hit.name && hit.name !== target.name ? hit.name : target.name;
         const filled = places.map((p) =>
-          p.id === target.id ? { ...p, name, latitude: hit.latitude, longitude: hit.longitude } : p,
+          p.id === target.id
+            ? { ...p, name, latitude: hit.latitude, longitude: hit.longitude }
+            : p,
         );
         if (!writeWeatherPlaces(filled)) return false;
         if (at === 0) {
           try {
-            Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_LATITUDE, String(hit.latitude));
-            Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_LONGITUDE, String(hit.longitude));
-            if (name) Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_PLACE, name);
+            Services.prefs.setStringPref(
+              WIDGET_PREFS.WEATHER_LATITUDE,
+              String(hit.latitude),
+            );
+            Services.prefs.setStringPref(
+              WIDGET_PREFS.WEATHER_LONGITUDE,
+              String(hit.longitude),
+            );
+            if (name)
+              Services.prefs.setStringPref(WIDGET_PREFS.WEATHER_PLACE, name);
           } catch (_) {}
         }
         return true;
@@ -5290,33 +6231,56 @@
       // One name -> one place. `placeId` empty means "the legacy single place", which becomes entry one.
       function geocodeWeatherName(name, placeId) {
         // Defence in depth: preference observers may fire while the widget is disabled.
-        if (!getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED)) return Promise.resolve(false);
+        if (!getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED))
+          return Promise.resolve(false);
         const url = geocodeUrl(name);
         if (!url || typeof fetch !== "function") return Promise.resolve(false);
         const token = ++placeLookupToken;
-        return fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
+        return fetch(url, {
+          credentials: "omit",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+        })
           .then((res) => (res && res.ok ? res.json() : null))
           .then((payload) => {
-            if (disposed || token !== placeLookupToken || !getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED)) return false;
+            if (
+              disposed ||
+              token !== placeLookupToken ||
+              !getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED)
+            )
+              return false;
             const hit = readGeocodePayload(payload);
             if (!hit) return false;
             if (placeId) return applyGeocodeHit(hit, placeId);
             // The legacy name has no entry yet: make it entry one, then fill it.
-            const seeded = weatherPlacesFromLegacy(name, hit.latitude, hit.longitude);
+            const seeded = weatherPlacesFromLegacy(
+              name,
+              hit.latitude,
+              hit.longitude,
+            );
             if (!seeded.length || !writeWeatherPlaces(seeded)) return false;
             return applyGeocodeHit(hit, seeded[0].id);
           })
           .catch(() => false);
       }
       function lookupMissingWeatherPlaces() {
-        if (!getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED)) return Promise.resolve(false);
+        if (!getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED))
+          return Promise.resolve(false);
         const places = readWeatherPlaces();
         if (places.length) {
-          const missing = places.find((p) => !cleanWeatherPlace(p.latitude, p.longitude));
-          return missing ? geocodeWeatherName(missing.name, missing.id) : Promise.resolve(false);
+          const missing = places.find(
+            (p) => !cleanWeatherPlace(p.latitude, p.longitude),
+          );
+          return missing
+            ? geocodeWeatherName(missing.name, missing.id)
+            : Promise.resolve(false);
         }
-        const legacyName = String(getString(WIDGET_PREFS.WEATHER_PLACE, "") || "").trim();
-        return legacyName ? geocodeWeatherName(legacyName, "") : Promise.resolve(false);
+        const legacyName = String(
+          getString(WIDGET_PREFS.WEATHER_PLACE, "") || "",
+        ).trim();
+        return legacyName
+          ? geocodeWeatherName(legacyName, "")
+          : Promise.resolve(false);
       }
       watchPref(WIDGET_PREFS.WEATHER_PLACES, () => {
         lookupMissingWeatherPlaces();
@@ -5324,12 +6288,21 @@
       watchPref(WIDGET_PREFS.WEATHER_PLACE, () => {
         // Typing a name in the single pref after a list exists fills the first entry, not a phantom place.
         const places = readWeatherPlaces();
-        const name = String(getString(WIDGET_PREFS.WEATHER_PLACE, "") || "").trim();
+        const name = String(
+          getString(WIDGET_PREFS.WEATHER_PLACE, "") || "",
+        ).trim();
         if (!name || !places.length) return;
-        if (cleanWeatherPlace(getString(WIDGET_PREFS.WEATHER_LATITUDE, ""), getString(WIDGET_PREFS.WEATHER_LONGITUDE, ""))) return;
+        if (
+          cleanWeatherPlace(
+            getString(WIDGET_PREFS.WEATHER_LATITUDE, ""),
+            getString(WIDGET_PREFS.WEATHER_LONGITUDE, ""),
+          )
+        )
+          return;
         geocodeWeatherName(name, places[0].id);
       });
-      if (getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED)) lookupMissingWeatherPlaces();
+      if (getBool(WIDGET_PREFS.WEATHER_ENABLED, DEFAULTS.WEATHER_ENABLED))
+        lookupMissingWeatherPlaces();
 
       // ---- T3.9d: timer, stopwatch and quick note --------------------------------------------------------------
       // One card: a stopwatch and a countdown that share a single readout, five presets, one free field and a laps
@@ -5344,7 +6317,9 @@
         const sound = cleanTimerEndSound(kind);
         if (sound === "none") return;
         if (sound === "beep") {
-          try { Services.sound.beep(); } catch (_) {}
+          try {
+            Services.sound.beep();
+          } catch (_) {}
           return;
         }
         // A short two-note tone: the same WebAudio path the reminder alert uses, so it is louder than a beep but
@@ -5354,25 +6329,39 @@
           if (!Ctx) throw new Error("no audio");
           const ctx = timerSoundCtx || (timerSoundCtx = new Ctx());
           if (ctx.state === "suspended") ctx.resume?.().catch?.(() => {});
-          for (const [at, hz] of [[0, 880], [0.22, 1174]]) {
+          for (const [at, hz] of [
+            [0, 880],
+            [0.22, 1174],
+          ]) {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.frequency.value = hz;
             gain.gain.setValueAtTime(0.0001, ctx.currentTime + at);
-            gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + at + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.2);
+            gain.gain.exponentialRampToValueAtTime(
+              0.22,
+              ctx.currentTime + at + 0.02,
+            );
+            gain.gain.exponentialRampToValueAtTime(
+              0.0001,
+              ctx.currentTime + at + 0.2,
+            );
             osc.connect(gain).connect(ctx.destination);
             osc.start(ctx.currentTime + at);
             osc.stop(ctx.currentTime + at + 0.22);
           }
         } catch (_) {
-          try { Services.sound.beep(); } catch (err) {}
+          try {
+            Services.sound.beep();
+          } catch (err) {}
         }
       }
       function timerNoticeText() {
         const t = timerState.timer;
-        const minutes = t && t.durationMs ? Math.round(t.durationMs / 60000) : 0;
-        return minutes >= 1 ? `Countdown finished (${minutes} min)` : "Countdown finished";
+        const minutes =
+          t && t.durationMs ? Math.round(t.durationMs / 60000) : 0;
+        return minutes >= 1
+          ? `Countdown finished (${minutes} min)`
+          : "Countdown finished";
       }
       function showTimerEndNotice(kind, text) {
         const notice = cleanTimerEndNotice(kind);
@@ -5382,7 +6371,19 @@
           try {
             const alerts = Services.alerts;
             if (alerts && typeof alerts.showAlertNotification === "function") {
-              alerts.showAlertNotification(null, "Timer", text, false, "", null, null, null, null, null, null);
+              alerts.showAlertNotification(
+                null,
+                "Timer",
+                text,
+                false,
+                "",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+              );
               return;
             }
             if (typeof window.Notification === "function") {
@@ -5400,7 +6401,9 @@
       let widgetToastActionRelease = null;
       const clearWidgetToastAction = () => {
         if (widgetToastActionRelease) {
-          try { widgetToastActionRelease(); } catch (_) {}
+          try {
+            widgetToastActionRelease();
+          } catch (_) {}
           widgetToastActionRelease = null;
         }
       };
@@ -5436,11 +6439,16 @@
               action.run();
             };
             button.addEventListener("click", onClick);
-            widgetToastActionRelease = () => button.removeEventListener("click", onClick);
+            widgetToastActionRelease = () =>
+              button.removeEventListener("click", onClick);
             widgetToastEl.appendChild(button);
           }
           widgetToastEl.hidden = false;
-          if (widgetToastTimer !== null && typeof window.clearTimeout === "function") window.clearTimeout(widgetToastTimer);
+          if (
+            widgetToastTimer !== null &&
+            typeof window.clearTimeout === "function"
+          )
+            window.clearTimeout(widgetToastTimer);
           widgetToastTimer = null;
           if (typeof window.setTimeout !== "function") return;
           // Keep the existing accessible toast duration.
@@ -5452,7 +6460,11 @@
         } catch (_) {}
       }
       registerCleanup(() => {
-        if (widgetToastTimer !== null && typeof window.clearTimeout === "function") window.clearTimeout(widgetToastTimer);
+        if (
+          widgetToastTimer !== null &&
+          typeof window.clearTimeout === "function"
+        )
+          window.clearTimeout(widgetToastTimer);
         widgetToastTimer = null;
         clearWidgetToastAction();
         if (widgetToastEl) widgetToastEl.hidden = true;
@@ -5465,16 +6477,23 @@
         // "open"/"close-panel" only mean "show the panel" now: the panel is the other face of this same card.
         if (action === "open" || action === "close-panel") {
           const wanted = action === "open" ? "timer" : "clock";
-          if (readWidgetModePref() !== wanted) writeStringPref(WIDGET_PREFS.CLOCK_MODE, wanted);
+          if (readWidgetModePref() !== wanted)
+            writeStringPref(WIDGET_PREFS.CLOCK_MODE, wanted);
           clockFacePainter?.();
           return true;
         }
         return clock.clockClick(action) !== false;
       }
-      const readWidgetModePref = () => cleanWidgetMode(getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE));
+      const readWidgetModePref = () =>
+        cleanWidgetMode(
+          getString(WIDGET_PREFS.CLOCK_MODE, DEFAULTS.CLOCK_MODE),
+        );
       function clockClickKind(event) {
         return resolveClockClick({
-          clickEnabled: getBool(WIDGET_PREFS.TIMER_CLICK_STOPWATCH, DEFAULTS.TIMER_CLICK_STOPWATCH),
+          clickEnabled: getBool(
+            WIDGET_PREFS.TIMER_CLICK_STOPWATCH,
+            DEFAULTS.TIMER_CLICK_STOPWATCH,
+          ),
           timerRunning: Boolean(timerState.timer?.running),
           stopwatchRunning: Boolean(timerState.stopwatch?.running),
           long: Boolean(event?.shiftKey),
@@ -5487,7 +6506,8 @@
           // During a window drag, compare the cheap input key once per frame; force one full
           // geometry pass only after resizing settles, rather than bypassing the cache every frame.
           scheduleMeasure();
-          if (resizeMeasureSettle !== null) window.clearTimeout(resizeMeasureSettle);
+          if (resizeMeasureSettle !== null)
+            window.clearTimeout(resizeMeasureSettle);
           resizeMeasureSettle = window.setTimeout(() => {
             resizeMeasureSettle = null;
             scheduleMeasure({ force: true });
@@ -5501,7 +6521,8 @@
         scheduleMeasure({ force: true });
       };
       registerCleanup(() => {
-        if (resizeMeasureSettle !== null) window.clearTimeout(resizeMeasureSettle);
+        if (resizeMeasureSettle !== null)
+          window.clearTimeout(resizeMeasureSettle);
         resizeMeasureSettle = null;
       });
       const listen = (target, type, fn, opts) => {
@@ -5535,7 +6556,9 @@
 
       if (typeof MutationObserver === "function" && document.documentElement) {
         try {
-          rootAttrObserver = new MutationObserver(() => scheduleMeasure({ force: true }));
+          rootAttrObserver = new MutationObserver(() =>
+            scheduleMeasure({ force: true }),
+          );
           rootAttrObserver.observe(document.documentElement, {
             attributes: true,
             attributeFilter: [
@@ -5588,19 +6611,25 @@
         },
         // Declared here, above its only writer: a card-scoped `let` below the function that assigns it is a TDZ throw
         // the first time the calendar asks (the same trap the weather card's own `repaintWeather` hit in OW-95).
-        getCachedValue: (id) => scheduler.getCached(normalizeWidgetId(id) || id),
+        getCachedValue: (id) =>
+          scheduler.getCached(normalizeWidgetId(id) || id),
         // OW-96: the calendar draws one small symbol per day from this, and it must not have to know how the widget
         // stores its cache. Read-only on purpose: the calendar asks, the widget owns the request and the refresh.
         // Returns [{ key, icon, label, high, low, units }] where `key` is the local date (YYYY-MM-DD), or an empty list.
         weatherDays: () => {
           try {
             const place = readWeatherOpts().place_;
-            const entry = scheduler.getCached("weather") || (place ? scheduler.getCached(weatherCacheKeyFor("weather", place)) : null);
+            const entry =
+              scheduler.getCached("weather") ||
+              (place
+                ? scheduler.getCached(weatherCacheKeyFor("weather", place))
+                : null);
             const cached = entry?.value || null;
             if (!cached) return [];
             // OW-99: the calendar asks once per week render, and at 48 days that is a render per scroll. The reading is
             // the same object between refreshes, so the mapped list is built once per reading and handed back as-is.
-            if (weatherDaysCache.source === cached) return weatherDaysCache.list;
+            if (weatherDaysCache.source === cached)
+              return weatherDaysCache.list;
             const days = Array.isArray(cached.week) ? cached.week : [];
             const units = cleanWeatherUnits(cached.units);
             const result = [];
@@ -5629,16 +6658,26 @@
           scheduler.setCached(norm, value, updatedAt);
           if (norm === "weather" || String(norm).startsWith("weather:")) {
             try {
-              const Evt = typeof window.CustomEvent === "function" ? window.CustomEvent : window.Event;
+              const Evt =
+                typeof window.CustomEvent === "function"
+                  ? window.CustomEvent
+                  : window.Event;
               window.dispatchEvent?.(new Evt("zentral-weather-updated"));
             } catch (_) {}
           }
         },
         clearCache: (id) => {
           scheduler.clearCache(id);
-          if (id == null || id === "weather" || String(id).startsWith("weather:")) {
+          if (
+            id == null ||
+            id === "weather" ||
+            String(id).startsWith("weather:")
+          ) {
             try {
-              const Evt = typeof window.CustomEvent === "function" ? window.CustomEvent : window.Event;
+              const Evt =
+                typeof window.CustomEvent === "function"
+                  ? window.CustomEvent
+                  : window.Event;
               window.dispatchEvent?.(new Evt("zentral-weather-updated"));
             } catch (_) {}
           }

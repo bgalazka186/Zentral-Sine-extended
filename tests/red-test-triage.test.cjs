@@ -78,12 +78,13 @@ test("the verify chain the section lists is the one this repository has", () => 
     assert.ok(rules.includes("node " + tool), "AGENTS.md runs " + tool);
   }
   // The section's order in the file is the order they must be run in.
-  const order = ["build-standalone.cjs --keep-version", "build-standalone.cjs --check", "build-z-map.cjs --check",
+  const order = ["build-standalone.cjs --bump", "build-standalone.cjs --check", "build-z-map.cjs --check",
     "tests-baseline.cjs", "check-settings-consistency.cjs"].map((cmd) => section.indexOf(cmd));
   assert.ok(order.every((at) => at > 0), "every step is named in the section");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "the steps are listed in run order");
-  // Pinned version: the section must not teach `--bump`.
-  assert.match(section, /never `--bump` unless the release actually moves/);
+  // Owner policy (2026-12-12): every rebuild of the standalone packages raises the version.
+  assert.match(section, /every rebuild of the standalone packages raises the version/);
+  assert.match(section, /`--keep-version` is only for a rebuild the owner explicitly pins/);
 });
 
 test("the red-first practice the section requires is what this tree's commits did", () => {

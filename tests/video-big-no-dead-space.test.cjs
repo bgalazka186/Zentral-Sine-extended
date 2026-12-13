@@ -23,17 +23,17 @@ const wideLive=auto(1693,439,true,'side');
 assert.equal(wideLive.aux,'side');assert.ok(wideLive.width>=680,'short wide window: picture beside a readable chat');
 assert.equal(wideLive.wide,false,'the three-column wide arrangement is retired');
 const tallOwner=auto(633,1383,true,'side');
-assert.equal(tallOwner.aux,'below','633x1383 uses the space below the player');assert.ok(tallOwner.width>=620,'tall Big picture uses the available width');
+assert.equal(tallOwner.aux,'below','633x1383 uses the space below the player');assert.ok(tallOwner.width>=600,'tall Big picture uses the available width');
 const ordinary=auto(1000,750,true,'side');
 assert.equal(ordinary.aux,'below','ordinary 4:3 Big no longer prefers the side');assert.ok(ordinary.width>=880,'the picture keeps almost the whole width');
 for(const [w,h] of [[1000,750],[1300,500],[1920,1080],[633,1383],[1693,439],[1441,573]]){
  const b=auto(w,h,true);
  if(b.aux==='side')assert.ok(w-b.width>=320,'side chat keeps a readable width '+w+'x'+h);
- else assert.ok(h-24-b.height>=220,'chat below keeps a readable height '+w+'x'+h);
+ else assert.ok(h-34-b.height>=220,'chat below keeps a readable height '+w+'x'+h);
 }
 // Hysteresis: sweeping a width across the boundary flips the arrangement at most once.
 {let prev='below',flips=0;for(let w=600;w<=1600;w+=10){const a=auto(w,800,true,prev).aux;if(a!==prev)flips++;prev=a}assert.ok(flips<=2,'no flapping while a grip crosses the boundary: '+flips)}
-assert.ok(auto(2560,1440,false).width>=2500,'closed chat and hidden controls leave the picture the whole window');
+assert.ok(auto(2560,1440,false).width>=2490,'closed chat and hidden controls leave the picture the whole window');
 assert.equal(auto(2560,1440,false).aux,'below','nothing to arrange with the chat closed');
 assert.match(css,/data-big-wide="true"[^{}]*\{[^}]*grid-template-columns:[^}]*380px[^}]*1fr/s,'short-wide grid reserves separate dock and chat columns');
 assert.match(css,/data-big-wide="true"[^{}]*\.zvp-chat-slot\s*\{[^}]*grid-column:\s*3/s,'short-wide chat occupies third column');
