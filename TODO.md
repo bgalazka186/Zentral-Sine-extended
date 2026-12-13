@@ -7,160 +7,136 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Done in code = done. The owner reports problems when seen; a report creates a new bug row.
 - States: READY (actionable), BLOCKED (named dependency), HOLD (owner decision), REVIEW (needs triage).
 - One task per commit. Bugs need a failing regression test first. Fakes are not Zen.
+- Do not make dead code live without checking what the live behaviour would be (2026-12-12: a "fixed" clock width check pinned the cut-down face).
 - Maximum 40 rows. Remove completed rows promptly and record one line in docs/LEGACY_done_rows.md.
 - Notes source remains out of scope until the owner approves named inspection or a public contract is established.
 - Run `node tools/check-todo.cjs` on every list edit and the AGENTS.md verification chain before each commit.
+
+## Already built (checked against the code and READMEs on 2026-12-12 — do not propose again)
+- Queue length and total/remaining time: additional/video/README.md (Playlist header estimates known total and remaining time)
+- Settings search and category navigation: extension/settings/README.md (ZentralSettingsShell: categories/search)
+- Settings export and import with selected keys: extension/settings/README.md and controllers/ZentralBackup.js (full backup, validation, merge of selected keys)
+- Calendar .ics import and export: additional/notes/calendar/ZentralNotesCalendar.js (OW-53 import, T2.13 export)
+- Memory meter, Light/Deep/Game Mode, automatic RAM limiter: additional/boost/README.md (limit_enabled, Boost widget, limiter toasts)
+- Media controls: Zen's own #zen-media-controls-toolbar; Widgets and Boost deliberately mount around it
+- YouTube playlist import: additional/video/ZentralVideoPreview.uc.js (queueImportPlaylist)
+- Agenda and Next days calendar views: additional/notes/README.md
+- Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
 - [ ] **E01** · READY · Hide unfinished languages from the Notes language picker
 - [ ] **E02** · READY · Run the undefined-name lint as a repo check
 - [ ] **E03** · READY · Open-in-tab: setting to keep the item in the queue
-- [ ] **E04** · READY · Queue length and time left
-- [ ] **E05** · READY · Double-click the picture to show or hide the Big controls
-- [ ] **E06** · READY · Big window: Shrink to picture
-- [ ] **E07** · READY · Fake-honesty test for lifted-function tests
-- [ ] **E08** · READY · Chat layout override: Auto / Side / Below
+- [ ] **E04** · READY · Key to show or hide the Big controls
+- [ ] **E05** · READY · Big window: Shrink to picture
+- [ ] **E06** · READY · Fake-honesty check for lifted-function tests
+- [ ] **E07** · READY · Chat layout override: Auto / Side / Below
+- [ ] **E08** · HOLD · Clock widget: decide the narrow face or delete it
 - [ ] **M01** · READY · Report swallowed errors when diagnostics are on
-- [ ] **M02** · READY · Settings search across all 600+ options
-- [ ] **M03** · READY · Export and import Zentral settings
-- [ ] **M04** · READY · Presets: Work, Gaming, Battery
-- [ ] **M05** · READY · Calendar: ICS import and export
-- [ ] **M06** · READY · Video: send the current moment to a note
-- [ ] **M07** · READY · Video: queue from a pasted playlist or channel page
-- [ ] **M08** · READY · Big player: auto-mini when Zen loses focus
-- [ ] **M09** · READY · Widgets: today's agenda and next event
-- [ ] **M10** · READY · Widgets: media controls and memory meter
-- [ ] **M11** · READY · Standalone update check and changelog
-- [ ] **M12** · HOLD · Finish the German Notes language
-- [ ] **H01** · READY · Real-Gecko layout probes in the test chain
-- [ ] **H02** · READY · Automatic RAM limiter (Opera-style)
-- [ ] **H03** · READY · Per-site chat for more providers
-- [ ] **H04** · READY · Encrypted note sync through a user-chosen folder
+- [ ] **M02** · READY · Real-browser layout audit for the video Big window and chat
+- [ ] **M03** · READY · Playlist import: longer playlists and other providers
+- [ ] **M04** · READY · Video: send the current moment to a note
+- [ ] **M05** · READY · Big player: auto-mini when Zen loses focus
+- [ ] **M06** · READY · Date widget: next calendar event line
+- [ ] **M07** · HOLD · Finish the German Notes language
+- [ ] **H01** · READY · Encrypted note sync through a user-chosen folder
+- [ ] **H02** · HOLD · More chat providers
+- [ ] **H03** · HOLD · Two-way Google Calendar sync
 - [ ] **X01** · HOLD · Move heavy features out of browser chrome
 
 ## Details
 
 ### E01 · Hide unfinished languages from the Notes language picker
-- Change: The German table is missing about 900 of the 1,066 keys English has, so picking it shows a half-English UI. Offer only complete languages, and let a table opt in with a `complete: true` flag once it is finished.
-- Gate: Polish and English stay selectable; the picker and the registry test keep passing.
-- Where: additional/notes/i18n/registry.js; additional/notes/i18n/de.js
+- Change: The registry offers de, en and pl, but the German table is missing 906 of the 1,066 keys English has, so picking it shows a half-English UI. Offer only complete languages; a table opts in with `complete: true` once finished (see M07).
+- Gate: Polish and English stay selectable; the registry and language tests keep passing.
+- Where: additional/notes/i18n/registry.js; additional/notes/i18n/de.js; tools/build-languages.cjs
 
 ### E02 · Run the undefined-name lint as a repo check
-- Change: The 2026-12-12 audit found five features that silently did nothing because a name did not exist (try/catch swallowed the ReferenceError). Commit the ESLint config used for the audit (no-undef, use-before-define, no-dupe-keys, no-func-assign, with the Zen chrome globals listed) as a dev tool and add `tools/lint-names.cjs` to the verify chain.
-- Gate: Zero findings on the current tree; a known-bad snippet makes it fail; documented in AGENTS.md next to the other chain steps.
+- Change: The 2026-12-12 audit found features that silently did nothing because a name did not exist (a try/catch swallowed the ReferenceError). tools/ has no lint step. Commit the ESLint config used for the audit (no-undef, use-before-define, no-dupe-keys, no-func-assign, plus the Zen chrome globals) as `tools/lint-names.cjs` and add it to the verify chain.
+- Gate: Zero findings on the current tree; a known-bad snippet fails; listed in AGENTS.md next to the other chain steps.
 - Where: tools/; AGENTS.md; tests/audit-2026-12-12-undefined-names.test.cjs
 
 ### E03 · Open-in-tab: setting to keep the item in the queue
-- Change: The new open-current-moment-in-a-tab button removes the item after the tab opened. Add a pref (default: remove, as asked) so the item can stay, and show the 5 s Undo toast either way.
-- Gate: Default behaviour unchanged; one pref, registered in settings.json, layout.json, preferences, the standalone preferenceOrder and the Polish table.
+- Change: The open-current-moment-in-a-tab button removes the item once the tab opened. Add a pref (default: remove, as asked) so the item can stay.
+- Gate: Default unchanged; one pref registered in settings.json, layout.json, the generated preferences, the standalone preferenceOrder and the Polish table.
 - Where: additional/video/ZentralVideoPreview.uc.js (queueOpenCurrentInTab); additional/video/settings.json
 
-### E04 · Queue length and time left
-- Change: Show the number of items and the total remaining time under the position counter (`3 left · 1:42:10`), skipping live streams and items with no known duration.
-- Gate: Counts only items whose duration is known; the line stays on one row at sidebar width.
-- Where: additional/video/ZentralVideoPreview.uc.js (watchControls); additional/video/ZentralVideoPreview.css
+### E04 · Key to show or hide the Big controls
+- Change: Controls are hidden by default in Big. A double-click on the picture already enters and leaves Big (bindQueueDoubleClick), so it cannot be reused; add a single key (for example C) and list it in the Big help text.
+- Gate: Ignored while typing in chat or any input; no conflict with the existing Big keys.
+- Where: additional/video/ZentralVideoPreview.uc.js (Big key handling, queueOwnsKeys)
 
-### E05 · Double-click the picture to show or hide the Big controls
-- Change: The controls are hidden by default now. A double-click on the Big picture (and the `C` key) should toggle them without reaching for the small header button.
-- Gate: Does not fire while dragging or inside the chat; keyboard shortcut listed in the help overlay.
-- Where: additional/video/ZentralVideoPreview.uc.js (Big keys and header toggle)
-
-### E06 · Big window: Shrink to picture
-- Change: With the chat closed the window can be wider or taller than a 16:9 picture, leaving see-through bands. Add a header action that sets the window to exactly the picture plus the frame, keeping its top-left corner.
-- Gate: Never moves the window off screen; undoable by the existing Reset; no effect while the chat is open.
+### E05 · Big window: Shrink to picture
+- Change: With the chat closed the window can be larger than the 16:9 picture, leaving see-through bands. Add a header action that sets the window to exactly the picture plus the frame, keeping its top-left corner.
+- Gate: Never moves the window off screen; the existing Reset still undoes it; no effect while the chat is open.
 - Where: additional/video/ZentralVideoPreview.uc.js (queueBigVideoBox, applyQueueBigRect)
 
-### E07 · Fake-honesty test for lifted-function tests
-- Change: tests/video-keyboard-ownership passed for months with a fake `queuePointerAt` that never existed in the real code. Add one shared helper: every free name a test injects into a lifted function must exist as a declaration in the source file it was lifted from.
-- Gate: Runs over all tests that use `lift(...)` helpers; the current tree reports only the names that are genuinely supplied by Zen.
+### E06 · Fake-honesty check for lifted-function tests
+- Change: tests/video-keyboard-ownership passed with a fake `queuePointerAt` that did not exist in the real code. Add one shared helper: every free name a lift-style test injects must be declared in the file it was lifted from, or be on a short list of Zen globals.
+- Gate: Runs over all lift-style tests; today's tree reports only genuine Zen globals.
 - Where: tests/helpers/; tests/video-*.test.cjs
 
-### E08 · Chat layout override: Auto / Side / Below
-- Change: Auto (largest picture with a readable chat) is the default now. Add a per-window override for people who always want the chat on one side, for Big and for fullscreen.
-- Gate: Auto stays the default; the override survives restart; sizes still respect the readable minimums (320 px side, 220 px below).
+### E07 · Chat layout override: Auto / Side / Below
+- Change: Auto (largest picture with a readable chat) is the default for Big and fullscreen. Add an override for people who always want the chat on one side.
+- Gate: Auto stays the default; the override survives restart; readable minimums (320 px side, 220 px below) still apply.
 - Where: additional/video/ZentralVideoPreview.uc.js (queueChatLayout, queueChatSync); additional/video/settings.json
 
+### E08 · Clock widget: decide the narrow face or delete it
+- Change: clockPanelControls supports `wide: false`, but the sidebar column is about 179 px and the old width check was `>= 200`, so a working check would pin the cut-down face permanently. The owner confirmed the full face is better (2026-12-12), so the clock is now explicitly wide. Either design a narrow face worth having and a sensible threshold, or remove the dead branch.
+- Gate: Owner decision; no behaviour change until then.
+- Where: additional/widgets/ZentralWidgets.uc.js (clockPanelControls, clock create)
+
 ### M01 · Report swallowed errors when diagnostics are on
-- Change: About 940 empty `catch (_) {}` blocks hide failures; two of the audit's bugs lived inside them. Add a tiny `swallow(tag, error)` helper that does nothing in normal use and, with the logger enabled, records tag, message and first stack line once per minute per tag.
-- Gate: No cost when diagnostics are off; the first ten hottest call sites (video, widgets, panels) converted; logger output never contains URLs or note text.
+- Change: There are about 940 empty `catch (_) {}` blocks and the audit found bugs hiding in them. Add a tiny `swallow(tag, error)` helper that does nothing normally and, with the logger on, records tag, message and first stack line once per minute per tag.
+- Gate: No cost with diagnostics off; the hottest ten call sites converted first; logger output never contains URLs or note text.
 - Where: additional/diagnostics/ZentralLogger.uc.js; additional/video/ZentralVideoPreview.uc.js
 
-### M02 · Settings search across all 600+ options
-- Change: The Zentral settings window has no search. Add a search box that filters rows by label, section and the Polish text, jumps to the row and highlights it.
-- Gate: Works in English and Polish; keyboard accessible; no layout shift when the box is empty.
-- Where: extension/settings/controllers/ZentralSettingsShell.js; extension/settings/layout.json
+### M02 · Real-browser layout audit for the video Big window and chat
+- Change: Geometry bugs (1823x47 stage, 591x673 stage) only showed in the owner's live Zen because the video layout tests use fakes. tools/audit-notes-calendar-fit.cjs already loads the real Notes sheet in headless Chromium for many sizes; do the same for the Big window at ten window sizes, chat closed, side and below, and assert 16:9 and the readable chat minimums.
+- Gate: One command; fails on a stage that is not 16:9 or a chat under the minimum; Chromium is a stand-in for Gecko layout and says so in its header.
+- Where: tools/; additional/video/ZentralVideoPreview.css; tools/audit-notes-calendar-fit.cjs (pattern)
 
-### M03 · Export and import Zentral settings
-- Change: One JSON file with every Zentral pref that differs from its default, selectable per mod, with a preview of what an import will change before it is applied.
-- Gate: Round-trips on a clean profile; never exports secrets, URLs of private feeds or note content.
-- Where: extension/settings/controllers/; additional/*/preferences.json
+### M03 · Playlist import: longer playlists and other providers
+- Change: Pasting a YouTube playlist already offers an import (queueImportPlaylist, VQ-2.4) that reads one page with a size cap, so a long playlist imports partly. Continue past the first page with a visible count and a cap, and decide whether Twitch collections are worth supporting.
+- Gate: Cap stays; the import is cancellable; entries de-duplicate against the queue; nothing is fetched before the owner asks.
+- Where: additional/video/ZentralVideoPreview.uc.js (queueImportPlaylist, playlistLinkNote)
 
-### M04 · Presets: Work, Gaming, Battery
-- Change: Named bundles of existing prefs (Boost, Hardcore, widgets refresh, video scan intervals) applied from one menu, with an undo that restores the previous values.
-- Gate: Only touches prefs the mods already own; undo restores exact previous values, including unset ones.
-- Where: additional/boost/; extension/performance/ZentralHardcore.uc.js
-
-### M05 · Calendar: ICS import and export
-- Change: Import an .ics file into the calendar store and export a range or a single calendar. This keeps the Google-sync door open without any account code.
-- Gate: Recurrence rules, all-day items and time zones survive a round trip; unknown properties are preserved or reported, never dropped silently.
-- Where: additional/notes/calendar/ZentralNotesCalendar.js
-
-### M06 · Video: send the current moment to a note
-- Change: A button next to open-in-tab that appends `[title @ 12:34](link&t=754)` to a chosen note, so a place in a video can be revisited later from Notes.
-- Gate: Needs an owner-approved Notes entry point (Notes source is restricted); uses the same time-safety rules as copy-link (no live, ads or diverged player).
+### M04 · Video: send the current moment to a note
+- Change: A button next to open-in-tab that appends `[title @ 12:34](link&t=754)` to a chosen note, so a place in a video can be revisited from Notes. Notes already launches embeds from a note's More menu; this is the reverse direction.
+- Gate: Needs an owner-approved Notes entry point (Notes source is restricted); same time-safety rules as copy-link (no live, ads or diverged player).
 - Where: additional/video/ZentralVideoPreview.uc.js; Notes integration surface
 
-### M07 · Video: queue from a pasted playlist or channel page
-- Change: Paste a YouTube playlist, Twitch collection or channel URL and add every eligible item, with a cap and a progress line.
-- Gate: Caps at a safe count; entries de-duplicate against the queue; nothing is fetched until the owner pastes.
-- Where: additional/video/ZentralVideoPreview.uc.js (queue add path); additional/video/controllers/
-
-### M08 · Big player: auto-mini when Zen loses focus
-- Change: When the window is not the active application, or the selected tab changes, shrink Big to a corner PIP-sized window and restore it on return.
-- Gate: Opt-in pref; never fights a manual resize made within the last few seconds; audio is never interrupted.
+### M05 · Big player: auto-mini when Zen loses focus
+- Change: When the window is not the active application or the selected tab changes, shrink Big to a corner PIP-sized window and restore it on return.
+- Gate: Opt-in pref; never fights a manual resize from the last few seconds; audio is never interrupted.
 - Where: additional/video/ZentralVideoPreview.uc.js (Big placement)
 
-### M09 · Widgets: today's agenda and next event
-- Change: A sidebar widget showing the next three calendar items with a countdown, using the Agenda data already in the Notes calendar.
-- Gate: Honours the widget area rules (179x301 / 179x426); no timers faster than the existing scheduler.
-- Where: additional/widgets/ZentralWidgets.uc.js; additional/notes/calendar/
+### M06 · Date widget: next calendar event line
+- Change: The Widgets tray has Clock, Date and Weather only. Notes already has Agenda and Next days views, so the Date card can show the next event and a countdown without a new widget.
+- Gate: Reads Notes calendar data through a public read-only contract (Notes source restricted); respects the 179 px width rules.
+- Where: additional/widgets/ZentralWidgets.uc.js; additional/notes/calendar/ZentralNotesCalendar.js
 
-### M10 · Widgets: media controls and memory meter
-- Change: A now-playing widget (play/pause/next for the tab that is playing) and a small RAM/CPU meter that links to Boost.
-- Gate: Reads only data Zen/Boost already exposes; refresh interval is a pref with a slow default.
-- Where: additional/widgets/ZentralWidgets.uc.js; additional/boost/ZentralBoost.uc.js
-
-### M11 · Standalone update check and changelog
-- Change: Each standalone mod shows its version, and a quiet once-a-day check against the repository's version file offers a changelog line when a newer one exists.
-- Gate: One request per day, user can switch it off; no automatic installs.
-- Where: additional/*/standalone.json; extension/settings/
-
-### M12 · Finish the German Notes language
-- Change: Translate the remaining about 900 keys of additional/notes/i18n/de.js so German can be offered in the picker.
-- Gate: Needs a native-speaker review before it ships; E01 hides it until then.
+### M07 · Finish the German Notes language
+- Change: Translate the remaining 906 keys of additional/notes/i18n/de.js so German can be offered.
+- Gate: Needs a native-speaker review; E01 hides it until then.
 - Where: additional/notes/i18n/de.js
 
-### H01 · Real-Gecko layout probes in the test chain
-- Change: Most video and panel layout tests run against fakes, so geometry bugs (the 1823x47 stage, 591x673 stage) only show in the owner's live Zen. Drive a real Firefox/Zen with Marionette to load the stylesheet, open Big at ten window sizes and assert the probe output the tools/console probes already print.
-- Gate: Runs headless on one command; failing geometry blocks the chain; fakes stay for logic tests.
-- Where: tools/console/; tests/; new tools/real-gecko/
-
-### H02 · Automatic RAM limiter (Opera-style)
-- Change: Optional background limit: when the browser exceeds a configured amount, unload least-recently-used tabs and isolated panels, never the playing Big video, with a one-click restore list.
-- Gate: Measured first with PLAN_DIAGNOSTICS numbers; every unload is reversible; off by default.
-- Where: additional/boost/ZentralBoost.uc.js; additional/tabs/unloading/
-
-### H03 · Per-site chat for more providers
-- Change: Embed live chat for providers beyond Twitch and YouTube where a safe embed URL exists, behind the same chat surface contract.
-- Gate: Each provider needs a security review of its embed URL; contract in docs/video-chat-surface-contract.md stays the gate.
-- Where: additional/video/; work/stream-chat-implementation-plan.md
-
-### H04 · Encrypted note sync through a user-chosen folder
+### H01 · Encrypted note sync through a user-chosen folder
 - Change: Sync notes between machines through any folder the owner already syncs (Syncthing, Dropbox) with conflict copies, never a Zentral server.
 - Gate: Needs a conflict model and an owner decision on encryption; Notes source restricted.
 - Where: additional/notes/ZentralNotes.uc.js
 
+### H02 · More chat providers
+- Change: Chat exists for YouTube and Twitch, and both are recorded as unknown until tested in the owner's exact Zen build. Add providers only after those gates are closed.
+- Gate: Each provider needs a security review of its embed URL; docs/video-chat-surface-contract.md stays the gate.
+- Where: additional/video/; docs/video-chat-surface-contract.md
+
+### H03 · Two-way Google Calendar sync
+- Change: The calendar already imports (OW-53) and exports (T2.13) .ics; docs name a future sync. Build it on those readers, with the owner's account decision first.
+- Gate: Needs an owner decision on accounts and tokens; never ships without a revoke path.
+- Where: additional/notes/calendar/ZentralNotesCalendar.js
+
 ### X01 · Move heavy features out of browser chrome
-- Change: The owner's Dec 5 idea: run heavy Zentral features in a separate technical tab process shown seamlessly in the sidebar, so a stuck widget cannot lag the UI and debugging gets easier.
-- Gate: Needs a prototype with one feature first (stopwatch) and a measured before/after; large cross-cutting change.
+- Change: The owner's Dec 5 idea: run heavy features in a separate technical tab process shown seamlessly in the sidebar, so a stuck widget cannot lag the UI. Prototype one feature first and measure before and after.
+- Gate: Large cross-cutting change; owner approval per feature.
 - Where: docs/PLAN_SEPARATION.md; loader/ZentralRuntime.js

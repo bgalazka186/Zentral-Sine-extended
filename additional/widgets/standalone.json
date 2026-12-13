@@ -3,13 +3,19 @@
   "themeId": "zentral-widgets",
   "name": "Zentral Sidebar Widgets",
   "description": "New-tab-page-style sidebar widgets with automatic free-area sizing, video-player avoidance, pause-when-hidden, and cached values. Standalone part of Zentral Extended.",
-  "version": "3.6.1",
+  "version": "3.6.3",
   "entry": "ZentralWidgets.uc.js",
   "output": "ZentralWidgets.standalone.uc.js",
   "settings": "settings.json",
   "css": "ZentralWidgets.css",
-  "fullPackOnly": ["services"],
-  "tags": ["widgets", "sidebar", "zen"],
+  "fullPackOnly": [
+    "services"
+  ],
+  "tags": [
+    "widgets",
+    "sidebar",
+    "zen"
+  ],
   "preferenceOrder": [
     {
       "type": "text",
@@ -72,7 +78,9 @@
     "zen.workspace.zentral.widgets.appearance.text",
     "zen.workspace.zentral.widgets.pause_when_hidden"
   ],
-  "sharedSources": ["loader/ZentralSidebarMount.js"],
+  "sharedSources": [
+    "loader/ZentralSidebarMount.js"
+  ],
   "externalPrefs": [
     "zen.workspace.zentral.widgets.timer.enabled",
     "zen.workspace.zentral.widgets.weather.view"
@@ -81,7 +89,9 @@
   "borrowedSettings": [
     {
       "from": "loader/settings.json",
-      "properties": ["zen.workspace.zentral.language"]
+      "properties": [
+        "zen.workspace.zentral.language"
+      ]
     }
   ]
 }
