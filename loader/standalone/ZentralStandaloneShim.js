@@ -138,8 +138,18 @@ const __zentralShim = (function () {
   // Same barrier the full runtime uses: session restore, Zen workspaces and
   // Zen startup. Native promises are re-read after each await because Zen can
   // replace them during restoration. Bounded, never polls.
+  let nativeNoticeShown = false;
   async function nativeReady() {
     const seen = new Set();
+    // Never forced (a feature that starts while Zen still restores the session races it): one console line after a
+    // minute, from the first caller only.
+    const notice = nativeNoticeShown ? 0 : window.setTimeout(() => {
+      nativeNoticeShown = true;
+      console.warn("[Zentral standalone] Zen has not finished restoring the session yet; features start when it does.");
+    }, 60000);
+    try { await nativeReadyRounds(seen); } finally { window.clearTimeout(notice); }
+  }
+  async function nativeReadyRounds(seen) {
     for (let round = 0; round < 4 && !stopped; round++) {
       const pending = [];
       for (const read of [

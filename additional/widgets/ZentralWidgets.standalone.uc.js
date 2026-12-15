@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Widgets
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.3
+// @version 3.6.6
 // ==/UserScript==
 (function () {
   "use strict";
@@ -24,10 +24,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.3, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.6, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.3";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.6";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -1029,8 +1029,18 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
   // Same barrier the full runtime uses: session restore, Zen workspaces and
   // Zen startup. Native promises are re-read after each await because Zen can
   // replace them during restoration. Bounded, never polls.
+  let nativeNoticeShown = false;
   async function nativeReady() {
     const seen = new Set();
+    // Never forced (a feature that starts while Zen still restores the session races it): one console line after a
+    // minute, from the first caller only.
+    const notice = nativeNoticeShown ? 0 : window.setTimeout(() => {
+      nativeNoticeShown = true;
+      console.warn("[Zentral standalone] Zen has not finished restoring the session yet; features start when it does.");
+    }, 60000);
+    try { await nativeReadyRounds(seen); } finally { window.clearTimeout(notice); }
+  }
+  async function nativeReadyRounds(seen) {
     for (let round = 0; round < 4 && !stopped; round++) {
       const pending = [];
       for (const read of [
@@ -1411,6 +1421,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     TIMER_ENABLED: "zen.workspace.zentral.widgets.timer.enabled",
     TIMER_CLICK_STOPWATCH: "zen.workspace.zentral.widgets.timer.click_stopwatch",
     CLOCK_QUICK_NOTE: "zen.workspace.zentral.widgets.clock.quick_note",
+    CLOCK_COMPACT: "zen.workspace.zentral.widgets.clock.compact",
+    DATE_COMPACT: "zen.workspace.zentral.widgets.date.compact",
+    WEATHER_COMPACT: "zen.workspace.zentral.widgets.weather.compact",
     ORDER: "zen.workspace.zentral.widgets.order",
     // OW-127: two text policies, not one guessed "pinned widget". Empty means today's behavior.
     SPACE_PRIORITY: "zen.workspace.zentral.widgets.space_priority",
@@ -1454,6 +1467,10 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     TIMER_ENABLED: true,
     TIMER_CLICK_STOPWATCH: true,
     CLOCK_QUICK_NOTE: true,
+    // Opt-in "alternative compact version", one per widget: the lowest card the content can be drawn in.
+    CLOCK_COMPACT: false,
+    DATE_COMPACT: false,
+    WEATHER_COMPACT: false,
     ORDER: "",
     SPACE_PRIORITY: "",
     SPACE_SCROLL: "",
@@ -1655,6 +1672,12 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     TABS_RESERVE_PX: [0, 200],
     MIN_RENDERABLE_TRAY_PX: 40,
     MIN_ERROR_RETRY_MS: 5000,
+    // The card height a widget needs to show its face at all, normal and compact. These are the numbers the space
+    // rules compare with the free height, so a compact card is hidden only when THAT does not fit, not when the
+    // normal one (which it replaced) would not.
+    NORMAL_NEED_PX: 48,
+    COMPACT_TRAY_PAD_PX: 5,
+    COMPACT_NEED_PX: Object.freeze({ clock: 20, date: 16, weather: 30 }),
   });
 
   const VIDEO_PLAYER_ID = "zentral-video-preview";
@@ -1820,7 +1843,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       };
     }
     for (const id of order) {
-      const need = Math.max(1, Math.floor(Number(byId.get(id)?.minHeight) || minHeight));
+      const need = Math.max(1, Math.floor(Number(opts.needs?.[id]) || Number(byId.get(id)?.minHeight) || minHeight));
       if (budget >= need) { visible.push(id); budget -= need; continue; }
       if (scrollSet.has(id)) scroll.push(id);
       else never.push(id);
@@ -2393,6 +2416,16 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       0,
       Math.floor(Number(config.activeWidgetCount) || 0),
     );
+    // With a compact card in the tray the two height floors follow what the SMALLEST card needs, so the tray hides
+    // only when no card fits. A free-height floor the owner set themselves is never lowered.
+    const smallestNeed = Math.floor(Number(config.smallestNeedPx) || 0);
+    const compactFloors = Boolean(config.anyCompact) && smallestNeed > 0;
+    const renderableFloor = compactFloors
+      ? Math.min(LIMITS.MIN_RENDERABLE_TRAY_PX, smallestNeed + LIMITS.COMPACT_TRAY_PAD_PX)
+      : LIMITS.MIN_RENDERABLE_TRAY_PX;
+    const freeHeightFloor = compactFloors && minFreeHeight === DEFAULTS.MIN_FREE_HEIGHT
+      ? Math.min(minFreeHeight, smallestNeed + LIMITS.COMPACT_TRAY_PAD_PX + tabsReservePx)
+      : minFreeHeight;
 
     const rawFreeHeight = Math.max(
       0,
@@ -2443,8 +2476,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       paused = pauseWhenHidden;
       reason = "narrow-sidebar";
     } else if (
-      rawFreeHeight < minFreeHeight ||
-      maxTrayHeight < LIMITS.MIN_RENDERABLE_TRAY_PX
+      rawFreeHeight < freeHeightFloor ||
+      maxTrayHeight < renderableFloor
     ) {
       visible = false;
       paused = pauseWhenHidden;
@@ -4506,6 +4539,16 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         };
       }
 
+      // One widget, one switch. Read where it is used: a pref read is a hash lookup, and nothing here is polled.
+      function isWidgetCompact(def) {
+        return Boolean(def?.compactPref) && getBool(def.compactPref, false);
+      }
+      function widgetNeedPx(def) {
+        return isWidgetCompact(def)
+          ? LIMITS.COMPACT_NEED_PX[def.id] || LIMITS.NORMAL_NEED_PX
+          : Math.max(1, Math.floor(Number(def?.minHeight) || LIMITS.NORMAL_NEED_PX));
+      }
+
       function isWidgetEnabled(def, config = readConfig()) {
         if (!def) return false;
         if (config.disabledIds.has(def.id)) return false;
@@ -4956,6 +4999,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           getString(WIDGET_PREFS.ORDER, DEFAULTS.ORDER),
           getString(WIDGET_PREFS.APPEARANCE_BG, DEFAULTS.APPEARANCE_BG),
           getString(WIDGET_PREFS.APPEARANCE_TEXT, DEFAULTS.APPEARANCE_TEXT),
+          // The compact switches change the card's height, which the cheap key cannot see on its own.
+          enabledDefs.map((d) => (isWidgetCompact(d) ? 1 : 0)).join(""),
           document.getElementById?.(TRAY_ID) ? 1 : 0,
           // The cheap key cannot see geometry, but it CAN see that our own DOM was moved under us — Zen re-rendering the
           // toolbox, another feature re-parenting the tray, a card that is no longer where the last pass left it. Those
@@ -5041,9 +5086,19 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           tray,
           fallbackSidebar,
         );
+        const needs = {};
+        let smallestNeedPx = 0;
+        let anyCompact = false;
+        for (const d of enabledDefs) {
+          needs[d.id] = widgetNeedPx(d);
+          smallestNeedPx = smallestNeedPx ? Math.min(smallestNeedPx, needs[d.id]) : needs[d.id];
+          if (isWidgetCompact(d)) anyCompact = true;
+        }
         const area = computeWidgetArea(metrics, {
           ...config,
           activeWidgetCount: enabledDefs.length,
+          anyCompact,
+          smallestNeedPx,
         });
         lastArea = area;
         areaKey = widgetAreaKey(area);
@@ -5052,13 +5107,15 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         // The tray already scrolls; this only prevents never-accessible cards
         // from being mounted while free height is under pressure.
         const spacePolicy = cleanWidgetSpacePolicy(config.spacePriority, config.spaceScroll, defs.map((d) => d.id));
-        const spaceMinHeight = 48;
-        const estimatedHeight = enabledDefs.length * spaceMinHeight + Math.max(0, enabledDefs.length - 1) * 6;
+        const spaceMinHeight = LIMITS.NORMAL_NEED_PX;
+        const trayGap = anyCompact ? 3 : 6;
+        const estimatedHeight = enabledDefs.reduce((sum, d) => sum + needs[d.id], 0) + Math.max(0, enabledDefs.length - 1) * trayGap;
         const spacePressure = Boolean(area.visible && area.maxTrayHeight > 0 && estimatedHeight > area.maxTrayHeight);
         const spacePlan = planWidgetSpace(enabledDefs, spacePolicy, {
           maxHeight: area.maxTrayHeight,
           minHeight: spaceMinHeight,
           pressure: spacePressure,
+          needs,
         });
         lastSpacePlan = spacePlan;
         const mountableIds = new Set(spacePlan.order);
@@ -5068,6 +5125,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           if (!mountableIds.has(id)) unmountWidgetCard(id);
         }
         if (tray) {
+          // "all" / "some" / "none": the tray's own padding and gap follow its cards.
+          const compactCount = [...mountableIds].filter((id) => isWidgetCompact(registry.get(id))).length;
+          setAttr(tray, "data-zw-compact", !compactCount ? "none" : compactCount === mountableIds.size ? "all" : "some");
           setAttr(tray, "data-zw-space-mode", spacePlan.spaceMode);
           setAttr(tray, "data-zw-space-pressure", spacePressure ? "true" : "false");
         }
@@ -5122,6 +5182,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
                 ? "scroll"
                 : "never";
             setAttr(mounted.card, "data-zw-space", role);
+            setAttr(mounted.card, "data-zw-compact", isWidgetCompact(registry.get(id)) ? "true" : "false");
             setVar(mounted.card, "order", String(Math.max(0, spacePlan.order.indexOf(id))));
           }
           // OW-100: the cards are in place now, so each handle re-reads whether it has anywhere to move. This runs after
@@ -5356,6 +5417,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         WIDGET_PREFS.ORDER,
         WIDGET_PREFS.APPEARANCE_BG,
         WIDGET_PREFS.APPEARANCE_TEXT,
+        WIDGET_PREFS.CLOCK_COMPACT,
+        WIDGET_PREFS.DATE_COMPACT,
+        WIDGET_PREFS.WEATHER_COMPACT,
       ]) {
         watchPref(pref, onShellPref);
       }
@@ -5469,6 +5533,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         showHeader: false,
         order: 10,
         pref: WIDGET_PREFS.CLOCK_ENABLED,
+        compactPref: WIDGET_PREFS.CLOCK_COMPACT,
         defaultEnabled: true,
         watchPrefs: [
           WIDGET_PREFS.CLOCK_FORMAT,
@@ -5970,6 +6035,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         showHeader: false,
         order: 20,
         pref: WIDGET_PREFS.DATE_ENABLED,
+        compactPref: WIDGET_PREFS.DATE_COMPACT,
         defaultEnabled: true,
         refreshMs: 86400000,
         watchPrefs: [
@@ -6154,6 +6220,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         showHeader: false,
         order: 30,
         pref: WIDGET_PREFS.WEATHER_ENABLED,
+        compactPref: WIDGET_PREFS.WEATHER_COMPACT,
         defaultEnabled: false,
         refreshPref: WIDGET_PREFS.WEATHER_REFRESH_MINUTES,
         refreshScale: 60000,

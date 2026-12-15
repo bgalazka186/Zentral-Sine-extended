@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Logger
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.3
+// @version 3.6.6
 // ==/UserScript==
 (function () {
   "use strict";
@@ -24,10 +24,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.3, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.6, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.3";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.6";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -1029,8 +1029,18 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
   // Same barrier the full runtime uses: session restore, Zen workspaces and
   // Zen startup. Native promises are re-read after each await because Zen can
   // replace them during restoration. Bounded, never polls.
+  let nativeNoticeShown = false;
   async function nativeReady() {
     const seen = new Set();
+    // Never forced (a feature that starts while Zen still restores the session races it): one console line after a
+    // minute, from the first caller only.
+    const notice = nativeNoticeShown ? 0 : window.setTimeout(() => {
+      nativeNoticeShown = true;
+      console.warn("[Zentral standalone] Zen has not finished restoring the session yet; features start when it does.");
+    }, 60000);
+    try { await nativeReadyRounds(seen); } finally { window.clearTimeout(notice); }
+  }
+  async function nativeReadyRounds(seen) {
     for (let round = 0; round < 4 && !stopped; round++) {
       const pending = [];
       for (const read of [

@@ -44,7 +44,9 @@ const COMPACT_SNAPSHOT = {
   // Updated on purpose 2026-12-03: the bundle embeds the shared sidebar-hover-card engine, which gained `positionSoon()`
   // (VQ-1.34: one coalesced placement per resize frame instead of one per event). The module itself
   // (ZentralCompactHover.uc.js above) is still byte-for-byte unchanged; only the embedded engine moved.
-  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "a95c07d95fcb20c7840bf2053b9099a649e8a94796fd417f7b008ade93775f8f",
+  // Updated on purpose 2026-12-15: the embedded shim's native-readiness wait prints one console line after a minute of
+  // waiting (it never forces a start). The module itself is still byte-for-byte unchanged; only the embedded shim moved.
+  "additional/tabs/compact-hover/ZentralCompactHover.standalone.uc.js": "5b0e6f1ee4d688e60f2ac059bf037d13f17b9db536d95f701d1d89e6f78bb333",
 };
 
 const sha256 = (rel) => {

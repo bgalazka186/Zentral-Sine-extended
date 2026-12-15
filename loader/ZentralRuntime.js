@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Zentral Core and Settings
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.3
+// @version 3.6.6
 // ==/UserScript==
 /*
  * ZENTRAL FILE GUIDE - loader/ZentralRuntime.js
@@ -38,7 +38,7 @@
     globalThis.Services ||
     ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs")
       .Services;
-  const VERSION = "3.6.3";
+  const VERSION = "3.6.6";
   // Sine installs this package under theme.json's id. Resolve from the
   // executing script so local folders and installed copies use their own files.
   // Keep this universal: never hard-code a mod id, folder name, or profile path.
@@ -4279,7 +4279,14 @@
     if (stopped) return;
     startupStage = "waiting-native-restoration";
     runtime.nativeReady = waitForNativeStartup();
+    // Never forced: a feature that starts while Zen still restores the session races it. A minute of silence is worth
+    // one line in the console, and nothing else (saved data is only ever written by a feature that has started).
+    const nativeNotice = window.setTimeout(() => {
+      console.warn("[Zentral] Zen has not finished restoring the session yet; features start when it does.");
+    }, 60000);
+    disposers.push(() => window.clearTimeout(nativeNotice));
     await runtime.nativeReady;
+    window.clearTimeout(nativeNotice);
     if (stopped) return;
     // P4: an inert window keeps neither the numeric twin sync nor the sidebar layout tracker.
     if (!startupInert) startNumericPrefSync();

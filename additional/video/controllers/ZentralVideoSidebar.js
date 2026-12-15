@@ -167,12 +167,12 @@
         close() {},
         destroy() {},
       };
-      let pictureSettle = null, feedbackTimer = null, finishResize = null,
+      let pictureSettle = null, feedbackTimer = null, idleNoticeTimer = null, idleNotice = "", finishResize = null,
         seeking = false,
         progressTimer = null;
       function cancelResize(destroy = false) {
         if (destroy) {
-          clearTimeout(feedbackTimer); clearTimeout(pictureSettle);
+          clearTimeout(feedbackTimer); clearTimeout(pictureSettle); clearTimeout(idleNoticeTimer);
           enlarged.destroy();
           clearTimeout(progressTimer);
           progressTimer = null;
@@ -604,13 +604,53 @@
           // The two icon controls at the end of the row. Both are hidden by refreshCard until
           // they have something to do (a source to enable / something to enlarge), so they are
           // appended unconditionally -- an element that is never appended can never be pressed.
-          bar.append(discover, enlarge);
+          // The row keeps the few daily controls; the rest sit behind ⋯ (the CSS moves them to a second line and the
+          // enlarged view, which has the room, shows them all again). Two more belong to the idle card, where no queue
+          // exists yet: they are hidden by refreshCard whenever a video or a queue is there.
+          const historyButton = document.createElement("button"); historyButton.type = "button";
+          historyButton.textContent = "🕘"; historyButton.title = t("Restore a saved queue");
+          historyButton.addEventListener("click", () => deps.queueIdle?.history?.(historyButton));
+          const clipboardButton = document.createElement("button"); clipboardButton.type = "button";
+          clipboardButton.textContent = "📋"; clipboardButton.title = t("Add from the clipboard");
+          clipboardButton.addEventListener("click", () => {
+            deps.queueIdle?.clipboard?.(message => {
+              // The add may have opened a queue; its own card then carries the answer.
+              if (!deps.queueIdle.hasQueue()) showIdleNotice(message);
+              else deps.queueIdle.notify?.(message);
+            });
+          });
+          const moreButton = document.createElement("button"); moreButton.type = "button";
+          moreButton.className = "zvp-more"; moreButton.textContent = "⋯";
+          moreButton.title = t("More controls"); moreButton.setAttribute("aria-label", moreButton.title);
+          moreButton.setAttribute("aria-expanded", "false");
+          moreButton.addEventListener("click", () => {
+            const opened = deps.box.toggleAttribute("data-more-open");
+            moreButton.setAttribute("aria-expanded", String(opened));
+          });
+          const moreBreak = document.createElement("span"); moreBreak.className = "zvp-bar-break";
+          const rare = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, discover, historyButton, clipboardButton];
+          for (const node of rare) node.classList.add("zvp-rare");
+          deps.box._rareButtons = rare;
+          deps.box._moreButton = moreButton;
+          deps.box._idleHistory = historyButton;
+          deps.box._idleClipboard = clipboardButton;
+          bar.append(discover, historyButton, clipboardButton, enlarge, moreButton, moreBreak);
+          const resume = document.createElement("button"); resume.type = "button"; resume.className = "zvp-resume"; resume.hidden = true;
+          resume.addEventListener("click", () => {
+            const message = deps.queueIdle?.resume?.();
+            if (message) showIdleNotice(message);
+          });
+          deps.box._resume = resume;
           const extra = [next, open, autoButton, framingButton, hideButton, subsButton, pinButton, compactButton, enlarge, handoff, addEnd, discover];
           deps.box._translateTools = () => {
             heading.textContent = t("Video");
             enlarge.title = t("Enlarge");
             const titles = [t("Next source"), t("Open tab"), t("Auto height"), t("Framing"), t("Picture"), t("Captions"), t("Pin source"), t("Compact"), t("Enlarge"), t("Continue here"), t("Add to the end of the queue"), t("Find videos now")];
             discover.title = t("Find videos now");
+            historyButton.title = t("Restore a saved queue");
+            clipboardButton.title = t("Add from the clipboard");
+            moreButton.title = t("More controls");
+            moreButton.setAttribute("aria-label", moreButton.title);
             if (deps.box?._dropHint && deps.box.hasAttribute("data-drop-target"))
               deps.box._dropHint.textContent = t("Drop to add to the playlist");
             // Hover text only. No visible label, no data attribute for CSS to print.
@@ -628,6 +668,7 @@
             deps.picture,
             grip,
             deps.seekBar,
+            resume,
             bar, scanResult,
           );
           bar.style.cssText =
@@ -726,7 +767,15 @@
           if (deps.current)
             select(deps.current, true, deps.previewAutoSelected);
           else refreshCard();
+          Promise.resolve().then(() => { if (!deps.disposed) deps.queueRememberResume?.(); });
         }
+      }
+      // With no queue there is no card to carry an answer, so the status line says it for a few seconds.
+      function showIdleNotice(message) {
+        idleNotice = String(message || "");
+        clearTimeout(idleNoticeTimer);
+        if (idleNotice) idleNoticeTimer = setTimeout(() => { idleNotice = ""; refreshCard(); }, 3200);
+        refreshCard();
       }
       function setButtonIcon(button, kind) {
         if (button._zvpIcon === kind) return;
@@ -1173,7 +1222,9 @@
           !deps.canOpenSourceTab(deps.current) ||
           (!isEnlarged && !deps.featureOn(deps.OPEN_TAB_BUTTON_PREF));
         if (!deps.current) {
-          deps.caption.textContent = deps.sources.length
+          deps.caption.textContent = idleNotice
+            ? idleNotice
+            : deps.sources.length
             ? deps.pinnedSource
               ? "Pinned source unavailable · unpin to switch"
               : "Choose a source"
@@ -1198,6 +1249,32 @@
             !isEnlarged && !deps.featureOn(deps.PLAY_BUTTON_PREF);
           deps.muteButton.hidden =
             !isEnlarged && !deps.featureOn(deps.MUTE_BUTTON_PREF);
+        }
+        {
+          // The idle card: no video and no queue. Everything here reads cached state or sets an attribute only when it
+          // changed, because this function runs on every scan.
+          const idleApi = deps.queueIdle;
+          const idle = !deps.current && typeof idleApi?.hasQueue === "function" && !idleApi.hasQueue();
+          const info = idle ? idleApi.info() : null;
+          const resumeText = info?.saved
+            ? `▶ ${t("Resume last queue")} · ${info.saved.count}` : "";
+          const resumeButton = deps.box._resume;
+          if (resumeButton) {
+            if (resumeButton.textContent !== resumeText) resumeButton.textContent = resumeText;
+            const hide = !resumeText;
+            if (resumeButton.hidden !== hide) resumeButton.hidden = hide;
+          }
+          const putHidden = (node, hide) => { if (node && node.hidden !== hide) node.hidden = hide; };
+          putHidden(deps.box._idleClipboard, !idle);
+          putHidden(deps.box._idleHistory, !(idle && info.history > 0));
+          // ⋯ is there while the second line has something to show, and the enlarged view needs none of it.
+          const more = deps.box._moreButton;
+          if (more) {
+            const anyRare = deps.box._rareButtons.some(node => !node.hidden);
+            putHidden(more, isEnlarged || !anyRare);
+            const active = !!deps.pinnedSource || !!deps.videoHidden || !!deps.cardCompact;
+            if (more.hasAttribute("data-active") !== active) more.toggleAttribute("data-active", active);
+          }
         }
         enlarged.sync();
         refreshPlaybackStatus();

@@ -1057,6 +1057,31 @@
 #zentral-video-preview:not([data-enlarged]) .zentral-video-preview-bar {
   --zvp-bar-wrap: wrap; /* narrow sidebars: don't clip the last enabled action */
 }
+/* THE ⋯ ROW. The bar keeps the few daily controls; the rest (.zvp-rare) sit behind ⋯ and open as a second line. The
+   enlarged view has the room, so it shows them all in the one row it always had. Nothing is added to the layout while
+   closed: the hidden buttons are display:none, and the doubled ids outrank the presets that force every card button
+   to inline-flex. `order` only moves the second line after the first; the DOM order is the old one. */
+:root #zentral-video-preview#zentral-video-preview#zentral-video-preview:not([data-enlarged]):not([data-more-open]) .zentral-video-preview-bar > button.zvp-rare {
+  display: none !important;
+}
+#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-bar > .zvp-rare { order: 2; }
+#zentral-video-preview:not([data-enlarged]) .zentral-video-preview-bar > :is(.zvp-more, .zvp-bar-break) { order: 1; }
+#zentral-video-preview .zentral-video-preview-bar > .zvp-bar-break { display: none; flex: 0 0 100%; height: 0; }
+#zentral-video-preview[data-more-open]:not([data-enlarged]) .zentral-video-preview-bar > .zvp-bar-break { display: block; }
+/* Something behind ⋯ is switched on (pinned, picture hidden, compact card): the toggle looks pressed. */
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview .zentral-video-preview-bar > button.zvp-more[data-active],
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview .zentral-video-preview-bar > button.zvp-more[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--zen-primary-color, #9a86e8) 45%, transparent) !important;
+}
+/* The idle card (no video, no queue): one line that brings the last queue back. */
+:root:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview button.zvp-resume:not([hidden]) {
+  display: block !important; flex: 0 0 auto !important; box-sizing: border-box !important;
+  width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+  height: auto !important; min-height: var(--zl-control-size, 26px) !important; margin: 0 0 2px !important; padding: 3px 8px !important;
+  overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; text-align: start !important;
+  font: 600 11px/1.4 system-ui !important; cursor: pointer;
+  background: color-mix(in srgb, var(--zen-primary-color, #9a86e8) 30%, transparent) !important;
+}
 #zentral-video-watch-queue {
   box-sizing: border-box; display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px;
   width: 100%; min-width: 0; padding: 6px; border-radius: var(--zvp-radius, 10px);
@@ -1346,8 +1371,8 @@
      Keep all 8 edge grips in a real 12 px padding ring outside the stage. */
   padding: 8px !important; border-width: 1px !important;
   box-shadow: 0 6px 20px #0006 !important; clip-path: none !important;
-  /* OWNER (2026-12-12): PIP-like. Whatever the player does not use is see-through. */
-  background: transparent !important;
+  /* OWNER (2026-12-15): a dimmed backing instead of see-through, so text around the player stays readable. */
+  background: rgba(0, 0, 0, 0.6) !important;
 }
 /* VQ-3b.1 (owner report: the big view "reacts to … semi transparency when unfocused"). The card is enlarged into the
    browser's top layer by `setQueueTopLayer()` (an attribute + showPopover), which is what takes it out of the chrome

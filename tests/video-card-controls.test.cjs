@@ -41,6 +41,13 @@ for (const m of build.matchAll(/\bbar\.append\(([\s\S]*?)\);/g))
     const name = word.trim().replace(/^deps\./, "");
     if (/^\w+$/.test(name)) appended.add(name);
   }
+// The card box itself also holds a button on purpose: the idle card's resume row is a full-width line above the bar,
+// not an icon in it (`deps.box.append(..., resume, bar, ...)`).
+for (const m of build.matchAll(/\bdeps\.box\.append\(([\s\S]*?)\);/g))
+  for (const word of m[1].split(",")) {
+    const name = word.trim();
+    if (/^\w+$/.test(name)) appended.add(name);
+  }
 // Buttons the builder puts into an array on purpose and `arrangeControls()` inserts on the
 // picture (or back into the bar): the ±10 s strips.
 for (const m of build.matchAll(/(\w+)\.push\(button\)/g)) names.delete("button");

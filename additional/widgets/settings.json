@@ -144,6 +144,12 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.widgets.clock.compact",
+      "label": "Clock: alternative compact version (the lowest height it can be drawn in)",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
       "property": "zen.workspace.zentral.widgets.date.enabled",
       "label": "Show Date widget",
       "type": "checkbox",
@@ -178,6 +184,12 @@
     {
       "property": "zen.workspace.zentral.widgets.date.show_week_number",
       "label": "Show ISO week number on Date widget",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
+      "property": "zen.workspace.zentral.widgets.date.compact",
+      "label": "Date: alternative compact version (one line, no calendar tile)",
       "type": "checkbox",
       "defaultValue": false
     },
@@ -238,6 +250,12 @@
         "max": 180,
         "unit": "min"
       }
+    },
+    {
+      "property": "zen.workspace.zentral.widgets.weather.compact",
+      "label": "Weather: alternative compact version (two short lines)",
+      "type": "checkbox",
+      "defaultValue": false
     },
     {
       "property": "zen.workspace.zentral.widgets.weather.places",
@@ -428,6 +446,11 @@
       "section": "Clock & Date",
       "owner": "widgets"
     },
+    "zen.workspace.zentral.widgets.date.compact": {
+      "category": "widgets",
+      "section": "Clock & Date",
+      "owner": "widgets"
+    },
     "zen.workspace.zentral.widgets.weather.enabled": {
       "category": "widgets",
       "section": "Weather",
@@ -454,6 +477,11 @@
       "owner": "widgets"
     },
     "zen.workspace.zentral.widgets.weather.refresh_minutes": {
+      "category": "widgets",
+      "section": "Weather",
+      "owner": "widgets"
+    },
+    "zen.workspace.zentral.widgets.weather.compact": {
       "category": "widgets",
       "section": "Weather",
       "owner": "widgets"
@@ -494,6 +522,11 @@
       "owner": "widgets"
     },
     "zen.workspace.zentral.widgets.clock.quick_note": {
+      "category": "widgets",
+      "section": "Clock & Date",
+      "owner": "widgets"
+    },
+    "zen.workspace.zentral.widgets.clock.compact": {
       "category": "widgets",
       "section": "Clock & Date",
       "owner": "widgets"

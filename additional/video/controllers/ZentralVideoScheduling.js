@@ -219,6 +219,8 @@
               if (deps.compactResumeSource)
                 deps.compactResumeSource.at = Date.now();
               start(true);
+              // A queue that found no sidebar to mount into at startup can come back now.
+              deps.queueRememberResume?.();
               deps.refreshSettingList();
             }
           }

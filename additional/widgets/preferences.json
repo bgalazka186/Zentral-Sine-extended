@@ -66,6 +66,12 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.widgets.clock.compact",
+    "label": "Clock: alternative compact version (the lowest height it can be drawn in)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.widgets.date.enabled",
     "label": "Show Date widget",
     "type": "checkbox",
@@ -100,6 +106,12 @@
   {
     "property": "zen.workspace.zentral.widgets.date.show_week_number",
     "label": "Show ISO week number on Date widget",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.date.compact",
+    "label": "Date: alternative compact version (one line, no calendar tile)",
     "type": "checkbox",
     "defaultValue": false
   },
@@ -189,6 +201,12 @@
     "type": "string",
     "defaultValue": "30",
     "placeholder": "30"
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.weather.compact",
+    "label": "Weather: alternative compact version (two short lines)",
+    "type": "checkbox",
+    "defaultValue": false
   },
   {
     "type": "text",

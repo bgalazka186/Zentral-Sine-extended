@@ -46,3 +46,19 @@ In Sine, add this folder as a mod using:
 Enable `sine.allow-unsafe-js` and restart Zen after the first install. Sine pulls later updates from this folder, loads the module stylesheet itself, and exposes this feature's settings in Sine preferences. When the full pack is also installed, Zentral Extended owns the feature and the standalone copy stays inactive; both use the same preference keys.
 
 `ZentralWidgets.standalone.uc.js`, `theme.json`, `preferences.json` and `standalone.lock.json` are **generated** by `node tools/build-standalone.cjs` from `ZentralWidgets.uc.js`; edit the source and rebuild, never the generated files.
+
+## Alternative compact version
+
+Each widget has its own opt-in switch in the settings (`widgets.clock.compact`, `widgets.date.compact`,
+`widgets.weather.compact`, all off by default). A card with its switch on gets `data-zw-compact="true"` and is drawn as
+low as its content allows: no border, 1px of padding, the lowest legible type (8-9px for secondary text), and one line
+wherever possible. Clock: time, seconds, am/pm, zone and badge on one line. Date: no calendar tile, the date and the
+weekday side by side. Weather: icon, temperature and condition on one line, range and place on a second. The tray's own
+padding and gap shrink with its cards (`data-zw-compact` on the tray is `none`, `some` or `all`). It is meant for a
+sidebar down to about 150px wide.
+
+The space rules follow the card, so a compact card is hidden only when it really does not fit: the tray's two height
+floors use what the smallest enabled card needs (`LIMITS.COMPACT_NEED_PX`: clock 20, date 16, weather 30) instead of
+the normal-size 48px, and the per-card planner uses each card's own need. A *minimum free height* the owner changed from
+its default is never lowered. The cost is one attribute per card and one on the tray, written only when it changes; the
+switches are in the layout's cheap input key and watched like the other shell prefs, with no timers or measuring.

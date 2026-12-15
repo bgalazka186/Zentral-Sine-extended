@@ -1849,6 +1849,17 @@
         } = window.ZentralModuleLoader.create("video/ZentralVideoSidebar", {
           text: label => t(label),
           moveCardKeepingPlayer: (card, parent, before, receiver) => moveCardKeepingPlayer(card, parent, before, receiver),
+          // The card's own idle state, with no queue open: what can be resumed, and the actions that need no queue.
+          queueIdle: {
+            hasQueue: () => !!watchCard,
+            info: () => queueIdleInfo(),
+            resume: () => queueIdleResume(),
+            history: anchor => queueHistoryPopup?.open(anchor),
+            clipboard: say => queueAddFromClipboard(say),
+            notify: message => notifyQueue(message),
+          },
+          // The card has just been placed in the sidebar: a restore that found nowhere to go can try again.
+          queueRememberResume: () => queueRememberResume(),
           discoverOnce: () => discoverOnce(),
           // VQ-6.17: the card's own drop target. Both are the queue's functions, not copies: the sidebar only wires
           // listeners and paints the strip.
@@ -2703,6 +2714,9 @@
           },
           get metrics() {
             return metrics;
+          },
+          get queueRememberResume() {
+            return queueRememberResume;
           },
           get mount() {
             return mount;
@@ -4331,7 +4345,7 @@
           if (typeof queueRevokeSession === 'function') queueRevokeSession();
           const preserveRemembered = arguments[0]?.preserveRemembered === true;
           if (preserveRemembered) queueRememberSeen = queueRememberSignature();
-          else { try { queueRememberClear(); } catch (_) {} }
+          else if (typeof queueRememberOwned !== 'function' || queueRememberOwned()) { try { queueRememberClear(); } catch (_) {} }
           // Teardown does not clear the saved queue, and suppresses the final
           // unloadWatch paint's save so stale windows cannot overwrite it.
           queuePlaylistCancel(); queuePlaylistOffer = null;
@@ -4543,13 +4557,15 @@
           } catch (_) {}
           return plan.kept.length;
         }
-        function queueAddFromClipboard() {
+        function queueAddFromClipboard(say) {
+          // With no queue open there is no card to carry the answer: the idle card passes its own `say`.
+          const tell = typeof say === 'function' ? say : (message) => { try { notifyQueue(message); } catch (_) {} };
           const text = queueReadClipboard();
-          if (text === null) { try { notifyQueue(t("The clipboard could not be read")); } catch (_) {} return 0; }
+          if (text === null) { tell(t("The clipboard could not be read")); return 0; }
           const { urls, skipped, why } = queueUrlsFromText(text);
           if (!urls.length) {
             const said = skipped ? `${t("No playable links in the clipboard")} (${skipped}: ${why})` : t("No playable links in the clipboard");
-            try { notifyQueue(said); } catch (_) {}
+            tell(said);
             return 0;
           }
           // `where:'next'` is the queue's own insert; `add` reports its own skipped count (its ceiling and duplicates).
@@ -4558,7 +4574,7 @@
           const total = skipped + (Number(result?.skipped) || 0);
           const said = total ? `${t("Added from the clipboard")}: ${added} · ${t("skipped")}: ${total}`
             : `${t("Added from the clipboard")}: ${added}`;
-          try { notifyQueue(said); } catch (_) {}
+          tell(said);
           return added;
         }
         // VQ-6.4: PLAY NEXT. One press on a row puts that entry immediately after the one playing, which is the only
@@ -4774,7 +4790,11 @@
           }
           if (!items.length) { queueRememberClear(); return 0; }
           try {
-            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index, items }));
+            const raw = JSON.stringify({ index, items });
+            // Whatever this write drops is archived first.
+            if (typeof queueHistoryBeforeWrite === 'function') queueHistoryBeforeWrite(items);
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, raw);
+            queueRememberWritten = raw;
             return items.length;
           } catch (_) { return 0; }
         }
@@ -4812,8 +4832,140 @@
           return { items: clean, index: clean.length ? index : 0 };
         }
         function queueRememberClear() {
+          if (typeof queueHistoryBeforeWrite === 'function') queueHistoryBeforeWrite([]);
+          queueRememberWritten = null;
           try { Services.prefs.clearUserPref(QUEUE_REMEMBER_KEY); } catch (_) {}
           return true;
+        }
+        // QUEUE HISTORY. `queue_saved` is one slot shared by every window, so any write can drop a list the owner still
+        // wants. Before a write or a clear that loses an address, the old list is kept here, newest first.
+        const QUEUE_HISTORY_KEY = 'zen.workspace.zentral.video_preview.queue_history';
+        const QUEUE_HISTORY_MAX = 8;
+        const QUEUE_HISTORY_CHARS = 200000;
+        // The exact value THIS window wrote last: closing a queue may only clear its own saved copy.
+        let queueRememberWritten = null;
+        function queueRememberOwned() {
+          if (queueRememberWritten === null) return false;
+          try { return Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '') === queueRememberWritten; } catch (_) { return false; }
+        }
+        function queueSnapshotValid(value) {
+          if (!Array.isArray(value?.items)) return null;
+          const items = value.items.filter(row => /^https?:\/\//i.test(String(row?.url || ''))).slice(0, QUEUE_REMEMBER_MAX);
+          if (!items.length) return null;
+          const index = Math.max(0, Math.min(Math.floor(Number(value.index)) || 0, items.length - 1));
+          return { at: Number(value.at) || 0, index, items };
+        }
+        function queueSavedSnapshot() {
+          try { return queueSnapshotValid(JSON.parse(Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, ''))); }
+          catch (_) { return null; }
+        }
+        function queueHistoryRead() {
+          try {
+            const list = JSON.parse(Services.prefs.getStringPref(QUEUE_HISTORY_KEY, '[]'));
+            return Array.isArray(list) ? list.map(queueSnapshotValid).filter(Boolean) : [];
+          } catch (_) { return []; }
+        }
+        // A single video is not a playlist: keeping those would push real lists out of a small history.
+        function queueHistoryAdd(snapshot) {
+          if (!queueRememberOn() || !(snapshot?.items?.length > 1)) return false;
+          const holds = (entry) => {
+            const urls = new Set(entry.items.map(row => row.url));
+            return snapshot.items.every(row => urls.has(row.url));
+          };
+          const list = queueHistoryRead();
+          // Deleting rows one after another must not fill the history with shrinking copies of one list.
+          if (list.length && holds(list[0])) return false;
+          const next = [{ at: Date.now(), index: snapshot.index, items: snapshot.items },
+            ...list.filter(entry => !(entry.items.length === snapshot.items.length && holds(entry)))]
+            .slice(0, QUEUE_HISTORY_MAX);
+          while (next.length > 1 && JSON.stringify(next).length > QUEUE_HISTORY_CHARS) next.pop();
+          try { Services.prefs.setStringPref(QUEUE_HISTORY_KEY, JSON.stringify(next)); return true; } catch (_) { return false; }
+        }
+        function queueHistoryBeforeWrite(nextItems) {
+          const previous = queueSavedSnapshot();
+          if (!previous) return false;
+          const staying = new Set(nextItems.map(row => row.url));
+          if (previous.items.every(row => staying.has(row.url))) return false;
+          return queueHistoryAdd(previous);
+        }
+        // What can be brought back. With no queue open, the saved one is offered too: it may never have been restored.
+        function queueHistoryChoices() {
+          const list = queueHistoryRead();
+          const saved = watchCard && watchItems.length ? null : queueSavedSnapshot();
+          if (!saved) return list;
+          const same = entry => entry.items.length === saved.items.length &&
+            entry.items.every((row, i) => row.url === saved.items[i].url);
+          return [saved, ...list.filter(entry => !same(entry))];
+        }
+        function queueHistoryLabel(snapshot) {
+          const pad = n => String(n).padStart(2, '0');
+          const at = snapshot.at ? new Date(snapshot.at) : null;
+          const when = at ? `${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`
+            : t("Last saved queue");
+          const title = String(snapshot.items[0].title || snapshot.items[0].url);
+          return `${when} · ${snapshot.items.length} · ${title.length > 48 ? title.slice(0, 47) + '…' : title}`;
+        }
+        // Posters only, like a restore after restart. `start` archives the queue it replaces, so this is reversible too.
+        function queueHistoryRestore(snapshot) {
+          if (!snapshot?.items?.length) return false;
+          const ok = !!watchQueue.start(snapshot.items.map(row => ({ ...row })), {
+            autoplay: false, restored: true, startIndex: snapshot.index, source: { noteTitle: t("Restored queue") },
+          });
+          if (ok) queueRememberPending = false;
+          else notifyQueue(t("Player unavailable"));
+          return ok;
+        }
+        // ONE restore attempt after the window has settled (the video part itself only starts once Zen reports the
+        // session and workspaces restored). If it cannot place the card, the second chance is an EVENT, never a clock:
+        // the card appearing in the sidebar, the compact sidebar coming back, or the person's own add / resume.
+        let queueRememberPending = false, queueRememberBusy = false;
+        // Another window already shows a queue: this one must not open a second copy of the same list.
+        function queueRememberElsewhere() {
+          try {
+            for (const win of Services.wm.getEnumerator('navigator:browser'))
+              if (win !== window && win.ZentralVideoPreview?.hasQueue?.()) return true;
+          } catch (_) {}
+          return false;
+        }
+        function queueRememberResume() {
+          if (!queueRememberPending || queueRememberBusy || disposed) return false;
+          if (watchCard || queueRememberElsewhere()) { queueRememberPending = false; return false; }
+          queueRememberBusy = true;   // `start` mounts the card, which asks again: one run at a time
+          let ok = false;
+          try { ok = queueRememberRestore(); } catch (_) {}
+          queueRememberBusy = false;
+          if (ok) queueRememberPending = false;
+          return ok;
+        }
+        function queueRememberSchedule() {
+          queueRememberPending = queueRememberOn() && !queueRememberElsewhere() && !!queueSavedSnapshot();
+          if (!queueRememberPending) return;
+          if (queueRememberTimer !== null) clearTimeout(queueRememberTimer);
+          queueRememberTimer = setTimeout(() => { queueRememberTimer = null; queueRememberResume(); }, 1200);
+        }
+        // What the idle card needs to know, parsed once and dropped only when a preference changes (the observers fire
+        // on a change and cost nothing otherwise), because the card refreshes far more often than the queue changes.
+        let queueIdleCache = null;
+        const queueIdleObserver = { observe() { queueIdleCache = null; } };
+        function queueIdleInfo() {
+          if (queueIdleCache) return queueIdleCache;
+          const on = queueRememberOn();
+          const saved = on ? queueSavedSnapshot() : null;
+          queueIdleCache = {
+            saved: saved ? { count: saved.items.length } : null,
+            history: on ? queueHistoryRead().length : 0,
+          };
+          return queueIdleCache;
+        }
+        // The same restore the startup makes, for a press: an explicit ask never waits for the pending flag.
+        function queueIdleResume() {
+          if (watchCard) return '';
+          queueRememberPending = true;
+          if (queueRememberResume()) return '';
+          queueRememberPending = false;
+          const saved = queueSavedSnapshot();
+          if (!saved) return t("No saved queues yet");
+          return queueHistoryRestore(saved) ? '' : t("Player unavailable");
         }
         // The saved copy follows the list, and it is written from ONE place -- the render that every list change already
         // goes through. Doing it at each of the thirteen edits that touch the queue is how one of them ends up missing,
@@ -8652,7 +8804,7 @@
             node.addEventListener('click', action);
             (name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
-              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' ||
+              name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
               name === 'ab-loop' || name === 'open-in-tab' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
@@ -8698,6 +8850,8 @@
           const copyTime = button('','◷',() => queueCopyCurrentTime(),'copy-current-time');
           copyTime.title = t("Copy link at current time");
           copyTime.setAttribute('aria-label', copyTime.title);
+          const history = button('','🕘',event => queueHistoryPopup?.open(event.currentTarget),'queue-history');
+          history.title = t("Restore a saved queue"); history.setAttribute('aria-label', history.title);
           const openTab = button('','⇗',event => queueOpenCurrentInTab(event),'open-in-tab');
           openTab.title = t("Open the current moment in a new tab and remove it from the queue"); openTab.setAttribute('aria-label', openTab.title);
           const chat = button('','☏',event => queueOpenChat(event),'queue-chat');
@@ -10063,6 +10217,7 @@
           // starts a new queue when none is running. A running queue is never restarted, and its marks and order stay.
           add(items, opts = {}) {
             if (disposed || !Array.isArray(items)) return { added: 0, skipped: 0 };
+            const restored = !watchCard && typeof queueRememberResume === 'function' && queueRememberResume();
             queueUndo = null;
             const { entries: accepted, reasons, offered } = acceptQueueItems(items);
             const plan = planQueueAdd(watchItems, accepted, opts);
@@ -10079,6 +10234,8 @@
             if (placed.moved) watchIndex += placed.moved;
             listRevision++; watchControls();
             if (said) notifyQueue(said);
+            // The add that brought the queue back still plays what was asked for.
+            if (restored && opts.playNow !== false && startWantsPlayback(opts)) queueJump(watchItems.indexOf(plan.kept[0]));
             return { added: plan.kept.length, skipped: plan.skipped };
           },
           next: () => queueNext(), previous: () => queuePrevious(),
@@ -10825,8 +10982,8 @@
         }
         const onPref = () => {
           syncSiteGroups();
-          if (enabled()) start();
-          else { closeWatch(); if (typeof queueChatClose === 'function') queueChatClose(); stop(); }
+          if (enabled()) { start(); if (!watchCard) queueRememberSchedule(); }
+          else { closeWatch({preserveRemembered:true}); if (typeof queueChatClose === 'function') queueChatClose(); stop(); }
           syncCompactVisibility();
           injectSetting();
         };
@@ -11543,11 +11700,6 @@
             try { return Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_context_menu', false); }
             catch (_) { return false; }
           };
-          const savedQueueBlocksStart = () => {
-            if (watchCard && watchItems.length) return false;
-            try { return !!Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_saved', ''); }
-            catch (_) { return true; }
-          };
           const showing = event => {
             if (event.target !== menu) return;
             planned = '';
@@ -11557,19 +11709,13 @@
               if (enabledHere() && typeof url === 'string' && explainEntry({ url }).ok) planned = url;
             } catch (_) { planned = ''; }
             sep.hidden = add.hidden = next.hidden = !planned;
-            const blocked = !!planned && savedQueueBlocksStart();
-            add.disabled = next.disabled = blocked;
-            if (blocked) {
-              const why = t("Restore or clear the remembered queue first");
-              add.setAttribute('tooltiptext', why); next.setAttribute('tooltiptext', why);
-            } else { add.removeAttribute('tooltiptext'); next.removeAttribute('tooltiptext'); }
+            add.disabled = next.disabled = false;
           };
           const run = where => {
             const url = planned; planned = '';
             if (!url || !enabledHere()) return;
-            // With no live queue, start() clears queue_saved. Refuse rather than lose a
-            // remembered queue that has not yet been restored or was left by another window.
-            if (savedQueueBlocksStart()) { notifyQueue(t("Restore or clear the remembered queue first")); return; }
+            // A remembered queue that has not come back yet is restored by `add` itself, and whatever a new list
+            // replaces goes into the history, so there is nothing left to refuse.
             watchQueue.add([{ url }], { where });
           };
           const addNow = () => run('end'), playNext = () => run('next');
@@ -11583,6 +11729,67 @@
         }
         const queueContextMenu = mountQueueContextMenu();
         if (queueContextMenu) shortcutCleanups.push(() => queueContextMenu.destroy());
+        // AUD-12: every node inserted here is a fresh, empty menu element; none holds a browser.
+        // One native popup for the card's button, and the same list as a tab context submenu -- which is the way back
+        // when the queue is gone and there is no card to press anything on.
+        function mountQueueHistoryMenu() {
+          const tabMenu = document.getElementById('tabContextMenu');
+          const popupSet = document.getElementById('mainPopupSet');
+          if (document.getElementById('zentral-video-history')) return null;
+          const xul = tag => document.createXULElement ? document.createXULElement(tag) : document.createElement(tag);
+          const fill = popup => {
+            while (popup.firstChild) popup.firstChild.remove();
+            const choices = queueHistoryChoices();
+            for (const snapshot of choices) {
+              const row = xul('menuitem');
+              row.setAttribute('label', queueHistoryLabel(snapshot));
+              row.addEventListener('command', () => queueHistoryRestore(snapshot));
+              popup.append(row);
+            }
+            if (!choices.length) {
+              const none = xul('menuitem');
+              none.setAttribute('label', t("No saved queues yet"));
+              none.setAttribute('disabled', 'true');
+              popup.append(none);
+            }
+          };
+          const cleanups = [];
+          const listen = (node, type, handler) => {
+            node.addEventListener(type, handler);
+            cleanups.push(() => node.removeEventListener(type, handler));
+          };
+          let cardPopup = null;
+          if (popupSet) {
+            cardPopup = xul('menupopup');
+            cardPopup.id = 'zentral-video-history-popup';
+            popupSet.append(cardPopup);
+            listen(cardPopup, 'popupshowing', event => { if (event.target === cardPopup) fill(cardPopup); });
+            cleanups.push(() => cardPopup.remove());
+          }
+          if (tabMenu) {
+            const submenu = xul('menu');
+            submenu.id = 'zentral-video-history';
+            submenu.setAttribute('label', t("Restore a saved queue"));
+            const popup = xul('menupopup');
+            submenu.append(popup);
+            tabMenu.append(submenu);
+            listen(tabMenu, 'popupshowing', event => { if (event.target === tabMenu) submenu.hidden = !queueHistoryChoices().length; });
+            listen(popup, 'popupshowing', event => { if (event.target === popup) fill(popup); });
+            cleanups.push(() => submenu.remove());
+          }
+          return {
+            open: anchor => cardPopup?.openPopup?.(anchor, 'after_start'),
+            destroy() { for (const off of cleanups.splice(0)) { try { off(); } catch (_) {} } },
+          };
+        }
+        const queueHistoryPopup = mountQueueHistoryMenu();
+        for (const key of [QUEUE_REMEMBER_KEY, QUEUE_HISTORY_KEY]) {
+          try {
+            Services.prefs.addObserver(key, queueIdleObserver);
+            shortcutCleanups.push(() => { try { Services.prefs.removeObserver(key, queueIdleObserver); } catch (_) {} });
+          } catch (_) {}
+        }
+        if (queueHistoryPopup) shortcutCleanups.push(() => queueHistoryPopup.destroy());
         // The address a live tab reports, without waking a sleeping one: the same reader the plan used.
         function tabPlayUrlFor(browser) {
           try { return browser?.currentURI?.spec || ""; } catch (_) { return ""; }
@@ -11710,6 +11917,8 @@
         }
         window.ZentralVideoPreview = {
           watchQueue,
+          // Other windows ask this before restoring the same saved list a second time.
+          hasQueue: () => !!(watchCard && watchItems.length),
           // §10.5: the same one-entry path, reachable for a pasted address as well (the text the item queues).
           playAddress: (raw) => {
             const result = tabPlayApi?.planAddressPlay(raw, { eligible: item => !!watchEntry(item) });
@@ -11975,13 +12184,7 @@
         }) || null;
         // VQ-6.13: an opted-in queue comes back as a poster, once, after the window has settled -- `start` asks for the
         // very same overlay, actor and card a button press does, so doing it during startup would race the shell.
-        if (queueRememberOn()) {
-          queueRememberTimer = setTimeout(() => {
-            queueRememberTimer = null;
-            if (disposed || watchCard) return;          // a queue someone started first wins
-            try { queueRememberRestore(); } catch (_) {}
-          }, 1200);
-        }
+        queueRememberSchedule();
         window.addEventListener("unload", destroy, { once: true });
         if (typeof ZentralRuntime?.registerHostUnload === "function")
           ZentralRuntime.registerHostUnload(destroy);
