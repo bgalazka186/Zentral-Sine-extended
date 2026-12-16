@@ -1830,6 +1830,12 @@
     "defaultValue": false
   },
   {
+    "property": "zen.workspace.zentral.widgets.clock.compact_auto",
+    "label": "Clock: compact only when space is tight (normal size when there is room)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.widgets.date.enabled",
     "label": "Show Date widget",
     "type": "checkbox",
@@ -1870,6 +1876,12 @@
   {
     "property": "zen.workspace.zentral.widgets.date.compact",
     "label": "Date: alternative compact version (one line, no calendar tile)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.date.compact_auto",
+    "label": "Date: compact only when space is tight (normal size when there is room)",
     "type": "checkbox",
     "defaultValue": false
   },
@@ -2026,6 +2038,12 @@
   {
     "property": "zen.workspace.zentral.widgets.weather.compact",
     "label": "Weather: alternative compact version (two short lines)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.weather.compact_auto",
+    "label": "Weather: compact only when space is tight (normal size when there is room)",
     "type": "checkbox",
     "defaultValue": false
   },
@@ -2584,6 +2602,18 @@
     "description": "On by default. Turn it off to hide the Boost-owned sidebar tile in the full pack or a standalone Boost install. On first start, a saved Sidebar Widgets Boost toggle is copied here only when this preference has no saved value; the old preference is left untouched.",
     "type": "checkbox",
     "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.boost.widget_compact",
+    "label": "Boost widget: alternative compact version (the lowest height it can be drawn in)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.boost.widget_compact_auto",
+    "label": "Boost widget: compact only when space is tight (normal size when there is room)",
+    "type": "checkbox",
+    "defaultValue": false
   },
   {
     "property": "zen.workspace.zentral.boost.language",
@@ -4464,6 +4494,18 @@
     "type": "text",
     "label": "**Appearance & layout · Size & shape**",
     "size": "16px"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.alt_compact",
+    "label": "Video widget: alternative compact version (the lowest height it can be drawn in)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.alt_compact_auto",
+    "label": "Video widget: compact only when space is tight (normal size when there is room)",
+    "type": "checkbox",
+    "defaultValue": false
   },
   {
     "property": "zen.workspace.zentral.video_preview.fit_width",

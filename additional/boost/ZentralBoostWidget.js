@@ -234,6 +234,8 @@
     const lifecycle = options.lifecycle;
     const adapter = options.adapter || {};
     const isEnabled = typeof options.isEnabled === "function" ? options.isEnabled : () => true;
+    const isCompact = typeof options.isCompact === "function" ? options.isCompact : () => false;
+    const isAutoCompact = typeof options.isAutoCompact === "function" ? options.isAutoCompact : () => false;
     const MARKER = "__zentralBoostWidget";
     const CARD_ID = "zentral-boost-widget";
     const ANCHOR_ID = "zentral-boost-widget-anchor";
@@ -472,6 +474,53 @@ function createCard({ root, mode }) {
   function updateContrast() {
     if (cardDisposed) return;
     applyContrastSafety(root);
+  }
+
+  // The opt-in compact version is one attribute; every size lives in the stylesheet. Written only when it differs.
+  // Three modes: off, always (the owner's switch), auto (compact only while the shared arbiter says the space asks for
+  // it: loader/ZentralSpaceBudget.js decides, this tile only offers two sizes and applies the answer).
+  let autoCompact = false;
+  function compactMode() {
+    try {
+      if (isCompact() === true) return "always";
+      if (isAutoCompact() === true) return "auto";
+    } catch (_) {}
+    return "off";
+  }
+  function syncCompact() {
+    if (cardDisposed) return;
+    const mode = compactMode();
+    const on = mode === "always" || (mode === "auto" && autoCompact);
+    const next = on ? "true" : "false";
+    if (root.getAttribute?.("data-zbw-compact") !== next) root.setAttribute("data-zbw-compact", next);
+  }
+  function onCompactPreference() {
+    syncCompact();
+    root.ownerDocument?.defaultView?.__zentralSpace?.request();
+  }
+  // The tile's height now (margins included), and the other mode's height by the fixed saving between the two.
+  const BOOST_SAVING_PX = 21;
+  function registerSpaceParticipant() {
+    const space = root.ownerDocument?.defaultView?.__zentralSpace;
+    if (!space) return;
+    cardReleases.push(space.register({
+      id: "boost",
+      rank: 2,
+      group: null,
+      present: () => !cardDisposed && root.isConnected !== false && !root.hidden,
+      mode: compactMode,
+      sizes: () => {
+        const rect = root.getBoundingClientRect?.();
+        const compactNow = root.getAttribute?.("data-zbw-compact") === "true";
+        const occupied = Math.max(0, Math.round((rect?.height || 0) + (compactNow ? 2 : 4)));
+        return {
+          normal: occupied + (compactNow ? BOOST_SAVING_PX : 0),
+          compact: Math.max(24, occupied - (compactNow ? 0 : BOOST_SAVING_PX)),
+          own: occupied,
+        };
+      },
+      apply: (flag) => { autoCompact = flag === true; syncCompact(); },
+    }));
   }
 
   function syncWidgetAppearance() {
@@ -841,6 +890,14 @@ function createCard({ root, mode }) {
     dispose: teardown,
   };
   cardInstances.add(instance);
+  syncCompact();
+  registerSpaceParticipant();
+  if (typeof adapter.observeCompactChange === "function") {
+    try {
+      const release = adapter.observeCompactChange(onCompactPreference);
+      if (typeof release === "function") cardReleases.push(release);
+    } catch (_) {}
+  }
   syncWidgetAppearance();
   if (typeof adapter.observeWidgetAppearanceChange === "function") {
     try {

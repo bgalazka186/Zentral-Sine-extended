@@ -1,6 +1,6 @@
 # additional/video/content
 
-Owner and local file guide for Extended 3.6.6. Original Zentral reference: 1.1.0.
+Owner and local file guide for Extended 3.6.8. Original Zentral reference: 1.1.0.
 
 | File                        | Responsibility                                                                              |
 | --------------------------- | ------------------------------------------------------------------------------------------- |

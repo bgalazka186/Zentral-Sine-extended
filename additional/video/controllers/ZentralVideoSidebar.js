@@ -767,6 +767,7 @@
           if (deps.current)
             select(deps.current, true, deps.previewAutoSelected);
           else refreshCard();
+          deps.applyCompactStyle?.();
           Promise.resolve().then(() => { if (!deps.disposed) deps.queueRememberResume?.(); });
         }
       }

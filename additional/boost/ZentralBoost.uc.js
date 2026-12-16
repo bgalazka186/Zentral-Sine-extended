@@ -38,6 +38,9 @@
   const PREF = Object.freeze({
     ENABLED: "zen.workspace.zentral.boost.enabled",
     WIDGET_ENABLED: "zen.workspace.zentral.boost.widget_enabled",
+    // Opt-in "alternative compact version" of the tile: the lowest card the content can be drawn in.
+    WIDGET_COMPACT: "zen.workspace.zentral.boost.widget_compact",
+    WIDGET_COMPACT_AUTO: "zen.workspace.zentral.boost.widget_compact_auto",
     LANGUAGE: "zen.workspace.zentral.boost.language",
     // W5: import a saved Widgets-owned toggle once; the old preference is read-only and is never cleared.
     LEGACY_WIDGET_ENABLED: "zen.workspace.zentral.widgets.boost.enabled",
@@ -3697,6 +3700,29 @@
               }
             };
           },
+          observeCompactChange: (callback) => {
+            const prefs = [PREF.WIDGET_COMPACT, PREF.WIDGET_COMPACT_AUTO];
+            const releases = [];
+            for (const pref of prefs) {
+              let release = null;
+              if (typeof lifecycle?.preference === "function") {
+                try { release = lifecycle.preference(pref, callback); } catch (_) { release = null; }
+              }
+              if (typeof release !== "function") {
+                const observer = {
+                  observe(_subject, _topic, data) {
+                    if (!data || data === pref) callback();
+                  },
+                };
+                try {
+                  Services.prefs.addObserver(pref, observer);
+                  release = () => { try { Services.prefs.removeObserver(pref, observer); } catch (_) {} };
+                } catch (_) { release = () => {}; }
+              }
+              releases.push(release);
+            }
+            return () => { for (const release of releases) { try { release(); } catch (_) {} } };
+          },
           observeWidgetAppearanceChange: (callback) => {
             const releases = [];
             for (const pref of [
@@ -3756,6 +3782,8 @@
             adapter: widgetAdapter,
             api,
             isEnabled: () => prefBool(PREF.ENABLED, true) && prefBool(PREF.WIDGET_ENABLED, true),
+            isCompact: () => prefBool(PREF.WIDGET_COMPACT, false),
+            isAutoCompact: () => prefBool(PREF.WIDGET_COMPACT_AUTO, false),
           });
           if (typeof stopWidget === "function") onCleanup(stopWidget);
         } catch (error) {

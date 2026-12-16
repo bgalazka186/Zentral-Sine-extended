@@ -334,3 +334,42 @@ Expand **Playlist** to jump to an item, mark it watched/unwatched, or shuffle on
 **Continue here / Continue live.** While a supported YouTube or Twitch video is playing in an ordinary tab, open **Video controls** to transfer it. The original is paused only after the embed is observed advancing at the expected position and with matching audio settings. Live sources join at the live edge. An existing Notes player or even an unloaded playlist takes priority and is never replaced. Switch away from the paused original to use **Sleep original tab**. It is optional; the handoff never closes the tab.
 
 Game Mode tries the same handoff once on entry in the most recent browser window, only for a single unambiguous, unmuted supported source that Boost's plan was already keeping. It skips panel, private and container candidates and never wakes tabs to look for one. After a successful automatic handoff, Boost rechecks its current sleep policy. Only an eligible background original can sleep automatically, and Boost records it for Restore. Selected or protected originals stay open. Turning Game Mode off during startup cancels the attempt; after success, turning it off leaves the player and queue alone. Ads, autoplay refusal, unsupported page layouts or missing media verification leave playback in the original tab.
+
+## Alternative compact version
+
+`video_preview.alt_compact` (off by default) puts `data-zvp-compact="true"` on the preview card and the watch-queue
+card; the Big view (`data-enlarged`) is left alone. The picture keeps its shape, and what is around it shrinks: 1px of
+padding, no border on the queue card, a one-line head in 8-9px, 18px buttons (`--zl-control-size`), 16px source rows and
+smaller status text. `applyCompactStyle()` writes the attribute only when it differs and runs from one preference
+observer, when the card is placed, and when the queue card is built. All sizes are in `ZentralVideoPreview.css`, at the
+end, under the heading **ALTERNATIVE COMPACT VERSION**.
+
+### Compact only when space is tight
+
+Each widget also has a second switch, **compact only when space is tight** (`*.compact_auto`, `boost.widget_compact_auto`,
+`video_preview.alt_compact_auto`, all off by default). The one above still means *always compact* and wins when both are on.
+With the second one on, the widget is normal when there is room and the shared arbiter (`loader/ZentralSpaceBudget.js`)
+compacts it when there is not. How it decides:
+
+- **One measurement**: the height of Zen's flexible spacer under the tabs, plus what the participants occupy now. Every
+  widget sits outside the tabs host, so a widget changing mode moves the spacer by exactly its own change and the sum does
+  not move: nothing flips back and forth.
+- **The smallest number of compact widgets that makes the stack fit** (the tabs stay visible, with 24px kept free for
+  them to grow into). The widget that saves the most goes first; a fixed rank breaks a tie (Date, Weather, Boost, Clock,
+  Video). The Widgets tray's own cap (its share of the free height) is applied next, so it compacts the tray's cards before
+  the tray hides any of them. If even everything compact does not fit, every auto widget is compact and the tray hides
+  cards by its own priority, as before.
+- **Hysteresis**: a widget is compacted at the budget and expanded again only when it would not be needed even 12px lower.
+- **Open states count**: a card's size is measured as it is now (an open timer, a longer weather outlook), and moved to the
+  other mode by a fixed saving per widget.
+- **Cost**: nothing is installed until some widget is on auto (and it is all removed when none is): one ResizeObserver on
+  the spacer and the tabs host, one `zen-workspace-switched` listener, and one coalescing timer. A run reads one rect per
+  widget and writes only what changed. A circuit breaker pauses a change that does not settle. It works on its own in a
+  standalone Boost or Video install, since each ships the shared file.
+
+### The playlist list
+
+The list under the queue card's controls no longer stops at a fixed 190px. It takes as much as its rows need, up to what
+the card allows: the card's own cap in the sidebar (`min(72vh, 560px)`), Big's `100vh - 24px`, or the fullscreen panel's
+height. Those caps are viewport-based on purpose (nothing measured feeds back into the card), so it shrinks and scrolls only
+when the card is full, and never below a few rows.

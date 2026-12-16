@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Widgets
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.6
+// @version 3.6.8
 // ==/UserScript==
 (function () {
   "use strict";
@@ -24,10 +24,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.6, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.8, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.6";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.8";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -1364,6 +1364,290 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
   });
 })(window);
 
+// ---- shared: loader/ZentralSpaceBudget.js
+/* Shared space arbiter: which sidebar widgets switch to their compact version, and when.
+ *
+ * WHAT IT DECIDES. Every participant (a sidebar card or tile) offers two sizes, normal and
+ * compact, and a mode: "off" (always normal), "always" (always compact: the owner's own switch) or "auto" (compact only
+ * when the space asks for it). The arbiter takes ONE number, the space the whole stack may use, and compacts the SMALLEST
+ * number of "auto" participants that makes the stack fit, taking the one that saves the most first (a fixed rank breaks
+ * ties). So the same space always gives the same answer. When even everything compact does not fit, everything auto is
+ * compact and the Widgets tray hides cards by its own priority, as it always did.
+ *
+ * THE ONE MEASUREMENT. The free space is the height of Zen's flexible spacer under the tabs (it fills exactly what the
+ * tabs do not use). Every widget sits OUTSIDE the tabs host, so it shrinks that spacer; the number the arbiter plans
+ * with is therefore `spacer + what the participants occupy now`, which does not change when a participant changes
+ * mode. That is what keeps it from flipping back and forth. A participant is compacted at the budget and expanded
+ * again only when it would not be needed even MARGIN_PX lower (a per-item hysteresis, decided from the same two plans).
+ *
+ * COST. Nothing is installed until some participant is in "auto" mode, and everything is removed when none is. Then it
+ * is one ResizeObserver on the spacer and the tabs host (a tab opened or closed, the sidebar resized, a widget
+ * changing height all resize one of them), one `zen-workspace-switched` listener, and a single-shot timer that
+ * coalesces a burst into one run. A run reads one rect per participant plus the spacer, and writes only what changed. A
+ * circuit breaker stops a run of changes that does not settle. No polling, no setInterval.
+ *
+ * The planning functions are pure and exported for the tests. */
+(function installZentralSpace(targetWindow) {
+  "use strict";
+  if (targetWindow.__zentralSpace) return;
+
+  const RESERVE_PX = 24;          // kept free for the tabs to grow into
+  const MARGIN_PX = 12;           // hysteresis: an item expands only when it is not needed this much below the budget
+  const SETTLE_MS = 80;
+  const BREAKER_CHANGES = 8;
+  const BREAKER_WINDOW_MS = 2000;
+
+  // ---- pure planning --------------------------------------------------------------------------------------------
+  const sizeOf = (item, compact) => Math.max(0, Math.round(Number(compact ? item.compact : item.normal) || 0));
+  const savingOf = (item) => Math.max(0, sizeOf(item, false) - sizeOf(item, true));
+  function order(a, b) {
+    return (b.saving - a.saving) || ((a.item.rank || 0) - (b.item.rank || 0)) ||
+      (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0);
+  }
+
+  /* items:  [{ id, mode: "off"|"auto"|"always", normal, compact, rank, group? }]
+     poolPx: the space the whole stack may use before the reserve (free space + what the participants occupy now).
+     groups: { name: { overheadPx, limit(rawAvailablePx) } } — a group (the Widgets tray) also has its own cap, applied
+             after the pool is satisfied, so the cap compacts the group's cards before the tray hides any of them. */
+  function solveCompact({ items, poolPx, reservePx = RESERVE_PX, fixedPx = 0, groups = {} }) {
+    const budget = (Number(poolPx) || 0) - reservePx;
+    const compactNow = new Map();
+    const candidates = [];
+    let total = Math.max(0, Number(fixedPx) || 0);
+    const present = new Map();
+    for (const item of items) {
+      const forced = item.mode === "always";
+      compactNow.set(item.id, forced);
+      total += sizeOf(item, forced);
+      if (item.group) present.set(item.group, (present.get(item.group) || 0) + 1);
+      if (item.mode === "auto") candidates.push({ item, saving: savingOf(item) });
+    }
+    const overhead = {};
+    for (const [name, count] of present) {
+      overhead[name] = Math.max(0, Number(groups[name]?.overheadPx?.(count)) || 0);
+      total += overhead[name];
+    }
+    candidates.sort(order);
+    const chosen = new Set();
+    for (const candidate of candidates) {
+      if (total <= budget) break;
+      if (candidate.saving <= 0) continue;
+      chosen.add(candidate.item.id);
+      compactNow.set(candidate.item.id, true);
+      total -= candidate.saving;
+    }
+    let fits = total <= budget;
+    for (const name of Object.keys(groups)) {
+      if (!present.has(name)) continue;
+      const members = items.filter((item) => item.group === name);
+      let groupTotal = overhead[name] + members.reduce((sum, item) => sum + sizeOf(item, compactNow.get(item.id)), 0);
+      const limit = Number(groups[name].limit?.((Number(poolPx) || 0) - (total - groupTotal)));
+      if (!Number.isFinite(limit)) continue;
+      for (const candidate of candidates) {
+        if (groupTotal <= limit) break;
+        if (candidate.item.group !== name || chosen.has(candidate.item.id) || candidate.saving <= 0) continue;
+        chosen.add(candidate.item.id);
+        compactNow.set(candidate.item.id, true);
+        groupTotal -= candidate.saving;
+        total -= candidate.saving;
+      }
+      if (groupTotal > limit) fits = false;
+    }
+    return { compact: chosen, total, budget, fits: fits && total <= budget };
+  }
+
+  /* The plan with hysteresis. `previous` is the set of auto ids that were compact. An item is compact when the budget
+     needs it, and stays compact until it would not be needed even `marginPx` lower, so the result never has fewer
+     compact items than the budget needs, and it is a function of (input, previous) only. */
+  function planCompact(input, previous = [], marginPx = MARGIN_PX) {
+    const want = solveCompact(input);
+    const before = previous instanceof Set ? previous : new Set(previous);
+    const loose = before.size ? solveCompact({ ...input, poolPx: (Number(input.poolPx) || 0) - marginPx }) : want;
+    const compact = new Set();
+    for (const item of input.items) {
+      if (item.mode !== "auto") continue;
+      if (want.compact.has(item.id) || (before.has(item.id) && loose.compact.has(item.id))) compact.add(item.id);
+    }
+    return { compact, fits: want.fits, total: want.total, budget: want.budget };
+  }
+
+  // ---- the arbiter ----------------------------------------------------------------------------------------------
+  const participants = new Map();
+  const groups = new Map();
+  const autoNow = new Set();
+  let timer = null;
+  let watching = null;
+  let frozenUntil = 0;
+  const changeLog = [];
+
+  const safe = (fn, fallback) => { try { return fn(); } catch (_) { return fallback; } };
+  const modeOf = (participant) => safe(() => participant.mode(), "off");
+  const hasAuto = () => { for (const p of participants.values()) if (modeOf(p) === "auto") return true; return false; };
+
+  function request() {
+    if (timer !== null || !participants.size) return;
+    const wait = Math.max(SETTLE_MS, frozenUntil - Date.now());
+    timer = targetWindow.setTimeout(run, wait);
+  }
+
+  function register(participant) {
+    if (!participant?.id || typeof participant.mode !== "function" || typeof participant.sizes !== "function" ||
+        typeof participant.apply !== "function") return () => {};
+    participants.set(participant.id, participant);
+    request();
+    return () => unregister(participant.id);
+  }
+  function unregister(id) {
+    const participant = participants.get(id);
+    participants.delete(id);
+    if (participant && autoNow.delete(id)) safe(() => participant.apply(false));
+    if (!participants.size) teardown();
+    else request();
+  }
+  function setGroup(name, group) {
+    if (group) groups.set(name, group); else groups.delete(name);
+    request();
+    return () => { if (groups.get(name) === group) { groups.delete(name); request(); } };
+  }
+
+  // The spacer height, or null when it cannot be told (then nothing changes).
+  function activeSpacer(doc, tabsHost) {
+    let list = [];
+    try { list = Array.from(doc.querySelectorAll(".zen-workspace-empty-space")); } catch (_) { return null; }
+    const hostRect = tabsHost?.getBoundingClientRect?.();
+    let found = null;
+    for (const node of list) {
+      const rect = node.getBoundingClientRect?.();
+      if (!rect || rect.height <= 0) continue;
+      if (hostRect && (rect.right <= hostRect.left + 1 || rect.left >= hostRect.right - 1)) continue;   // another workspace
+      found = node;
+      break;
+    }
+    return found;
+  }
+  // Zen keeps Firefox's legacy #vertical-tabs as a hidden 0x0 stub: only a candidate that is really on screen counts.
+  function tabsHostOf(doc) {
+    for (const id of ["tabbrowser-tabs", "vertical-tabs"]) {
+      const node = doc.getElementById(id);
+      const rect = node?.getBoundingClientRect?.();
+      if (node && !node.hidden && rect && rect.height > 0) return node;
+    }
+    return null;
+  }
+  function measureFree() {
+    const doc = targetWindow.document;
+    if (!doc?.getElementById) return null;
+    const host = tabsHostOf(doc);
+    if (!host || host.hidden) return null;
+    const spacer = activeSpacer(doc, host);
+    if (spacer) return Math.max(0, Math.floor(spacer.getBoundingClientRect().height));
+    // No visible spacer: the tabs fill the sidebar when they overflow (nothing free), and an unknown layout otherwise.
+    for (const node of [host, ...Array.from(host.querySelectorAll?.("#zen-tabs-wrapper, #tabbrowser-arrowscrollbox") || [])]) {
+      if ((Number(node.scrollHeight) || 0) > (Number(node.clientHeight) || 0) + 1) return 0;
+    }
+    return null;
+  }
+
+  function watch() {
+    const doc = targetWindow.document;
+    if (!watching) {
+      const RO = targetWindow.ResizeObserver;
+      watching = { ro: RO ? new RO(() => request()) : null, nodes: new Set(), onSwitch: () => { refresh(); request(); } };
+      targetWindow.addEventListener("zen-workspace-switched", watching.onSwitch);
+    }
+    refresh();
+    function refresh() {
+      if (!watching.ro || !doc) return;
+      const host = tabsHostOf(doc);
+      const wanted = new Set([host, host && activeSpacer(doc, host)].filter(Boolean));
+      for (const node of [...watching.nodes]) {
+        if (wanted.has(node) && node.isConnected !== false) continue;
+        try { watching.ro.unobserve(node); } catch (_) {}
+        watching.nodes.delete(node);
+      }
+      for (const node of wanted) {
+        if (watching.nodes.has(node)) continue;
+        try { watching.ro.observe(node); watching.nodes.add(node); } catch (_) {}
+      }
+    }
+    watching.refresh = refresh;
+  }
+  function teardown() {
+    if (timer !== null) { try { targetWindow.clearTimeout(timer); } catch (_) {} timer = null; }
+    if (!watching) return;
+    try { watching.ro?.disconnect(); } catch (_) {}
+    try { targetWindow.removeEventListener("zen-workspace-switched", watching.onSwitch); } catch (_) {}
+    watching = null;
+  }
+
+  function release() {
+    for (const id of [...autoNow]) {
+      autoNow.delete(id);
+      const participant = participants.get(id);
+      if (participant) safe(() => participant.apply(false));
+    }
+  }
+
+  function run() {
+    timer = null;
+    if (!participants.size) { teardown(); return; }
+    if (!hasAuto()) { release(); teardown(); return; }
+    watch();
+    const free = measureFree();
+    if (free === null) return;
+    const items = [];
+    let own = 0;
+    const present = new Set();
+    for (const participant of participants.values()) {
+      if (!safe(() => participant.present(), false)) continue;
+      const sizes = safe(() => participant.sizes(), null);
+      if (!sizes || !Number.isFinite(sizes.normal) || !Number.isFinite(sizes.compact)) continue;
+      items.push({
+        id: participant.id, mode: modeOf(participant), rank: participant.rank || 0, group: participant.group || null,
+        normal: sizes.normal, compact: sizes.compact,
+      });
+      own += Math.max(0, Number(sizes.own) || 0);
+      present.add(participant.id);
+    }
+    // A group's own box (the tray's padding and gaps) occupies space the cards' sizes do not include.
+    const groupApi = {};
+    for (const [name, group] of groups) {
+      if (!items.some((item) => item.group === name)) continue;
+      groupApi[name] = group;
+      own += Math.max(0, safe(() => Number(group.ownPx?.()) || 0, 0));
+    }
+    const plan = planCompact({ items, poolPx: free + own, groups: groupApi }, [...autoNow].filter((id) => present.has(id)));
+    let changed = 0;
+    for (const participant of participants.values()) {
+      const mode = modeOf(participant);
+      const next = mode === "auto" && present.has(participant.id) && plan.compact.has(participant.id);
+      if (next === autoNow.has(participant.id)) continue;
+      if (next) autoNow.add(participant.id); else autoNow.delete(participant.id);
+      safe(() => participant.apply(next));
+      changed += 1;
+    }
+    if (changed) {
+      const now = Date.now();
+      changeLog.push(now);
+      while (changeLog.length && now - changeLog[0] > BREAKER_WINDOW_MS) changeLog.shift();
+      if (changeLog.length > BREAKER_CHANGES) frozenUntil = now + BREAKER_WINDOW_MS;   // not settling: pause, then try once
+    }
+  }
+
+  targetWindow.__zentralSpace = Object.freeze({
+    version: 1,
+    register,
+    unregister,
+    setGroup,
+    request,
+    free: measureFree,
+    solve: solveCompact,
+    plan: planCompact,
+    constants: Object.freeze({ RESERVE_PX, MARGIN_PX, SETTLE_MS, BREAKER_CHANGES, BREAKER_WINDOW_MS }),
+  });
+  try { targetWindow.addEventListener("unload", () => { participants.clear(); groups.clear(); autoNow.clear(); teardown(); }, { once: true }); } catch (_) {}
+})(window);
+
 /*
  * ZENTRAL FILE GUIDE - additional/widgets/ZentralWidgets.uc.js
  *
@@ -1424,6 +1708,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     CLOCK_COMPACT: "zen.workspace.zentral.widgets.clock.compact",
     DATE_COMPACT: "zen.workspace.zentral.widgets.date.compact",
     WEATHER_COMPACT: "zen.workspace.zentral.widgets.weather.compact",
+    CLOCK_COMPACT_AUTO: "zen.workspace.zentral.widgets.clock.compact_auto",
+    DATE_COMPACT_AUTO: "zen.workspace.zentral.widgets.date.compact_auto",
+    WEATHER_COMPACT_AUTO: "zen.workspace.zentral.widgets.weather.compact_auto",
     ORDER: "zen.workspace.zentral.widgets.order",
     // OW-127: two text policies, not one guessed "pinned widget". Empty means today's behavior.
     SPACE_PRIORITY: "zen.workspace.zentral.widgets.space_priority",
@@ -1471,6 +1758,10 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     CLOCK_COMPACT: false,
     DATE_COMPACT: false,
     WEATHER_COMPACT: false,
+    // "Compact only when space is tight": the shared arbiter (loader/ZentralSpaceBudget.js) decides per widget.
+    CLOCK_COMPACT_AUTO: false,
+    DATE_COMPACT_AUTO: false,
+    WEATHER_COMPACT_AUTO: false,
     ORDER: "",
     SPACE_PRIORITY: "",
     SPACE_SCROLL: "",
@@ -1678,6 +1969,12 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
     NORMAL_NEED_PX: 48,
     COMPACT_TRAY_PAD_PX: 5,
     COMPACT_NEED_PX: Object.freeze({ clock: 20, date: 16, weather: 30 }),
+    // What each card needs at its normal size when it is not on screen to be measured, and the fixed order that breaks
+    // a tie when two cards would save the same (other sidebar tiles take the ranks around these).
+    NORMAL_NEED_BY_ID: Object.freeze({ clock: 52, date: 48, weather: 64 }),
+    SPACE_RANK: Object.freeze({ date: 0, weather: 1, clock: 3 }),
+    TRAY_PAD_PX: 10,
+    TRAY_GAP_PX: 6,
   });
 
   const VIDEO_PLAYER_ID = "zentral-video-preview";
@@ -4540,8 +4837,17 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
       }
 
       // One widget, one switch. Read where it is used: a pref read is a hash lookup, and nothing here is polled.
+      // "off", "always" (the owner's switch) or "auto" (compact only when the shared arbiter says the space asks for it).
+      function widgetCompactMode(def) {
+        if (def?.compactPref && getBool(def.compactPref, false)) return "always";
+        if (def?.compactAutoPref && getBool(def.compactAutoPref, false)) return "auto";
+        return "off";
+      }
+      const autoCompactIds = new Set();   // what the arbiter has compacted; only meaningful while the mode is "auto"
+      let lastEnabledIds = new Set();
       function isWidgetCompact(def) {
-        return Boolean(def?.compactPref) && getBool(def.compactPref, false);
+        const mode = widgetCompactMode(def);
+        return mode === "always" || (mode === "auto" && autoCompactIds.has(def.id));
       }
       function widgetNeedPx(def) {
         return isWidgetCompact(def)
@@ -5067,6 +5373,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         if (!force && !forceMeasure && lastArea && inputs === lastInputs) return lastArea;
         lastInputs = inputs;
         forceMeasure = false;
+        lastEnabledIds = new Set(enabledDefs.map((d) => d.id));
 
         if (config.enabled) {
           ensureTray();
@@ -5248,6 +5555,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           }
         }
         wasVisible = area.visible;
+        // A real pass changed what the tray occupies: the arbiter re-plans once (it does nothing unless a widget is auto).
+        space?.request();
 
         return area;
       }
@@ -5291,6 +5600,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         };
         if (registry.has(id)) unmountWidgetCard(id);
         registry.set(id, cleanDef);
+        registerSpaceParticipant(cleanDef);
         if (cleanDef.pref) {
           watchPref(cleanDef.pref, () => {
             const weatherEnabled = cleanDef.id === "weather"
@@ -5331,9 +5641,63 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         return true;
       }
 
+      // ---- the shared space arbiter -------------------------------------------------------------------------------
+      const space = window.__zentralSpace || null;
+      const spaceCleanups = new Map();
+      function measuredCardPx(id) {
+        const card = mountedCards.get(id)?.card;
+        const rect = card?.getBoundingClientRect?.();
+        return rect && rect.height > 0 ? Math.round(rect.height) : 0;
+      }
+      function registerSpaceParticipant(def) {
+        if (!space || !def.compactPref || spaceCleanups.has(def.id)) return;
+        const need = LIMITS.COMPACT_NEED_PX[def.id] || LIMITS.NORMAL_NEED_PX;
+        const normalEstimate = LIMITS.NORMAL_NEED_BY_ID[def.id] || LIMITS.NORMAL_NEED_PX;
+        spaceCleanups.set(def.id, space.register({
+          id: "widgets:" + def.id,
+          rank: LIMITS.SPACE_RANK[def.id] ?? 5,
+          group: "tray",
+          present: () => !disposed && lastEnabledIds.has(def.id),
+          mode: () => widgetCompactMode(def),
+          // The size is the card as it is NOW (an open timer or note counts), moved to the other mode by the fixed
+          // saving between the two resting sizes, so the number does not depend on which mode it happens to be in.
+          sizes: () => {
+            const now = measuredCardPx(def.id);
+            if (!now) return { normal: normalEstimate, compact: need, own: 0 };
+            const saving = Math.max(0, normalEstimate - need);
+            const compactNow = isWidgetCompact(def);
+            return { normal: now + (compactNow ? saving : 0), compact: Math.max(need, now - (compactNow ? 0 : saving)), own: 0 };
+          },
+          apply: (flag) => {
+            if (flag) autoCompactIds.add(def.id); else autoCompactIds.delete(def.id);
+            if (!disposed) syncWidgetsAndLayout();
+          },
+        }));
+      }
+      function unregisterSpaceParticipant(id) {
+        const off = spaceCleanups.get(id);
+        spaceCleanups.delete(id);
+        autoCompactIds.delete(id);
+        try { off?.(); } catch (_) {}
+      }
+      // The tray as a group: its own padding and gaps, the space it occupies now, and the cap the owner set (the share of
+      // the free height and the reserve kept for tabs), which compacts its cards before the tray hides any of them.
+      const spaceGroupOff = space?.setGroup("tray", {
+        overheadPx: (count) => LIMITS.TRAY_PAD_PX + Math.max(0, count - 1) * LIMITS.TRAY_GAP_PX,
+        ownPx: () => {
+          const rect = tray && !tray.hidden ? tray.getBoundingClientRect?.() : null;
+          return rect && rect.height > 0 ? Math.round(rect.height) : 0;
+        },
+        limit: (rawAvailable) => {
+          const config = readConfig();
+          return Math.max(0, Math.min(rawAvailable - config.tabsReservePx, Math.floor(rawAvailable * (config.maxHeightShare / 100))));
+        },
+      });
+
       function unregisterWidget(id) {
         const cleanId = normalizeWidgetId(id);
         if (!cleanId || !registry.has(cleanId)) return false;
+        unregisterSpaceParticipant(cleanId);
         unmountWidgetCard(cleanId);
         registry.delete(cleanId);
         syncWidgetsAndLayout();
@@ -5420,6 +5784,9 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         WIDGET_PREFS.CLOCK_COMPACT,
         WIDGET_PREFS.DATE_COMPACT,
         WIDGET_PREFS.WEATHER_COMPACT,
+        WIDGET_PREFS.CLOCK_COMPACT_AUTO,
+        WIDGET_PREFS.DATE_COMPACT_AUTO,
+        WIDGET_PREFS.WEATHER_COMPACT_AUTO,
       ]) {
         watchPref(pref, onShellPref);
       }
@@ -5534,6 +5901,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         order: 10,
         pref: WIDGET_PREFS.CLOCK_ENABLED,
         compactPref: WIDGET_PREFS.CLOCK_COMPACT,
+        compactAutoPref: WIDGET_PREFS.CLOCK_COMPACT_AUTO,
         defaultEnabled: true,
         watchPrefs: [
           WIDGET_PREFS.CLOCK_FORMAT,
@@ -6036,6 +6404,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         order: 20,
         pref: WIDGET_PREFS.DATE_ENABLED,
         compactPref: WIDGET_PREFS.DATE_COMPACT,
+        compactAutoPref: WIDGET_PREFS.DATE_COMPACT_AUTO,
         defaultEnabled: true,
         refreshMs: 86400000,
         watchPrefs: [
@@ -6221,6 +6590,7 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
         order: 30,
         pref: WIDGET_PREFS.WEATHER_ENABLED,
         compactPref: WIDGET_PREFS.WEATHER_COMPACT,
+        compactAutoPref: WIDGET_PREFS.WEATHER_COMPACT_AUTO,
         defaultEnabled: false,
         refreshPref: WIDGET_PREFS.WEATHER_REFRESH_MINUTES,
         refreshScale: 60000,
@@ -7072,6 +7442,8 @@ function nativeSidebarSide(native = nativeSidebarElement()) {
           cancelScheduledMeasure();
           unwatchAllPrefs();
           detachSidebarObservers();
+          for (const id of [...spaceCleanups.keys()]) unregisterSpaceParticipant(id);
+          try { spaceGroupOff?.(); } catch (_) {}
           for (const id of [...mountedCards.keys()]) unmountWidgetCard(id);
           registry.clear();
           try {

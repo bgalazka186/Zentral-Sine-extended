@@ -1860,6 +1860,7 @@
           },
           // The card has just been placed in the sidebar: a restore that found nowhere to go can try again.
           queueRememberResume: () => queueRememberResume(),
+          applyCompactStyle: () => applyCompactStyle(),
           discoverOnce: () => discoverOnce(),
           // VQ-6.17: the card's own drop target. Both are the queue's functions, not copies: the sidebar only wires
           // listeners and paints the strip.
@@ -2896,6 +2897,11 @@
           );
         }
         const PREF = "zen.workspace.zentral.video_preview.enabled";
+        // Opt-in "alternative compact version" of the preview card and the watch-queue card: one attribute on each.
+        const COMPACT_STYLE_PREF = "zen.workspace.zentral.video_preview.alt_compact";
+        // "Compact only when space is tight": the shared arbiter (loader/ZentralSpaceBudget.js) decides; this card offers
+        // two sizes and applies the answer.
+        const COMPACT_AUTO_PREF = "zen.workspace.zentral.video_preview.alt_compact_auto";
         const EXPERIMENTAL_DISABLED_PREF =
           "zen.workspace.zentral.video_preview.disable_experimental_bridge";
         const STRICT_MODE_PREF =
@@ -9899,6 +9905,7 @@
           if (!watchCard) {
             watchCard = document.createElement('section');
             watchCard.id = 'zentral-video-watch-queue';
+            applyCompactStyle();
             watchCard.setAttribute('aria-label', t("Watch queue"));
             box.after(watchCard);
             // The controls (and the stage they live in) exist before anything can be
@@ -10980,6 +10987,60 @@
             groupObservers.set(section,observer);
           }
         }
+        // The look is one attribute; every size lives in the stylesheet. Written only when it differs, and only on the
+        // two cards that exist (the queue card applies it again whenever it is built).
+        let videoAutoCompact = false;
+        function videoCompactMode() {
+          try {
+            if (Services.prefs.getBoolPref(COMPACT_STYLE_PREF, false)) return 'always';
+            if (Services.prefs.getBoolPref(COMPACT_AUTO_PREF, false)) return 'auto';
+          } catch (_) {}
+          return 'off';
+        }
+        function applyCompactStyle() {
+          const mode = videoCompactMode();
+          const next = mode === 'always' || (mode === 'auto' && videoAutoCompact) ? 'true' : 'false';
+          for (const card of [box, watchCard]) {
+            if (card?.getAttribute && card.getAttribute('data-zvp-compact') !== next) card.setAttribute('data-zvp-compact', next);
+          }
+        }
+        const onCompactStylePref = () => {
+          if (disposed) return;
+          applyCompactStyle();
+          globalThis.__zentralSpace?.request();
+        };
+        // The card the sidebar shows now (the queue card once there is a queue), without its playlist block: the list
+        // grows with its content, so the size the arbiter plans with leaves it out and does not depend on it.
+        const VIDEO_SAVING_PREVIEW_PX = 30, VIDEO_SAVING_QUEUE_PX = 44;
+        function videoSpaceCard() {
+          const live = (node) => (node?.isConnected && !node.hidden ? node : null);
+          return live(watchCard) || live(box);
+        }
+        const spaceOff = globalThis.__zentralSpace?.register({
+          id: 'video',
+          rank: 4,
+          group: null,
+          present: () => {
+            const card = videoSpaceCard();
+            return !disposed && !!card && !card.hasAttribute('data-enlarged') && !card.hasAttribute('data-enlarged-fullscreen');
+          },
+          mode: videoCompactMode,
+          sizes: () => {
+            const card = videoSpaceCard();
+            const rect = card?.getBoundingClientRect?.();
+            const list = card?.querySelector?.('.zvp-queue-details');
+            const listPx = list && !list.hidden ? (list.getBoundingClientRect?.().height || 0) : 0;
+            const occupied = Math.max(0, Math.round((rect?.height || 0) - listPx));
+            const saving = card === watchCard ? VIDEO_SAVING_QUEUE_PX : VIDEO_SAVING_PREVIEW_PX;
+            const compactNow = card?.getAttribute?.('data-zvp-compact') === 'true';
+            return {
+              normal: occupied + (compactNow ? saving : 0),
+              compact: Math.max(24, occupied - (compactNow ? 0 : saving)),
+              own: occupied,
+            };
+          },
+          apply: (flag) => { videoAutoCompact = flag === true; applyCompactStyle(); },
+        });
         const onPref = () => {
           syncSiteGroups();
           if (enabled()) { start(); if (!watchCard) queueRememberSchedule(); }
@@ -11244,6 +11305,8 @@
         Services.prefs.addObserver(RENDER_PREF, onRenderPref);
         Services.prefs.addObserver(DISCOVERY_PREF, onDiscoveryPref);
         Services.prefs.addObserver(PREF, onPref);
+        Services.prefs.addObserver(COMPACT_STYLE_PREF, onCompactStylePref);
+        Services.prefs.addObserver(COMPACT_AUTO_PREF, onCompactStylePref);
         for (const type of [
           "TabOpen",
           "TabClose",
@@ -11515,6 +11578,9 @@
           if (queueRememberTimer !== null) { try { clearTimeout(queueRememberTimer); } catch (_) {} queueRememberTimer = null; }
           stop();
           Services.prefs.removeObserver(PREF, onPref);
+          Services.prefs.removeObserver(COMPACT_STYLE_PREF, onCompactStylePref);
+          Services.prefs.removeObserver(COMPACT_AUTO_PREF, onCompactStylePref);
+          try { spaceOff?.(); } catch (_) {}
           Services.prefs.removeObserver(
             EXPERIMENTAL_DISABLED_PREF,
             onExperimentalPref,

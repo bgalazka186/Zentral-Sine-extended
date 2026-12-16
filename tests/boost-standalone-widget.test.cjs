@@ -280,8 +280,8 @@ test("both loaders point at one Boost-owned source and the compact 170 px action
     "zen.workspace.zentral.widgets.appearance.background",
     "zen.workspace.zentral.widgets.appearance.text",
   ]);
-  assert.match(CATALOG, /extraSources:\s*\["loader\/ZentralSidebarMount\.js",\s*"additional\/boost\/ZentralBoostWidget\.js"\]/);
-  assert.match(CATALOG, /id:\s*"widgets"[\s\S]{0,130}extraSources:\s*\["loader\/ZentralSidebarMount\.js"\]/);
+  assert.match(CATALOG, /extraSources:\s*\["loader\/ZentralSidebarMount\.js",\s*"additional\/boost\/ZentralBoostWidget\.js",\s*"loader\/ZentralSpaceBudget\.js"\]/);
+  assert.match(CATALOG, /id:\s*"widgets"[\s\S]{0,130}extraSources:\s*\["loader\/ZentralSidebarMount\.js",\s*"loader\/ZentralSpaceBudget\.js"\]/);
   assert.match(CATALOG, /id:\s*"BoostWidget"[\s\S]{0,140}file:\s*"additional\/boost\/ZentralBoostWidget\.css"[\s\S]{0,80}owners:\s*\["boost"\]/);
   assert.match(CSS, /container-type:\s*inline-size/);
   assert.match(CSS, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);

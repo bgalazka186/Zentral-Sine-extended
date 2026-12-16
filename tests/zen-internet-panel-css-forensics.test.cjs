@@ -164,7 +164,7 @@ test("every line reference the report gives still lands on the code it describes
     ["extension/panels/navigation/ZentralPanelToolbar.uc.js", 826, /ctx\.repairVisiblePanelPresentation\(true\)/],
     ["extension/panels/navigation/ZentralPanelToolbar.uc.js", 798, /Triple View style repair/],
     ["extension/panels/ZentralPanels.css", 57, /PANEL OPACITY/],
-    ["additional/boost/ZentralBoost.uc.js", 2633, /allow_transparent_browser/],
+    ["additional/boost/ZentralBoost.uc.js", 2636, /allow_transparent_browser/],
     ["extension/panels/browsers/ZentralBrowserIntegrations.uc.js", 94, /getPanelUserContextId/],
   ];
   for (const [rel, line, pattern] of citations) {

@@ -34,6 +34,18 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.zentral.boost.widget_compact",
+    "label": "Boost widget: alternative compact version (the lowest height it can be drawn in)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.boost.widget_compact_auto",
+    "label": "Boost widget: compact only when space is tight (normal size when there is room)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.boost.startup_trim",
     "label": "Free memory once after startup, when the browser has been quiet for 90 seconds",
     "type": "checkbox",

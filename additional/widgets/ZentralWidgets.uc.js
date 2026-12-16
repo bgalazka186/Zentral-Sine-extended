@@ -58,6 +58,9 @@
     CLOCK_COMPACT: "zen.workspace.zentral.widgets.clock.compact",
     DATE_COMPACT: "zen.workspace.zentral.widgets.date.compact",
     WEATHER_COMPACT: "zen.workspace.zentral.widgets.weather.compact",
+    CLOCK_COMPACT_AUTO: "zen.workspace.zentral.widgets.clock.compact_auto",
+    DATE_COMPACT_AUTO: "zen.workspace.zentral.widgets.date.compact_auto",
+    WEATHER_COMPACT_AUTO: "zen.workspace.zentral.widgets.weather.compact_auto",
     ORDER: "zen.workspace.zentral.widgets.order",
     // OW-127: two text policies, not one guessed "pinned widget". Empty means today's behavior.
     SPACE_PRIORITY: "zen.workspace.zentral.widgets.space_priority",
@@ -105,6 +108,10 @@
     CLOCK_COMPACT: false,
     DATE_COMPACT: false,
     WEATHER_COMPACT: false,
+    // "Compact only when space is tight": the shared arbiter (loader/ZentralSpaceBudget.js) decides per widget.
+    CLOCK_COMPACT_AUTO: false,
+    DATE_COMPACT_AUTO: false,
+    WEATHER_COMPACT_AUTO: false,
     ORDER: "",
     SPACE_PRIORITY: "",
     SPACE_SCROLL: "",
@@ -312,6 +319,12 @@
     NORMAL_NEED_PX: 48,
     COMPACT_TRAY_PAD_PX: 5,
     COMPACT_NEED_PX: Object.freeze({ clock: 20, date: 16, weather: 30 }),
+    // What each card needs at its normal size when it is not on screen to be measured, and the fixed order that breaks
+    // a tie when two cards would save the same (other sidebar tiles take the ranks around these).
+    NORMAL_NEED_BY_ID: Object.freeze({ clock: 52, date: 48, weather: 64 }),
+    SPACE_RANK: Object.freeze({ date: 0, weather: 1, clock: 3 }),
+    TRAY_PAD_PX: 10,
+    TRAY_GAP_PX: 6,
   });
 
   const VIDEO_PLAYER_ID = "zentral-video-preview";
@@ -3174,8 +3187,17 @@
       }
 
       // One widget, one switch. Read where it is used: a pref read is a hash lookup, and nothing here is polled.
+      // "off", "always" (the owner's switch) or "auto" (compact only when the shared arbiter says the space asks for it).
+      function widgetCompactMode(def) {
+        if (def?.compactPref && getBool(def.compactPref, false)) return "always";
+        if (def?.compactAutoPref && getBool(def.compactAutoPref, false)) return "auto";
+        return "off";
+      }
+      const autoCompactIds = new Set();   // what the arbiter has compacted; only meaningful while the mode is "auto"
+      let lastEnabledIds = new Set();
       function isWidgetCompact(def) {
-        return Boolean(def?.compactPref) && getBool(def.compactPref, false);
+        const mode = widgetCompactMode(def);
+        return mode === "always" || (mode === "auto" && autoCompactIds.has(def.id));
       }
       function widgetNeedPx(def) {
         return isWidgetCompact(def)
@@ -3701,6 +3723,7 @@
         if (!force && !forceMeasure && lastArea && inputs === lastInputs) return lastArea;
         lastInputs = inputs;
         forceMeasure = false;
+        lastEnabledIds = new Set(enabledDefs.map((d) => d.id));
 
         if (config.enabled) {
           ensureTray();
@@ -3882,6 +3905,8 @@
           }
         }
         wasVisible = area.visible;
+        // A real pass changed what the tray occupies: the arbiter re-plans once (it does nothing unless a widget is auto).
+        space?.request();
 
         return area;
       }
@@ -3925,6 +3950,7 @@
         };
         if (registry.has(id)) unmountWidgetCard(id);
         registry.set(id, cleanDef);
+        registerSpaceParticipant(cleanDef);
         if (cleanDef.pref) {
           watchPref(cleanDef.pref, () => {
             const weatherEnabled = cleanDef.id === "weather"
@@ -3965,9 +3991,63 @@
         return true;
       }
 
+      // ---- the shared space arbiter -------------------------------------------------------------------------------
+      const space = window.__zentralSpace || null;
+      const spaceCleanups = new Map();
+      function measuredCardPx(id) {
+        const card = mountedCards.get(id)?.card;
+        const rect = card?.getBoundingClientRect?.();
+        return rect && rect.height > 0 ? Math.round(rect.height) : 0;
+      }
+      function registerSpaceParticipant(def) {
+        if (!space || !def.compactPref || spaceCleanups.has(def.id)) return;
+        const need = LIMITS.COMPACT_NEED_PX[def.id] || LIMITS.NORMAL_NEED_PX;
+        const normalEstimate = LIMITS.NORMAL_NEED_BY_ID[def.id] || LIMITS.NORMAL_NEED_PX;
+        spaceCleanups.set(def.id, space.register({
+          id: "widgets:" + def.id,
+          rank: LIMITS.SPACE_RANK[def.id] ?? 5,
+          group: "tray",
+          present: () => !disposed && lastEnabledIds.has(def.id),
+          mode: () => widgetCompactMode(def),
+          // The size is the card as it is NOW (an open timer or note counts), moved to the other mode by the fixed
+          // saving between the two resting sizes, so the number does not depend on which mode it happens to be in.
+          sizes: () => {
+            const now = measuredCardPx(def.id);
+            if (!now) return { normal: normalEstimate, compact: need, own: 0 };
+            const saving = Math.max(0, normalEstimate - need);
+            const compactNow = isWidgetCompact(def);
+            return { normal: now + (compactNow ? saving : 0), compact: Math.max(need, now - (compactNow ? 0 : saving)), own: 0 };
+          },
+          apply: (flag) => {
+            if (flag) autoCompactIds.add(def.id); else autoCompactIds.delete(def.id);
+            if (!disposed) syncWidgetsAndLayout();
+          },
+        }));
+      }
+      function unregisterSpaceParticipant(id) {
+        const off = spaceCleanups.get(id);
+        spaceCleanups.delete(id);
+        autoCompactIds.delete(id);
+        try { off?.(); } catch (_) {}
+      }
+      // The tray as a group: its own padding and gaps, the space it occupies now, and the cap the owner set (the share of
+      // the free height and the reserve kept for tabs), which compacts its cards before the tray hides any of them.
+      const spaceGroupOff = space?.setGroup("tray", {
+        overheadPx: (count) => LIMITS.TRAY_PAD_PX + Math.max(0, count - 1) * LIMITS.TRAY_GAP_PX,
+        ownPx: () => {
+          const rect = tray && !tray.hidden ? tray.getBoundingClientRect?.() : null;
+          return rect && rect.height > 0 ? Math.round(rect.height) : 0;
+        },
+        limit: (rawAvailable) => {
+          const config = readConfig();
+          return Math.max(0, Math.min(rawAvailable - config.tabsReservePx, Math.floor(rawAvailable * (config.maxHeightShare / 100))));
+        },
+      });
+
       function unregisterWidget(id) {
         const cleanId = normalizeWidgetId(id);
         if (!cleanId || !registry.has(cleanId)) return false;
+        unregisterSpaceParticipant(cleanId);
         unmountWidgetCard(cleanId);
         registry.delete(cleanId);
         syncWidgetsAndLayout();
@@ -4054,6 +4134,9 @@
         WIDGET_PREFS.CLOCK_COMPACT,
         WIDGET_PREFS.DATE_COMPACT,
         WIDGET_PREFS.WEATHER_COMPACT,
+        WIDGET_PREFS.CLOCK_COMPACT_AUTO,
+        WIDGET_PREFS.DATE_COMPACT_AUTO,
+        WIDGET_PREFS.WEATHER_COMPACT_AUTO,
       ]) {
         watchPref(pref, onShellPref);
       }
@@ -4168,6 +4251,7 @@
         order: 10,
         pref: WIDGET_PREFS.CLOCK_ENABLED,
         compactPref: WIDGET_PREFS.CLOCK_COMPACT,
+        compactAutoPref: WIDGET_PREFS.CLOCK_COMPACT_AUTO,
         defaultEnabled: true,
         watchPrefs: [
           WIDGET_PREFS.CLOCK_FORMAT,
@@ -4670,6 +4754,7 @@
         order: 20,
         pref: WIDGET_PREFS.DATE_ENABLED,
         compactPref: WIDGET_PREFS.DATE_COMPACT,
+        compactAutoPref: WIDGET_PREFS.DATE_COMPACT_AUTO,
         defaultEnabled: true,
         refreshMs: 86400000,
         watchPrefs: [
@@ -4855,6 +4940,7 @@
         order: 30,
         pref: WIDGET_PREFS.WEATHER_ENABLED,
         compactPref: WIDGET_PREFS.WEATHER_COMPACT,
+        compactAutoPref: WIDGET_PREFS.WEATHER_COMPACT_AUTO,
         defaultEnabled: false,
         refreshPref: WIDGET_PREFS.WEATHER_REFRESH_MINUTES,
         refreshScale: 60000,
@@ -5706,6 +5792,8 @@
           cancelScheduledMeasure();
           unwatchAllPrefs();
           detachSidebarObservers();
+          for (const id of [...spaceCleanups.keys()]) unregisterSpaceParticipant(id);
+          try { spaceGroupOff?.(); } catch (_) {}
           for (const id of [...mountedCards.keys()]) unmountWidgetCard(id);
           registry.clear();
           try {

@@ -428,3 +428,34 @@ the old user pref is retained.
 `node tools/build-standalone.cjs` from `ZentralBoost.uc.js`, `ZentralBoostWidget.js`, `ZentralBoostWidget.css` and
 `standalone.json`; edit the sources and rebuild, never the generated files. Keep version 3.4.2 with `--keep-version`
 on this branch.
+
+## Alternative compact version
+
+`boost.widget_compact` (off by default) puts `data-zbw-compact="true"` on the tile. It drops the border, uses 1px of
+padding, puts the value and the title on one line, and keeps the four actions on **one row of 16px buttons at any
+width** (the normal tile falls back to two rows of 24px below 150px, which is what makes it tall); from 230px the value
+and the actions share a row. The flag is written by the tile only when it differs, and follows the preference through one
+observer that is released with the card. No timer, no measuring; the sizes are all in `ZentralBoostWidget.css`.
+
+### Compact only when space is tight
+
+Each widget also has a second switch, **compact only when space is tight** (`*.compact_auto`, `boost.widget_compact_auto`,
+`video_preview.alt_compact_auto`, all off by default). The one above still means *always compact* and wins when both are on.
+With the second one on, the widget is normal when there is room and the shared arbiter (`loader/ZentralSpaceBudget.js`)
+compacts it when there is not. How it decides:
+
+- **One measurement**: the height of Zen's flexible spacer under the tabs, plus what the participants occupy now. Every
+  widget sits outside the tabs host, so a widget changing mode moves the spacer by exactly its own change and the sum does
+  not move: nothing flips back and forth.
+- **The smallest number of compact widgets that makes the stack fit** (the tabs stay visible, with 24px kept free for
+  them to grow into). The widget that saves the most goes first; a fixed rank breaks a tie (Date, Weather, Boost, Clock,
+  Video). The Widgets tray's own cap (its share of the free height) is applied next, so it compacts the tray's cards before
+  the tray hides any of them. If even everything compact does not fit, every auto widget is compact and the tray hides
+  cards by its own priority, as before.
+- **Hysteresis**: a widget is compacted at the budget and expanded again only when it would not be needed even 12px lower.
+- **Open states count**: a card's size is measured as it is now (an open timer, a longer weather outlook), and moved to the
+  other mode by a fixed saving per widget.
+- **Cost**: nothing is installed until some widget is on auto (and it is all removed when none is): one ResizeObserver on
+  the spacer and the tabs host, one `zen-workspace-switched` listener, and one coalescing timer. A run reads one rect per
+  widget and writes only what changed. A circuit breaker pauses a change that does not settle. It works on its own in a
+  standalone Boost or Video install, since each ships the shared file.

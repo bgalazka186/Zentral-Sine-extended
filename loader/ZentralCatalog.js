@@ -249,7 +249,7 @@
         id: "boost",
         name: "Memory Boost",
         file: "additional/boost/ZentralBoost.uc.js",
-        extraSources: ["loader/ZentralSidebarMount.js", "additional/boost/ZentralBoostWidget.js"],
+        extraSources: ["loader/ZentralSidebarMount.js", "additional/boost/ZentralBoostWidget.js", "loader/ZentralSpaceBudget.js"],
         description:
           "Standalone. Reads browser RAM on demand, owns its in-flow sidebar widget and frees memory without closing anything.",
       },
@@ -273,6 +273,7 @@
         id: "video",
         name: "Sidebar video preview",
         file: "additional/video/ZentralVideoPreview.uc.js",
+        extraSources: ["loader/ZentralSpaceBudget.js"],
         description:
           "Independent preview. Its normal enabled preference still controls playback.",
       },
@@ -280,7 +281,7 @@
         id: "widgets",
         name: "Sidebar widgets",
         file: "additional/widgets/ZentralWidgets.uc.js",
-        extraSources: ["loader/ZentralSidebarMount.js"],
+        extraSources: ["loader/ZentralSidebarMount.js", "loader/ZentralSpaceBudget.js"],
         description:
           "Opt-in sidebar widget tray with automatic free-area sizing, video-player avoidance, pause-when-hidden, and cached values.",
       },

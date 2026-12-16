@@ -72,6 +72,12 @@
     "defaultValue": false
   },
   {
+    "property": "zen.workspace.zentral.widgets.clock.compact_auto",
+    "label": "Clock: compact only when space is tight (normal size when there is room)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.widgets.date.enabled",
     "label": "Show Date widget",
     "type": "checkbox",
@@ -112,6 +118,12 @@
   {
     "property": "zen.workspace.zentral.widgets.date.compact",
     "label": "Date: alternative compact version (one line, no calendar tile)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.date.compact_auto",
+    "label": "Date: compact only when space is tight (normal size when there is room)",
     "type": "checkbox",
     "defaultValue": false
   },
@@ -205,6 +217,12 @@
   {
     "property": "zen.workspace.zentral.widgets.weather.compact",
     "label": "Weather: alternative compact version (two short lines)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.widgets.weather.compact_auto",
+    "label": "Weather: compact only when space is tight (normal size when there is room)",
     "type": "checkbox",
     "defaultValue": false
   },

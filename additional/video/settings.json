@@ -120,6 +120,18 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.video_preview.alt_compact",
+      "label": "Video widget: alternative compact version (the lowest height it can be drawn in)",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
+      "property": "zen.workspace.zentral.video_preview.alt_compact_auto",
+      "label": "Video widget: compact only when space is tight (normal size when there is room)",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.fit_width",
       "label": "Fill Available Sidebar Width",
       "type": "checkbox",
@@ -2824,6 +2836,16 @@
     "zen.workspace.zentral.video_preview.pinned_discovery_only": {
       "category": "video-sources",
       "section": "Discovery & source selection",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.alt_compact": {
+      "category": "video-appearance",
+      "section": "Size & shape",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.alt_compact_auto": {
+      "category": "video-appearance",
+      "section": "Size & shape",
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.fit_width": {

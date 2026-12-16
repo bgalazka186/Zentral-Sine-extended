@@ -130,7 +130,7 @@ console line distinguishes them, because the mod's bridge is silent by design (�
 Zen Internet's styles are mostly *transparency*: `html, body { background: none !important; }` (WhatsApp),
 `--gem-sys-color--surface: #00000000` (Gemini), `background-color: transparent` families (YouTube, Messenger). Page
 transparency is `browser.tabs.allow_transparent_browser`, which this mod already treats as a native preference
-(`additional/boost/ZentralBoost.uc.js:2633-2637`, and per the §10.7 policy it belongs in `externalPrefs`). If the
+(`additional/boost/ZentralBoost.uc.js:2636-2640`, and per the §10.7 policy it belongs in `externalPrefs`). If the
 panel's own surface is opaque, transparent page CSS reveals **the panel's background**, not the desktop — which is why
 `extension/panels/ZentralPanels.css` note 9 says "web pages inside `<browser>` render opaque backgrounds… real
 transparency requires setting CSS `opacity` on `#zen-app-panel-slider` itself". The feature therefore cannot deliver

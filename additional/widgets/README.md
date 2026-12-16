@@ -62,3 +62,26 @@ floors use what the smallest enabled card needs (`LIMITS.COMPACT_NEED_PX`: clock
 the normal-size 48px, and the per-card planner uses each card's own need. A *minimum free height* the owner changed from
 its default is never lowered. The cost is one attribute per card and one on the tray, written only when it changes; the
 switches are in the layout's cheap input key and watched like the other shell prefs, with no timers or measuring.
+
+### Compact only when space is tight
+
+Each widget also has a second switch, **compact only when space is tight** (`*.compact_auto`, `boost.widget_compact_auto`,
+`video_preview.alt_compact_auto`, all off by default). The one above still means *always compact* and wins when both are on.
+With the second one on, the widget is normal when there is room and the shared arbiter (`loader/ZentralSpaceBudget.js`)
+compacts it when there is not. How it decides:
+
+- **One measurement**: the height of Zen's flexible spacer under the tabs, plus what the participants occupy now. Every
+  widget sits outside the tabs host, so a widget changing mode moves the spacer by exactly its own change and the sum does
+  not move: nothing flips back and forth.
+- **The smallest number of compact widgets that makes the stack fit** (the tabs stay visible, with 24px kept free for
+  them to grow into). The widget that saves the most goes first; a fixed rank breaks a tie (Date, Weather, Boost, Clock,
+  Video). The Widgets tray's own cap (its share of the free height) is applied next, so it compacts the tray's cards before
+  the tray hides any of them. If even everything compact does not fit, every auto widget is compact and the tray hides
+  cards by its own priority, as before.
+- **Hysteresis**: a widget is compacted at the budget and expanded again only when it would not be needed even 12px lower.
+- **Open states count**: a card's size is measured as it is now (an open timer, a longer weather outlook), and moved to the
+  other mode by a fixed saving per widget.
+- **Cost**: nothing is installed until some widget is on auto (and it is all removed when none is): one ResizeObserver on
+  the spacer and the tabs host, one `zen-workspace-switched` listener, and one coalescing timer. A run reads one rect per
+  widget and writes only what changed. A circuit breaker pauses a change that does not settle. It works on its own in a
+  standalone Boost or Video install, since each ships the shared file.

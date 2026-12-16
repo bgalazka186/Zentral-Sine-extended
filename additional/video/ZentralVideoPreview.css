@@ -1279,8 +1279,12 @@
 #zentral-video-watch-queue .zvp-queue-resync { flex: 0 0 auto; }
 #zentral-video-watch-queue .zvp-queue-edit { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 #zentral-video-watch-queue .zvp-queue-edit button[hidden] { display: none !important; }
-/* The card is bounded: the playlist list scrolls, it never grows the card. */
-#zentral-video-watch-queue .zvp-queue-details { max-height: min(28vh, 190px); overflow: auto; }
+/* The card is bounded: the playlist list scrolls, it never grows the card past its own cap. That cap is viewport-based
+   (the card's `max-height` above, Big's `100vh - 24px`, the fullscreen panel's own height), so nothing measured feeds
+   back into it. The list takes as much as its rows need and the card allows, instead of stopping at a fixed 190px with
+   room to spare, in the sidebar, in Big and in fullscreen. It shrinks (and scrolls) only when the card is full, and
+   never below a few rows. */
+#zentral-video-watch-queue .zvp-queue-details { flex: 0 1 auto; min-height: min(64px, 10vh); max-height: none; overflow: auto; }
 #zentral-video-watch-queue .zvp-queue-details[hidden] { display: none !important; }
 /* VQ-6.1: the per-row remove strips. They scroll with the list, never grow the card, and each ✕ is a 20 px target so a
    row of them does not push the picture out of a 175 px sidebar. */
@@ -1949,3 +1953,63 @@
 .zvp-chat-surface * {
   -moz-window-dragging: no-drag !important;
 }
+
+/* ALTERNATIVE COMPACT VERSION (opt-in: video_preview.alt_compact). The attribute `data-zvp-compact` sits on the preview
+   card and on the watch-queue card; the Big view (`data-enlarged`) is left alone, it has the room. The picture keeps its
+   shape (it is the content); everything around it is what shrinks: 1px of padding, no border, a one-line head in 8-9px,
+   18px buttons, 16px source rows. The doubled ids and `:root` outrank the standalone presets that force row heights and
+   control sizes, and `--zl-control-size` / `--zl-video-row-height` are set too so the rules that read them follow. Written
+   to overshoot: raise a number here if something is too tight. */
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) {
+  --zl-control-size: 18px;
+  --zl-video-row-height: 16px;
+  padding: 1px !important;
+  border-radius: 6px !important;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zvp-card-head {
+  padding: 0 3px; font: 600 8px/1.1 system-ui; letter-spacing: .03em;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-sources {
+  max-height: 50px !important; margin-bottom: 1px !important; border-radius: 5px !important; font-size: 9px !important;
+}
+:root:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-source {
+  height: 16px !important; padding: 0 5px !important; font-size: 9px !important; line-height: 16px !important;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-bar {
+  gap: 0 !important;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-bar > button {
+  font-size: 10px !important; line-height: 1 !important; border-radius: 4px !important;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-caption {
+  font-size: 9px !important; line-height: 1.1 !important;
+}
+:root:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) button.zvp-resume:not([hidden]) {
+  min-height: 18px !important; margin: 0 0 1px !important; padding: 1px 6px !important; font-size: 9px !important;
+}
+:root:root #zentral-video-preview#zentral-video-preview#zentral-video-preview[data-zvp-compact="true"]:not([data-enlarged]) .zentral-video-preview-seek {
+  margin: 0 !important;
+}
+
+/* The watch-queue card: the same skin, around the same picture. */
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) {
+  gap: 1px; padding: 1px; border-width: 0; border-radius: 6px;
+}
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-card-head {
+  padding: 0 3px; font: 600 9px/1.1 system-ui;
+}
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-item { font-size: 9px; line-height: 1.15; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-seek-row { gap: 3px; font: 500 8px/1 system-ui; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-seek { height: 10px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-controls { gap: 2px; font-size: 8px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-controls button {
+  flex: 0 1 18px; width: 18px; height: 18px; font-size: 10px; border-radius: 4px;
+}
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-controls button:not([aria-pressed]) { font-size: 10px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-controls > .zvp-queue-row-more > button[data-zvp-action="more"] { flex: 0 1 18px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-row-extra { gap: 1px; margin-top: 1px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-row-extra > button { flex: 0 0 18px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-rate,
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-volume { font-size: 8px; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-notice { margin: 0; padding: 1px 3px; font-size: 8px; line-height: 1.15; }
+:root #zentral-video-watch-queue[data-zvp-compact="true"]:not([data-enlarged]) .zvp-queue-details { font-size: 9px; line-height: 1.2; }
