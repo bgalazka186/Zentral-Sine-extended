@@ -84,6 +84,12 @@ const REGISTRY = [
     answers: ['State', 'List', 'Control'],
   },
   {
+    file: 'tests/video-shuffle-toggle.test.cjs',
+    which: 'actor',
+    why: 'U01: same fixture as the queue clock test: State, List, Control',
+    answers: ['State', 'List', 'Control'],
+  },
+  {
     file: 'tests/video-user-activation.test.cjs',
     which: 'actor',
     why: 'VQ-3.3: only the first media read matters; the activation door is on the browsing context',

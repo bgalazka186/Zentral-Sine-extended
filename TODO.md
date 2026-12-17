@@ -24,6 +24,8 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
+- [ ] **U02** · BLOCKED · SponsorBlock and the ad blocker both work on YouTube
+- [ ] **U03** · BLOCKED · Full YouTube player controls in the embed (resolution picker, SponsorBlock settings icon)
 - [ ] **E01** · READY · Hide unfinished languages from the Notes language picker
 - [ ] **E02** · READY · Run the undefined-name lint as a repo check
 - [ ] **E03** · READY · Open-in-tab: setting to keep the item in the queue
@@ -45,6 +47,22 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - [ ] **X01** · HOLD · Move heavy features out of browser chrome
 
 ## Details
+
+### U02 · SponsorBlock and the ad blocker both work on YouTube
+- Change: Owner report: SponsorBlock does nothing, while the ad blocker works. An ad blocker works on the network and needs no page script; SponsorBlock needs a content script injected into the embed (the queue embed is a bare `<browser>` loading `https://www.youtube-nocookie.com/embed/<id>` from `loader/ZentralMediaPlayer.js`, not a tab). Nothing in the repo can be run against a real profile, so the cause is MEASURED first: `tools/console/sponsorblock-probe.js` (read-only, copies its report) says whether SponsorBlock's content-script patterns match the embed URL, how the embed `<browser>` differs from a tab, and tabulates the ad blockers as the baseline. Then act on its RESULT line:
+  - NO content script matches the embed URL: the host or path is what keeps it out. Options, in order: a SponsorBlock option or pattern the owner can enable; otherwise decide whether the embed may use a host the extension does match (`youtube.com/embed`) — that is a change to the embed contract (`playerURLAllowed` in `loader/ZentralMediaPlayer.js`, `cleanPlayerSrc`, the README) and needs the owner's yes first.
+  - It MATCHES and the `<browser>` differs from a tab (for example `messagemanagergroup`): try the attribute the tab has on the embed `<browser>` in `loader/ZentralMediaPlayer.js` `open()`, behind a pref, and re-run the probe.
+  - It MATCHES and nothing differs: the script is probably injected and finds nothing to skip (controls=0, no progress bar, `disablekb`). Next measurement is content-side, not a code change; write it as a new probe before touching the embed.
+  - Not installed, private-window or quarantined: a setting for the owner, not code.
+- Blocked by: the owner pasting `tools/console/sponsorblock-probe.js` in the Browser Console with the queue embed playing and sending the copied report.
+- Gate: Reproduce with a failing check before changing code; both extensions active on a video from the queue embed and on a full-site tab; no new network host allowed beyond the existing embed contract.
+- Where: tools/console/sponsorblock-probe.js (done, tests/sponsorblock-probe.test.cjs); loader/ZentralMediaPlayer.js (`open`); additional/video/ZentralVideoPreview.uc.js (`cleanPlayerSrc`); additional/video/README.md (embed and ad-block statements, which must be updated if behaviour changes)
+
+### U03 · Full YouTube player controls in the embed (resolution picker, SponsorBlock settings icon)
+- Change: Owner wants the embedded player to show the full YouTube player controls (resolution picker and the other player features), and the SponsorBlock settings icon to appear. Depends on U02, since the SponsorBlock icon can only show once SponsorBlock runs in the embed.
+- Gate: Starts only after U02 is done. Controls come from the provider's own embed; no scraping of YouTube page internals; the README states exactly which controls the embed exposes.
+- Where: additional/video/ZentralVideoPreview.uc.js; additional/video/README.md; docs/video-chat-surface-contract.md (if the embed surface changes)
+
 
 ### E01 · Hide unfinished languages from the Notes language picker
 - Change: The registry offers de, en and pl, but the German table is missing 906 of the 1,066 keys English has, so picking it shows a half-English UI. Offer only complete languages; a table opts in with `complete: true` once finished (see M07).

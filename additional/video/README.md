@@ -184,6 +184,24 @@ view, audio — because hiding a control someone reaches for mid-video trades cl
 ones live in a second group that is **collapsed until ⋯** is pressed: the YouTube chrome toggle (⚙), repeat (⟲), and
 the two copy formats (⧉ / ⛓). It opens on its own line without moving the picture, and every new queue starts closed.
 
+**Shift-resize keeps 16:9 (big queue window).** Hold **Shift** while dragging any edge or corner of the big window and the
+size follows the picture instead of the pointer: the window is the 16:9 picture plus only the UI it really reserves — the
+frame, and the controls row while it is not auto-hiding (nothing extra in the default auto-hiding mode). A side edge sets the
+width, a top or bottom edge sets the height, a corner follows the width, and the edge you are not dragging stays where it was.
+The height is found by asking the same picture-sizing function the window uses, so an open chat or a side arrangement is
+honoured and the picture never has letterbox bars at the locked size. It never exceeds the room the free resize has, and
+releasing Shift mid-drag returns to the free resize. Nothing runs on a clock and nothing runs per mouse event: the pointer
+handler only notes that Shift is held, and the lock is worked out once per animation frame (about 6 picture-size evaluations
+for a side edge and 20–35 for a top or bottom edge in the usual arrangement, measured at roughly 20 and 50–120 µs; an open
+side chat costs more, up to about 100).
+
+**Shuffle mode (⇄ under ⋯).** A toggle, and the icon is the state. **On** shuffles the upcoming entries and remembers the
+order the list had; **off** puts the whole list back in that order, with the playing entry still playing and every ✓ mark
+on its own entry. Entries added while it is on come last when it is switched off, and entries removed stay removed. A hand
+move (↑ ↓, a drag, play next, a drop), closing the queue or starting a new one ends the mode and keeps the order as it is,
+so a new queue always starts with it off. The one-shot **Shuffle upcoming** under the playlist is separate: it re-rolls the
+order (and keeps the mode if it was on) and keeps its 30-second **Undo order**.
+
 **Add from the clipboard.** **＋** reads the clipboard *on the press* (it never watches it), pulls every `http(s)` link out
 of the text — trailing punctuation and surrounding prose left behind, duplicates collapsed — and asks the queue's own
 `explainEntry` whether each one is playable, so there is no second allow-list to drift. What survives goes in through

@@ -98,7 +98,7 @@ const run = (dir, ...args) => spawnSync(process.execPath, [TOOL, '--root', dir, 
     const before = fs.readFileSync(file, 'utf8');
     // A real, single-field drift: the parent's build, changed by one character, in one file.
     const drifted = before.replace(new RegExp('(const (?:BUILD|EXPERIMENT_BUILD) = ")' + reference.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(")'),
-      (_all, open, close) => open + reference.replace(/-twitch$|-fix$/, '-drifted') + close);
+      (_all, open, close) => open + (reference.replace(/-twitch$|-fix$/, '-drifted') !== reference ? reference.replace(/-twitch$|-fix$/, '-drifted') : reference + '-drifted') + close);
     fs.writeFileSync(file, drifted);
     assert.notEqual(fs.readFileSync(file, 'utf8'), before, 'the drift was actually written to ' + culprit);
 

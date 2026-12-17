@@ -3162,7 +3162,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-11-52-audit-undefined-names-fix";
+        const BUILD = "video-preview-2026-12-17-55-perf-pass";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -6101,6 +6101,7 @@
         let queueBigDragEndInstalled = false;
         const queueBigCleanups = [];
         let queueBigPending = null;
+        let queueBigLock = null;   // U04: {s0, edge} while Shift is held on a resize; resolved once per frame, never per pointer event
         // BEING GRABBABLE IS NOT THE SAME AS BEING USABLE. The old bound kept 48x40 px of the
         // card on screen, and then the whole card *body* could sit outside: the grip bar lives in
         // the head's top-left, and when the card was dragged past the top or left edge the head
@@ -6648,6 +6649,67 @@
           // once the gesture is real.
           return;
         }
+        // U04: HOLD SHIFT WHILE RESIZING and the window keeps the picture exactly 16:9, plus only the UI the window really
+        // needs (the frame, and the controls row while it is not auto-hiding). The shape is not the window's own ratio:
+        // `queueBigVideoBox` already says how big the picture is for a given window, so the height that has NO letterbox is
+        // "the smallest height at which the picture is as wide as this width allows". That is searched, not derived, so the
+        // lock follows whatever arrangement (below / side, chat open or not) the box picks, and can never drift from it.
+        // Pure on purpose: `ctx` carries the arrangement and the viewport limits, nothing here reads the window.
+        function queueBigLockedHeight(width, ctx) {
+          const box = (h) => queueBigVideoBox(width, h, ctx.chat, ctx.aux, ctx.wide, ctx.auto);
+          const top = Math.max(120, ctx.maxH);
+          const cap = box(top).width;                 // the widest picture this width can have
+          if (!(cap > 0)) return top;
+          // The common arrangement (picture with the controls row under it, no chat) has a closed form: the frame, the
+          // reserved controls and a 16:9 picture. Try it first; two evaluations confirm it is exactly the least height.
+          // Any other arrangement (side chat, a tiny window) falls through to the search, which needs no formula.
+          const guess = Math.ceil((width - (ctx.auto ? 24 : 18)) * 9 / 16 + 34 + (ctx.auto ? 0 : 190));
+          if (guess > 120 && guess <= top && box(guess).width >= cap - 0.5 && box(guess - 1).width < cap - 0.5) return guess;
+          let lo = 120, hi = top;
+          if (box(lo).width >= cap - 0.5) return lo;
+          for (let i = 0; i < 14 && hi - lo > 0.5; i++) {
+            const mid = (lo + hi) / 2;
+            if (box(mid).width >= cap - 0.5) hi = mid; else lo = mid;
+          }
+          return Math.ceil(hi);
+        }
+        // The same lock driven by the height (a top or bottom edge): the widest window whose locked height still fits. The
+        // locked height grows with width at almost exactly 9/16, so secant steps land on it in two or three evaluations;
+        // a bracket that always holds ("fits at lo, does not fit at hi") makes the answer exact even where the arrangement
+        // switches and the height jumps. Each evaluation is itself a search, which is why this is not a plain bisection.
+        function queueBigLockedWidth(height, ctx) {
+          const at = (w) => queueBigLockedHeight(w, ctx);
+          const min = 160, max = Math.max(160, ctx.maxW);
+          // Virtual ends instead of two probes: 159 "fits" and max + 1 "does not", so the window range costs nothing to
+          // test and the clamp below turns "nothing fits" / "everything fits" into the smallest / largest window.
+          let lo = min - 1, hi = max + 1;
+          let w = Math.min(hi - 1, Math.max(lo + 1, Math.round((height - 34) * 16 / 9 + 24)));
+          for (let i = 0; i < 6 && hi - lo > 1; i++) {
+            const err = height - at(w);
+            if (err >= 0) lo = w; else hi = w;
+            w = Math.min(hi - 1, Math.max(lo + 1, Math.round(w + err * 16 / 9)));
+          }
+          while (hi - lo > 1) {                     // finishing: always terminates, and only runs if the secant did not
+            const mid = Math.floor((lo + hi) / 2);
+            if (at(mid) <= height) lo = mid; else hi = mid;
+          }
+          return Math.min(max, Math.max(min, lo));
+        }
+        // A side edge drives the width, a top/bottom edge drives the height, a corner follows the width. The edge that is
+        // not being dragged stays where it was (`x`/`y` move only for a west/north edge, by the size actually reached).
+        function queueBigShiftRect(s0, edge, raw, ctx) {
+          const side = edge.includes('e') || edge.includes('w'), end = edge.includes('n') || edge.includes('s');
+          let w = Math.min(Math.max(160, raw.w), ctx.maxW), h = raw.h;
+          if (side || !end) {
+            h = queueBigLockedHeight(w, ctx);
+            if (h > ctx.maxH) { h = ctx.maxH; w = queueBigLockedWidth(h, ctx); }
+          } else {
+            h = Math.min(Math.max(120, h), ctx.maxH);
+            w = queueBigLockedWidth(h, ctx);
+            h = queueBigLockedHeight(w, ctx);
+          }
+          return { x: edge.includes('w') ? s0.x + s0.w - w : s0.x, y: edge.includes('n') ? s0.y + s0.h - h : s0.y, w, h };
+        }
         function queueBigDragMove(event, then) {
           if (!queueBigDrag || event.pointerId !== queueBigDrag.id) return;
           const dx = event.clientX - queueBigDrag.x;
@@ -6674,20 +6736,37 @@
                 return b;
               })()
             : queueBigBounds({ ...s0, x: s0.x + dx, y: s0.y + dy });
+          // U04: this handler runs per POINTER event (up to the mouse's report rate), the lock's search does not belong
+          // here. It only records that Shift is held; `queueBigTakePending` resolves it once, in the frame callback.
+          queueBigLock = queueBigDrag.edge && event.shiftKey === true ? { s0, edge: queueBigDrag.edge } : null;
           if (queueBigTick === null && typeof window.requestAnimationFrame === 'function')
             queueBigTick = window.requestAnimationFrame(() => {
               queueBigTick = null;
               if (!queueBigPending) return;
-              queueBigRect = queueBigPending; queueBigPending = null;
+              queueBigRect = queueBigTakePending();
               applyQueueBigRect();
             });
-          else if (queueBigTick === null) { queueBigRect = queueBigPending; queueBigPending = null; applyQueueBigRect(); }
+          else if (queueBigTick === null) { queueBigRect = queueBigTakePending(); applyQueueBigRect(); }
+        }
+        // The pending rect, with the Shift lock applied when one was asked for. Called from the frame callback, the
+        // no-rAF fallback and the end of the gesture, so the final rect is locked the same way as every frame before it.
+        function queueBigTakePending() {
+          const rect = queueBigPending, lock = queueBigLock, card = watchCard;
+          queueBigPending = null; queueBigLock = null;
+          if (!rect || !lock || !card) return rect;
+          // The limits come from the same clamp the plain resize uses, so a locked window can never be larger than a free
+          // one could be.
+          const limit = queueBigBounds({ x: 0, y: 0, w: 1e6, h: 1e6 });
+          return queueBigBounds(queueBigShiftRect(lock.s0, lock.edge, { w: rect.w, h: rect.h }, {
+            chat: !!queueChatSurface, aux: card.getAttribute('data-big-aux'), wide: card.hasAttribute('data-big-wide'),
+            auto: card.hasAttribute('data-big-controls-auto'), maxW: limit.w, maxH: limit.h }));
         }
         function queueBigDragEnd() {
           if (!queueBigDrag) return;
           const drag = queueBigDrag;
           queueBigDrag = null;
-          if (queueBigPending) { queueBigRect = queueBigPending; queueBigPending = null; }
+          if (queueBigPending) queueBigRect = queueBigTakePending();
+          queueBigLock = null;
           watchCard?.removeAttribute('data-big-moving');
           watchCard?.removeAttribute('data-big-resizing');
           if (!drag.moved) {
@@ -7357,10 +7436,18 @@
         // longer recognise. The timer is dropped by every clear (`queueShuffleUndo = null` sites above and a manual move).
         const QUEUE_SHUFFLE_UNDO_MS = 30000;
         let queueShuffleUndoTimer = null;
-        function queueDropShuffleUndo() {
+        // U01: the shuffle MODE (the toggle behind ⋯). `queueShuffleBase` is null while it is off; while on it holds the
+        // entries in the default order they had when it was switched on, so switching off can put every one of them
+        // back. It is a different thing from the one-shot undo above and has its own life: only a hand edit, a closed
+        // queue or a new queue end it (the callers of `queueDropShuffleUndo()` below), never the 30 s timer.
+        let queueShuffleBase = null;
+        function queueShuffleOn() { return queueShuffleBase !== null; }
+        function queueDropShuffleUndo(keepMode) {
           if (queueShuffleUndoTimer != null) { try { clearTimeout(queueShuffleUndoTimer); } catch (_) {} }
           queueShuffleUndoTimer = null;
           queueShuffleUndo = null;
+          // A hand edit, an undo, a closed or a replaced queue all make the order someone's decision: the mode is over.
+          if (keepMode !== true) queueShuffleBase = null;
         }
         function queueArmShuffleUndo() {
           if (queueShuffleUndoTimer != null) { try { clearTimeout(queueShuffleUndoTimer); } catch (_) {} }
@@ -7391,17 +7478,70 @@
         function shuffleUpcoming() {
           // Fisher–Yates on the unplayed tail only. Neither the current lease nor the source group/note is touched.
           // VQ-1.15: Previous follows HISTORY now (`queuePrevious`), so a shuffle no longer changes where "back" is.
-          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
+          // `true`: pressing the one-shot button while the U01 mode is on re-rolls the order and keeps the mode (and its
+          // default order) instead of silently ending it.
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo(true);
           // VQ-1.22: the tail about to be scrambled, kept so ↶-order can put it back. Taken AFTER the null above, so a
           // shuffle never borrows the "queue replaced" slot.
           queueShuffleUndo = queueOrderSnapshot();
           queueArmShuffleUndo();
+          queueShuffleTail();
+          listRevision++; watchControls();
+        }
+        function queueShuffleTail() {
           for (let i = watchItems.length - 1; i > watchIndex + 1; i--) {
             const j = watchIndex + 1 + Math.floor(Math.random() * (i - watchIndex));
             [watchItems[i], watchItems[j]] = [watchItems[j], watchItems[i]];
           }
-          listRevision++; watchControls();
         }
+        // History holds POSITIONS. A reorder that moves entries has to carry them, or Previous walks back to a different
+        // video than the one the owner was on.
+        function queueRemapHistory(before) {
+          const places = new Map();
+          watchItems.forEach((entry, index) => places.set(entry, index));
+          if (Array.isArray(watchHistory) && watchHistory.length) {
+            watchHistory = watchHistory.map(index => places.get(before[index])).filter(index => index !== undefined);
+          }
+          // The sidebar list's edit cursor is an index in some paths: it follows its entry too (an entry cursor already does).
+          if (queueView?.editing && typeof queueView.pick === 'number') {
+            const moved = places.get(before[queueView.pick]);
+            if (moved !== undefined) queueView.pick = moved;
+          }
+        }
+        // U01: ON shuffles the upcoming part and remembers the default order; OFF puts the whole list back in that order,
+        // keeping the playing entry playing. Entries added while it was on go after the default order, entries removed
+        // while it was on stay removed, and the marks travel with the entries (they are the same objects).
+        function queueShuffleSet(on) {
+          if (!watchItems.length) return false;
+          on = on === true;
+          if (on === queueShuffleOn()) return true;
+          const before = watchItems.slice();
+          if (on) {
+            queueDropShuffleUndo(true);               // the toggle is its own undo: no second "Undo order" offer beside it
+            queueShuffleBase = { items: before, touched: queueOrderTouched };
+            queueShuffleTail();
+            queueOrderTouched = true; queueUndo = null;
+          } else {
+            const base = queueShuffleBase;
+            queueShuffleBase = null;
+            const present = new Set(watchItems);
+            const restored = base.items.filter(entry => present.has(entry));
+            if (!restored.length) return false;       // a list the mode never saw: nothing honest to restore
+            const known = new Set(restored);
+            const extra = watchItems.filter(entry => !known.has(entry));
+            const playing = watchItems[watchIndex];
+            watchItems.splice(0, watchItems.length, ...restored, ...extra);
+            watchIndex = Math.max(0, watchItems.indexOf(playing));
+            queueOrderTouched = base.touched === true; queueUndo = null;
+            queueDropShuffleUndo(true);
+          }
+          queueRemapHistory(before);
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          return true;
+        }
+        function queueShuffleToggle() { return queueShuffleSet(!queueShuffleOn()); }
         // ONE SLOT, TWO RENDERERS. A remote <browser> composites above every HTML
         // sibling, so our poster, skip arrows and transport row can never be painted
         // over it. They therefore have their own slot: the browser sits in a clipped
@@ -8811,7 +8951,7 @@
             (name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
-              name === 'ab-loop' || name === 'open-in-tab' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
+              name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
             return node;
@@ -8880,6 +9020,10 @@
           // VQ-6.9: one icon, three states (off / all / one). The glyph and the title are repainted in watchControls from
           // queueRepeatGlyph/Label, so the button is the state and not a second place to keep it.
           const repeat = button('','⟲',() => queueRepeatCycle(),'repeat');
+          // U01: the shuffle MODE, behind ⋯ with the other rare tools. The button is the state (`aria-pressed`), like ⟲.
+          const shuffleToggle = button('','⇄',() => queueShuffleToggle(),'shuffle-toggle');
+          shuffleToggle.title = t("Shuffle the playlist"); shuffleToggle.setAttribute('aria-label', shuffleToggle.title);
+          shuffleToggle.setAttribute('aria-pressed', 'false');
           // YouTube's own UI is opt-in: its chrome covers the play area at sidebar width.
           const source = button('','⚙',() => setYouTubeControls(!watchYouTubeControls),'youtube-ui');
           const audio = button('','♪',() => {
@@ -9080,7 +9224,7 @@
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
-            summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, noticeText, retry, openSite, nextLine, importPlaylist,
+            summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
             scrubbing: () => scrubbing,
@@ -9097,6 +9241,9 @@
             const from = watchItems.indexOf(ui.picked), to = from+delta;
             if (from < 0 || to < 0 || to >= watchItems.length) return;
             const currentEntry = watchItems[watchIndex];
+            // Same rule as every other hand move (queueMove, queueReorder): the order is the owner's now, so a pending
+            // undo no longer describes this queue and the U01 shuffle mode is over. This path used to skip all three.
+            queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
             [watchItems[from],watchItems[to]] = [watchItems[to],watchItems[from]];
             watchIndex = watchItems.indexOf(currentEntry);
             queueView.pick = watchItems.indexOf(ui.picked);
@@ -9526,6 +9673,21 @@
                 setIfChanged(ui.repeat, 'aria-label', label);
               }
               setIfChanged(ui.repeat, 'aria-pressed', watchRepeat === 'off' ? 'false' : 'true');
+            }
+          } catch (_) {}
+          // U01: the icon IS the mode. While it is off it needs something to shuffle; while it is on it must stay usable,
+          // because it is also the way back to the default order.
+          try {
+            if (ui.shuffleToggle) {
+              // Cheap on the common path: one attribute read, and the two translated labels are looked up only when the
+              // state really changed (this block runs on every control repaint).
+              const want = queueShuffleOn() ? 'true' : 'false';
+              if (ui.shuffleToggle.getAttribute('aria-pressed') !== want) {
+                ui.shuffleToggle.setAttribute('aria-pressed', want);
+                const label = want === 'true' ? t("Shuffle is on. Press to restore the original order") : t("Shuffle the playlist");
+                setIfChanged(ui.shuffleToggle, 'title', label); setIfChanged(ui.shuffleToggle, 'aria-label', label);
+              }
+              setFlag(ui.shuffleToggle, 'disabled', want === 'false' && watchItems.length - watchIndex < 3);
             }
           } catch (_) {}
           // VQ-5.4: the bulk clear exists exactly while a skipped row exists.

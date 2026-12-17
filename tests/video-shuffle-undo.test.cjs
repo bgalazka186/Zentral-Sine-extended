@@ -73,6 +73,7 @@ function world({ size = 7, index = 0, order = null } = {}) {
     functionBody("keepQueueForUndo"),
     functionBody("undoQueueStart"),
     functionBody("shuffleUpcoming"),
+    functionBody("queueShuffleTail"),   // U01: the Fisher-Yates loop is shared with the shuffle mode
     functionBody("queueDropShuffleUndo"),
     functionBody("queueArmShuffleUndo"),
     functionBody("queueOrderSnapshot"),
