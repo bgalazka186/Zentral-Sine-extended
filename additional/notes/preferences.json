@@ -1291,5 +1291,11 @@
     "type": "string",
     "defaultValue": "https://io.github.bgalazka186.zentral/",
     "border": "value"
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_tab_host",
+    "label": "Host the embedded YouTube player in a hidden tab (SponsorBlock and ad blockers only work in a tab; applies to the next video)",
+    "type": "checkbox",
+    "defaultValue": true
   }
 ]

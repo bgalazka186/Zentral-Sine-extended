@@ -24,7 +24,7 @@
 // ongoing presentation/track handling -> health -> owned-resource teardown.
 // Historical templates/build tool are absent here; coordinate shared edits in Frame and Actor.
 const EXPERIMENT_HELPER_ID = "4a4f1a02e13063aa";
-const EXPERIMENT_BUILD = "video-preview-2026-12-17-55-perf-pass";
+const EXPERIMENT_BUILD = "video-preview-2026-12-18-58-tab-host";
 // User preferences are owned by chrome; content may not see the same value.
 // Only privileged parent IPC can grant this document a short-lived lease.
 const experimentLeases = new WeakMap();
@@ -980,7 +980,8 @@ function queueAutoPlayAttempt(media) {
 function queueYouTubeIdentity(doc, media, expected) {
   if (typeof expected !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(expected)) return "unknown";
   try {
-    if (doc?.location?.hostname !== "www.youtube-nocookie.com") return "unknown";
+    // Either embed host (the owner chooses one in Settings → Video); the path rule below still pins one exact video.
+    if (!["www.youtube-nocookie.com", "www.youtube.com"].includes(doc?.location?.hostname)) return "unknown";
     if (doc.location.pathname !== "/embed/" + expected) return "mismatch";
     const player = doc.getElementById("movie_player");
     if (!player || typeof player.contains !== "function" || !player.contains(media)) return "unknown";
@@ -989,7 +990,7 @@ function queueYouTubeIdentity(doc, media, expected) {
     const api = player.wrappedJSObject || player;
     if (typeof api.getVideoUrl !== "function") return "unknown";
     const raw = api.getVideoUrl();
-    if (doc.location.hostname !== "www.youtube-nocookie.com" || doc.location.pathname !== "/embed/" + expected)
+    if (!["www.youtube-nocookie.com", "www.youtube.com"].includes(doc.location.hostname) || doc.location.pathname !== "/embed/" + expected)
       return "mismatch";
     if (typeof raw !== "string" || raw.length > 2048) return "unknown";
     const url = new URL(raw);

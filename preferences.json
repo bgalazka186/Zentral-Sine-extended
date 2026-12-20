@@ -4288,6 +4288,28 @@
     "border": "value"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_tab_host",
+    "label": "Host the embedded YouTube player in a hidden tab (SponsorBlock and ad blockers only work in a tab; applies to the next video)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_embed_host",
+    "label": "YouTube host for the embedded player (the next video loaded uses it)",
+    "type": "dropdown",
+    "defaultValue": "nocookie",
+    "options": [
+      {
+        "label": "youtube-nocookie.com (default)",
+        "value": "nocookie"
+      },
+      {
+        "label": "youtube.com (normal YouTube)",
+        "value": "youtube"
+      }
+    ]
+  },
+  {
     "type": "text",
     "label": "**Video Playback · Playback & captions**",
     "size": "16px"

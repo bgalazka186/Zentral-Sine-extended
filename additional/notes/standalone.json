@@ -3,7 +3,7 @@
   "themeId": "zentral-notes",
   "name": "Zentral Notes",
   "description": "Quick notes as plain Markdown files: multiple notes, highlights, checklists, tables, split-view preview, search, trash, export (Markdown, HTML, text, PDF, zip). Opens from a shortcut anywhere and adds a Notes button to Zentral panel bars when the full pack's panels are present. Standalone part of Zentral Extended.",
-  "version": "3.6.13",
+  "version": "3.6.21",
   "entry": "ZentralNotes.uc.js",
   "output": "ZentralNotes.standalone.uc.js",
   "loader": "__zentralNotesLoader",
@@ -199,7 +199,8 @@
     "zen.workspace.zentral.notes.agenda_fold_due_hours",
     "zen.workspace.zentral.notes.park_pseudo_tabs",
     "zen.workspace.zentral.notes.debug_perf",
-    "zen.workspace.zentral.video_preview.queue_referrer"
+    "zen.workspace.zentral.video_preview.queue_referrer",
+    "zen.workspace.zentral.video_preview.queue_tab_host"
   ],
   "externalPrefs": [
     "zen.workspace.bgalazka.open_at_startup",
@@ -245,7 +246,8 @@
     {
       "from": "additional/video/settings.json",
       "properties": [
-        "zen.workspace.zentral.video_preview.queue_referrer"
+        "zen.workspace.zentral.video_preview.queue_referrer",
+        "zen.workspace.zentral.video_preview.queue_tab_host"
       ]
     }
   ]

@@ -115,7 +115,9 @@ const SNIPPETS = [
 {
   // The managed player's allow-list knows exactly one YouTube shape. A third place building
   // that URL is how one of them drifts out of the list (the `mute=1` regression).
-  const built = [...card.matchAll(/youtube-nocookie\.com\/embed\/' \+/g)].length;
+  // One of the two sites now spells its host through the `queue_embed_host` setting (`'https://' + host + '/embed/' + id`), so
+  // both spellings count as a construction site; still exactly two.
+  const built = [...card.matchAll(/youtube-nocookie\.com\/embed\/' \+|' \+ host \+ '\/embed\/' \+/g)].length;
   assert.equal(built, 2, built + ' construction sites for a YouTube embed URL in the card');
   ok('the card builds a YouTube embed URL in exactly two places');
 }

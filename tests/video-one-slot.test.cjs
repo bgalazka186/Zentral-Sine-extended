@@ -328,29 +328,33 @@ byAction('audio-only').click();
 assert.equal(q.watchQueue.state().audioOnly, true);
 assert.ok(card().hasAttribute('data-audio-only'));
 assert.ok(active, 'audio-only never drops the player');
-// The clean surface is the default: at sidebar width YouTube's own header and share row
-// covered the play button, which is the bug the owner hit.
-assert.match(active.src, /controls=0/, 'the default surface removes the provider chrome');
+// U02: the default surface is YouTube's own controls (`controls=1`). `controls=0` also removes the player's title link, which is
+// the element SponsorBlock waits for in an /embed/ page before it asks for segments (measured on the owner's profile: no title
+// link, no lookup, while a normal tab asks at once). So the provider chrome is the default and the bare picture is the opt-out.
+assert.match(active.src, /[?&]controls=1(&|$)/, 'the default surface keeps the provider controls (and its title link)');
+assert.ok(!/[?&]controls=0/.test(active.src), 'and never both flags at once');
+assert.ok(!/[?&]disablekb=/.test(active.src), 'the keyboard belongs to a surface that has something to focus');
 assert.match(active.src, /modestbranding=1/);
 assert.match(active.src, /iv_load_policy=3/, 'no annotations over the picture either');
-// Asking for YouTube's own UI is what changes the surface, and it enlarges first.
-// The round-10 report was literal: pressing this button reloaded the same URL and the
-// provider's chrome never came back. `controls` is the ONE parameter that decides whether
-// YouTube draws its own buttons, so the toggle must change it -- not a boolean next to it.
+assert.equal(q.watchQueue.state().providerUI, true, 'the card says the provider UI is on from the start');
+// The opt-out. The round-10 report was literal: pressing this button reloaded the same URL and the surface never changed.
+// `controls` is the ONE parameter that decides whether YouTube draws its own buttons, so the toggle must change it -- not a
+// boolean next to it.
 byAction('youtube-ui').click();
 assert.equal(starts, 2, 'switching surfaces re-opens the same slot, not a second player');
-assert.match(active.src, /[?&]controls=1(&|$)/, 'the provider UI is opt-in and says so in the URL');
-assert.ok(!/[?&]controls=0/.test(active.src), 'and the clean flag is gone, not both at once');
-assert.ok(card().hasAttribute('data-enlarged'), 'the provider UI opens in a size where its menu is usable');
+assert.match(active.src, /[?&]controls=0(&|$)/, 'the clean picture is opt-out and says so in the URL');
+assert.match(active.src, /disablekb=1/);
+assert.ok(!/[?&]controls=1/.test(active.src), 'and the provider flag is gone, not both at once');
 // The same id, the same position: this is one surface switched, not a new video.
 assert.equal(q.watchQueue.state().index, 0, 'the switch never moves the queue');
 // And the published state agrees with the URL the player was actually given: the live paste
 // compares exactly these two, so a flag that diverges from the lease is caught by a run.
-assert.equal(q.watchQueue.state().providerUI, true, 'the card says the provider UI is on');
-// Back to the clean surface in the same lease.
+assert.equal(q.watchQueue.state().providerUI, false, 'the card says the clean surface is on');
+// Back to the provider UI in the same lease, in a size where its menu is usable.
 byAction('youtube-ui').click();
-assert.match(active.src, /[?&]controls=0(&|$)/);
-assert.equal(q.watchQueue.state().providerUI, false, 'and says the clean surface is on');
+assert.match(active.src, /[?&]controls=1(&|$)/);
+assert.equal(q.watchQueue.state().providerUI, true, 'and says the provider UI is on');
+assert.ok(card().hasAttribute('data-enlarged'), 'the provider UI opens in a size where its menu is usable');
 assert.equal(starts, 3, 'each switch re-opens the one slot, never a second player');
 
 // ---- 6. YouTube's own Next is reported, never silently obeyed -------------------------

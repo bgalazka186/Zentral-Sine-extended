@@ -1,6 +1,6 @@
 # additional/video/controllers
 
-Owner and local file guide for Extended 3.6.13. Original Zentral reference: 1.1.0.
+Owner and local file guide for Extended 3.6.21. Original Zentral reference: 1.1.0.
 
 | File                           | Responsibility                                                                                      |
 | ------------------------------ | --------------------------------------------------------------------------------------------------- |

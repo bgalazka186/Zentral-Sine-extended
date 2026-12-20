@@ -125,11 +125,51 @@ matters for the queue: `unavailable`, `private` and `embedding-disabled` are the
 so an entry with one of those is skipped as soon as the skip pref is on instead of waiting out the delay written for a slow
 start. A `region` or `age` lock keeps its own sentence and still waits — the first depends on where the owner is, and the
 second is the one case ↗ **Open the full site** actually solves.
-**Clean picture** is the default surface (`controls=0&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3`): YouTube's own
-header and share overlays covered the play button at sidebar width. The gear icon asks for YouTube's own UI instead, and
-enlarges the card first so its gear menu and "next video" are usable. Clicking YouTube's own Next is never obeyed
-silently: a one-line notice appears with **Back to queue item** (↺). The card is bounded — the playlist list scrolls
-inside it — and the playlist disclosure is the only place a word is unavoidable.
+**YouTube's own controls are the default surface** (`controls=1&modestbranding=1&rel=0&iv_load_policy=3`; `disablekb` is not
+sent, because the keyboard belongs to a surface that has something to focus). The reason is SponsorBlock: in an `/embed/`
+page it only starts once it finds the player's title link, and `controls=0` removes that link, so the extension never asked
+for the segments of an embed video (measured on the owner's profile: no title link, no lookup, while a normal tab asked at
+once). The same switch gives the full player options (quality, speed, captions, the SponsorBlock settings icon). The
+gear icon (▣ while on) is the opt-out: it re-opens the same slot with the bare picture (`controls=0&…&disablekb=1`), where
+SponsorBlock cannot work, and switching back enlarges the card first so the gear menu and "next video" are usable. At
+sidebar width YouTube's header and share overlays can cover part of the picture; the big view is where the full player is
+comfortable. Clicking YouTube's own Next is never obeyed silently: a one-line notice appears with **Back to queue item** (↺).
+The card is bounded — the playlist list scrolls inside it — and the playlist disclosure is the only place a word is
+unavoidable.
+
+**The queue's YouTube embed lives in a real, hidden tab** (Settings → Video → *Host the embedded YouTube player in a hidden tab*,
+on by default, applies to the next video). Why: browser add-ons only work for a page that has a tab id. Measured on the owner's
+profile, the very same embed (same URL, same referrer) got SponsorBlock's script, its segment lookup and its skip when it was loaded
+in a tab, and none of that as a bare chrome `<browser>`; an ad blocker also ignores requests that belong to no tab. The tab is
+taken from the Add-on Host bridge (`window.ZentralAddonHosts`, extension/panels/browsers) and sits in the same collapsed
+`Zentral Add-on Hosts` folder web panels use, with the same Ctrl+Tab and selection guards; nothing opens a panel for it. There is
+**at most one**: it is created for the first video, **reused by every later video** (a new video is a navigation of the same
+browser, which is cheaper and steadier than a new tab each time), and when the player is released the page is replaced by
+`about:blank` (so the media stops) and the browser goes back into its tab. If no player is opened again for a minute the tab is
+closed, so an idle queue costs one timer for a minute and then nothing. It is fallback-first: with the setting off, without the
+full Zentral pack (the standalone video mod has no bridge), if the bridge returns nothing or throws, or if the tab is closed
+behind the player's back, the player is the bare browser it always was. What it costs: changing video is **one navigation and no DOM move** (a release only notes the browser as pending and parks it in a
+microtask, so the open that follows in the same breath adopts it; parking is a blank page plus moving the browser back into its
+tab, and happens only when no player follows), each navigation **replaces** the tab's history entry so the host tab never grows a
+history, the tab is switched active/inactive only when it is lent/parked (every write compare-first), and the only timer is the
+one-minute idle timer, which exists only while the tab is parked. Nothing polls. **Because one browser now serves the whole queue**, two things the fresh bare browser never needed are handled: (1) the page of the video
+that was just left is remembered as *stale* and read as "no media yet" until the browser shows a different document, so the old
+finished video can neither end the new entry (at "play next after" 0 the queue used to race to the last item) nor fill the new
+entry's first autoplay read (autoplay looked broken); (2) a lent browser re-applies its activity whenever a process switch gives
+it a new frame loader (an inactive one plays with sound and a black picture). Only the queue's YouTube embed is hosted (not Twitch, not
+the Notes player). A page in a tab does not need `controls=1` for SponsorBlock to work; that default stays so the YouTube controls
+are available.
+
+**Which YouTube host the player loads from** is a setting (Settings → Video → *YouTube host for the embedded player*):
+`youtube-nocookie.com` (default, the privacy-enhanced embed) or `youtube.com` (the normal YouTube embed). The host is read at
+the moment a video's player URL is built, so a change applies to the **next video loaded** and nothing is reloaded or observed.
+Only the player URL changes: the queue's entries, ids, saved queue and resume positions are the same on both hosts, and the
+managed player's allow-list takes exactly the same keys and values on both (an exact `/embed/<11-character id>` and nothing
+else: not a page URL, not the bare host, not a look-alike). One thing is deliberately **not** extended to the second host:
+the autoplay permission the mod grants is stored per origin and kept, so for `www.youtube.com` it would apply to every normal
+YouTube page. With the `youtube.com` host the first start can therefore land on YouTube's own play button (the queue's Play
+button and the natural next video use the same click path as before); allow autoplay for youtube.com in Zen's site settings
+if you want it there too.
 
 **Watch queue in the big video UI.** The large preview carries an **≡** button in its bottom bar. It opens one panel over
 the video with the same queue: the position, the item list, and icon buttons with hover titles for Previous/Play/Next,

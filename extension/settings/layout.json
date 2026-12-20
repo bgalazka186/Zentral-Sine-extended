@@ -1460,6 +1460,8 @@
     "zen.workspace.zentral.video_preview.queue_captions",
     "zen.workspace.zentral.video_preview.queue_volume_wheel",
     "zen.workspace.zentral.video_preview.queue_referrer",
+    "zen.workspace.zentral.video_preview.queue_tab_host",
+    "zen.workspace.zentral.video_preview.queue_embed_host",
     {
       "type": "text",
       "label": "**Video Playback · Playback & captions**",

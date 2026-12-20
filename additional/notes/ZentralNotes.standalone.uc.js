@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Notes
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.13
+// @version 3.6.21
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.13, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.21, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.13";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.21";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -14379,7 +14379,8 @@ __zentralShim.register = function (def) {
   function resumeKey(src, live) {
     if (typeof src !== 'string') return '';
     if (live === true) return '';
-    const yt = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([\w-]{11})(?:[?#]|$)/.exec(src);
+    // Both embed hosts name the same video, so a video keeps its resume position whichever host the owner chose.
+    const yt = /^https:\/\/www\.(?:youtube-nocookie|youtube)\.com\/embed\/([\w-]{11})(?:[?#]|$)/.exec(src);
     if (yt) return 'yt:' + yt[1];
     if (!src.startsWith('https://player.twitch.tv/')) return '';
     const vod = /[?&]video=v(\d{1,20})(?:&|$)/.exec(src);
@@ -14434,7 +14435,7 @@ __zentralShim.register = function (def) {
     const seconds = Number.isFinite(stored) && stored > 0 ? stored
       : Number.isFinite(start) ? Math.max(0, Math.floor(start)) : 0;
     if (!seconds) return src;
-    if (src.startsWith('https://www.youtube-nocookie.com/')) return src + '&start=' + seconds;
+    if (/^https:\/\/www\.(?:youtube-nocookie|youtube)\.com\/embed\//.test(src)) return src + '&start=' + seconds;
     return src + '&time=' + Math.floor(seconds / 3600) + 'h' + Math.floor(seconds / 60) % 60 + 'm' + seconds % 60 + 's';
   }
   function notify() {
@@ -14458,12 +14459,108 @@ __zentralShim.register = function (def) {
     }
   }
   function watchFailed(label, error) { console.warn("[ZentralMediaPlayer] " + label, error); }
+  // THE HOST TAB (U02/U05). The queue's YouTube embed can live in a REAL, hidden tab instead of a bare chrome <browser>: add-ons
+  // (uBlock Origin, SponsorBlock) only work for a page that has a tab id, and a bare <browser> has none. The tab comes from the
+  // bridge in extension/panels/browsers (`window.ZentralAddonHosts`, the same collapsed "Zentral Add-on Hosts" folder web panels
+  // use). Everything here is fallback-first: no bridge, the setting off, a bridge that returns nothing or throws -- the player
+  // is the bare browser it always was. Measured with the owner's profile: the same embed with the same URL and referrer, in a
+  // tab, got SponsorBlock's script, its lookup, and the skip; as a bare browser it got none of it.
+  //
+  // Lifetime: ONE host tab, created on the first open, REUSED by every later open (a new video is a navigation of the same
+  // browser, not a new tab), and parked when the player is released: the page is replaced by about:blank (the media stops) and
+  // the browser goes back into its tab. If nothing opens a player again within HOST_IDLE_MS the tab is closed, so an idle queue
+  // costs one timer for a minute and then nothing.
+  const VIDEO_HOST_ID = 'zentral-video-embed';
+  const VIDEO_HOST_PREF = 'zen.workspace.zentral.video_preview.queue_tab_host';
+  const HOST_IDLE_MS = 60000;
+  let hostIdleTimer = null;
+  function cancelHostTeardown() { if (hostIdleTimer !== null) { try { window.clearTimeout(hostIdleTimer); } catch (_) {} hostIdleTimer = null; } }
+  function scheduleHostTeardown() {
+    cancelHostTeardown();
+    try {
+      hostIdleTimer = window.setTimeout(() => {
+        hostIdleTimer = null;
+        if (current?.hosted) return;                       // a hosted player is playing again: the tab is in use
+        try { window.ZentralAddonHosts?.release?.(VIDEO_HOST_ID); } catch (error) { watchFailed('idle: closing the host tab', error); }
+      }, HOST_IDLE_MS);
+    } catch (_) { hostIdleTimer = null; }
+  }
+  // Which players get a host tab: the QUEUE's YouTube embed, when the setting allows (default on) and a bridge exists.
+  function tabHostFor(owner, src, services) {
+    if (owner !== 'queue' || typeof src !== 'string') return null;
+    if (!(src.startsWith('https://www.youtube-nocookie.com/embed/') || src.startsWith('https://www.youtube.com/embed/'))) return null;
+    let allowed = true;
+    try { allowed = services?.prefs?.getBoolPref?.(VIDEO_HOST_PREF, true) !== false; } catch (_) { allowed = true; }
+    const api = window.ZentralAddonHosts;
+    return allowed && api && typeof api.acquire === 'function' ? api : null;
+  }
+  // A tab's browser is a BACKGROUND browser until something says otherwise: its tab is not selected, so Gecko keeps its document
+  // inactive (nothing painted, `document.hidden`, throttled timers, a player that may pause itself), and Zen's tab switcher may
+  // deactivate it again. The bare browser the queue used before had no tab and was simply always active. The bridge's panels set
+  // these same three properties for the same reason (syncAppPanelBrowserActivity), so a lent video browser gets them too:
+  // on while it plays in the card, off while it is parked. Each write is guarded and compare-first; a browser that lacks one of
+  // them (an older Gecko) just skips it.
+  // Switching on goes outside in (the switcher's protection, the document, then the layers); off goes the opposite way.
+  // A host tab navigates once per video. Without a flag every navigation adds a session-history entry (serialised by session store
+  // for as long as the tab lives, and a candidate for keeping the old page alive for back/forward). The flag REPLACES the entry, so
+  // the host tab's history stays at one. A Gecko without the constant simply omits it.
+  function hostLoadFlags() {
+    const flag = typeof Ci !== 'undefined' ? Ci.nsIWebNavigation?.LOAD_FLAGS_REPLACE_HISTORY : undefined;
+    return typeof flag === 'number' ? { loadFlags: flag } : {};
+  }
+  function setHostedActivity(browser, active) {
+    const zen = () => { try { if (browser.zenModeActive !== active) browser.zenModeActive = active; } catch (_) {} };
+    const shell = () => { try { if (browser.docShellIsActive !== active) browser.docShellIsActive = active; } catch (_) {} };
+    const layers = () => { try { if (browser.isRemoteBrowser && browser.renderLayers !== active) browser.renderLayers = active; } catch (_) {} };
+    for (const step of active ? [zen, shell, layers] : [layers, shell, zen]) step();
+  }
+  // A tab's browser gets a NEW frame loader whenever a navigation changes its process (about:blank -> youtube-nocookie.com is one:
+  // the host tab's browser is allowed to change remoteness, which the bare browser never was). The activity set on the old one does
+  // not carry over to the new remote tab: `renderLayers` in particular starts off for a browser whose tab is not selected, and the
+  // page then plays with sound and a black picture. So while a browser is lent it re-applies its activity every time a frame loader
+  // is created. One listener per lent browser, removed when it is parked or released; it does nothing for a bare browser.
+  let hostedFrameWatch = null;                        // { browser, handler }
+  function watchHostedFrameLoader(browser) {
+    if (hostedFrameWatch?.browser === browser) return;
+    unwatchHostedFrameLoader();
+    const handler = () => { if (current?.browser === browser) setHostedActivity(browser, true); };
+    try { browser.addEventListener('XULFrameLoaderCreated', handler); hostedFrameWatch = { browser, handler }; } catch (_) { hostedFrameWatch = null; }
+  }
+  function unwatchHostedFrameLoader() {
+    if (!hostedFrameWatch) return;
+    try { hostedFrameWatch.browser.removeEventListener('XULFrameLoaderCreated', hostedFrameWatch.handler); } catch (_) {}
+    hostedFrameWatch = null;
+  }
+  // Stop the page, then put the browser back in its tab. If either step fails the host is closed instead, so a half-parked
+  // browser is never left behind: nothing here ever calls `.remove()` on a tab's own browser.
+  function parkHostedBrowser(lease) {
+    const api = window.ZentralAddonHosts;
+    let parked = false;
+    unwatchHostedFrameLoader();                         // first: the blank navigation below may itself create a frame loader
+    try {
+      lease.browser.loadURI(Services.io.newURI('about:blank'), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), ...hostLoadFlags() });
+      setHostedActivity(lease.browser, false);            // a parked about:blank in a background tab must not hold layers
+      parked = api?.restore?.(VIDEO_HOST_ID) === true;
+    } catch (error) { watchFailed('release: could not park the host browser', error); }
+    if (parked) scheduleHostTeardown();
+    else { cancelHostTeardown(); try { api?.release?.(VIDEO_HOST_ID); } catch (error) { watchFailed('release: closing the host tab', error); } }
+  }
+  // PARKING IS LAZY. Changing video releases the old player and opens the new one in the same breath, and parking in between
+  // (a navigation to about:blank, the browser moved back into its tab, then pulled out again, with the progress listener rebound
+  // on each move) would be pure waste. So a release only NOTES the browser as pending; the park runs in a microtask, i.e. as soon
+  // as the synchronous release-then-open sequence is over. An open that follows in the same sequence ADOPTS the pending browser
+  // (one navigation, zero moves); anything else finds it parked a moment later, exactly as if it had been parked at once.
+  let pendingPark = null;
+  function deferPark(lease) {
+    pendingPark = lease;
+    Promise.resolve().then(() => { if (pendingPark === lease) { pendingPark = null; parkHostedBrowser(lease); } });
+  }
   function release(lease) {
     if (!lease || current !== lease) return false;
     current = null;
     observer?.disconnect(); observedChain = [];
     lease.browser.removeEventListener('DOMAudioPlaybackStarted', changed);
-    lease.browser.remove();
+    if (lease.hosted) deferPark(lease); else lease.browser.remove();
     try { lease.onRelease?.(); } catch (error) { console.warn("[ZentralMediaPlayer] release callback failed", error); } finally { notify(); }
     return true;
   }
@@ -14487,6 +14584,10 @@ __zentralShim.register = function (def) {
       autoplay: /^true$/, parent: /^player\.twitch\.tv$/, clip: /^[\w-]{1,100}$/,
     },
   };
+  // The owner can choose which YouTube embed host the queue loads (Settings → Video → YouTube host for the embedded player).
+  // A host is a different ORIGIN for the provider, not a different request grammar, so the second host shares the first's key
+  // set: same exact keys, same exact values, same video-id path rule below.
+  PLAYER_KEYS['https://www.youtube.com/embed/'] = PLAYER_KEYS['https://www.youtube-nocookie.com/embed/'];
   function playerURLAllowed(src) {
     if (typeof src !== 'string' || src.length > 512) return false;
     for (const [prefix, allowed] of Object.entries(PLAYER_KEYS)) {
@@ -14499,7 +14600,8 @@ __zentralShim.register = function (def) {
       // modes, not videos: a player built from one loads an error page. (VQ-9 reopens `videoseries` behind a
       // pref, and must extend this line deliberately rather than by relaxing the id shape.)
       const YOUTUBE_PLAYER_MODES = /^(?:videoseries|live_stream)$/i;
-      if (prefix === 'https://www.youtube-nocookie.com/embed/'
+      const youtubeEmbed = prefix === 'https://www.youtube-nocookie.com/embed/' || prefix === 'https://www.youtube.com/embed/';
+      if (youtubeEmbed
         ? !/^[\w-]{11}$/.test(path) || YOUTUBE_PLAYER_MODES.test(path)
         : path !== '') return false;
       const seen = new Set();
@@ -14511,7 +14613,7 @@ __zentralShim.register = function (def) {
         if (!Object.hasOwn(allowed, key) || seen.has(key) || !allowed[key].test(value)) return false;
         seen.add(key);
       }
-      if (prefix === 'https://www.youtube-nocookie.com/embed/') return seen.has('autoplay');
+      if (youtubeEmbed) return seen.has('autoplay');
       if (prefix === 'https://clips.twitch.tv/') return seen.has('autoplay') && seen.has('parent') && seen.has('clip');
       const channel = seen.has('channel'), vod = seen.has('video');
       return seen.has('autoplay') && seen.has('parent') && channel !== vod;
@@ -14592,15 +14694,22 @@ __zentralShim.register = function (def) {
     if (old?.src === src && hasLiveDocument(old) && host.isConnected &&
         typeof host.moveBefore === 'function' && typeof old.browser.connectedMoveCallback === 'function') {
       let moved = false;
-      try { host.moveBefore(old.browser, null); moved = true; } catch (error) { watchFailed('open: atomic move failed; rebuilding', error); }
+      try {
+        // A hosted browser is moved by the bridge's own mover (it keeps the tab's progress listener attached); a bare one
+        // moves exactly as before.
+        if (old.hosted && typeof old.browser._zentralMoveTo === 'function') old.browser._zentralMoveTo(host);
+        else host.moveBefore(old.browser, null);
+        moved = true;
+      } catch (error) { watchFailed('open: atomic move failed; rebuilding', error); }
       if (moved) {
         const browser = old.browser;
-        const lease = Object.freeze({ browser, owner, src, onRelease });
+        const lease = Object.freeze({ browser, owner, src, onRelease, hosted: old.hosted === true });
         current = lease;
         try {
           old.onRelease?.();
           if (current !== lease) throw Error("Player request superseded");
-          browser.setAttribute('class', owner === 'notes' ? 'zn-video-frame' : '');
+          // A tab's own browser keeps the classes the tabbrowser gave it.
+          if (!lease.hosted) browser.setAttribute('class', owner === 'notes' ? 'zn-video-frame' : '');
           browser.setAttribute('aria-label', title);
           observeHost(); notify();
           if (current !== lease) throw Error("Player request superseded");
@@ -14612,16 +14721,39 @@ __zentralShim.register = function (def) {
     // onRelease and subscribers run synchronously. A newer owner may have opened a
     // player in either callback. Never replace its lease without releasing its browser.
     if (current) throw Error('Player request superseded');
-    const browser = document.createXULElement('browser');
-    const lease = Object.freeze({ browser, owner, src, onRelease });
+    // A host tab when one is wanted and available, a bare browser otherwise (and whenever anything about the tab goes wrong).
+    let hostTab = null;
+    const hostApi = tabHostFor(owner, src, services);
+    if (hostApi) {
+      try { hostTab = hostApi.acquire(VIDEO_HOST_ID, 'Video player'); } catch (error) { watchFailed('open: host tab unavailable; using a bare browser', error); }
+      // A tab's browser may only ever move through the bridge's own mover (it keeps the tab's progress listener attached), so a host
+      // browser that arrives without one is not usable: the tab that was just made is parked for the idle timer and the bare browser is used.
+      if (hostTab && !(hostTab.browser && hostTab.browser.isConnected !== false && typeof hostTab.browser._zentralMoveTo === 'function')) { hostTab = null; scheduleHostTeardown(); }
+    }
+    if (hostTab) cancelHostTeardown();                     // only a host tab that is really being used cancels its own teardown
+    // A browser waiting to be parked is adopted by a host open that gets the SAME browser back, and parked now otherwise.
+    if (pendingPark) { const waiting = pendingPark; pendingPark = null; if (!hostTab || hostTab.browser !== waiting.browser) parkHostedBrowser(waiting); }
+    const browser = hostTab ? hostTab.browser : document.createXULElement('browser');
+    const hosted = !!hostTab;
+    const lease = Object.freeze({ browser, owner, src, onRelease, hosted });
     current = lease;
     try {
-      browser.setAttribute('type','content'); browser.setAttribute('remote','true');
-      browser.setAttribute('aria-label',title); browser.setAttribute('nodefaultsrc','true');
-      if (owner === 'notes') browser.setAttribute('class','zn-video-frame');
-      host.append(browser);
+      if (hosted) {
+        // The tab created this browser with its own type, remoteness and classes; only the label is ours, and it is moved by
+        // the bridge's mover so the tab's progress listener follows it.
+        preserveAcrossMoves(browser);
+        browser.setAttribute('aria-label',title);
+        browser._zentralMoveTo(host);
+        setHostedActivity(browser, true);                    // it plays in the card now: active, painting, not deactivated by the tab switcher
+        watchHostedFrameLoader(browser);                     // and stays so across a process switch
+      } else {
+        browser.setAttribute('type','content'); browser.setAttribute('remote','true');
+        browser.setAttribute('aria-label',title); browser.setAttribute('nodefaultsrc','true');
+        if (owner === 'notes') browser.setAttribute('class','zn-video-frame');
+        host.append(browser);
+      }
       const options = { triggeringPrincipal: services.scriptSecurityManager.createNullPrincipal({}) };
-      if (src.startsWith('https://www.youtube-nocookie.com/')) {
+      if (src.startsWith('https://www.youtube-nocookie.com/') || src.startsWith('https://www.youtube.com/embed/')) {
         const info = Cc['@mozilla.org/referrer-info;1'].createInstance(Ci.nsIReferrerInfo);
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI(queueReferrer(services)));
         options.referrerInfo = info;
@@ -14630,6 +14762,7 @@ __zentralShim.register = function (def) {
       // VQ-1.9: remember when a start position was ASKED for, so a 0 clock read in the next few seconds is not taken
       // as "the owner rewound to the beginning".
       if (Number.isFinite(startSeconds) || positions.has(resumeKey(src))) openedAt.set(lease, Date.now());
+      if (hosted) Object.assign(options, hostLoadFlags());
       browser.loadURI(services.io.newURI(url), options);
       browser.addEventListener('DOMAudioPlaybackStarted', changed);
       observeHost(); notify();

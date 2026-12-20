@@ -3162,7 +3162,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-17-55-perf-pass";
+        const BUILD = "video-preview-2026-12-18-58-tab-host";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -3681,9 +3681,28 @@
         let watchNotice = null;
         // Slot modes. The browser layer is only ever hidden by style (removing the node
         // makes ZentralMediaPlayer drop the lease), so every mode is a class on the card.
-        let watchClean = true, watchAudioOnly = false, watchYouTubeControls = false;
+        // U02: the embed starts WITH YouTube's own controls (`controls=1`). `controls=0` also removes the player's title link,
+        // which is the element SponsorBlock waits for on an /embed/ page before it asks for any segments (measured: no title link
+        // in the controls=0 embed, no lookup for it, while a normal tab asks at once). The ⚙ / ▣ button stays as an opt-out to the
+        // bare picture for the owner who wants it; that mode cannot run SponsorBlock.
+        let watchClean = false, watchAudioOnly = false, watchYouTubeControls = true;
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
+        // THE DOCUMENT WE JUST LEFT. The queue's player browser can be REUSED for the next video (the real-tab host keeps one
+        // browser for the whole queue; the bare <browser> used to be new every time). When a lease ends and the next one opens in the
+        // same breath, `queueGlobal()` keeps answering with the OLD document until the new navigation commits, and that old document
+        // is a finished video: `ended`, a running clock, paused. Read as the NEW entry's state it (1) ended the new entry at once, so
+        // with a delay of 0 the queue raced to the last item, and (2) filled the new entry's first autoplay read with a state that
+        // looked like "already playing", so the real start was never attempted. This remembers which (browser, document) the last
+        // lease left; anything read from exactly that document is "nothing loaded yet" until the browser shows a different one.
+        let watchStaleDoc = null;
+        function queueDocIsStale(browser, global) {
+          const stale = watchStaleDoc;
+          if (!stale || !global) return false;        // no guard, or no document to judge right now (that is not "another document")
+          if (stale.browser === browser && stale.global && stale.global === global) return true;
+          watchStaleDoc = null;                       // the browser shows another document now (or another browser): the guard is spent
+          return false;
+        }
         // Declared before any Big geometry callback can consult chat state.
         let queueChatSurface = null, queueChatFrame = null;
         let watchObservedAudio = null; // Last State reply only; null before any media.
@@ -4340,6 +4359,8 @@
         }
         function unloadWatch() {
           queueAdvanceCancel();
+          // Remember the document this lease is leaving behind (see `watchStaleDoc`): the next lease may reuse this very browser.
+          try { const leaving = watchBrowser ? queueGlobal() : null; watchStaleDoc = leaving ? { browser: watchBrowser, global: leaving } : null; } catch (_) { watchStaleDoc = null; }
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (error) { watchFailed('unloadWatch: remove unmute gesture', error); }
           detachTransport();
@@ -8261,6 +8282,7 @@
           if (!browser?.browsingContext) return null;
           const hit = watchMedia;
           if (!hit || hit.browser !== browser || !hit.global || hit.global !== queueGlobal()) return null;
+          if (typeof queueDocIsStale === 'function' && queueDocIsStale(browser, hit.global)) return null;   // the document of the video we left
           return hit;
         }
         // The one top document of the queue browser; never a scan and never a URL disclosure.
@@ -8433,6 +8455,9 @@
             if (watchPollBusy !== request) return;
             watchPollBusy = false; accepted = true;
             if (browser !== watchBrowser || lease !== watchLease || global !== queueGlobal()) return;
+            // The document of the video we just left is not this entry's page: until the new navigation commits there is NO media
+            // for this entry yet, which is the honest answer (and the same one a brand new browser gave).
+            if (media && typeof queueDocIsStale === 'function' && queueDocIsStale(browser, global)) media = null;
             if (!media) {
               // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
               recordAutoplay('no-media', false);
@@ -10137,6 +10162,8 @@
               onRelease() { queueAdvanceCancel(); detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
+            // A browser that is NOT the one just left has no stale document to guard against.
+            if (typeof watchStaleDoc !== 'undefined' && watchStaleDoc && watchStaleDoc.browser !== b) watchStaleDoc = null;
             // OW-158: tell the player its browser may be MOVED. The card is adopted into `#zentral-video-big-host` when Big
             // is on, and adopting a subtree that holds a live <browser> destroys its browsing context unless the move is
             // atomic -- which `moveBefore()` refuses without this callback. Without this line every Big press replaced the
@@ -10249,7 +10276,7 @@
         }
         function cleanPlayerSrc(src, providerUI, captions = null) {
           let url; try { url = new URL(src); } catch (_) { return src; }
-          if (url.hostname !== 'www.youtube-nocookie.com') return src;
+          if (url.hostname !== 'www.youtube-nocookie.com' && !(url.hostname === 'www.youtube.com' && url.pathname.startsWith('/embed/'))) return src;
           const id = /^\/embed\/([\w-]{11})$/.exec(url.pathname)?.[1];
           // VQ-1.1: `videoseries` and `live_stream` match the id shape and are player modes. Building
           // `…/embed/videoseries?autoplay=1&controls=0…` makes a dead player, so the surface asks for a
@@ -10263,7 +10290,13 @@
           // `controls=1` keeps the provider's buttons, so `disablekb` is not sent with it: the
           // keyboard belongs to a surface that has something to focus.
           const controls = providerUI === true ? '1' : '0';
-          return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1' +
+          // Which YouTube host the player loads from is a setting read HERE, at the moment a video's player URL is built, so a
+          // change applies to the next video loaded and nothing is reloaded. Anything but the exact word `youtube` is the default,
+          // and a pref that cannot be read (a bare test sandbox) is too. The queue's own entries stay on the nocookie form:
+          // only the player URL changes, so ids, resume positions and the saved queue do not depend on the choice.
+          let host = 'www.youtube-nocookie.com';
+          try { if (Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_embed_host', 'nocookie') === 'youtube') host = 'www.youtube.com'; } catch (_) {}
+          return 'https://' + host + '/embed/' + id + '?autoplay=1' +
             '&controls=' + controls + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3' +
             (providerUI === true ? '' : '&disablekb=1') +
             (captions?.enabled === true ? '&cc_load_policy=1' +

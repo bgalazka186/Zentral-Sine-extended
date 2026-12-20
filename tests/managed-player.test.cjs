@@ -279,7 +279,9 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   const previewSrc = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
   // Two places CONSTRUCT a URL: the entry (`?autoplay=1`) and cleanPlayerSrc (the full clean
   // query). A third construction site is how one of them drifts out of the allow-list.
-  const built = [...previewSrc.matchAll(/youtube-nocookie\.com\/embed\/' \+/g)].length;
+  // U02/embed host: the player URL's host is chosen by a setting at the moment it is built, so that one site no longer spells the
+  // host; it spells `'https://' + host + '/embed/' + id`. Both shapes count as a construction site.
+  const built = [...previewSrc.matchAll(/youtube-nocookie\.com\/embed\/' \+|' \+ host \+ '\/embed\/' \+/g)].length;
   assert.equal(built, 2, 'the card constructs a YouTube embed URL in ' + built + ' places; exactly 2 are expected');
   assert.ok(!/embed\/.*\?.*mute=/.test(previewSrc), 'no `mute=` anywhere near the embed URL');
 }
@@ -364,7 +366,9 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   assert.equal(twitch.created.referrer, null, 'a provider that was given no referrer is still given none');
   assert.equal(twitch.created.mode, undefined, 'and no referrerInfo object is attached at all');
   // Which provider gets one is decided by the URL in one place, so a future provider cannot inherit YouTube's.
-  assert.match(playerSrc, /if \(src\.startsWith\('https:\/\/www\.youtube-nocookie\.com\/'\)\) \{[\s\S]{0,400}queueReferrer\(services\)/,
+  // Both YouTube embed hosts (the owner chooses one in Settings), and ONLY those: `/embed/` is part of the second prefix so a
+  // normal youtube.com page URL could never be given the embed referrer.
+  assert.match(playerSrc, /if \(src\.startsWith\('https:\/\/www\.youtube-nocookie\.com\/'\) \|\| src\.startsWith\('https:\/\/www\.youtube\.com\/embed\/'\)\) \{[\s\S]{0,400}queueReferrer\(services\)/,
     'the referrer belongs to the YouTube embed branch');
   console.log('PASS VQ-1.18: the embed referrer comes from the pref, and Twitch still gets none');
 }

@@ -1316,6 +1316,42 @@
       for (const type of addonFolderEvents) window.removeEventListener(type, repairAddonFolderOnEvent);
     });
 
+    // A host tab for something that is NOT a web panel (the queue's video player, see loader/ZentralMediaPlayer.js). It rides the
+    // same machinery as a panel host -- the same collapsed `Zentral Add-on Hosts` folder, the same Ctrl+Tab and selection
+    // guards, the same teardown that puts the browser back into its tab before the tab is removed -- so an add-on sees a REAL
+    // tab id for the page. What differs is only that nothing opens a panel for it: the record carries `hostOnly`, and the two
+    // places that would open or close a panel for a host record skip it. The facade hands out the browser and the tab, never
+    // the record. Callers must treat `null` as "no host tab" and carry on with a bare browser.
+    const zentralAddonHostsApi = Object.freeze({
+      acquire(appId, label) {
+        if (addonFolderDisposed || !isAddonTabIdBridgeEnabled()) return null;
+        const record = createAddonHostRecord({ id: String(appId), name: String(label || appId), hostOnly: true }, 0);
+        if (!record?.browser || !record.tab?.isConnected) return null;
+        // Video discovery already skips host TABS; marking the browser too keeps a lent one out of its source list on its own.
+        if (!record.browser.hasAttribute("bgalazka-addon-host-browser")) record.browser.setAttribute("bgalazka-addon-host-browser", "true");
+        return { browser: record.browser, tab: record.tab };
+      },
+      // Put the browser back into its tab (where native code expects it) without closing the tab: the player is parked.
+      restore(appId) {
+        const record = addonHostByAppId.get(String(appId));
+        if (!record || record.removing) return false;
+        try { restoreAddonHostBrowserToTab(record); return true; } catch (error) {
+          console.warn("[Zentral] Could not park the host browser", error);
+          return false;
+        }
+      },
+      release(appId) {
+        const record = removeAddonHostRecord(String(appId));
+        if (!addonHostByAppId.size) removeEmptyAddonHostFolder();
+        return !!record && !record.removalFailed;
+      },
+    });
+    window.ZentralAddonHosts = zentralAddonHostsApi;
+    ctx.registerCleanup(() => {
+      for (const [appId, record] of [...addonHostByAppId]) if (record.app?.hostOnly) removeAddonHostRecord(appId);
+      if (window.ZentralAddonHosts === zentralAddonHostsApi) delete window.ZentralAddonHosts;
+    });
+
     function putAddonHostTabInFolder(tab) {
       // 1.25b: a glance tab (Shift+click) is a temporary preview of another tab. Making it a member of a pinned folder
       // would turn a preview into a permanent tab, and pinning one is not a supported operation. The tab-drag code
@@ -1686,10 +1722,13 @@
         // <browser> into a real tab. Unload each loaded app so its next open goes
         // through the real-tab factory from the beginning.
         const ids = new Set();
+        // A host-only record (the video player) is not a panel: close its tab here and let the player fall back to a bare
+        // browser on its next open; it must never be handed to the panel recreate list below.
+        for (const [appId, record] of [...addonHostByAppId]) if (record.app?.hostOnly) removeAddonHostRecord(appId);
         for (const browser of ctx.getAllAppBrowsers()) {
-          if (browser?._bgalazkaAppId) ids.add(browser._bgalazkaAppId);
+          if (browser?._bgalazkaAppId && !String(browser._bgalazkaAppId).startsWith("zentral-video-")) ids.add(browser._bgalazkaAppId);
         }
-        for (const appId of addonHostByAppId.keys()) ids.add(appId);
+        for (const [appId, record] of addonHostByAppId) if (!record.app?.hostOnly) ids.add(appId);
 
         if (ctx.recreateLoadedPanels) {
           ctx.recreateLoadedPanels([...ids]);
@@ -2243,7 +2282,7 @@
 
     function showAddonHostPanel(tab) {
       const record = addonHostByTab.get(tab);
-      if (!record) return;
+      if (!record || record.app?.hostOnly) return;     // a host-only record (the video player) has no panel to open
       keepAddonHostFolderCollapsed(record.tab?.group);
       ctx.setTimeout(() => {
         if (
@@ -2386,7 +2425,7 @@
       }
       ctx.setTimeout(() => {
         try {
-          window.Zentral?.Apps?.closeApp?.(record.appId);
+          if (!record.app?.hostOnly) window.Zentral?.Apps?.closeApp?.(record.appId);
         } catch (_) {}
         removeEmptyAddonHostFolder();
       }, 0);
