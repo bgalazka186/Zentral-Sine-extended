@@ -194,6 +194,39 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));   // a rele
   assert.equal(b.hosted, true); assert.equal(b.browser.tag, 'hosted-2', 'a brand new host tab, not the dead browser'); assert.equal(calls, 2, 'a new host was asked for');
 }
 
+{ // 10. N03: the status says what the host tab is doing and WHY the player was not hosted (it used to fall back in silence)
+  const st = (w) => w.player.hostStatus();
+  const w = world();
+  assert.deepEqual(JSON.parse(JSON.stringify(st(w))), { state: 'none', reason: null, setting: null, bridge: true, idleTimer: false }, 'before any queue player');
+  const a = w.open(); assert.equal(st(w).state, 'hosted'); assert.equal(st(w).setting, true); assert.equal(st(w).reason, null);
+  w.player.release(a); assert.equal(st(w).state, 'releasing', 'released, park pending');
+  await flush(); assert.equal(st(w).state, 'parked'); assert.equal(st(w).idleTimer, true);
+  const b = w.open({ src: SRC2 }); assert.equal(st(w).state, 'hosted'); assert.equal(st(w).idleTimer, false, 'the idle timer is cancelled by the next open');
+  w.player.release(b); await flush(); w.log.timers.at(-1).fn();
+  assert.deepEqual([st(w).state, st(w).reason], ['closed', 'idle']);
+  // every fallback names itself
+  const cases = [
+    ['setting-off', world({ prefValue: false }), { setting: false, bridge: true }],
+    ['no-bridge', world({ bridge: false }), { setting: true, bridge: false }],
+    ['bridge-refused', world({ acquire: () => null }), { setting: true, bridge: true }],
+    ['acquire-failed', world({ acquire: () => { throw new Error('x'); } }), { setting: true, bridge: true }],
+    ['no-mover', world({ acquire: () => ({ browser: { isConnected: true, setAttribute() {}, addEventListener() {}, removeEventListener() {} }, tab: {} }) }), { setting: true, bridge: true }],
+    ['dead-browser', world({ acquire: () => ({ browser: { isConnected: false }, tab: {} }) }), { setting: true, bridge: true }],
+  ];
+  for (const [reason, c, extra] of cases) {
+    c.open(); const s = st(c);
+    assert.deepEqual([s.state, s.reason, s.setting, s.bridge], ['bare', reason, extra.setting, extra.bridge], 'fallback reason: ' + reason);
+  }
+  const pf = world({ restoreResult: false }); const p = pf.open(); pf.player.release(p); await flush();
+  assert.deepEqual([st(pf).state, st(pf).reason], ['closed', 'park-failed']);
+  // players that are not candidates (the Notes player, Twitch) change nothing: the status is about the queue's YouTube player
+  const n = world(); n.open({ owner: 'notes' }); assert.equal(st(n).state, 'none');
+  const tw = world(); tw.open({ src: 'https://player.twitch.tv/?channel=test&parent=player.twitch.tv&autoplay=true' }); assert.equal(st(tw).state, 'none');
+  // and the card publishes it
+  const preview = fs.readFileSync('additional/video/ZentralVideoPreview.uc.js', 'utf8');
+  assert.match(preview, /tabHost: \(\(\) => \{ try \{ return window\.ZentralMediaPlayer\?\.hostStatus\?\.\(\) \|\| null; \} catch \(_\) \{ return null; \} \}\)\(\),/);
+}
+
 // 9. the bridge side: the facade, and the two places that would open or close a PANEL for a host record skip host-only ones.
 {
   assert.match(bridgeSource, /window\.ZentralAddonHosts = zentralAddonHostsApi;/);
@@ -205,4 +238,4 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));   // a rele
   assert.match(bridgeSource, /if \(window\.ZentralAddonHosts === zentralAddonHostsApi\) delete window\.ZentralAddonHosts;/, 'the facade goes away with the bridge');
   assert.doesNotMatch(bridgeSource.slice(bridgeSource.indexOf('const zentralAddonHostsApi')), /return record;\s*\n\s*\},\s*\n\s*restore/, 'the facade never hands out the record');
 }
-})().then(() => console.log('video-tab-host (11 groups passed)')).catch((error) => { console.error(error); process.exit(1); });
+})().then(() => console.log('video-tab-host (12 groups passed)')).catch((error) => { console.error(error); process.exit(1); });

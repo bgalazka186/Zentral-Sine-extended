@@ -1619,6 +1619,8 @@
   "youtube-nocookie.com (default)": "youtube-nocookie.com (domyślnie)",
   "Host the embedded YouTube player in a hidden tab (SponsorBlock and ad blockers only work in a tab; applies to the next video)": "Umieszczaj osadzony odtwarzacz YouTube w ukrytej karcie (SponsorBlock i blokery reklam działają tylko w karcie; dotyczy następnego filmu)",
   "youtube.com (normal YouTube)": "youtube.com (zwykły YouTube)",
+  "Also allow sound autoplay on youtube.com (affects EVERY normal YouTube page, not only the queue's player; used when the embedded player is set to youtube.com)": "Zezwalaj też na autoodtwarzanie z dźwiękiem na youtube.com (dotyczy KAŻDEJ zwykłej strony YouTube, nie tylko odtwarzacza kolejki; używane, gdy osadzony odtwarzacz ma domenę youtube.com)",
+  "Add-ons such as SponsorBlock and the ad blocker are not active for this video": "Dodatki, takie jak SponsorBlock i bloker reklam, nie działają dla tego filmu",
   "Queue order restored": "Kolejność kolejki przywrócona",
   "Queue shuffled · Undo order": "Kolejka wymieszana · Cofnij kolejność",
   "Restore the order before the shuffle": "Przywróć kolejność sprzed wymieszania",

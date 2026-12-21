@@ -1933,9 +1933,16 @@
   background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 78%, transparent));
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
+/* N07: while the Big window is being dragged or resized, what is BEHIND its header changes on every frame, and the blur would be
+   recomputed on every one of them. It is off for the gesture and back at rest (the header is 78 % opaque, so the look barely moves). */
+#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-moving]:not([data-enlarged-fullscreen]) .zvp-card-head {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 #zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-controls-auto] .zvp-queue-fullscreen-dock:is(:hover, :has(:focus-visible)) {
   background: var(--zw-card-bg, color-mix(in srgb, var(--zen-colors-tertiary, var(--toolbar-field-background-color, rgba(127, 127, 127, 0.14))) 88%, rgba(0, 0, 0, 0.5)));
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 8px;
+  /* No blur here: this dock sits OVER THE PLAYING VIDEO, so its backdrop changes on every video frame and a 12 px blur behind it would be
+     recomputed on every one of them while the pointer rests on it. At this opacity the blur added almost nothing (N07). */
+  border-radius: 8px;
 }
 
 /* ---- BIG: NOTHING IN THE WINDOW IS A WINDOW-DRAG REGION (owner 2026-12-12) ------------------------------------------

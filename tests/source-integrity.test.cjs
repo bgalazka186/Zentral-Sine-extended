@@ -25,6 +25,15 @@ const vm = require("node:vm");
 
 // ZENTRAL_SOURCE_ROOT lets a caller (or a RED proof) point the same checks at a detached checkout.
 const ROOT = path.resolve(process.env.ZENTRAL_SOURCE_ROOT || path.join(__dirname, ".."));
+// N01: these checks read `git ls-files`. A checkout without git (a zip of the tree, which is how the owner hands the mod around) has
+// nothing to ask, and failing there only teaches everyone to ignore a red suite: say so and stop. Inside a repository nothing changes.
+const insideGit = (() => {
+  try { execFileSync("git", ["-C", ROOT, "rev-parse", "--is-inside-work-tree"], { stdio: ["ignore", "pipe", "ignore"] }); return true; } catch (_) { return false; }
+})();
+if (!insideGit) {
+  console.log("SKIP: no .git (source integrity needs a repository to list tracked files)");
+  process.exit(0);
+}
 const tracked = () =>
   execFileSync("git", ["-C", ROOT, "ls-files"], { encoding: "utf8" })
     .split("\n")

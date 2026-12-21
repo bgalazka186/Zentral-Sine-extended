@@ -403,8 +403,26 @@ function cssRules(text) {
 // Does this selector name something a gesture moves — a drag handle, a pill, a divider, a slider, a resize grip?
 const gestureHint = /drag|handle|pill|divider|grip|slider|resiz|grab|cursor/i;
 
+// Which properties does each @keyframes animate? An infinite animation that only changes `opacity` or `transform` is run by the
+// compositor on its own layer: it costs the main thread no layout and no paint, so it is a different (and much cheaper) thing than
+// one that animates `box-shadow`, `border-color` or a size, which repaints the element every frame for as long as it runs.
+const COMPOSITOR_PROPS = new Set(["opacity", "transform", "translate", "scale", "rotate"]);
+function keyframeProps(text) {
+  const map = new Map();
+  for (const match of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
+    let depth = 1, i = match.index + match[0].length;
+    const start = i;
+    while (i < text.length && depth > 0) { if (text[i] === "{") depth++; else if (text[i] === "}") depth--; i++; }
+    const body = text.slice(start, i - 1);
+    const props = new Set([...body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]));
+    map.set(match[1], props);
+  }
+  return map;
+}
+
 function cssCosts(rel, text, findings) {
   const all = cssRules(text);
+  const frames = keyframeProps(text);
   // Which ancestors are taken out of the rendering tree, and which are only made transparent? `display: none` on an
   // ancestor (a closed sheet) stops every animation below it. `visibility: hidden` and `opacity: 0` do not: the
   // animation keeps running and keeps painting, so those are the cases worth reporting. An element that the script
@@ -475,12 +493,17 @@ function cssCosts(rel, text, findings) {
     }
     if (/(?:^|[;{])\s*animation(?:-name)?\s*:[^;{}]*\binfinite\b/.test(rule.body)) {
       if (hiddenByDisplay(selector)) continue;
+      const declared = /animation(?:-name)?\s*:\s*([^;{}]*)/.exec(rule.body)?.[1] || "";
+      const used = declared.split(/[\s,]+/).filter((token) => frames.has(token));
+      const compositorOnly = used.length > 0 && used.every((name) => frames.get(name).size > 0 && [...frames.get(name)].every((prop) => COMPOSITOR_PROPS.has(prop)));
       findings.push({
         kind: "infinite-animation",
         file: rel,
-        severity: 3,
+        severity: compositorOnly ? 1 : 3,
         what: selector.slice(0, 120),
-        why: onlyTransparent(selector)
+        why: compositorOnly
+        ? `an infinite animation of ${used.join(", ")}, which changes only opacity/transform: the compositor runs it on its own layer, so it costs no layout or paint while it runs (still off at level 1)`
+        : onlyTransparent(selector)
         ? "an infinite animation on an element that is only made transparent: it keeps painting while invisible, so it is still paid for at rest"
         : "an infinite animation paints for ever; it must be off at rest or switched off by the level-1 sheet",
         excerpt: oneLine(rule.body).slice(0, 160),

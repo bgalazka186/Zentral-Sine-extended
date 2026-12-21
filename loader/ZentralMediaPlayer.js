@@ -117,6 +117,15 @@
   const VIDEO_HOST_PREF = 'zen.workspace.zentral.video_preview.queue_tab_host';
   const HOST_IDLE_MS = 60000;
   let hostIdleTimer = null;
+  // N03: WHAT THE HOST TAB IS DOING, and when the player is not hosted, WHY. SponsorBlock silently stops working when the player falls
+  // back to a bare browser, and nothing said so. States: none (no queue YouTube player yet), hosted, releasing (released, park pending),
+  // parked, closed, bare (the player used a bare browser). `reason` names the last decision that was not "hosted". Written only where
+  // the decisions already happen: no timers, no reads, nothing per frame.
+  const hostState = { state: 'none', reason: null, setting: null };
+  function noteHost(state, reason = null) { hostState.state = state; hostState.reason = reason; }
+  function hostStatus() {
+    return { state: hostState.state, reason: hostState.reason, setting: hostState.setting, bridge: !!window.ZentralAddonHosts, idleTimer: hostIdleTimer !== null };
+  }
   function cancelHostTeardown() { if (hostIdleTimer !== null) { try { window.clearTimeout(hostIdleTimer); } catch (_) {} hostIdleTimer = null; } }
   function scheduleHostTeardown() {
     cancelHostTeardown();
@@ -124,7 +133,7 @@
       hostIdleTimer = window.setTimeout(() => {
         hostIdleTimer = null;
         if (current?.hosted) return;                       // a hosted player is playing again: the tab is in use
-        try { window.ZentralAddonHosts?.release?.(VIDEO_HOST_ID); } catch (error) { watchFailed('idle: closing the host tab', error); }
+        try { window.ZentralAddonHosts?.release?.(VIDEO_HOST_ID); noteHost('closed', 'idle'); } catch (error) { watchFailed('idle: closing the host tab', error); }
       }, HOST_IDLE_MS);
     } catch (_) { hostIdleTimer = null; }
   }
@@ -134,8 +143,11 @@
     if (!(src.startsWith('https://www.youtube-nocookie.com/embed/') || src.startsWith('https://www.youtube.com/embed/'))) return null;
     let allowed = true;
     try { allowed = services?.prefs?.getBoolPref?.(VIDEO_HOST_PREF, true) !== false; } catch (_) { allowed = true; }
+    hostState.setting = allowed;
+    if (!allowed) { noteHost('bare', 'setting-off'); return null; }
     const api = window.ZentralAddonHosts;
-    return allowed && api && typeof api.acquire === 'function' ? api : null;
+    if (!(api && typeof api.acquire === 'function')) { noteHost('bare', 'no-bridge'); return null; }
+    return api;
   }
   // A tab's browser is a BACKGROUND browser until something says otherwise: its tab is not selected, so Gecko keeps its document
   // inactive (nothing painted, `document.hidden`, throttled timers, a player that may pause itself), and Zen's tab switcher may
@@ -185,8 +197,8 @@
       setHostedActivity(lease.browser, false);            // a parked about:blank in a background tab must not hold layers
       parked = api?.restore?.(VIDEO_HOST_ID) === true;
     } catch (error) { watchFailed('release: could not park the host browser', error); }
-    if (parked) scheduleHostTeardown();
-    else { cancelHostTeardown(); try { api?.release?.(VIDEO_HOST_ID); } catch (error) { watchFailed('release: closing the host tab', error); } }
+    if (parked) { noteHost('parked'); scheduleHostTeardown(); }
+    else { cancelHostTeardown(); try { api?.release?.(VIDEO_HOST_ID); } catch (error) { watchFailed('release: closing the host tab', error); } noteHost('closed', 'park-failed'); }
   }
   // PARKING IS LAZY. Changing video releases the old player and opens the new one in the same breath, and parking in between
   // (a navigation to about:blank, the browser moved back into its tab, then pulled out again, with the progress listener rebound
@@ -195,7 +207,7 @@
   // (one navigation, zero moves); anything else finds it parked a moment later, exactly as if it had been parked at once.
   let pendingPark = null;
   function deferPark(lease) {
-    pendingPark = lease;
+    pendingPark = lease; noteHost('releasing');
     Promise.resolve().then(() => { if (pendingPark === lease) { pendingPark = null; parkHostedBrowser(lease); } });
   }
   function release(lease) {
@@ -368,16 +380,17 @@
     let hostTab = null;
     const hostApi = tabHostFor(owner, src, services);
     if (hostApi) {
-      try { hostTab = hostApi.acquire(VIDEO_HOST_ID, 'Video player'); } catch (error) { watchFailed('open: host tab unavailable; using a bare browser', error); }
+      try { hostTab = hostApi.acquire(VIDEO_HOST_ID, 'Video player'); if (!hostTab) noteHost('bare', 'bridge-refused'); } catch (error) { noteHost('bare', 'acquire-failed'); watchFailed('open: host tab unavailable; using a bare browser', error); }
       // A tab's browser may only ever move through the bridge's own mover (it keeps the tab's progress listener attached), so a host
       // browser that arrives without one is not usable: the tab that was just made is parked for the idle timer and the bare browser is used.
-      if (hostTab && !(hostTab.browser && hostTab.browser.isConnected !== false && typeof hostTab.browser._zentralMoveTo === 'function')) { hostTab = null; scheduleHostTeardown(); }
+      if (hostTab && !(hostTab.browser && hostTab.browser.isConnected !== false && typeof hostTab.browser._zentralMoveTo === 'function')) { noteHost('bare', hostTab.browser?.isConnected === false || !hostTab.browser ? 'dead-browser' : 'no-mover'); hostTab = null; scheduleHostTeardown(); }
     }
     if (hostTab) cancelHostTeardown();                     // only a host tab that is really being used cancels its own teardown
     // A browser waiting to be parked is adopted by a host open that gets the SAME browser back, and parked now otherwise.
     if (pendingPark) { const waiting = pendingPark; pendingPark = null; if (!hostTab || hostTab.browser !== waiting.browser) parkHostedBrowser(waiting); }
     const browser = hostTab ? hostTab.browser : document.createXULElement('browser');
     const hosted = !!hostTab;
+    if (hosted) noteHost('hosted');
     const lease = Object.freeze({ browser, owner, src, onRelease, hosted });
     current = lease;
     try {
@@ -416,6 +429,8 @@
   window.ZentralMediaPlayer = Object.freeze({ open, release, get current() { return current; },
     // OW-158: the two questions a host has to ask before it moves or reuses a player.
     preserveAcrossMoves,
+    // N03: the host tab's state and the reason for the last fallback, for diagnostics.
+    hostStatus,
     hasLiveDocument,
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
     checkpoint,

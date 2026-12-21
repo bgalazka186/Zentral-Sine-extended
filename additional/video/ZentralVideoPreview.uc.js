@@ -3162,7 +3162,7 @@
           "video",
         );
         // END GENERATED EXPERIMENTAL HELPERS
-        const BUILD = "video-preview-2026-12-18-58-tab-host";
+        const BUILD = "video-preview-2026-12-20-59-n03-n07";
 
         const ACTOR = "ZentralVideoBridgeV12Resolved_" + EXPERIMENT_HELPER_ID;
         const CHANNEL =
@@ -9936,14 +9936,31 @@
             const priv = window.browsingContext?.usePrivateBrowsing === true;
             const principalFor = origin => Services.scriptSecurityManager.createContentPrincipal(
               Services.io.newURI(origin), priv ? { privateBrowsingId: 1 } : {});
+            // N05: www.youtube.com is OPT-IN (setting `queue_autoplay_youtube`, default off). The permission is stored per origin and
+            // kept, so for that origin it applies to every normal YouTube page, not just the queue's player; it is therefore never
+            // granted unless the owner asked for exactly that. Everything it grants goes through the same record of what THIS module
+            // added, so switching the opt-in off removes exactly that and nothing the owner set themselves.
+            let optIn = false;
+            try { optIn = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_autoplay_youtube', false) === true; } catch (_) { optIn = false; }
+            const optional = ['https://www.youtube.com'];
+            const known = QUEUE_AUTOPLAY_ORIGINS.concat(optional);          // everything this module could ever have granted
+            const wanted = optIn ? known : QUEUE_AUTOPLAY_ORIGINS;           // what it grants right now
             let owned = [];
             try {
               const raw = JSON.parse(Services.prefs.getStringPref(QUEUE_AUTOPLAY_OWNED_PREF, '[]'));
-              if (Array.isArray(raw)) owned = raw.filter(origin => QUEUE_AUTOPLAY_ORIGINS.includes(origin));
+              if (Array.isArray(raw)) owned = raw.filter(origin => known.includes(origin));
             } catch (_) { owned = []; }
             const before = owned.join('|');
             if (queueAutoplayPermitted()) {
-              for (const origin of QUEUE_AUTOPLAY_ORIGINS) {
+              // An origin that is recorded as ours but is no longer wanted (the opt-in was switched off) is taken back.
+              for (const origin of owned.filter(o => !wanted.includes(o))) {
+                if (priv) continue;
+                const principal = principalFor(origin);
+                if (perms.testExactPermissionFromPrincipal(principal, 'autoplay-media') === perms.ALLOW_ACTION)
+                  perms.removeFromPrincipal(principal, 'autoplay-media');
+                owned = owned.filter(o => o !== origin);
+              }
+              for (const origin of wanted) {
                 const principal = principalFor(origin);
                 const now = perms.testExactPermissionFromPrincipal(principal, 'autoplay-media');
                 // Only an unset permission is filled in. Allowed already: leave it. Anything else is the
@@ -10132,6 +10149,21 @@
           if (ok) { try { queueTrackChangeNotice(priorEntry, entry); } catch (error) { watchFailed('track notification failed', error); } }
           return ok;
         }
+        // N04: when the queue's YouTube player had to fall back to a bare browser, SponsorBlock and the ad blocker do not run for it, and
+        // nothing used to say so. ONE sentence in the card's notice slot, once per queue session (not per video), and never when the
+        // owner turned the host-tab setting off themselves. The reason itself is in `diagnostics().tabHost`. The Notice is the same one-line
+        // slot every other notice uses, so it disappears with the next video or the next notice.
+        let watchHostHintSession = -1;
+        function queueHostHint() {
+          try {
+            if (watchHostHintSession === watchSession) return;
+            if (!/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\//.test(String(watchLease?.src || ''))) return;      // only a YouTube player can have add-ons
+            const status = window.ZentralMediaPlayer?.hostStatus?.();
+            if (!status || watchLease?.hosted || status.state !== 'bare' || status.reason === 'setting-off') return;
+            watchHostHintSession = watchSession;
+            notifyQueue(t("Add-ons such as SponsorBlock and the ad blocker are not active for this video"));
+          } catch (_) {}
+        }
         function openWatch(entry, startSeconds) {
           // VQ-1.17: the one place a queue player is created, so the one place to say so. Before the lease exists there is
           // nothing playing to announce.
@@ -10188,6 +10220,7 @@
             // notices `ended` the same second the embed does and never installs anything
             // into the provider's document.
             try { attachTransport(watchLease); } catch (error) { watchFailed('progress channel unavailable', error); }
+            if (typeof queueHostHint === 'function') queueHostHint();
             watchControls();
             return true;
           } catch (error) {
@@ -11378,7 +11411,7 @@
             }
             const changes = new Set(changedVideoPrefs);
             changedVideoPrefs.clear();
-            if (changes.has("zen.workspace.zentral.video_preview.queue_autoplay_permission") && typeof queueSyncAutoplayPermission === 'function') queueSyncAutoplayPermission();
+            if ((changes.has("zen.workspace.zentral.video_preview.queue_autoplay_permission") || changes.has("zen.workspace.zentral.video_preview.queue_autoplay_youtube")) && typeof queueSyncAutoplayPermission === 'function') queueSyncAutoplayPermission();
             if (changes.has("zen.workspace.zentral.video_preview.embed_sidebar_zoom") || changes.has("zen.workspace.zentral.video_preview.embed_big_zoom")) {
               if (watchBrowser) applyQueueZoom(watchBrowser);
             }
@@ -12386,6 +12419,8 @@
           diagnostics: () => ({
             ...diagnostics,
             build: BUILD,
+            // N03: whether the queue's player lives in a host tab, and why not when it does not.
+            tabHost: (() => { try { return window.ZentralMediaPlayer?.hostStatus?.() || null; } catch (_) { return null; } })(),
             actorName: ACTOR,
             actorRegistered: actorReady,
             methods: { ...methodState },

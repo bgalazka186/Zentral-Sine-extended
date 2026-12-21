@@ -42,9 +42,12 @@
 .zn-reminder-card[data-stage="due"],
 .zn-reminder-card[data-layout="large"] {
   box-shadow: none !important;
+}
+.zn-reminder-card[data-stage="due"]::after,
+.zn-reminder-card[data-layout="large"]::after {
   animation: none !important;
 }
-.zn-reminder-card[data-stage="followup"] {
+.zn-reminder-card[data-stage="followup"]::after {
   animation: none !important;
 }
 .zn-reminder-card[data-layout="centred"] {
@@ -92,9 +95,6 @@
   backdrop-filter: none !important;
 }
 #zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged]:not([data-enlarged-fullscreen]) .zvp-card-head {
-  backdrop-filter: none !important;
-}
-#zentral-video-watch-queue#zentral-video-watch-queue[data-enlarged][data-big-controls-auto] .zvp-queue-fullscreen-dock:is(:hover, :has(:focus-visible)) {
   backdrop-filter: none !important;
 }
 

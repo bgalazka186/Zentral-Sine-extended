@@ -209,8 +209,11 @@ async function test(name, fn) {
     const css = fullCss.slice(stackIdx);
     // Wider corner stack when a large / Stage 2 card is visible.
     assert.match(css, /\.zn-reminder-stack:has\(\.zn-reminder-card\[data-(?:stage="due"|layout="large")\]\)[\s\S]*?width:\s*min\(440px/);
-    // Larger Stage 2 card with accent pulse animation.
-    assert.match(css, /\.zn-reminder-card\[data-stage="due"\][^{]*\{[^}]*padding:\s*16px\s+18px[^}]*animation:\s*zn-reminder-due-accent\b/);
+    // Larger Stage 2 card (the rule keeps its own padding)...
+    assert.match(css, /\.zn-reminder-card\[data-stage="due"\][^{]*\{[^}]*padding:\s*16px\s+18px/);
+    // ...whose accent pulse is drawn by a PSEUDO-ELEMENT (opacity only). The card's own border-color/box-shadow used to be animated,
+    // which repainted it every frame for as long as a reminder was on screen (see tests/notes-reminder-pulse.test.cjs).
+    assert.match(css, /\.zn-reminder-card\[data-stage="due"\]::after[^{]*\{[^}]*animation:\s*zn-reminder-due-accent\b/);
     assert.match(css, /@keyframes\s+zn-reminder-due-accent\b/);
     // prefers-reduced-motion disables Stage 2 accent pulse animation.
     const rmMatch = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?\})\s*\}/);

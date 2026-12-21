@@ -2706,6 +2706,12 @@
       "defaultValue": true
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_autoplay_youtube",
+      "label": "Also allow sound autoplay on youtube.com (affects EVERY normal YouTube page, not only the queue's player; used when the embedded player is set to youtube.com)",
+      "type": "checkbox",
+      "defaultValue": false
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.queue_copy_short_link",
       "label": "Copy current-time YouTube links in short form",
       "type": "checkbox",
@@ -3321,6 +3327,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_autoplay_permission": {
+      "category": "video-playback",
+      "section": "Embedded player",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_autoplay_youtube": {
       "category": "video-playback",
       "section": "Embedded player",
       "owner": "video"

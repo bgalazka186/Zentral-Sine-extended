@@ -19,6 +19,26 @@ var __zentralAutoClipboard = function (options) {
   const opts = options || {};
   const lines = [];
   const original = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  // WHICH BUILD MEASURED THIS. The first SponsorBlock reports could not say which build was running or which embed flags it had,
+  // and a report that does not name its build cannot be compared with the next one. One line, every field optional, nothing
+  // personal: the Zentral version, the video build, the browser name and version. Anything that cannot be read is simply left out.
+  const identityLine = () => {
+    const pick = (fn) => { try { const v = fn(); return v === undefined || v === null || v === "" ? null : String(v); } catch (_) { return null; } };
+    // (a named function, not an IIFE: tests locate a probe's own code by the first IIFE in the file)
+    function currentWindow() {
+      try { return Services.wm.getMostRecentBrowserWindow() || (typeof window !== "undefined" ? window : null); }
+      catch (_) { return typeof window !== "undefined" ? window : null; }
+    }
+    const win = currentWindow();
+    const parts = [];
+    const zentral = pick(() => win.ZentralRuntime.version);
+    const video = pick(() => win.ZentralVideoPreview.diagnostics().build);
+    const browser = pick(() => Services.appinfo.name + " " + Services.appinfo.version);
+    if (zentral) parts.push("Zentral " + zentral);
+    if (video) parts.push("video " + video);
+    if (browser) parts.push(browser);
+    return "[zentral build] " + (parts.join(" · ") || "unknown (not run in a browser window)");
+  };
   const toText = (value) => {
     if (typeof value === "string") return value;
     // Not `instanceof Error`: an error thrown by another realm (a panel's content process, a frame script) fails that
@@ -42,7 +62,7 @@ var __zentralAutoClipboard = function (options) {
     // the recording when it carries nothing but their own output, and the clipboard text they wrote themselves
     // otherwise — so an improvement for a person never changes what a test reads.
     const recorded = lines.join("\n");
-    const text = exact === true ? recorded : "[zentral console report] " + lines.length + " line(s) · " + new Date().toISOString() + "\n\n" + recorded;
+    const text = exact === true ? recorded : "[zentral console report] " + lines.length + " line(s) · " + new Date().toISOString() + "\n" + identityLine() + "\n\n" + recorded;
     if (!text.trim()) return false;
     try {
       Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);

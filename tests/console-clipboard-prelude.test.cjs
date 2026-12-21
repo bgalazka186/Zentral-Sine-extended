@@ -84,6 +84,42 @@ test("warn and error lines are in the copied text — the two kinds that used to
   );
 });
 
+test("the copy names its build on the second line (N02), and leaves out whatever it cannot read", () => {
+  // The first SponsorBlock reports could not say which build or which embed flags they measured. The header is: run line, build
+  // line, blank, then the recording. Every field is optional and none is personal.
+  const full = world();
+  full.sandbox.Services = {
+    wm: { getMostRecentBrowserWindow: () => ({ ZentralRuntime: { version: "3.6.22" }, ZentralVideoPreview: { diagnostics: () => ({ build: "video-preview-test-build" }) } }) },
+    appinfo: { name: "Zen", version: "140.0" },
+  };
+  full.install();
+  full.sandbox.console.log("one line");
+  full.quiet();
+  const lines = full.copied[0].split("\n");
+  assert.match(lines[0], /^\[zentral console report\] 1 line\(s\) · \d{4}-\d\d-\d\dT/, "line 1 is the run header, as before");
+  assert.equal(lines[1], "[zentral build] Zentral 3.6.22 · video video-preview-test-build · Zen 140.0", "line 2 names the build");
+  assert.equal(lines[2], "", "then a blank line, then the recording");
+  assert.equal(lines[3], "one line");
+  assert.ok(!/[\\/]|https?:|file:|@/.test(lines[1].replace("[zentral build] ", "")), "the build line carries no path, URL or address");
+  // Only some fields readable: the others are left out, not printed as "undefined".
+  const some = world();
+  some.sandbox.Services = { wm: { getMostRecentBrowserWindow: () => ({ ZentralRuntime: { version: "3.6.22" } }) } };
+  some.install(); some.sandbox.console.log("x"); some.quiet();
+  assert.equal(some.copied[0].split("\n")[1], "[zentral build] Zentral 3.6.22");
+  // Nothing readable at all (a bare console): a plain sentence, and the copy still happens.
+  const none = world();
+  none.install(); none.sandbox.console.log("x"); none.quiet();
+  assert.equal(none.copied[0].split("\n")[1], "[zentral build] unknown (not run in a browser window)");
+  // A throwing browser object never loses the report.
+  const broken = world();
+  broken.sandbox.Services = { wm: { getMostRecentBrowserWindow: () => { throw new Error("no window"); } }, appinfo: null };
+  broken.install(); broken.sandbox.console.log("x"); broken.quiet();
+  assert.equal(broken.copied.length, 1, "the report was still copied");
+  // `exact` copies (consumed by their own tests) are untouched: no header at all.
+  const text = source;
+  assert.match(text, /exact === true \? recorded : "\[zentral console report\] "/, "the exact path still returns the bare recording");
+});
+
 test("a second quiet period copies again — the fullscreen probe's three runs, minutes apart", () => {
   // The owner's failure, exactly: a tool that prints install lines, waits for a person to press a key, and prints
   // again. The prelude used to clear its "there is something new" flag on the FIRST copy, so only the install lines

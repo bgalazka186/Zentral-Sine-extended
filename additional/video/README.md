@@ -152,7 +152,11 @@ behind the player's back, the player is the bare browser it always was. What it 
 microtask, so the open that follows in the same breath adopts it; parking is a blank page plus moving the browser back into its
 tab, and happens only when no player follows), each navigation **replaces** the tab's history entry so the host tab never grows a
 history, the tab is switched active/inactive only when it is lent/parked (every write compare-first), and the only timer is the
-one-minute idle timer, which exists only while the tab is parked. Nothing polls. **Because one browser now serves the whole queue**, two things the fresh bare browser never needed are handled: (1) the page of the video
+one-minute idle timer, which exists only while the tab is parked. Nothing polls. **What it is doing is visible:** `diagnostics().tabHost` reports `state` (none, hosted, releasing, parked, closed, bare), the
+`reason` of the last fallback (setting-off, no-bridge, bridge-refused, acquire-failed, no-mover, dead-browser, park-failed, idle) and
+whether the setting, the bridge and the idle timer are on; and when the player fell back to a bare browser for any reason that is not your
+own setting, the card says so once per queue session in its notice line ("Add-ons such as SponsorBlock and the ad blocker are not active for
+this video"). **Because one browser now serves the whole queue**, two things the fresh bare browser never needed are handled: (1) the page of the video
 that was just left is remembered as *stale* and read as "no media yet" until the browser shows a different document, so the old
 finished video can neither end the new entry (at "play next after" 0 the queue used to race to the last item) nor fill the new
 entry's first autoplay read (autoplay looked broken); (2) a lent browser re-applies its activity whenever a process switch gives
@@ -168,8 +172,9 @@ managed player's allow-list takes exactly the same keys and values on both (an e
 else: not a page URL, not the bare host, not a look-alike). One thing is deliberately **not** extended to the second host:
 the autoplay permission the mod grants is stored per origin and kept, so for `www.youtube.com` it would apply to every normal
 YouTube page. With the `youtube.com` host the first start can therefore land on YouTube's own play button (the queue's Play
-button and the natural next video use the same click path as before); allow autoplay for youtube.com in Zen's site settings
-if you want it there too.
+button and the natural next video use the same click path as before); allow autoplay for youtube.com in Zen's site settings, or switch on *Also allow sound autoplay on youtube.com* (default off): it grants
+the same permission the mod grants for the nocookie host, through the same record of what the mod added (so switching it off takes back
+exactly that and never an allow or block you set yourself), and its label says plainly that it affects every normal YouTube page.
 
 **Watch queue in the big video UI.** The large preview carries an **≡** button in its bottom bar. It opens one panel over
 the video with the same queue: the position, the item list, and icon buttons with hover titles for Previous/Play/Next,

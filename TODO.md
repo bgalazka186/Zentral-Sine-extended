@@ -3,7 +3,7 @@
 Replaces the old queue on 2026-12-12: every row of the previous list was checked by the owner and is done.
 
 ## Contract
-- Rows are ordered by difficulty: **E** easy (hours), **M** medium (a day or two), **H** hard (several days or a prototype first), **X** epic.
+- The **N** block at the top is in the order the owner chose on 2026-12-20 (N08 and N15 were skipped on purpose); below it, rows are ordered by difficulty: **E** easy (hours), **M** medium (a day or two), **H** hard (several days or a prototype first), **X** epic.
 - Done in code = done. The owner reports problems when seen; a report creates a new bug row.
 - States: READY (actionable), BLOCKED (named dependency), HOLD (owner decision), REVIEW (needs triage).
 - One task per commit. Bugs need a failing regression test first. Fakes are not Zen.
@@ -24,6 +24,16 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
+- [ ] **N09** · READY · Parallel test runner and one verify command · [details](work/ideas-2026-12-20.md#n09)
+- [ ] **N10** · READY · Loadable pure helpers instead of tests that slice source text · [details](work/ideas-2026-12-20.md#n10)
+- [ ] **N11** · READY · One diagnostics format, one explained registry, one Copy button · [details](work/ideas-2026-12-20.md#n11)
+- [ ] **N12** · READY · Generation-tagged player loads (replace the single stale-document guard) · [details](work/ideas-2026-12-20.md#n12)
+- [ ] **N13** · READY · Cost-budget tests for the hot paths · [details](work/ideas-2026-12-20.md#n13)
+- [ ] **N14** · READY · Host-tab support for the standalone video mod · [details](work/ideas-2026-12-20.md#n14)
+- [ ] **N16** · READY · A general host-tab service for heavy Zentral features · [details](work/ideas-2026-12-20.md#n16)
+- [ ] **N17** · READY · What Boost lacks for the 'keep the player, freeze the rest' idea · [details](work/ideas-2026-12-20.md#n17)
+- [ ] **N18** · READY · Split the very large files into modules · [details](work/ideas-2026-12-20.md#n18)
+- [ ] **N19** · READY · A real-Zen smoke test · [details](work/ideas-2026-12-20.md#n19)
 - [ ] **U02** · BLOCKED · SponsorBlock and the ad blocker both work on YouTube (fix = U05, waiting for the owner's live check)
 - [ ] **U05** · BLOCKED · Real-tab host for the queue's player (shipped, waiting for the owner's live check)
 - [ ] **E01** · READY · Hide unfinished languages from the Notes language picker
