@@ -184,7 +184,7 @@ function world({ os = "WINNT", ctypesSource = "module", saved = null, longTasks 
   }
   const sandbox = {
     Services,
-    Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(text) }) } },
+    Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(require('./helpers/diagnostic-report.cjs').reportOutput(text)) }) } },
     Ci: { nsIClipboardHelper: "clipboard" },
     ChromeUtils: {
       importESModule: (uri) => {

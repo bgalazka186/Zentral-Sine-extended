@@ -39,6 +39,6 @@ async function run(scenarios, clipboard = true) {
   await new Promise(resolve => setTimeout(resolve, 15));
   assert.equal(base.log, original, 'overlapping paste restores the original console');
   assert.equal(copies.length, 1, 'passive clipboard prelude does not overwrite final report');
-  assert.match(copies[0], /^ZENTRAL VIDEO STRESS/);
+  assert.match(require('./helpers/diagnostic-report.cjs').reportOutput(copies[0]), /^ZENTRAL VIDEO STRESS/);
   console.log('VQ-10.2: report, ranking, clipboard, fallback and size limits passed (fake only)');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -222,6 +222,7 @@
   // Allow-list, not a pattern that has to be rewritten whenever our own surface changes:
   // exact origin + path, a known key set, no duplicate keys, exact values. No `URL` global is
   // involved, so the same check runs in the window and in a bare test sandbox.
+  /* @pure:playerURLAllowed */
   const PLAYER_KEYS = {
     'https://www.youtube-nocookie.com/embed/': {
       autoplay: /^1$/, controls: /^[01]$/, modestbranding: /^[01]$/, rel: /^[01]$/,
@@ -275,6 +276,7 @@
     }
     return false;
   }
+  /* @pure:end */
   // VQ-1.18: the embed's referrer. It was a constant written into the path, which meant every load announced a made-up
   // origin to the provider and nothing could change it without editing code. It is a pref now (default = the value that
   // works today), read through the player's own `services`, so an embed refusal can be answered by changing one setting
@@ -336,6 +338,8 @@
     } catch (_) {}
     return true;
   }
+  // N12: one number per loadURI. A lease that reuses a live document keeps its number, because nothing was loaded.
+  let loads = 0;
   function open({ host, owner, src, title, onRelease, startSeconds }, services) {
     if (!playerURLAllowed(src)) throw Error('Invalid player URL');
     if (!host || host.isConnected === false) throw Error('Player host disconnected');
@@ -358,7 +362,7 @@
       } catch (error) { watchFailed('open: atomic move failed; rebuilding', error); }
       if (moved) {
         const browser = old.browser;
-        const lease = Object.freeze({ browser, owner, src, onRelease, hosted: old.hosted === true });
+        const lease = Object.freeze({ browser, owner, src, onRelease, hosted: old.hosted === true, load: old.load });
         current = lease;
         try {
           old.onRelease?.();
@@ -391,7 +395,7 @@
     const browser = hostTab ? hostTab.browser : document.createXULElement('browser');
     const hosted = !!hostTab;
     if (hosted) noteHost('hosted');
-    const lease = Object.freeze({ browser, owner, src, onRelease, hosted });
+    const lease = Object.freeze({ browser, owner, src, onRelease, hosted, load: ++loads });
     current = lease;
     try {
       if (hosted) {

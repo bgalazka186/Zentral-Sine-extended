@@ -1,6 +1,8 @@
 'use strict';
 // Exercise the actual card handlers with an observable single-player owner, no provider I/O.
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+// A thenable that answers on the spot and chains like a Promise (actorQuery filters the reply before the caller sees it).
+const instant = (value) => ({ then(run) { const next = run(value); return next && typeof next.then === 'function' ? next : instant(next); }, catch() { return this; } });
 const { document, Ev } = require('./helpers/fake-dom.cjs')();
 const src = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
 const root = document.documentElement, box = { parentNode: root, after: el => root.append(el) };
@@ -10,7 +12,7 @@ const media = { id: 1, kind: 'video', currentTime: 0, duration: 100, paused: fal
   pageMediaKey: 'k', currentSrc: 'https://blob' };
 // A resolution that lands on the spot: the real query is async, but these assertions are
 // written in order, so the fixture answers synchronously instead of adding microtasks.
-const now = (value) => ({ then(run) { run(value); return { catch() {} }; } });
+const now = (value) => instant(value);
 const actor = { sendQuery(name, data = {}) {
   if (name === 'State') {
     const snapshot = { ...media, ended: endedOnce };

@@ -65,7 +65,7 @@ function noteFinished(result) {
   }
 }
 
-function runFile(file, perf = false, envOverrides = {}) {
+function runFile(file, perf = false, envOverrides = {}, { heartbeat = true } = {}) {
   return new Promise(resolve => {
     const started = process.hrtime.bigint();
     const env = { ...process.env, ...envOverrides };
@@ -77,7 +77,7 @@ function runFile(file, perf = false, envOverrides = {}) {
     });
     let stdout = "", stderr = "", spawnError = null, timedOut = false;
     const watchdog = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, FILE_TIMEOUT_MS);
-    const beat = setInterval(() => process.stdout.write("."), 5000);
+    const beat = heartbeat ? setInterval(() => process.stdout.write("."), 5000) : null;
     child.on("close", () => clearInterval(beat));
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -327,7 +327,12 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error("Test runner failed:", error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch(error => {
+    console.error("Test runner failed:", error);
+    process.exitCode = 1;
+  });
+}
+
+// tools/verify.cjs runs files the same way this runner does.
+module.exports = { discover, runFile, isPerfFile };

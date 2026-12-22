@@ -40,7 +40,17 @@ for (const entry of layout.order) {
   }
 }
 for (const [key, item] of schema) if (!seen.has(key)) output.push(item);
+// --check: write nothing, fail when a generated file differs from what this run would write.
+const check = process.argv.includes("--check");
 const write = (file, text) => {
+  if (check) {
+    const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    if (current.replace(/\r\n/g, "\n") !== text) {
+      console.error("Stale: " + path.relative(root, file) + " (run node tools/build-preferences.cjs)");
+      process.exitCode = 1;
+    }
+    return;
+  }
   const temp = file + ".building";
   fs.writeFileSync(temp, text);
   fs.renameSync(temp, file);
@@ -56,7 +66,7 @@ write(
   JSON.stringify(numeric, null, 2) + "\n",
 );
 console.log(
-  "Generated " +
+  (check ? "Checked " : "Generated ") +
     output.filter((x) => x.property).length +
     " Sine preferences (" +
     numeric.length +

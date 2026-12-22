@@ -243,7 +243,7 @@ const seekLanded = () => Math.round(media.currentTime * 10) / 10;
 // the first read settles on the next microtask
 assert.ok(actorQueries.some((entry) => entry.name === 'State'), 'the embed clock is read through State');
 // The read is async (a real actor query): drain it like the event loop would.
-const drain = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+const drain = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 media.currentTime = 30;
 // One read is still in flight from the open; the poll is single-flight by design.
 q.watchQueue.poll?.();

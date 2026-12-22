@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Zentral Core and Settings
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.23
+// @version 3.6.26
 // ==/UserScript==
 /*
  * ZENTRAL FILE GUIDE - loader/ZentralRuntime.js
@@ -38,7 +38,7 @@
     globalThis.Services ||
     ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs")
       .Services;
-  const VERSION = "3.6.23";
+  const VERSION = "3.6.26";
   // Sine installs this package under theme.json's id. Resolve from the
   // executing script so local folders and installed copies use their own files.
   // Keep this universal: never hard-code a mod id, folder name, or profile path.
@@ -1274,6 +1274,59 @@
       return "(unprintable)";
     }
   };
+  // Everything pasted out of the browser also loses local paths (they carry the profile and user name) and data: URLs.
+  const redactReport = (text) =>
+    redactAddresses(text)
+      .replace(/\bdata:[a-z]+\/[^\s"']*/gi, "data:(hidden)")
+      .replace(/(\b[A-Za-z]:[\\/]|\\\\[\w.-]+\\|\/(?:home|Users)\/)[^"'\n]*/g, "(path hidden)");
+  // Zentral settings that differ from their declared default. Text the owner typed is never printed, only its length.
+  function changedSettings() {
+    const out = [];
+    for (const item of JSON.parse(moduleLoader.readText("preferences.json", "core"))) {
+      const name = item.property;
+      if (!name || !Services.prefs.prefHasUserValue(name)) continue;
+      const type = Services.prefs.getPrefType(name);
+      const value = type === Services.prefs.PREF_BOOL ? Services.prefs.getBoolPref(name)
+        : type === Services.prefs.PREF_INT ? Services.prefs.getIntPref(name)
+        : Services.prefs.getStringPref(name, "");
+      if (String(value) === String(item.defaultValue ?? (item.type === "checkbox" ? false : ""))) continue;
+      const safe = typeof value !== "string" || /^-?\d+(\.\d+)?$/.test(value) ||
+        (item.options || []).some((option) => String(option.value) === value);
+      out.push(name + ": " + (safe ? value : "(set, " + value.length + " characters)"));
+    }
+    return out;
+  }
+  // A line that is not already a section title, blank or `key: value` gets a key.
+  const reportLines = (text, key) =>
+    String(text).split("\n").map((line) => (!line || /^== .+ ==$/.test(line) || /^[^:]+: /.test(line) ? line : key + ": " + line));
+  // Console tools that only read, so "Copy diagnostics" can run them itself. A tool belongs here only if it changes
+  // nothing, needs no waiting or user action, and prints no tab address, title or typed text.
+  const REPORT_PROBES = Object.freeze(["doctor", "window-gate", "audio-only-probe", "strip-probe", "embed-geometry",
+    "big-view-probe", "big-embed-visibility"]);
+  async function runProbe(name) {
+    const out = [];
+    const say = (...args) => out.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+    // The tool keeps its own code; only what it can reach changes: its console is collected, its clipboard writes go
+    // nowhere and it can start no timer or listener.
+    const scope = {
+      console: { log: say, info: say, warn: say, error: say, table: say },
+      Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString() {} }) } },
+      Ci: { nsIClipboardHelper: {} },
+      navigator: {},
+      setTimeout: () => 0,
+      clearTimeout() {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    try {
+      const value = await moduleLoader.runScoped("tools/console/" + name + ".js", scope);
+      if (typeof value === "string") say(value);
+      else if (!out.length && value !== undefined) say(value);
+    } catch (error) {
+      say("probe failed: " + String(error?.message || error));
+    }
+    return out.filter((line) => !line.startsWith("[clipboard]")).join("\n").split("\n").slice(0, 150);
+  }
   function noteDiagnostic(tag, message, data) {
     diagnosticNotes.push({
       at: new Date().toISOString(),
@@ -1598,20 +1651,43 @@
     registerDiagnosticReporter,
     // The text a person pastes when something looks wrong: versions, start-up stage, what each file did, the
     // recent notes and every feature's live state. Never throws: a broken reporter is itself reported.
-    diagnosticsReport() {
+    diagnosticsReport(probes = []) {
       const lines = [];
       const add = (...parts) => lines.push(parts.join(""));
-      let app = "";
+      let app = "", video = null;
       try {
         app = Services.appinfo.name + " " + Services.appinfo.version + " (" + Services.appinfo.OS + ")";
       } catch (_) {}
-      add("Zentral ", VERSION, " diagnostics · ", new Date().toISOString());
-      if (app) add("Browser: ", app);
-      add("Start-up stage: ", startupStage, activationReady ? " (ready)" : " (not ready)");
-      const warnings = runtime.nativeReadinessWarnings || [];
-      if (warnings.length) add("Native start-up warnings: ", warnings.map(diagnosticData).join("; "));
+      try {
+        video = window.ZentralVideoPreview?.diagnostics?.() || null;
+      } catch (_) {}
+      add("Zentral diagnostic report v1");
+      add("[zentral build] ", ["Zentral " + VERSION, video?.build && "video " + video.build, app].filter(Boolean).join(" · "));
       add("");
-      if (frameHealth) add("Frame health (requested sample): ", JSON.stringify(frameHealth));
+      add("== Versions ==");
+      add("report: Zentral ", VERSION, " diagnostics · ", new Date().toISOString());
+      if (app) add("browser: ", app);
+      add("start-up stage: ", startupStage, activationReady ? " (ready)" : " (not ready)");
+      const warnings = runtime.nativeReadinessWarnings || [];
+      if (warnings.length) add("native start-up warnings: ", warnings.map(diagnosticData).join("; "));
+      add("");
+      add("== Changed settings ==");
+      try {
+        const changed = changedSettings();
+        for (const line of changed.length ? changed : ["changed: none"]) add(line);
+      } catch (_) {
+        add("changed: (unavailable)");
+      }
+      add("");
+      for (const [title, read] of [["Tab host", () => window.ZentralMediaPlayer?.hostStatus?.()], ["Queue state", () => video?.queue]]) {
+        add("== ", title, " ==");
+        let state = null;
+        try { state = read(); } catch (_) {}
+        if (!state) add("state: not available");
+        else for (const [key, value] of Object.entries(state)) add(key, ": ", diagnosticData(String(value)) || "none");
+        add("");
+      }
+      if (frameHealth) add("== Frame health ==\nrequested sample: ", JSON.stringify(frameHealth));
       add("== Files ==");
       for (const r of records.values())
         add(r.id, ": ", r.state || "?", enabled(r.id) ? "" : " (switched off)", r.error ? " · " + diagnosticData(String(r.error?.message || r.error)) : "");
@@ -1621,7 +1697,7 @@
         for (const r of records.values()) add(r.id, ": ", r.state, " · init ms: ", r.initMs ?? "not sampled",
           " · scope: ", JSON.stringify(featureScopes.get(r.id)?.counts?.() || null));
         const panel = document.getElementById("zen-app-panel-root");
-        add("Panel: ", panel ? (panel.hasAttribute("open") ? "open" : "closed") : "not built");
+        add("panel: ", panel ? (panel.hasAttribute("open") ? "open" : "closed") : "not built");
       }
       add("== Slowest files to load (ms: whole / own code) ==");
       try {
@@ -1630,32 +1706,46 @@
           .filter((row) => row.phase === "load" && Number.isFinite(row.ms))
           .sort((a, b) => b.selfMs - a.selfMs)
           .slice(0, 12);
-        if (!timed.length) add("(none)");
+        if (!timed.length) add("timed: none");
         for (const row of timed) add(row.file, ": ", row.ms, " / ", row.selfMs, row.state === "loaded" ? "" : " (" + row.state + ")");
         const total = moduleLoader.sources().reduce((sum, row) => sum + (row.phase === "load" && Number.isFinite(row.selfMs) ? row.selfMs : 0), 0);
         add("All files, own code: ", Math.round(total), " ms");
       } catch (_) {
-        add("(timings unavailable)");
+        add("timed: unavailable");
       }
       add("");
       add("== Recent notes (newest last, at most ", DIAGNOSTIC_NOTE_LIMIT, ") ==");
-      if (!diagnosticNotes.length) add("(none)");
-      for (const n of diagnosticNotes) add(n.at, " [", n.tag, "] ", n.message, n.data ? " " + n.data : "");
+      if (!diagnosticNotes.length) add("notes: none");
+      for (const n of diagnosticNotes) add("recent: ", n.at, " [", n.tag, "] ", n.message, n.data ? " " + n.data : "");
       for (const [name, fn] of diagnosticReporters) {
         add("");
         add("== ", name, " ==");
         try {
           const out = fn();
-          add(typeof out === "string" ? redactAddresses(out) : diagnosticData(out));
+          add(reportLines(typeof out === "string" ? out : diagnosticData(out), "state").join("\n"));
         } catch (error) {
-          add("(reporter failed: ", diagnosticData(String(error?.message || error)), ")");
+          add("reporter failed: ", diagnosticData(String(error?.message || error)));
           console.warn("[Zentral] Diagnostics reporter failed:", name, error);
         }
       }
-      return lines.join("\n");
+      for (const [name, output] of probes) {
+        add("");
+        add("== Probe · ", name, " ==");
+        for (const line of output) add("out: ", line);
+      }
+      const broken = [...records.values()].filter((r) => r.state === "failed" || r.error).length;
+      add("");
+      add("RESULT: ", broken ? broken + " file(s) failed" : "no failed files", ", ", diagnosticNotes.length, " recent note(s)");
+      // Lines 1 and 2 are the format's header and build line, the last one its RESULT: they are not entries.
+      return redactReport([...lines.slice(0, 2), ...reportLines(lines.slice(2, -1).join("\n"), "line"), lines.at(-1)].join("\n"));
     },
-    copyDiagnostics() {
-      const text = runtime.diagnosticsReport();
+    async probeReports() {
+      const reports = [];
+      for (const name of REPORT_PROBES) reports.push([name, await runProbe(name)]);
+      return reports;
+    },
+    copyDiagnostics(probes) {
+      const text = runtime.diagnosticsReport(probes);
       Components.classes["@mozilla.org/widget/clipboardhelper;1"]
         .getService(Components.interfaces.nsIClipboardHelper)
         .copyString(text);

@@ -11,6 +11,7 @@
  *   - the per-process numbers come from requestProcInfo's own cpuTime, and the summary is the median across passes.
  */
 const assert = require("node:assert/strict");
+const { reportOutput } = require("./helpers/diagnostic-report.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -205,7 +206,7 @@ function world({ gameOn = false, hold = false, refuse = [], failOn = [], blockOn
   };
   const sandbox = {
     Services,
-    Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(text) }) } },
+    Cc: { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(reportOutput(text)) }) } },
     Ci: { nsIClipboardHelper: "clipboard" },
     ChromeUtils: {
       importESModule: (uri) => {

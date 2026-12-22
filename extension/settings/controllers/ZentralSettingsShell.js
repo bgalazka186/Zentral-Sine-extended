@@ -1018,7 +1018,7 @@
         <div class="zs-header">
           <div class="zs-title-group">
             <h2 class="zs-title">Zentral Settings</h2>
-            <span class="zs-version-badge">v3.6.23</span>
+            <span class="zs-version-badge">v3.6.26</span>
           </div>
           <div class="zs-header-actions">
             <button id="zs-kofi-btn" class="zs-kofi-btn" title="Support Zentral on Ko-fi (ko-fi.com/michele501st)">
@@ -1413,7 +1413,7 @@
                 <div class="zs-row">
                   <div class="zs-label-container">
                     <span class="zs-label">Copy diagnostics</span>
-                    <span class="zs-sublabel">Copies a short report to the clipboard: versions, start-up stage, what each file did, recent problems and the live state of the panels. Works even when logging is off; page addresses are cut back to their site. Paste it when reporting a bug.</span>
+                    <span class="zs-sublabel">Copies a short report to the clipboard: versions, changed settings, what each file did, queue and panel state, recent problems and the read-only checks that used to need the console. Works even when logging is off. Page addresses are cut back to their site, local paths and text you typed are left out. Paste it when reporting a bug.</span>
                   </div>
                   <label><input id="zs-with-frames" type="checkbox"> <span>Sample frame health (2 s)</span></label>
                   <button id="zs-btn-copy-diagnostics" class="zs-btn-save" style="margin: 0; padding: 6px 18px; font-size: 12.5px;">Copy</button>
@@ -2112,7 +2112,8 @@
                   copyDiagnosticsBtn.disabled = true;
                   await window.ZentralRuntime?.sampleFrameHealth?.();
                 }
-                ok = !!window.ZentralRuntime?.copyDiagnostics?.();
+                const probes = await window.ZentralRuntime?.probeReports?.();
+                ok = !!window.ZentralRuntime?.copyDiagnostics?.(probes);
               } catch (error) {
                 console.warn("[Zentral] Copy diagnostics failed", error);
               }

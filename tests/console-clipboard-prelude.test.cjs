@@ -14,6 +14,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { parseReport, reportOutput } = require("./helpers/diagnostic-report.cjs");
 
 const root = path.join(__dirname, "..");
 const preludeFile = path.join(root, "tools/console/_auto-clipboard.js");
@@ -75,9 +76,10 @@ test("warn and error lines are in the copied text — the two kinds that used to
   assert.equal(w.copied.length, 1, "one copy after the console goes quiet");
   const text = w.copied[0];
   assert.match(text, /watched attributes: 21/);
-  assert.match(text, /\[warn\] \[zentral bridge steps\] install is a function/);
-  assert.match(text, /\[error\] clipboard failed/);
-  assert.match(text, /^\[zentral console report\] 3 line\(s\)/, "the copy says which run it is and how big");
+  assert.match(text, /^warn: \[zentral bridge steps\] install is a function$/m);
+  assert.match(text, /^error: clipboard failed$/m);
+  const report = parseReport(text);
+  assert.match(report.result, /^finished, 1 error line\(s\), 1 warning line\(s\)$/, "the last line says how it went");
   assert.ok(
     w.printed.some((line) => /^\[clipboard\] 3 console line\(s\) copied/.test(String(line[1]))),
     "and the console says the copy happened, without that line being copied into itself",
@@ -96,10 +98,10 @@ test("the copy names its build on the second line (N02), and leaves out whatever
   full.sandbox.console.log("one line");
   full.quiet();
   const lines = full.copied[0].split("\n");
-  assert.match(lines[0], /^\[zentral console report\] 1 line\(s\) · \d{4}-\d\d-\d\dT/, "line 1 is the run header, as before");
+  assert.equal(lines[0], "Zentral diagnostic report v1", "line 1 names the format");
   assert.equal(lines[1], "[zentral build] Zentral 3.6.22 · video video-preview-test-build · Zen 140.0", "line 2 names the build");
   assert.equal(lines[2], "", "then a blank line, then the recording");
-  assert.equal(lines[3], "one line");
+  assert.equal(reportOutput(lines.join("\n")), "one line");
   assert.ok(!/[\\/]|https?:|file:|@/.test(lines[1].replace("[zentral build] ", "")), "the build line carries no path, URL or address");
   // Only some fields readable: the others are left out, not printed as "undefined".
   const some = world();
@@ -117,7 +119,7 @@ test("the copy names its build on the second line (N02), and leaves out whatever
   assert.equal(broken.copied.length, 1, "the report was still copied");
   // `exact` copies (consumed by their own tests) are untouched: no header at all.
   const text = source;
-  assert.match(text, /exact === true \? recorded : "\[zentral console report\] "/, "the exact path still returns the bare recording");
+  assert.match(text, /exact === true \? recorded : recordedReport\(\)/, "the exact path still returns the bare recording");
 });
 
 test("a second quiet period copies again — the fullscreen probe's three runs, minutes apart", () => {
@@ -265,7 +267,7 @@ test("the copy is capped, so a MutationObserver dump cannot become a 5000-line c
   for (let i = 0; i < 800; i += 1) w.sandbox.console.log("mutation " + i);
   w.quiet();
   assert.ok(log.lines.length <= 600, "at most 600 recorded lines (got " + log.lines.length + ")");
-  assert.match(w.copied[0], /600 line\(s\)/, "the header says what was kept");
+  assert.match(w.copied[0], /^lines: 600$/m, "the header says what was kept");
   assert.match(w.copied[0], /mutation 799/, "the newest lines are the ones kept — the report is at the end");
   assert.doesNotMatch(w.copied[0], /mutation 0\b/, "the oldest lines are the ones dropped");
   log.restore();

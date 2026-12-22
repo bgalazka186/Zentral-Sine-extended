@@ -17,7 +17,7 @@ async function run(mode) {
     setTimeout(fn,t){const k=++n;timers.set(k,true);queueMicrotask(()=>{if(timers.delete(k)){clock+=t;cpu+=t*(phase==='site'?5:2)*10000;fn();}});return k;},clearTimeout(k){timers.delete(k);},
     Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString(s){copied=s;}})}},Ci:{}};
   await vm.runInNewContext(code,ctx);assert.ok(reads);assert.deepEqual(tabs,[initial]);assert.equal(gb.selectedTab,initial);assert.equal(current,null);assert.equal(w.__zentralVideoABRunning,undefined);
-  return JSON.parse(copied);
+  return JSON.parse(require('./helpers/diagnostic-report.cjs').reportOutput(copied));
 }
 (async()=>{const r=await run('good');assert.deepEqual(r.phases.map(p=>p.phase),['idle','site','embed','embed','site','unloaded']);assert.equal(r.result.siteMinusEmbedMiB,200);
  assert.match((await run('covered')).result,/INCONCLUSIVE/);assert.match((await run('quality')).result,/INCONCLUSIVE/);assert.match((await run('error')).result,/INCOMPLETE/);console.log('PASS matched A/B, incomparable quality, cleanup after error');})().catch(e=>{console.error(e);process.exitCode=1;});

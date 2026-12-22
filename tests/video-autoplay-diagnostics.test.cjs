@@ -7,6 +7,8 @@
  * record which one it is instead of letting the owner describe it.
  */
 const assert = require("node:assert/strict");
+// A thenable that answers on the spot and chains like a Promise (actorQuery filters the reply before the caller sees it).
+const instant = (value) => ({ then(run) { const next = run(value); return next && typeof next.then === 'function' ? next : instant(next); }, catch() { return this; } });
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { document } = require("./helpers/fake-dom.cjs")();
@@ -28,9 +30,9 @@ function world(answerFor) {
       browser.currentURI = { spec: opts.src };
       browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => ({
         sendQuery(name) {
-          if (name !== "State") return { then(run) { run(null); return { catch() {} }; } };
+          if (name !== "State") return instant(null);
           const answer = answerFor(++polls);
-          return { then(run) { run(answer); return { catch() {} }; } };
+          return instant(answer);
         },
       }) } };
       return (active = { ...opts, browser });

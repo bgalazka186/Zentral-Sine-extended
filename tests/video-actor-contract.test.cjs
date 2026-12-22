@@ -161,3 +161,8 @@ console.log(`video-actor-contract (${passed} passed)`);
   ok('a refused play is retried muted and unmuted by an explicit press');
 }
 console.log('video-actor-contract (' + passed + ' passed)');
+
+// N12: a queue query carries the load number, and the two replies the queue reads come back tagged with it.
+assert.match(actorSrc, /return \{ documentId, generation: actor\._queueLoad\.generation, videoId: /, 'the tag names document, load and video');
+for (const kind of ['State', 'Control']) assert.ok(actorSrc.includes(`message.name === "${kind}") return queueTagged(this, message.data,`), kind + ' replies are tagged');
+console.log('ok - queue replies carry the load tag');

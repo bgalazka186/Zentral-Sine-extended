@@ -24,10 +24,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
-- [ ] **N09** · READY · Parallel test runner and one verify command · [details](work/ideas-2026-12-20.md#n09)
-- [ ] **N10** · READY · Loadable pure helpers instead of tests that slice source text · [details](work/ideas-2026-12-20.md#n10)
-- [ ] **N11** · READY · One diagnostics format, one explained registry, one Copy button · [details](work/ideas-2026-12-20.md#n11)
-- [ ] **N12** · READY · Generation-tagged player loads (replace the single stale-document guard) · [details](work/ideas-2026-12-20.md#n12)
 - [ ] **N13** · READY · Cost-budget tests for the hot paths · [details](work/ideas-2026-12-20.md#n13)
 - [ ] **N14** · READY · Host-tab support for the standalone video mod · [details](work/ideas-2026-12-20.md#n14)
 - [ ] **N16** · READY · A general host-tab service for heavy Zentral features · [details](work/ideas-2026-12-20.md#n16)

@@ -12,6 +12,7 @@
  * still become a player, or this "fix" would have broken every video.
  */
 const assert = require("node:assert/strict");
+const { loadPure, pureBlock } = require('./helpers/source-blocks.cjs');
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -50,7 +51,7 @@ function watchEntryWorld() {
   const keyEnd = preview.indexOf("function explainEntry(item) {");
   const key = preview.slice(keyStart, keyEnd);
   const fn = vm.runInNewContext(
-    "(function(){ var watchFailed = locals.watchFailed;" + constantsSource() + "\n" + key +
+    "(function(){ var watchFailed = locals.watchFailed;" + pureBlock(preview, "youtubePlayerModes") + "\n" + key +
       functionSource(preview, "explainEntry") + "\n" + functionSource(preview, "entryDetail") + "\n" +
       // VQ-2.8: the entry's title is built by these two, so the world carries them.
       functionSource(preview, "placeholderTitle") + "\n" + functionSource(preview, "entryTitle") + "\n" +
@@ -62,33 +63,14 @@ function watchEntryWorld() {
   return { fn, refused };
 }
 
-/** The mode set and its predicate, exactly as the module declares them next to `watchEntry`. */
-function constantsSource() {
-  const start = preview.indexOf("const YOUTUBE_PLAYER_MODES = new Set(");
-  assert.ok(start > 0, "the mode set is still declared next to watchEntry");
-  const end = preview.indexOf("\n", preview.indexOf("const isYouTubePlayerMode", start));
-  return preview.slice(start, end);
-}
-
 /** `cleanPlayerSrc` with `URL` and the mode set — its only two dependencies. */
 function cleanSrc() {
-  return vm.runInNewContext(
-    "(function(){ var URL = locals.URL;" + constantsSource() + "\n" + functionSource(preview, "cleanPlayerSrc") +
-      "; return cleanPlayerSrc; })()",
-    { locals: { URL } },
-  );
+  return loadPure([[preview, 'youtubePlayerModes'], [preview, 'cleanPlayerSrc']], 'cleanPlayerSrc', { URL });
 }
 
-/** `playerURLAllowed` plus the `PLAYER_KEYS` table it reads, both from the loader. */
+/** `playerURLAllowed` plus the key table it reads, both from the loader. */
 function allowedWorld() {
-  const tableStart = player.indexOf("const PLAYER_KEYS = {");
-  assert.ok(tableStart > 0, "PLAYER_KEYS is still in the loader");
-  const tableEnd = player.indexOf("\n  };", tableStart) + "\n  };".length;
-  const table = player.slice(tableStart, tableEnd);
-  return vm.runInNewContext(
-    "(function(){ " + table + "\n" + functionSource(player, "playerURLAllowed") + "\n return playerURLAllowed; })()",
-    {},
-  );
+  return loadPure([[player, 'playerURLAllowed']], 'playerURLAllowed');
 }
 
 const MODE_URLS = [

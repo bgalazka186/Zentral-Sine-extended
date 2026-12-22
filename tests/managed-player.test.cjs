@@ -1,5 +1,6 @@
 // Actual window owner; the fake remote browser records lifetime, not provider playback.
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs');
+const { loadPure, pureBlock } = require('./helpers/source-blocks.cjs');
 const source = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'),'utf8');
 let live = 0, high = 0, observe, fail = false;
 const win = {}, host = { append(b) { b.isConnected = true; b.parentNode = this; high = Math.max(high,++live); } };
@@ -87,8 +88,7 @@ console.log('PASS reentrant replacement never orphans a remote browser');
 // used to reject every clean-surface URL, so the queue failed with "Player unavailable".
 {
   const src = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
-  const allowBody = src.slice(src.indexOf('const PLAYER_KEYS'), src.indexOf('function open({'));
-  const allowed = vm.runInNewContext(allowBody + '\nplayerURLAllowed');
+  const allowed = loadPure([[src, 'playerURLAllowed']], 'playerURLAllowed');
   const accept = [
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&controls=0&modestbranding=1&rel=0&disablekb=1&playsinline=1&iv_load_policy=3',
@@ -119,24 +119,10 @@ console.log('PASS reentrant replacement never orphans a remote browser');
 {
   const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
   const previewSrc = fs.readFileSync(require.resolve('../additional/video/ZentralVideoPreview.uc.js'), 'utf8');
-  const body = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
-  const allowed = vm.runInNewContext(
-    '(function(){' + body + '; return playerURLAllowed;})()', { Object });
+  const allowed = loadPure([[playerSrc, 'playerURLAllowed']], 'playerURLAllowed');
 
-  // Run the REAL cleanPlayerSrc body, not a copy of its parameters. Found by name, not by its
-  // exact parameter list: round 10 added the surface argument, and a stale signature here
-  // would have silently sliced the wrong text instead of failing.
-  const start = previewSrc.search(/function cleanPlayerSrc\(/);
-  assert.ok(start > 0, 'cleanPlayerSrc exists and is a named function');
-  const end = previewSrc.indexOf('\n        }', start);
-  // Its one helper (VQ-1.1's player-mode predicate) is declared in the same block; without it the
-  // lifted function throws and this test would fail for a reason that has nothing to do with the
-  // allow-list it is here to check.
-  const guardStart = previewSrc.indexOf('const YOUTUBE_PLAYER_MODES = new Set(');
-  const guardEnd = previewSrc.indexOf('\n', previewSrc.indexOf('const isYouTubePlayerMode', guardStart));
-  const guard = guardStart > 0 ? previewSrc.slice(guardStart, guardEnd).trim() : 'const isYouTubePlayerMode = () => false;';
-  const build = vm.runInNewContext(
-    '(function(){' + guard + previewSrc.slice(start, end + 10) + '; return cleanPlayerSrc;})()', { URL });
+  // Run the REAL fenced cleanPlayerSrc, not a copy of its parameters.
+  const build = loadPure([[previewSrc, 'youtubePlayerModes'], [previewSrc, 'cleanPlayerSrc']], 'cleanPlayerSrc', { URL });
   const cases = [
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1',
     'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&start=42',
@@ -194,7 +180,6 @@ console.log('PASS reentrant replacement never orphans a remote browser');
 // allow-list check, so a key or a format that drifts there is invisible to every test.
 {
   const playerSrc = fs.readFileSync(require.resolve('../loader/ZentralMediaPlayer.js'), 'utf8');
-  const keys = playerSrc.slice(playerSrc.indexOf('const PLAYER_KEYS'), playerSrc.indexOf('function open('));
   // VQ-1.8: `resumeURL` now asks `resumeKey`, so the slice carries it (the "helper outside the slice" trap again).
   // The slice ENDS at `resumeURL` itself: keying it on `notify()` ran past the VQ-1.27 `markLive`/`checkpoint` block,
   // which needs a lease and `positions` the lifted function never has -- the second time this exact anchor moved.
@@ -211,7 +196,7 @@ console.log('PASS reentrant replacement never orphans a remote browser');
     }
     return playerSrc.slice(from, end);
   })();
-  const allowed = vm.runInNewContext('(function(){' + keys + '; return playerURLAllowed;})()', { Object });
+  const allowed = loadPure([[playerSrc, 'playerURLAllowed']], 'playerURLAllowed');
   const build = vm.runInNewContext(
     '(function(){' + resume + '; return resumeURL;})()', { positions: new Map() });
   const cases = [

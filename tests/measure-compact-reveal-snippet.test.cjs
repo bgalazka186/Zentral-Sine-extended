@@ -49,7 +49,7 @@ function world({ withZentral = true } = {}) {
   const prefs = { "zen.view.compact.hide-tabbar": true, "zen.view.sidebar-expanded": false, "zen.workspace.zentral.experimental.compact_window_entry_reveal": true, "zen.workspace.zentral.notes.language": "pl" };
   const Services = { wm: { getMostRecentWindow: () => w }, appinfo: { version: "1.25b" },
     prefs: { setStringPref:(k,v)=>{ prefs[k]=v; }, getChildList: () => Object.keys(prefs), getPrefType: (k) => (typeof prefs[k] === "boolean" ? 128 : 32), getBoolPref: (k) => prefs[k], getStringPref: (k) => prefs[k], getIntPref: (k) => prefs[k] } };
-  const Cc = { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (t) => copied.push(t) }) } };
+  const Cc = { "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (t) => copied.push(require('./helpers/diagnostic-report.cjs').reportOutput(t)) }) } };
   const ctx = vm.createContext({ Services, Cc, Ci: { nsIClipboardHelper: {} }, console: { log: (...a) => logs.push(a.join(" ")), error: (...a) => logs.push("ERR " + a.join(" ")) }, Math, JSON, Set, Map, String, Number, RegExp });
   const run = () => vm.runInContext(src, ctx);
   return {

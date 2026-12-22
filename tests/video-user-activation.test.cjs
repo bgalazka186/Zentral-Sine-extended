@@ -3,6 +3,8 @@
  * grant gesture activation. The trusted UI/session actor path is tested separately.
  * These fakes do not establish Gecko activation or audible playback. */
 const assert = require("node:assert/strict");
+// A thenable that answers on the spot and chains like a Promise (actorQuery filters the reply before the caller sees it).
+const instant = (value) => ({ then(run) { const next = run(value); return next && typeof next.then === 'function' ? next : instant(next); }, catch() { return this; } });
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { document } = require("./helpers/fake-dom.cjs")();
@@ -31,9 +33,9 @@ function world({ answerFor = () => media(), activationThrows = false } = {}) {
       };
       browser.browsingContext = { currentWindowGlobal: { isClosed: false, getActor: () => ({
         sendQuery(name) {
-          if (name !== "State") return { then(run) { run(null); return { catch() {} }; } };
+          if (name !== "State") return instant(null);
           const answer = answerFor(++polls);
-          return { then(run) { run(answer); return { catch() {} }; } };
+          return instant(answer);
         },
       }) }, ...context };
       return (active = { ...opts, browser, context });

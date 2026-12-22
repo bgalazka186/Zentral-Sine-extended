@@ -76,7 +76,7 @@ function world({ os = "WINNT", recycleHr = 0, trashCode = 0, ctypesSource = "mod
     IOUtils: { writeUTF8: async (p, text) => { files.set(p, text); }, exists: async (p) => files.has(p) },
     PathUtils: { tempDir: "C:\\Users\\owner\\AppData\\Local\\Temp", join: (...parts) => parts.join("\\") },
     Cc: {
-      "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(text) }) },
+      "@mozilla.org/widget/clipboardhelper;1": { getService: () => ({ copyString: (text) => clipboard.push(require('./helpers/diagnostic-report.cjs').reportOutput(text)) }) },
       "@mozilla.org/file/local;1": { createInstance: () => ({ reveal() {}, launch() {} }) },
     },
     Ci: { nsIClipboardHelper: "clipboard", nsIFile: "file" },

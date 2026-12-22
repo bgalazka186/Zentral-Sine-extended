@@ -657,7 +657,7 @@
   "Generate and save a diagnostic log file instantly. (Shortcut:": "Natychmiast wygeneruj i zapisz plik logu diagnostycznego. (Skrót:",
   "Export": "Eksportuj",
   "Copy diagnostics": "Kopiuj diagnostykę",
-  "Copies a short report to the clipboard: versions, start-up stage, what each file did, recent problems and the live state of the panels. Works even when logging is off; page addresses are cut back to their site. Paste it when reporting a bug.": "Kopiuje do schowka krótki raport: wersje, etap uruchamiania, co zrobił każdy plik, ostatnie problemy i bieżący stan paneli. Działa nawet przy wyłączonym logowaniu; adresy stron są skracane do samej witryny. Wklej go, zgłaszając błąd.",
+  "Copies a short report to the clipboard: versions, changed settings, what each file did, queue and panel state, recent problems and the read-only checks that used to need the console. Works even when logging is off. Page addresses are cut back to their site, local paths and text you typed are left out. Paste it when reporting a bug.": "Kopiuje do schowka krótki raport: wersje, zmienione ustawienia, co zrobił każdy plik, stan kolejki i paneli, ostatnie problemy oraz testy tylko do odczytu, które wcześniej wymagały konsoli. Działa nawet przy wyłączonym logowaniu. Adresy stron są skracane do samej witryny, a ścieżki lokalne i wpisany przez Ciebie tekst są pomijane. Wklej go, zgłaszając błąd.",
   "Copy": "Kopiuj",
   "✓ Copied!": "✓ Skopiowano!",
   "⚠️ Failed": "⚠️ Nie udało się",

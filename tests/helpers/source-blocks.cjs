@@ -216,3 +216,24 @@ function markedBlock(src, begin, end) {
 }
 
 module.exports = { balanced, constBlock, delimited, functionBlock, functionBlocks, markedBlock, scanCode };
+
+// Pure helpers are fenced in the source: `/* @pure:name */ … /* @pure:end */`. A test runs the fenced text instead of
+// cutting a function out by its neighbours, so renaming a local or reordering lines inside a fence breaks nothing.
+function pureBlock(src, name) {
+  const begin = `/* @pure:${name} */`;
+  const parts = src.split(begin);
+  if (parts.length !== 2) throw new Error(`expected one ${begin}, found ${parts.length - 1}`);
+  const end = parts[1].indexOf("/* @pure:end */");
+  const next = parts[1].indexOf("/* @pure:");
+  if (end < 0 || next !== end) throw new Error(`${begin} has no /* @pure:end */ of its own`);
+  return parts[1].slice(0, end);
+}
+
+// Runs the named blocks, in order, in a fresh sandbox and returns the value of `result`, e.g. "({ a, b })".
+// `globals` are the only outside names the blocks can see.
+function loadPure(blocks, result, globals = {}) {
+  const code = blocks.map(([src, name]) => pureBlock(src, name)).join("\n");
+  return require("node:vm").runInNewContext(`(() => {\n${code}\nreturn ${result};\n})()`, { ...globals });
+}
+
+Object.assign(module.exports, { loadPure, pureBlock });

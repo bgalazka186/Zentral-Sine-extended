@@ -1,69 +1,69 @@
 'use strict';
-/* The queue's player browser is REUSED for the next video (the real-tab host keeps one browser for the whole queue). Releasing a
- * lease and opening the next one happens in one breath, but the NAVIGATION is not: until it commits, the browser still shows the
- * previous document -- a finished video -- and the poll read it as the NEW entry's page. Owner reports on 3.6.18-3.6.20:
- *   - with "play next after" = 0 the queue skipped to the last video and did not play it (the old page said `ended`, and `ended`
- *     counted for the new entry, again and again);
- *   - autoplay looked broken (the old page's "playing / has a clock" filled the new entry's first autoplay read, so the real start
- *     was never attempted).
- * This pins the guard: which document was left behind, when it stops being stale, and that every place that reads a page for the
- * current entry asks. FAKE-SUBSET: the guard is lifted from the real file; the browsers and documents are plain objects. */
+/* N12: the queue's player browser is reused, so after a new load it can still answer for an older one. Owner reports:
+ * skip with "play next after" = 0 ran to the last video; autoplay was never attempted; black screen after remove.
+ * The real parent guard and the real actor tag (both fenced) replay those three here; documents are plain objects. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
-const { functionBlock } = require('./helpers/source-blocks.cjs');
+const { functionBlock, loadPure } = require('./helpers/source-blocks.cjs');
 const src = fs.readFileSync('additional/video/ZentralVideoPreview.uc.js', 'utf8');
+const actorSrc = fs.readFileSync('additional/video/content/ZentralVideoActor.sys.mjs', 'utf8');
 
-const sandbox = () => vm.runInNewContext('let watchStaleDoc = null;\n' + functionBlock(src, 'queueDocIsStale').text +
-  '\n({ stale: queueDocIsStale, set: (v) => { watchStaleDoc = v; }, get: () => watchStaleDoc })', {});
-const A = { name: 'browser A' }, B = { name: 'browser B' }, OLD = { name: 'old document' }, NEW = { name: 'new document' };
+const tagOf = loadPure([[actorSrc, 'queueTag']], 'queueReplyTag');
+const parent = () => loadPure([[src, 'queueLoadGuard']], '({ begin: queueBeginLoad, retire: queueRetireDoc, retired: queueDocRetired, tag: queueLoadTag, current: queueReplyIsCurrent })');
+let nextId = 1;
+const page = (videoId) => ({ innerWindowId: nextId++, videoId, actor: {} });
+// One query and its answer: what `shown` (the document in the browser right now) says to what the queue sends.
+function ask(queue, shown, media) {
+  const told = queue.tag();
+  const reply = { ...media, queueTag: tagOf(shown.actor, told, shown.innerWindowId, '/embed/' + shown.videoId) };
+  return queue.current(reply, told.generation, shown) ? reply : null;
+}
+const A = 'aaaaaaaaaaa', B = 'bbbbbbbbbbb', C = 'ccccccccccc';
 
-{ // 1. the guard: stale exactly while the browser still shows the document that was left
-  const g = sandbox();
-  assert.equal(g.stale(A, OLD), false, 'nothing was left behind: nothing is stale');
-  g.set({ browser: A, global: OLD });
-  assert.equal(g.stale(A, OLD), true, 'the document of the video we left is stale');
-  assert.equal(g.stale(A, OLD), true, '...and stays stale for as long as the browser shows it (every poll, not just the first)');
-  assert.equal(g.stale(A, null), false, 'no document right now is not evidence of another one: the guard is kept');
-  assert.notEqual(g.get(), null);
-  assert.equal(g.stale(A, NEW), false, 'the navigation committed: a different document is the new entry\'s');
-  assert.equal(g.get(), null, 'and the guard is spent');
-  assert.equal(g.stale(A, OLD), false, 'a spent guard never comes back');
-  g.set({ browser: A, global: OLD });
-  assert.equal(g.stale(B, OLD), false, 'another browser has no stale document'); assert.equal(g.get(), null);
+{ // 1. skip at delay 0: the finished page still says `ended` after the next load began
+  const q = parent(), first = page(A);
+  q.begin({ load: 1 }, A);
+  assert.ok(ask(q, first, { ended: true }), 'its own end is believed once');
+  q.retire(first); q.begin({ load: 2 }, B);
+  assert.equal(ask(q, first, { ended: true }), null, 'and never again, so the queue cannot run to the last video');
+  const second = page(B);
+  assert.ok(ask(q, second, { paused: true }), 'the new page is heard');
 }
-{ // 2. the sequence from the report, with the real guard: the poll decision is `ended && !watchEnded` on whatever media it was given
-  const g = sandbox();
-  let watchEnded = false, advances = 0;
-  const poll = (browser, global, media) => {
-    if (media && g.stale(browser, global)) media = null;                // exactly the line in refreshQueueClock
-    if (media && media.ended === true && !watchEnded) { watchEnded = true; advances++; return 'advance'; }
-    return media ? 'media' : 'no-media';
-  };
-  // video 1 ends in the OLD document: the queue advances once and starts video 2 in the same browser
-  assert.equal(poll(A, OLD, { ended: true }), 'advance');
-  g.set({ browser: A, global: OLD }); watchEnded = false;               // unloadWatch(): the old document is recorded, the new entry resets `ended`
-  // the navigation has not committed: the poll still reaches the OLD document, which still says `ended`
-  assert.equal(poll(A, OLD, { ended: true }), 'no-media', 'the finished video is not the new entry');
-  assert.equal(poll(A, OLD, { ended: true }), 'no-media');
-  assert.equal(advances, 1, 'the queue did NOT advance again (this was the race to the last item at delay 0)');
-  // the new document commits and plays: its first read is the first read of the entry
-  assert.equal(poll(A, NEW, { ended: false, paused: true, currentTime: 0 }), 'media', 'a paused new document is a real "paused at start", so autoplay gets its chance');
-  assert.equal(advances, 1);
-  assert.equal(poll(A, NEW, { ended: true }), 'advance', 'and the NEW document\'s own end still advances'); assert.equal(advances, 2);
+{ // 2. autoplay never attempted: the old page's "playing, has a clock" must not fill the new entry's first read,
+  //    even when it was never asked before (skipped faster than one poll) and nothing retired it
+  const q = parent(), old = page(A);
+  q.begin({ load: 1 }, A);
+  q.retire(old); q.begin({ load: 2 }, B);
+  assert.equal(ask(q, old, { paused: false, currentTime: 40 }), null);
+  const asked = page(A), r = parent();
+  r.begin({ load: 1 }, A); ask(r, asked, {}); r.begin({ load: 2 }, B);
+  assert.equal(ask(r, asked, { paused: false, currentTime: 40 }), null, 'a page told load 1 cannot become load 2');
 }
-{ // 3. wiring: the guard is armed where a lease ends, dropped where a different browser opens, and asked wherever a page is read
+{ // 3. black screen after remove: a page from a removed entry commits late, after the next load was already issued
+  const q = parent();
+  q.begin({ load: 1 }, A); q.begin({ load: 2 }, B); q.begin({ load: 3 }, C);
+  assert.equal(ask(q, page(B), { paused: false }), null, 'it shows another video than the one expected');
+  assert.ok(ask(q, page(C), { paused: true }));
+}
+{ // 4. a live document that is reused keeps its load number; a reply in flight across a load is dropped; old actors
+  const q = parent(), doc = page(A);
+  q.begin({ load: 1 }, A); ask(q, doc, {}); q.retire(doc); q.begin({ load: 1 }, A);
+  assert.ok(ask(q, doc, {}), 'nothing was loaded, so it is still this load');
+  const told = q.tag(); q.begin({ load: 2 }, B);
+  assert.equal(q.current({ volume: 0 }, told.generation, doc), false, 'a late volume or mute reply');
+  assert.equal(q.current({ paused: true }, q.tag().generation, page(B)), true, 'an untagged reply from a cached actor module');
+}
+{ // 5. wiring: retired before the lease goes, numbered before the first query, one gate, no extra message
   const unload = functionBlock(src, 'unloadWatch').text;
-  assert.match(unload, /watchStaleDoc = leaving \? \{ browser: watchBrowser, global: leaving \} : null;/);
-  assert.ok(unload.indexOf('watchStaleDoc =') < unload.indexOf('ZentralMediaPlayer?.release(watchLease)'), 'recorded BEFORE the lease (and the browser reference) is released');
+  assert.ok(unload.indexOf('queueRetireDoc(') > 0 && unload.indexOf('queueRetireDoc(') < unload.indexOf('ZentralMediaPlayer?.release(watchLease)'));
   const open = functionBlock(src, 'openWatch').text;
-  assert.match(open, /watchStaleDoc && watchStaleDoc\.browser !== b\) watchStaleDoc = null;/, 'a fresh browser clears it');
-  assert.ok(open.indexOf('watchStaleDoc') < open.indexOf('attachTransport(watchLease)'));
-  const clock = functionBlock(src, 'refreshQueueClock').text;
-  const guard = "if (media && typeof queueDocIsStale === 'function' && queueDocIsStale(browser, global)) media = null;";
-  assert.ok(clock.includes(guard), 'the clock poll treats the stale document as "no media yet"');
-  assert.ok(clock.indexOf(guard) < clock.indexOf('if (!media) {'), 'before any use of the media');
-  assert.ok(clock.indexOf(guard) < clock.indexOf('recordAutoplay('), 'so the first autoplay read is the NEW document\'s');
-  assert.match(functionBlock(src, 'queueMedia').text, /queueDocIsStale\(browser, hit\.global\)\) return null;/, 'and so is every control that goes through queueMedia()');
+  assert.ok(open.indexOf('queueBeginLoad(watchLease') > 0 && open.indexOf('queueBeginLoad(watchLease') < open.indexOf('attachTransport(watchLease)'));
+  const query = functionBlock(src, 'actorQuery').text;
+  assert.match(query, /payload\.queueLoad = queueLoadTag\(\)/);
+  assert.match(query, /queueReplyIsCurrent\(reply, payload\.queueLoad\.generation, global\)/);
+  assert.equal((query.match(/sendQuery\(/g) || []).length, 1);
+  assert.match(actorSrc, /"State"\) return queueTagged\(this, message\.data, this\.state\(\)\)/);
+  assert.match(actorSrc, /"Control"\) return queueTagged\(this, message\.data, this\.control\(message\.data\)\)/);
+  assert.doesNotMatch(src, /queueDocIsStale|watchStaleDoc/, 'the single stale-document guard is gone');
 }
-console.log('video-stale-document (3 groups passed)');
+console.log('video-stale-document (5 groups passed)');

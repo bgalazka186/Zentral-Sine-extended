@@ -73,6 +73,27 @@ var __zentralAutoClipboard = function (options) {
       return String(value);
     }
   };
+  // "Zentral diagnostic report v1" (docs/DIAGNOSTICS.md): header, build line, `== Title ==` sections of `key: value`
+  // lines, one final RESULT line. Every output line gets a key, so stripping the key gives the original text back.
+  const formatReport = (entries, result) => ["Zentral diagnostic report v1", identityLine(), "", "== Run ==",
+    "copied: " + new Date().toISOString(), "lines: " + entries.length, "", "== Output ==", ...entries, "", "RESULT: " + result].join("\n");
+  const keyed = (key, text) => String(text).split("\n").map((line) => key + ": " + line);
+  const verdict = (text, fallback) => {
+    const found = String(text).match(/^RESULT\b[:\s-]*.*$/gm);
+    return found ? found[found.length - 1].replace(/^RESULT\b[:\s-]*/, "") : fallback;
+  };
+  let failed = false;
+  const recordedReport = () => {
+    const entries = [];
+    const count = { error: 0, warn: 0 };
+    for (const line of lines) {
+      const level = /^\[(warn|error|info)\] /.exec(line);
+      if (level && level[1] !== "info") count[level[1]] += 1;
+      entries.push(...keyed(level ? level[1] : "log", level ? line.slice(level[0].length) : line));
+    }
+    return formatReport(entries, failed ? "stopped by an uncaught error" :
+      verdict(lines.join("\n"), "finished, " + count.error + " error line(s), " + count.warn + " warning line(s)"));
+  };
   let quiet = null;
   let copied = false;
   let dirty = false;
@@ -82,8 +103,8 @@ var __zentralAutoClipboard = function (options) {
     // the recording when it carries nothing but their own output, and the clipboard text they wrote themselves
     // otherwise — so an improvement for a person never changes what a test reads.
     const recorded = lines.join("\n");
-    const text = exact === true ? recorded : "[zentral console report] " + lines.length + " line(s) · " + new Date().toISOString() + "\n" + identityLine() + "\n\n" + recorded;
-    if (!text.trim()) return false;
+    const text = exact === true ? recorded : recordedReport();
+    if (!recorded.trim()) return false;
     try {
       Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
       return true;
@@ -163,12 +184,14 @@ var __zentralAutoClipboard = function (options) {
   // A thrown error is the case that used to lose everything: copy first, then let it propagate as usual.
   try {
     if (typeof addEventListener === "function") {
-      addEventListener("error", () => { finish(); });
-      addEventListener("unhandledrejection", () => { finish(); });
+      addEventListener("error", () => { failed = true; finish(); });
+      addEventListener("unhandledrejection", () => { failed = true; finish(); });
     }
   } catch (_) {}
   arm();
   return { finish, copy, restore, lines, get copied() { return copied; },
+    // For a tool that copies its own report: the same format, its text under `out:`.
+    format(report) { return formatReport(keyed("out", report), verdict(report, "see the output above")); },
     // Copy the recording RIGHT NOW. For a tool that prints setup lines, waits for a person, then prints a report: the
     // automatic copy cannot know which moment is the report, but the tool does. Deterministic, no timers involved.
     copyNow() {

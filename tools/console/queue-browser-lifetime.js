@@ -159,7 +159,7 @@ var __pasteLog = __zentralAutoClipboard();
           .map(({ key, value }) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
           .join("\n");
         try {
-          if (typeof w.navigator?.clipboard?.writeText === "function") w.navigator.clipboard.writeText(report);
+          if (typeof w.navigator?.clipboard?.writeText === "function") w.navigator.clipboard.writeText(typeof __pasteLog?.format === "function" ? __pasteLog.format(report) : report);
         } catch (_) {}
         resolve({ report });
       } catch (error) {

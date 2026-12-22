@@ -3688,21 +3688,37 @@
         let watchClean = false, watchAudioOnly = false, watchYouTubeControls = true;
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
-        // THE DOCUMENT WE JUST LEFT. The queue's player browser can be REUSED for the next video (the real-tab host keeps one
-        // browser for the whole queue; the bare <browser> used to be new every time). When a lease ends and the next one opens in the
-        // same breath, `queueGlobal()` keeps answering with the OLD document until the new navigation commits, and that old document
-        // is a finished video: `ended`, a running clock, paused. Read as the NEW entry's state it (1) ended the new entry at once, so
-        // with a delay of 0 the queue raced to the last item, and (2) filled the new entry's first autoplay read with a state that
-        // looked like "already playing", so the real start was never attempted. This remembers which (browser, document) the last
-        // lease left; anything read from exactly that document is "nothing loaded yet" until the browser shows a different one.
-        let watchStaleDoc = null;
-        function queueDocIsStale(browser, global) {
-          const stale = watchStaleDoc;
-          if (!stale || !global) return false;        // no guard, or no document to judge right now (that is not "another document")
-          if (stale.browser === browser && stale.global && stale.global === global) return true;
-          watchStaleDoc = null;                       // the browser shows another document now (or another browser): the guard is spent
-          return false;
+        // N12: EVERY PLAYER LOAD HAS A NUMBER. The queue's browser is reused, so right after a new load it can still show,
+        // and answer for, an older one (skip with delay 0 ran to the last video; autoplay was never attempted; black screen
+        // after remove). The number rides on the queries the queue already sends; a document keeps the FIRST one it was told
+        // and echoes it, so an older page cannot pass for the new one. A document that was left without ever being asked
+        // is remembered here by its id. A reply that is not for the current load is dropped as "no answer".
+        /* @pure:queueLoadGuard */
+        let queueLoadNumber = 0, queueLoadVideo = '';
+        const queueRetiredDocs = new Map();             // document -> the load it was showing when it was left
+        const queueDocKey = (global) => global?.innerWindowId || global;
+        function queueBeginLoad(lease, videoId) {
+          queueLoadNumber = Number(lease?.load) || queueLoadNumber + 1;
+          queueLoadVideo = /^(?:videoseries|live_stream)$/.test(videoId) ? '' : videoId || '';
         }
+        function queueRetireDoc(global) {
+          if (!global) return;
+          queueRetiredDocs.set(queueDocKey(global), queueLoadNumber);
+          if (queueRetiredDocs.size > 32) queueRetiredDocs.delete(queueRetiredDocs.keys().next().value);
+        }
+        function queueDocRetired(global) {
+          const key = queueDocKey(global);
+          return queueRetiredDocs.has(key) && queueRetiredDocs.get(key) !== queueLoadNumber;
+        }
+        const queueLoadTag = () => ({ generation: queueLoadNumber, videoId: queueLoadVideo });
+        // `sent` and `global` are the load number and document at the moment the query went out.
+        function queueReplyIsCurrent(reply, sent, global) {
+          if (sent !== queueLoadNumber || queueDocRetired(global)) return false;
+          const tag = reply?.queueTag;                  // absent from an actor module cached before this build
+          if (!tag) return true;
+          return tag.generation === sent && (!tag.videoId || !queueLoadVideo || tag.videoId === queueLoadVideo);
+        }
+        /* @pure:end */
         // Declared before any Big geometry callback can consult chat state.
         let queueChatSurface = null, queueChatFrame = null;
         let watchObservedAudio = null; // Last State reply only; null before any media.
@@ -3968,6 +3984,7 @@
         // VQ-1.1: YouTube's own player *modes* are 11 characters long, so every `[\w-]{11}` id check
         // in this file passes them and builds a player that loads an error page. They are paths in
         // YouTube's player, not videos. The second gate is `playerURLAllowed` in the loader.
+        /* @pure:youtubePlayerModes */
         const YOUTUBE_PLAYER_MODES = new Set(['videoseries', 'live_stream']);
         // VQ-1.31: whether a site group's pinned/essential members may join the queue it opens. Off by default: pinning is
         // a deliberate act, and a group press is not an instruction to unpin it.
@@ -3976,6 +3993,7 @@
         // the default: a global key nobody asked for is a key that steals a press from a page.
         const PREF_QUEUE_SEND_SHORTCUT = 'zen.workspace.zentral.video_preview.queue_send_shortcut';
         const isYouTubePlayerMode = id => YOUTUBE_PLAYER_MODES.has(String(id || '').toLowerCase());
+        /* @pure:end */
         // VQ-1.6: a queue has a ceiling. "Queue unread videos" on a long feed, or a stored note with a thousand lines,
         // would otherwise build a thousand rows and a thousand ticks. Pure, so the number and the notice are testable
         // without a window; VQ-2.9's `queueAdd` uses the same constant and the same function.
@@ -4359,8 +4377,8 @@
         }
         function unloadWatch() {
           queueAdvanceCancel();
-          // Remember the document this lease is leaving behind (see `watchStaleDoc`): the next lease may reuse this very browser.
-          try { const leaving = watchBrowser ? queueGlobal() : null; watchStaleDoc = leaving ? { browser: watchBrowser, global: leaving } : null; } catch (_) { watchStaleDoc = null; }
+          // N12: the document this lease leaves behind must not answer for the next load.
+          try { if (watchBrowser && typeof queueRetireDoc === 'function') queueRetireDoc(queueGlobal()); } catch (error) { watchFailed('unloadWatch: retire document', error); }
           // 16.10: the gesture pair belongs to the entry that armed it, not to the module.
           try { queueDropUnmuteGesture(); } catch (error) { watchFailed('unloadWatch: remove unmute gesture', error); }
           detachTransport();
@@ -8282,7 +8300,7 @@
           if (!browser?.browsingContext) return null;
           const hit = watchMedia;
           if (!hit || hit.browser !== browser || !hit.global || hit.global !== queueGlobal()) return null;
-          if (typeof queueDocIsStale === 'function' && queueDocIsStale(browser, hit.global)) return null;   // the document of the video we left
+          if (typeof queueDocRetired === 'function' && queueDocRetired(hit.global)) return null;   // the document of the video we left
           return hit;
         }
         // The one top document of the queue browser; never a scan and never a URL disclosure.
@@ -8324,7 +8342,15 @@
           // send nothing, so the lease was never taken and a preview-only path could refuse
           // the request after 15 s. The queue's clock is not an experiment preview.
           const payload = Object.assign({}, data, { experimentalEnabled: true });
-          try { return actor.sendQuery(name, payload); } catch (_) { return Promise.resolve(null); }
+          const tagged = typeof queueLoadTag === 'function';
+          if (tagged) payload.queueLoad = queueLoadTag();
+          const global = queueGlobal();
+          try {
+            const answer = actor.sendQuery(name, payload);
+            // N12: the one place a reply can enter, so the one place a reply for another load is dropped.
+            if (!tagged || typeof answer?.then !== 'function') return answer;
+            return answer.then(reply => queueReplyIsCurrent(reply, payload.queueLoad.generation, global) ? reply : null);
+          } catch (_) { return Promise.resolve(null); }
         }
         // Owner diagnostic only: feature detection in the current media document,
         // without calling activation, changing playback or exposing identity.
@@ -8455,9 +8481,6 @@
             if (watchPollBusy !== request) return;
             watchPollBusy = false; accepted = true;
             if (browser !== watchBrowser || lease !== watchLease || global !== queueGlobal()) return;
-            // The document of the video we just left is not this entry's page: until the new navigation commits there is NO media
-            // for this entry yet, which is the honest answer (and the same one a brand new browser gave).
-            if (media && typeof queueDocIsStale === 'function' && queueDocIsStale(browser, global)) media = null;
             if (!media) {
               // VQ-3.2: a missing element is one of the three answers, and it is NOT "autoplay blocked" — no line for it.
               recordAutoplay('no-media', false);
@@ -10194,8 +10217,7 @@
               onRelease() { queueAdvanceCancel(); detachTransport(); sleepOffer=null; watchOff?.(); watchOff=null; watchLease=null; watchBrowser=null; watchControls(); }
             }, Services);
             const b = watchBrowser = watchLease.browser;
-            // A browser that is NOT the one just left has no stale document to guard against.
-            if (typeof watchStaleDoc !== 'undefined' && watchStaleDoc && watchStaleDoc.browser !== b) watchStaleDoc = null;
+            if (typeof queueBeginLoad === 'function') queueBeginLoad(watchLease, queueVideoId(watchLease.src));
             // OW-158: tell the player its browser may be MOVED. The card is adopted into `#zentral-video-big-host` when Big
             // is on, and adopting a subtree that holds a live <browser> destroys its browsing context unless the move is
             // atomic -- which `moveBefore()` refuses without this callback. Without this line every Big press replaced the
@@ -10307,6 +10329,7 @@
           };
           return { enabled: true, language: usable(central) || usable(browser) || 'en' };
         }
+        /* @pure:cleanPlayerSrc */
         function cleanPlayerSrc(src, providerUI, captions = null) {
           let url; try { url = new URL(src); } catch (_) { return src; }
           if (url.hostname !== 'www.youtube-nocookie.com' && !(url.hostname === 'www.youtube.com' && url.pathname.startsWith('/embed/'))) return src;
@@ -10335,6 +10358,7 @@
             (captions?.enabled === true ? '&cc_load_policy=1' +
               (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(captions.language || '') ? '&hl=' + captions.language : '') : '');
         }
+        /* @pure:end */
         // Import is an explicit gesture. No ambient credentials, redirects, scripts,
         // second player or partial first-page result; a changed queue cancels the result.
         let queuePlaylistOffer = null, queuePlaylistRun = null;
@@ -12419,6 +12443,9 @@
           diagnostics: () => ({
             ...diagnostics,
             build: BUILD,
+            // N11: counts and flags only, never a title or an address.
+            queue: { open: !!watchCard, items: watchItems.length, index: watchIndex, playerOpen: !!watchLease,
+              ended: watchEnded, autoplay: watchAutoplay },
             // N03: whether the queue's player lives in a host tab, and why not when it does not.
             tabHost: (() => { try { return window.ZentralMediaPlayer?.hostStatus?.() || null; } catch (_) { return null; } })(),
             actorName: ACTOR,

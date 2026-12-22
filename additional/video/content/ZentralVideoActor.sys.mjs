@@ -1331,6 +1331,23 @@ function unchangedFrame(media, frameAware) {
 
 // Content-process source discovery for Zentral's sidebar video preview.
 // It never changes playback unless the user presses a preview control.
+/* @pure:queueTag */
+// N12: this actor lives as long as its document. It keeps the FIRST load number it is told and echoes it with the
+// document id, so a page from an older load can never claim to be the new one.
+function queueReplyTag(actor, told, documentId, pathname) {
+  if (told) actor._queueLoad ??= { generation: told.generation, videoId: told.videoId };
+  if (!actor._queueLoad) return null;
+  const own = /^\/embed\/(?!videoseries|live_stream)([A-Za-z0-9_-]{11})$/.exec(pathname || "");
+  return { documentId, generation: actor._queueLoad.generation, videoId: own ? own[1] : actor._queueLoad.videoId };
+}
+/* @pure:end */
+function queueTagged(actor, data, result) {
+  if (!data?.queueLoad) return result;
+  const attach = (reply) => (reply ? { ...reply, queueTag: queueReplyTag(actor, data.queueLoad,
+    actor.manager?.innerWindowId || 0, actor.document?.location?.pathname) } : reply);
+  return typeof result?.then === "function" ? result.then(attach) : attach(result);
+}
+
 export class ZentralVideoBridgeChild extends JSWindowActorChild {
   async receiveMessage(message) {
     authorizeExperiments(this.document, message.data);
@@ -1375,8 +1392,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
     if (message.name === "List") return this.list(message.data);
     // The queue's clock. Deliberately NOT `List`: Discovery depends on its size/readyState/
     // ended filters, and a finished or audio-only player must still report its state.
-    if (message.name === "State") return this.state();
-    if (message.name === "Control") return this.control(message.data);
+    if (message.name === "State") return queueTagged(this, message.data, this.state());
+    if (message.name === "Control") return queueTagged(this, message.data, this.control(message.data));
     if (message.name === "ActivationSupport") {
       const data = message.data || {};
       if (typeof data.pageMediaKey !== "string" || typeof data.currentSrc !== "string") return null;

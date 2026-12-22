@@ -9,7 +9,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { functionBlock } = require('./helpers/source-blocks.cjs');
+const { functionBlock, loadPure } = require('./helpers/source-blocks.cjs');
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 const preview = read('additional/video/ZentralVideoPreview.uc.js');
@@ -25,8 +25,7 @@ function builder(prefValue, { throws = false } = {}) {
     assert.equal(name, 'zen.workspace.zentral.video_preview.queue_embed_host', 'it reads exactly this pref');
     return prefs.value === undefined ? fallback : prefs.value;
   } } };
-  const fn = vm.runInNewContext('(' + functionBlock(preview, 'cleanPlayerSrc').text + ')',
-    { URL, Services: services, isYouTubePlayerMode: (id) => /^(?:videoseries|live_stream)$/i.test(id) });
+  const fn = loadPure([[preview, 'youtubePlayerModes'], [preview, 'cleanPlayerSrc']], 'cleanPlayerSrc', { URL, Services: services });
   return { fn, prefs };
 }
 {
@@ -56,8 +55,7 @@ function builder(prefValue, { throws = false } = {}) {
 }
 
 // ---- 2. the managed player's allow-list: both exact embed origins, nothing else -----------------------------------
-const table = player.slice(player.indexOf('const PLAYER_KEYS'), player.indexOf('function open('));
-const allowed = vm.runInNewContext('(function(){' + table + '; return playerURLAllowed;})()', { Object });
+const allowed = loadPure([[player, 'playerURLAllowed']], 'playerURLAllowed');
 const base = 'autoplay=1&controls=1&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3';
 for (const host of ['www.youtube-nocookie.com', 'www.youtube.com']) {
   const u = (p) => 'https://' + host + '/embed/' + p;

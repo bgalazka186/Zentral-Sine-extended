@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Zentral modular entrypoint
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.23
+// @version 3.6.26
 // ==/UserScript==
 /*
  * ZENTRAL FILE GUIDE - loader/Zentral.uc.js
@@ -169,6 +169,11 @@
         childMs = outerChildMs + total;
         loadingSource = previousSource;
       }
+    },
+    // Runs an installed script with `scope` in front of the window globals; returns its last value.
+    runScoped(path, scope) {
+      if (!/^tools\/console\/[a-z0-9-]+\.js$/.test(path)) throw new Error("Unsafe script path: " + path);
+      return Services.scriptloader.loadSubScript(rootURI + path, scope, "UTF-8");
     },
     readText(path, owner = "core") {
       if (!safePath(path)) throw new Error("Unsafe resource path: " + path);

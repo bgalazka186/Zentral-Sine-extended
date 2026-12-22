@@ -467,7 +467,7 @@
               app: b._bgalazkaAppId,
               url: b.currentURI?.spec,
               documentURI: b.documentURI?.spec,
-              title: b.contentTitle,
+              titled: !!b.contentTitle,   // never the title itself: a note tab is titled with the note
               pending: b.hasAttribute?.("pending") || false,
               remote: b.isRemoteBrowser,
               hasWindowGlobal: !!b.browsingContext?.currentWindowGlobal,

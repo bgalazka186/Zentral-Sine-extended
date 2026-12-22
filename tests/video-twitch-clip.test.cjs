@@ -12,6 +12,7 @@
  * The clip slug grammar matters as much as the host: `[A-Za-z0-9_-]{1,100}`, never a path traversal, never a query.
  */
 const assert = require("node:assert/strict");
+const { loadPure, pureBlock } = require('./helpers/source-blocks.cjs');
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -30,10 +31,7 @@ test("the allow-list has a clip prefix with its own grammar, and nothing else", 
 });
 
 test("a clip embed URL passes, and every near miss fails", () => {
-  const at = loader.indexOf("const PLAYER_KEYS");
-  const end = loader.indexOf("function open(");
-  const { playerURLAllowed } = require("node:vm").runInNewContext(
-    `(function(){ ${loader.slice(at, end)}; return { playerURLAllowed }; })()`, {});
+  const playerURLAllowed = loadPure([[loader, 'playerURLAllowed']], 'playerURLAllowed');
   const good = "https://clips.twitch.tv/?clip=SomeSlug_1&parent=player.twitch.tv&autoplay=true";
   assert.equal(playerURLAllowed(good), true, good);
   for (const bad of [
@@ -62,10 +60,7 @@ test("both Twitch clip address shapes become one clip player", () => {
 });
 
 test("the clip player URL the entry builds passes the allow-list", () => {
-  const at = loader.indexOf("const PLAYER_KEYS");
-  const end = loader.indexOf("function open(");
-  const { playerURLAllowed } = require("node:vm").runInNewContext(
-    `(function(){ ${loader.slice(at, end)}; return { playerURLAllowed }; })()`, {});
+  const playerURLAllowed = loadPure([[loader, 'playerURLAllowed']], 'playerURLAllowed');
   // The card builds the src; read the line that does it rather than guessing the shape.
   const build = card.slice(card.indexOf("why.key.startsWith('tw:clip:')"), card.indexOf("why.key.startsWith('tw:clip:')") + 320);
   const made = /'https:\/\/clips\.twitch\.tv\/\?clip=' \+ why\.key\.slice\(8\) \+ '&parent=player\.twitch\.tv&autoplay=true'/.test(build);

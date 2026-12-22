@@ -17,6 +17,11 @@
  * Nothing here writes a preference, closes a tab it did not open, or prints a URL.
  */
 
+// The same "Zentral diagnostic report v1" the other tools copy (docs/DIAGNOSTICS.md). This file carries no prelude.
+const asReport = (title, lines, result) => ["Zentral diagnostic report v1", "[zentral build] " +
+  (window.ZentralRuntime?.version ? "Zentral " + window.ZentralRuntime.version : "unknown"), "", "== " + title + " ==",
+  ...lines.join("\n").split("\n").map((line) => "check: " + line), "", "RESULT: " + result].join("\n");
+
 // ─── PART 1 · paste in the BROWSER console ────────────────────────────────────────────
 if (part === "setup") {
   const preview = window.ZentralVideoPreview;
@@ -187,15 +192,8 @@ if (part === "setup") {
     add(!queueCard()?.hidden, "surface", "queue card mounted and visible");
 
     const ordered = report.map((row) => row.text).filter(Boolean);
-    return (
-      ordered.join("\n") +
-      "\n\nRESULT: " +
-      report.filter((row) => row.ok).length +
-      " ok, " +
-      report.filter((row) => !row.ok).length +
-      " problems" +
-      "\n\nFor the embed's own numbers, run part 2 in the player pane's console."
-    );
+    return asReport("Setup", [...ordered, "For the embed's own numbers, run part 2 in the player pane's console."],
+      report.filter((row) => row.ok).length + " ok, " + report.filter((row) => !row.ok).length + " problems");
   };
   return run();
 }
@@ -210,7 +208,7 @@ if (part === "click") {
   if (!preview?.inspectQueueMedia) return "this build has no embed inspector";
   const run = async () => {
     const media = await preview.inspectQueueMedia();
-    if (!media.found) return "embed not reporting: " + media.reason;
+    if (!media.found) return asReport("Embed", ["embed not reporting: " + media.reason], "embed not reporting");
     const lines = [
       `embed media: readyState ${media.readyState}, ${media.videoWidth} px wide, ` +
         `${media.paused ? "paused" : "playing"} at ${media.time} s of ${media.duration ?? "live"} s`,
@@ -222,7 +220,7 @@ if (part === "click") {
       `seek to ${seek.target} s: landed at ${seek.landed} s in ${seek.ms} ms (` +
         `${seek.reply}) — ${seek.ok ? "the embed moved" : "THE EMBED DID NOT MOVE"}`,
     );
-    return lines.join("\n");
+    return asReport("Embed", lines, seek.ok ? "the embed moved" : "the embed did not move");
   };
   return run();
 }

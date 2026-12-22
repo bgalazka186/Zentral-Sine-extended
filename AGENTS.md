@@ -84,6 +84,11 @@ node tools/tests-baseline.cjs                      # "N/N test files passed"
 node tools/check-settings-consistency.cjs          # "catalog checks passed"
 ```
 
+**One command for the read-only part:** `node tools/verify.cjs` runs the build checks (preferences, standalone,
+settings, z-map, TODO, console clipboard) and then every test file in parallel; it prints only failures and the total
+time and exits non-zero on any failure. `--jobs N` overrides the worker count (default: CPU count). It never bumps or
+rebuilds, so the `--bump` step above stays a separate, earlier command.
+
 **Owner policy (2026-12-12): every rebuild of the standalone packages raises the version.** Run
 `node tools/build-standalone.cjs --bump && node tools/sync-version.cjs && node tools/build-standalone.cjs` (the whole repo moves to the
 new patch version, see Version bumps above). `--keep-version` is only for a rebuild the owner explicitly pins. A red test that
