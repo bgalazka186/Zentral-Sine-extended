@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.26
+// @version 3.6.29
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.26, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.29, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.26";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.29";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -8114,6 +8114,1686 @@ if (typeof window !== "undefined" && window.__zentralVideoLoader?.define)
 window.__zentralVideoLoader?.destroy?.(); // live re-run replaces the old instance
 window.__zentralVideoLoader = __zentralEmbeddedLoader;
 const __zentralExtras = [
+function (window, runtime, lifecycle) {
+// N14: the Add-on Hosts bridge for the standalone video package, so the queue's YouTube embed can live in a hidden tab
+// where uBlock Origin and SponsorBlock work. The bridge itself is NOT written here: it is the full pack's own code, pasted
+// in by tools/build-standalone.cjs. Only what that code expects from the panels module is provided. With the full pack
+// installed this whole package does nothing, so there is never a second bridge.
+// No tabbrowser means no tab to lend: the player uses its bare browser.
+if (window.ZentralAddonHosts || !window.gBrowser) return () => {};
+const document = window.document || globalThis.document;
+const Services = window.Services || globalThis.Services;
+const gBrowser = window.gBrowser;
+const cleanups = [];
+const BGALAZKA_EXT_PREFS = {
+  ADDON_TAB_ID_BRIDGE: "zen.workspace.bgalazka.addon_tab_id_bridge",
+  SHOW_ADDON_HOST_FOLDER: "zen.workspace.bgalazka.show_addon_host_folder",
+  HIDE_ADDON_HOSTS_CTRL_TAB: "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab",
+};
+const ctx = {
+  BGALAZKA_EXT_PREFS,
+  getPref: (name, fallback) => { try { return Services.prefs.getBoolPref(name, fallback); } catch (_) { return fallback; } },
+  setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimeout: (id) => window.clearTimeout(id),
+  registerCleanup: (fn) => cleanups.push(fn),
+  // There are no web panels in this package.
+  getAllAppBrowsers: () => [],
+  recreateLoadedPanels() {},
+  essentialPanels: new Map(),
+};
+const ZentralRuntime = { nativeReady: null };
+const automaticWakeBlocked = () => false;
+const normalizeUserContextId = (value) => Number.parseInt(value, 10) || 0;
+
+
+    // Also built into the standalone video package (additional/video/standalone/ZentralVideoAddonHosts.js). Anything this
+    // block needs from outside it must be provided there too.
+    const ADDON_HOST_FOLDER_ID = "bgalazka-zentral-addon-hosts";
+    const ADDON_HOST_FOLDER_LABEL = "Zentral Add-on Hosts";
+    const addonHostByAppId = new Map();
+    const addonHostByTab = new WeakMap();
+    // Remember each host browser's original native tab stack even after TabClose
+    // drops the live bridge record, so gBrowser.getPanel/getBrowserContainer can
+    // never walk 3 parentNode hops from #zen-app-panel-slider to #zen-app-panel-root.
+    const addonHostOriginalStackByBrowser = new WeakMap();
+    let addonHostFolder = null;
+    let addonFolderRepairTimer = null;
+    let repairingAddonFolder = false;
+    let addonFolderDisposed = false;
+    let lastNonAddonHostTab = window.gBrowser?.selectedTab || null;
+    let addonBridgeResetting = false;
+    let addonHostSelectionGuardsInstalled = false;
+    let redirectingAddonHostSelection = false;
+    let removeAddonHostSelectionGuards = null;
+
+    function isAddonTabIdBridgeEnabled() {
+      return ctx.getPref(ctx.BGALAZKA_EXT_PREFS.ADDON_TAB_ID_BRIDGE, true);
+    }
+
+    function isAddonHostFolderVisible() {
+      return ctx.getPref(ctx.BGALAZKA_EXT_PREFS.SHOW_ADDON_HOST_FOLDER, false);
+    }
+
+    function isHideAddonHostsCtrlTabEnabled() {
+      const pref =
+        ctx.BGALAZKA_EXT_PREFS?.HIDE_ADDON_HOSTS_CTRL_TAB ||
+        "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab";
+      return ctx.getPref(pref, true);
+    }
+
+    // Shared, reference-counted Ctrl+Tab filter registry coordinated with Notes
+    // (and standalone installs) via Symbol.for("zentral/ctrl-tab-filter/v1").
+    // Never mutates gBrowser.tabs or host tab linkedBrowsers, keeping real
+    // Firefox WebExtension tabIds 100% intact.
+    const CTRL_TAB_FILTER_KEY = Symbol.for("zentral/ctrl-tab-filter/v1");
+    function registerCtrlTabFilter(win, id, predicate) {
+      if (!win || !id || typeof predicate !== "function") {
+        return { prune: () => 0, refresh: () => {}, dispose: () => {} };
+      }
+      let state = win[CTRL_TAB_FILTER_KEY];
+      if (!state) {
+        const filters = new Map();
+        const undos = [];
+        let ctrlTabInstalled = false;
+        let advanceInstalled = false;
+
+        const shouldHide = (tab) => {
+          if (!tab) return false;
+          for (const fn of filters.values()) {
+            try {
+              if (fn(tab)) return true;
+            } catch (_) {}
+          }
+          return false;
+        };
+
+        const readBoolPref = (name, fallback) => {
+          try {
+            const prefs =
+              win.Services?.prefs ||
+              (typeof Services !== "undefined" ? Services.prefs : null);
+            return prefs?.getBoolPref
+              ? prefs.getBoolPref(name, fallback)
+              : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        };
+
+        const wrapDescriptor = (obj, prop, makeDescriptor) => {
+          if (!obj) return false;
+          const own = Object.getOwnPropertyDescriptor(obj, prop);
+          if (own?.configurable === false) return false;
+          let owner = obj;
+          let desc = null;
+          while (
+            owner &&
+            !(desc = Object.getOwnPropertyDescriptor(owner, prop))
+          ) {
+            owner = Object.getPrototypeOf(owner);
+          }
+          if (!desc) return false;
+          const next = makeDescriptor(desc);
+          if (!next) return false;
+          try {
+            Object.defineProperty(obj, prop, next);
+          } catch (_) {
+            return false;
+          }
+          undos.push(() => {
+            try {
+              const cur = Object.getOwnPropertyDescriptor(obj, prop);
+              if (next.get && cur?.get !== next.get) return;
+              if (next.value && cur?.value !== next.value) return;
+              if (own) Object.defineProperty(obj, prop, own);
+              else delete obj[prop];
+            } catch (_) {}
+          });
+          return true;
+        };
+
+        const ensureInstalled = () => {
+          const ct = win.ctrlTab;
+          if (ct && !ctrlTabInstalled) {
+            ctrlTabInstalled = true;
+            wrapDescriptor(ct, "tabList", (desc) => {
+              if (typeof desc.get !== "function") return null;
+              return {
+                configurable: true,
+                enumerable: desc.enumerable,
+                get() {
+                  const raw = desc.get.call(this);
+                  return Array.isArray(raw)
+                    ? raw.filter((tab) => !shouldHide(tab))
+                    : raw;
+                },
+                set: desc.set,
+              };
+            });
+            for (const methodName of [
+              "start",
+              "open",
+              "setupGUI",
+              "updatePreviews",
+            ]) {
+              wrapDescriptor(ct, methodName, (desc) => {
+                if (typeof desc.value !== "function") return null;
+                const orig = desc.value;
+                return {
+                  configurable: true,
+                  enumerable: desc.enumerable,
+                  writable: true,
+                  value: function (...args) {
+                    if (Array.isArray(this._tabList)) {
+                      this._tabList = this._tabList.filter(
+                        (tab) => !shouldHide(tab),
+                      );
+                    }
+                    if (methodName === "open" || methodName === "start") {
+                      const rawList = Array.isArray(this.recentlyUsedTabs)
+                        ? this.recentlyUsedTabs.filter(
+                            (tab) => tab && !tab.hidden && !tab.closing,
+                          )
+                        : null;
+                      const filtered = Array.isArray(this.tabList)
+                        ? this.tabList
+                        : null;
+                      if (
+                        filtered &&
+                        filtered.length < 2 &&
+                        rawList &&
+                        rawList.some((tab) => shouldHide(tab))
+                      ) {
+                        return;
+                      }
+                    }
+                    const out = orig.apply(this, args);
+                    if (Array.isArray(this._tabList)) {
+                      this._tabList = this._tabList.filter(
+                        (tab) => !shouldHide(tab),
+                      );
+                    }
+                    return out;
+                  },
+                };
+              });
+            }
+            wrapDescriptor(ct, "pick", (desc) => {
+              if (typeof desc.value !== "function") return null;
+              const orig = desc.value;
+              return {
+                configurable: true,
+                enumerable: desc.enumerable,
+                writable: true,
+                value: function (aPreview, ...rest) {
+                  const targetTab = aPreview?._tab || null;
+                  if (targetTab && shouldHide(targetTab)) {
+                    if (typeof this.close === "function") this.close();
+                    return;
+                  }
+                  return orig.call(this, aPreview, ...rest);
+                },
+              };
+            });
+          }
+
+          const tc = win.gBrowser?.tabContainer;
+          if (tc && !advanceInstalled) {
+            advanceInstalled = true;
+            wrapDescriptor(tc, "advanceSelectedTab", (desc) => {
+              if (typeof desc.value !== "function") return null;
+              const orig = desc.value;
+              return {
+                configurable: true,
+                enumerable: desc.enumerable,
+                writable: true,
+                value: function (aDir, aWrap, ...rest) {
+                  const dir = Number(aDir);
+                  if (!dir || !Number.isFinite(dir) || !filters.size) {
+                    return orig.call(this, aDir, aWrap, ...rest);
+                  }
+                  const rawTabs = Array.from(
+                    win.gBrowser?.visibleTabs || win.gBrowser?.tabs || [],
+                  );
+                  if (!rawTabs.length || !rawTabs.some((tab) => shouldHide(tab))) {
+                    return orig.call(this, aDir, aWrap, ...rest);
+                  }
+                  const current =
+                    win.gBrowser?.selectedTab || this.selectedItem || null;
+                  const curIdx = rawTabs.indexOf(current);
+                  if (curIdx < 0) return orig.call(this, aDir, aWrap, ...rest);
+                  const step = dir > 0 ? 1 : -1;
+                  const steps = Math.max(1, Math.abs(Math.trunc(dir)));
+                  const ignoreEssentials = readBoolPref(
+                    "zen.tabs.ctrl-tab.ignore-essential-tabs",
+                    false,
+                  );
+                  const ignorePending = readBoolPref(
+                    "zen.tabs.ctrl-tab.ignore-pending-tabs",
+                    false,
+                  );
+                  const isBaseNavigable = (t) =>
+                    !!(
+                      t &&
+                      t.isConnected !== false &&
+                      !t.hidden &&
+                      !t.closing &&
+                      !t.hasAttribute?.("zen-empty-tab") &&
+                      !(ignoreEssentials && t.hasAttribute?.("zen-essential")) &&
+                      !(
+                        ignorePending &&
+                        (t.hasAttribute?.("pending") || t.discarded)
+                      )
+                    );
+                  const findNext = (fromIdx, skipHidden) => {
+                    let idx = fromIdx;
+                    for (let visited = 0; visited < rawTabs.length; visited++) {
+                      idx += step;
+                      if (idx < 0 || idx >= rawTabs.length) {
+                        if (!aWrap) return null;
+                        idx = (idx + rawTabs.length) % rawTabs.length;
+                      }
+                      if (idx === curIdx) return null;
+                      const cand = rawTabs[idx];
+                      if (!isBaseNavigable(cand)) continue;
+                      if (skipHidden && shouldHide(cand)) continue;
+                      return { tab: cand, index: idx };
+                    }
+                    return null;
+                  };
+                  if (steps === 1) {
+                    const immediate = findNext(curIdx, false);
+                    if (!immediate) return;
+                    if (!shouldHide(immediate.tab)) {
+                      return orig.call(this, aDir, aWrap, ...rest);
+                    }
+                  }
+                  let cursor = curIdx;
+                  let target = null;
+                  for (let s = 0; s < steps; s++) {
+                    const next = findNext(cursor, true);
+                    if (!next) break;
+                    target = next.tab;
+                    cursor = next.index;
+                  }
+                  if (target && target !== current && win.gBrowser) {
+                    win.gBrowser.selectedTab = target;
+                  }
+                },
+              };
+            });
+          }
+        };
+
+        const pruneRecentlyUsed = (predicateFn) => {
+          const list = win.ctrlTab?.recentlyUsedTabs;
+          if (!Array.isArray(list)) return 0;
+          let removed = 0;
+          for (let i = list.length - 1; i >= 0; i--) {
+            let match = false;
+            try {
+              match = !!predicateFn(list[i]);
+            } catch (_) {}
+            if (match) {
+              list.splice(i, 1);
+              removed++;
+            }
+          }
+          return removed;
+        };
+
+        state = {
+          version: 1,
+          filters,
+          shouldHide,
+          ensureInstalled,
+          pruneRecentlyUsed,
+          teardownIfEmpty() {
+            if (filters.size > 0) return;
+            while (undos.length) {
+              try {
+                undos.pop()();
+              } catch (_) {}
+            }
+            ctrlTabInstalled = false;
+            advanceInstalled = false;
+            if (win[CTRL_TAB_FILTER_KEY] === state) {
+              try {
+                delete win[CTRL_TAB_FILTER_KEY];
+              } catch (_) {
+                win[CTRL_TAB_FILTER_KEY] = undefined;
+              }
+            }
+          },
+        };
+        win[CTRL_TAB_FILTER_KEY] = state;
+      }
+
+      state.filters.set(id, predicate);
+      state.ensureInstalled();
+      let disposed = false;
+      return {
+        prune(fn = predicate) {
+          return state.pruneRecentlyUsed(fn);
+        },
+        refresh() {
+          state.ensureInstalled();
+        },
+        dispose() {
+          if (disposed) return;
+          disposed = true;
+          if (state.filters.get(id) === predicate) state.filters.delete(id);
+          state.teardownIfEmpty();
+        },
+      };
+    }
+
+    const addonHostCtrlTabFilter = registerCtrlTabFilter(
+      window,
+      "zentral-addon-hosts",
+      (tab) => isHideAddonHostsCtrlTabEnabled() && isAddonHostTab(tab),
+    );
+    ctx.registerCleanup(() => {
+      addonHostCtrlTabFilter.dispose();
+    });
+
+    function updateAddonHostInspection() {
+      const status = document.getElementById("zs-addon-host-inspection");
+      if (!status) return;
+      status.hidden = !isAddonHostFolderVisible();
+      if (status.hidden) return;
+      if (!isAddonTabIdBridgeEnabled()) {
+        status.textContent =
+          "Real Tab IDs is off. Enable it and open a web panel to create a host tab.";
+        return;
+      }
+      const folder = findAddonHostFolder();
+      const hosts = [...addonHostByAppId.values()].filter(
+        (record) => record.tab?.isConnected,
+      );
+      const fallback = document.querySelectorAll(
+        'tab[bgalazka-addon-host-fallback="true"]',
+      ).length;
+      const names = hosts
+        .map((record) => getAddonHostAppLabel(record.app))
+        .join(", ");
+      const folderVisible =
+        folder &&
+        getComputedStyle(folder).display !== "none" &&
+        folder.getBoundingClientRect().height > 0;
+      status.textContent =
+        !hosts.length && !folder && !fallback
+          ? "No host tabs yet. Open a web panel to create one."
+          : `${folder ? (folderVisible ? "Folder visible" : "Folder exists but is hidden by the sidebar layout") : fallback ? "Pinned tab fallback (no Zen folder)" : "Folder missing"} · ${hosts.length} active host tab${hosts.length === 1 ? "" : "s"}${names ? `: ${names}` : ""}`;
+    }
+
+    function getAddonHostAppLabel(app) {
+      return String(
+        app?.name || app?.title || app?.label || app?.url || app?.id || "App",
+      ).slice(0, 80);
+    }
+
+    function findAddonHostFolder() {
+      if (
+        addonHostFolder?.isConnected &&
+        (addonHostFolder.isZenFolder ||
+          addonHostFolder.localName === "zen-folder")
+      ) {
+        return addonHostFolder;
+      }
+      const existing =
+        document.getElementById(ADDON_HOST_FOLDER_ID) ||
+        document.querySelector('zen-folder[bgalazka-addon-host-folder="true"]');
+      if (
+        existing &&
+        (existing.isZenFolder || existing.localName === "zen-folder")
+      ) {
+        addonHostFolder = existing;
+        existing.setAttribute("bgalazka-addon-host-folder", "true");
+        return existing;
+      }
+      addonHostFolder = null;
+      return null;
+    }
+
+    function keepAddonHostFolderCollapsed(folder) {
+      if (!folder) return;
+      folder.setAttribute("bgalazka-addon-host-folder", "true");
+      // Zen applies the initial collapsed state on a zero-delay timer. Reveal
+      // the folder's tab list when inspection is enabled, including at startup.
+      ctx.setTimeout(() => {
+        try {
+          if (!folder.isConnected) return;
+          folder.collapsed = !isAddonHostFolderVisible();
+          if (folder.collapsed) {
+            folder.removeAttribute("has-active");
+            // Zen's name is relayoutCollapsedFolders (plural) and takes no argument: it re-measures every collapsed
+            // folder, deepest first. The singular was never in Zen (1.24.3b and 1.25b both define only the plural),
+            // so this call has always been a silent no-op and the folder's margins were left at whatever the
+            // previous layout produced. Optional chaining keeps a host without gZenFolders working.
+            window.gZenFolders?.relayoutCollapsedFolders?.();
+          }
+        } catch (_) {}
+      }, 0);
+    }
+
+    // Coalesce real lifecycle triggers. A failed placement remains hidden and
+    // can recover on the next readiness/action event; there is no timed retry loop.
+    function scheduleAddonFolderRepair() {
+      if (!isAddonTabIdBridgeEnabled() || addonFolderDisposed || repairingAddonFolder ||
+          addonFolderRepairTimer !== null || !addonHostByAppId.size) return;
+      addonFolderRepairTimer = ctx.setTimeout(() => {
+        addonFolderRepairTimer = null;
+        if (addonFolderDisposed || !isAddonTabIdBridgeEnabled() || !addonHostByAppId.size) return;
+        repairingAddonFolder = true;
+        try {
+          for (const record of addonHostByAppId.values()) {
+            if (!record.tab?.isConnected || record.removing ||
+                !record.tab.hasAttribute("bgalazka-addon-host-fallback")) continue;
+            if (!putAddonHostTabInFolder(record.tab)) break;
+          }
+          ensureSafeSelectedTabForAddonHosts();
+        } finally { repairingAddonFolder = false; }
+      }, 0);
+    }
+    function repairAddonFolderOnEvent() {
+      if (addonFolderDisposed || !isAddonTabIdBridgeEnabled() || !addonHostByAppId.size) return;
+      if ([...addonHostByAppId.values()].some(record => record.tab?.isConnected &&
+          record.tab.hasAttribute("bgalazka-addon-host-fallback"))) scheduleAddonFolderRepair();
+    }
+    const addonFolderEvents = ["TabOpen", "TabPinned", "TabGroupCreate", "zen-workspace-switched", "activate"];
+    for (const type of addonFolderEvents) window.addEventListener(type, repairAddonFolderOnEvent);
+    Promise.resolve(ZentralRuntime.nativeReady).then(repairAddonFolderOnEvent);
+    ctx.registerCleanup(() => {
+      addonFolderDisposed = true;
+      if (addonFolderRepairTimer !== null) ctx.clearTimeout(addonFolderRepairTimer);
+      addonFolderRepairTimer = null;
+      for (const type of addonFolderEvents) window.removeEventListener(type, repairAddonFolderOnEvent);
+    });
+
+    // A host tab for something that is NOT a web panel (the queue's video player, see loader/ZentralMediaPlayer.js). It rides the
+    // same machinery as a panel host -- the same collapsed `Zentral Add-on Hosts` folder, the same Ctrl+Tab and selection
+    // guards, the same teardown that puts the browser back into its tab before the tab is removed -- so an add-on sees a REAL
+    // tab id for the page. What differs is only that nothing opens a panel for it: the record carries `hostOnly`, and the two
+    // places that would open or close a panel for a host record skip it. The facade hands out the browser and the tab, never
+    // the record. Callers must treat `null` as "no host tab" and carry on with a bare browser.
+    const zentralAddonHostsApi = Object.freeze({
+      acquire(appId, label) {
+        if (addonFolderDisposed || !isAddonTabIdBridgeEnabled()) return null;
+        const record = createAddonHostRecord({ id: String(appId), name: String(label || appId), hostOnly: true }, 0);
+        if (!record?.browser || !record.tab?.isConnected) return null;
+        // Video discovery already skips host TABS; marking the browser too keeps a lent one out of its source list on its own.
+        if (!record.browser.hasAttribute("bgalazka-addon-host-browser")) record.browser.setAttribute("bgalazka-addon-host-browser", "true");
+        return { browser: record.browser, tab: record.tab };
+      },
+      // Put the browser back into its tab (where native code expects it) without closing the tab: the player is parked.
+      restore(appId) {
+        const record = addonHostByAppId.get(String(appId));
+        if (!record || record.removing) return false;
+        try { restoreAddonHostBrowserToTab(record); return true; } catch (error) {
+          console.warn("[Zentral] Could not park the host browser", error);
+          return false;
+        }
+      },
+      release(appId) {
+        const record = removeAddonHostRecord(String(appId));
+        if (!addonHostByAppId.size) removeEmptyAddonHostFolder();
+        return !!record && !record.removalFailed;
+      },
+    });
+    window.ZentralAddonHosts = zentralAddonHostsApi;
+    ctx.registerCleanup(() => {
+      for (const [appId, record] of [...addonHostByAppId]) if (record.app?.hostOnly) removeAddonHostRecord(appId);
+      if (window.ZentralAddonHosts === zentralAddonHostsApi) delete window.ZentralAddonHosts;
+    });
+
+    function putAddonHostTabInFolder(tab) {
+      // 1.25b: a glance tab (Shift+click) is a temporary preview of another tab. Making it a member of a pinned folder
+      // would turn a preview into a permanent tab, and pinning one is not a supported operation. The tab-drag code
+      // refuses a glance the same way; this path had no guard at all (owner approved adding it).
+      if (!tab || !window.gBrowser || tab.hasAttribute?.("zen-glance-tab")) return null;
+      // Apply fallback ownership before invoking native code, so failed or late
+      // folder creation cannot expose this backing tab as an ordinary pin.
+      tab.setAttribute("bgalazka-addon-host-fallback", "true");
+      let folder = findAddonHostFolder();
+
+      try {
+        if (folder) {
+          if (!tab.pinned) gBrowser.pinTab(tab);
+          if (tab.group !== folder) folder.addTabs([tab]);
+          tab.removeAttribute("bgalazka-addon-host-fallback");
+          keepAddonHostFolderCollapsed(folder);
+          return folder;
+        }
+
+        if (window.gZenFolders?.createFolder) {
+          const workspaceId =
+            tab.getAttribute?.("zen-workspace-id") ||
+            window.gZenWorkspaces?.activeWorkspace ||
+            undefined;
+          if (!tab.pinned) gBrowser.pinTab(tab);
+          folder = window.gZenFolders.createFolder([tab], {
+            id: ADDON_HOST_FOLDER_ID,
+            label: ADDON_HOST_FOLDER_LABEL,
+            renameFolder: false,
+            collapsed: true,
+            workspaceId,
+          });
+          if (
+            !folder?.isConnected ||
+            !(folder.isZenFolder || folder.localName === "zen-folder")
+          )
+            throw new Error(
+              "Zen folder creation did not return a connected folder",
+            );
+          addonHostFolder = folder;
+          tab.removeAttribute("bgalazka-addon-host-fallback");
+          keepAddonHostFolderCollapsed(folder);
+          return folder;
+        }
+      } catch (e) {
+        console.warn(
+          "[BgalazkaExtension] Could not place add-on host tab in Zen folder; falling back to a pinned tab:",
+          e,
+        );
+      }
+
+      // Compatibility fallback for Zen builds where the internal folder API is
+      // unavailable/changed. A normal pinned tab still provides the real tabId;
+      // CSS compacts the marked tab as much as possible.
+      try {
+        if (!tab.pinned) gBrowser.pinTab(tab);
+        tab.setAttribute("bgalazka-addon-host-fallback", "true");
+      } catch (_) {}
+      scheduleAddonFolderRepair();
+      return null;
+    }
+
+    function createAddonHostRecord(app, userContextId) {
+      if (!window.gBrowser?.addTab || !installAddonHostSelectionGuards())
+        return null;
+      const appId = app?.id;
+      if (!appId) return null;
+
+      const existing = addonHostByAppId.get(appId);
+      if (existing?.tab?.isConnected && existing?.browser) return existing;
+
+      const id = normalizeUserContextId(userContextId);
+      const options = {
+        skipAnimation: true,
+        triggeringPrincipal:
+          Services.scriptSecurityManager.getSystemPrincipal(),
+      };
+      if (id) options.userContextId = id;
+
+      let tab = null;
+      try {
+        tab = gBrowser.addTab("about:blank", options);
+        if (!tab?.linkedBrowser)
+          throw new Error("gBrowser.addTab returned no linkedBrowser");
+
+        tab.setAttribute("bgalazka-addon-host", "true");
+        tab.setAttribute("data-bgalazka-app-id", String(appId));
+        tab.setAttribute(
+          "label",
+          `Zentral Host · ${getAddonHostAppLabel(app)}`,
+        );
+        tab._bgalazkaAddonAppId = appId;
+
+        const browser = tab.linkedBrowser;
+        browser._bgalazkaAddonHostBrowser = true;
+        browser._bgalazkaAddonHostTab = tab;
+        browser._bgalazkaAppId = appId;
+
+        // Remember where Firefox originally mounted this linkedBrowser. Zentral
+        // will reparent the SAME element into its floating panel. Before a host
+        // tab is removed we put it back so gBrowser.removeTab() sees the normal
+        // tabbrowser DOM shape and can tear it down safely.
+        const originalParent = browser.parentNode;
+        const originalNextSibling = browser.nextSibling;
+        const record = {
+          appId,
+          app,
+          tab,
+          browser,
+          originalParent,
+          originalNextSibling,
+          adoptedByZentral: false,
+        };
+        addonHostByAppId.set(appId, record);
+        addonHostByTab.set(tab, record);
+        addonHostOriginalStackByBrowser.set(browser, {
+          tab,
+          originalParent,
+          originalNextSibling,
+        });
+        record.onProgressReady=()=>{
+          if(record.progressRepairTimer)ctx.clearTimeout(record.progressRepairTimer);
+          record.progressRepairTimer=ctx.setTimeout(()=>{
+            record.progressRepairTimer=null;
+            if(addonHostByAppId.get(appId)!==record || record.removing || !browser.isConnected)return;
+            try{ensureAddonHostProgress(record);}catch(error){console.warn("[Zentral] Native host progress binding is not ready",error);}
+          },0);
+        };
+        browser.addEventListener("XULFrameLoaderCreated",record.onProgressReady);
+        browser._zentralMoveTo = (parent) =>
+          moveAddonHostBrowser(record, parent);
+
+        putAddonHostTabInFolder(tab);
+        // Folder creation can select its internal placeholder. Do not lend a
+        // browser to Zentral until native selection has a safe owner.
+        if (!ensureSafeSelectedTabForAddonHosts(tab)) {
+          removeAddonHostRecord(appId);
+          return null;
+        }
+        return record;
+      } catch (e) {
+        console.error(
+          "[BgalazkaExtension] Failed to create add-on host tab:",
+          e,
+        );
+        try {
+          if (tab?.isConnected) {
+            gBrowser.removeTab(tab, {
+              animate: false,
+              skipPermitUnload: true,
+              skipSessionStore: true,
+            });
+          }
+        } catch (_) {}
+        return null;
+      }
+    }
+
+    function isZentralPanelShellNode(node) {
+      const id = node?.id;
+      return (
+        id === "zen-app-panel-root" ||
+        id === "zen-app-panel-clip" ||
+        id === "zen-app-panel-slider" ||
+        id === "bgalazka-super-panel"
+      );
+    }
+
+    function getHostStackForBrowser(browser) {
+      if (!browser) return null;
+      const tab = browser._bgalazkaAddonHostTab;
+      const live = tab && addonHostByTab.get(tab);
+      if (live) return live;
+      return addonHostOriginalStackByBrowser.get(browser) || null;
+    }
+
+    function resolveSafeBrowserContainer(browser, host) {
+      const container = host?.originalParent?.parentNode;
+      if (container && !isZentralPanelShellNode(container)) return container;
+      const tab = host?.tab || browser?._bgalazkaAddonHostTab;
+      const panel = tab?.linkedPanel && document.getElementById(tab.linkedPanel);
+      const inner = panel?.querySelector?.(".browserContainer");
+      if (inner && !isZentralPanelShellNode(inner)) return inner;
+      return null;
+    }
+
+    function resolveSafeTabPanel(browser, host) {
+      const fromStack = host?.originalParent?.parentNode?.parentNode;
+      if (fromStack && !isZentralPanelShellNode(fromStack)) return fromStack;
+      const tab = host?.tab || browser?._bgalazkaAddonHostTab;
+      const fromLinkedPanel =
+        tab?.linkedPanel && document.getElementById(tab.linkedPanel);
+      if (fromLinkedPanel && !isZentralPanelShellNode(fromLinkedPanel))
+        return fromLinkedPanel;
+      return null;
+    }
+
+    function evacuateBrowserFromZentralPanel(browser, host = null) {
+      if (!browser || !browser.closest?.("#zen-app-panel-root")) return;
+      const originalParent = host?.originalParent;
+      if (
+        originalParent &&
+        !isZentralPanelShellNode(originalParent) &&
+        !originalParent.closest?.("#zen-app-panel-root")
+      ) {
+        try {
+          originalParent.appendChild(browser);
+          return;
+        } catch (_) {}
+      }
+      try {
+        browser.remove();
+      } catch (_) {}
+    }
+
+    function moveAddonHostBrowser(record, parent, before = null) {
+      const browser = record.browser;
+      if (browser.parentNode === parent) return;
+      // State-preserving moves avoid destroying the browser's native progress
+      // owner. Older Gecko reconstructs it on insertion; reattach the existing
+      // tabbrowser filter to that new owner once, without a polling/retry loop.
+      const oldProgress = browser.webProgress;
+      const filter = gBrowser._tabFilters?.get(record.tab);
+      const sameRoot =
+        typeof parent.getRootNode === "function" &&
+        typeof browser.getRootNode === "function"
+          ? parent.getRootNode() === browser.getRootNode()
+          : true;
+      if (
+        sameRoot &&
+        typeof parent.moveBefore === "function" &&
+        typeof browser.connectedMoveCallback === "function"
+      ) {
+        parent.moveBefore(browser, before);
+      } else {
+        parent.insertBefore(browser, before);
+        const progress = browser.webProgress;
+        if (filter && progress && progress !== oldProgress)
+          progress.addProgressListener(filter, Ci.nsIWebProgress.NOTIFY_ALL);
+      }
+    }
+
+    function ensureAddonHostProgress(record) {
+      const filter=gBrowser._tabFilters?.get(record.tab),progress=record.browser?.webProgress;
+      if(filter && progress){
+        try{progress.removeProgressListener(filter);}catch(_){}
+        progress.addProgressListener(filter,Ci.nsIWebProgress.NOTIFY_ALL);
+      }
+    }
+
+    function restoreAddonHostBrowserToTab(record) {
+      const parent = record?.originalParent;
+      if (!record?.browser || !parent?.isConnected)
+        throw new Error("Add-on host tab browser stack is unavailable");
+      const before =
+        record.originalNextSibling?.parentNode === parent
+          ? record.originalNextSibling
+          : null;
+      moveAddonHostBrowser(record, parent, before);
+      // A reconnect may retain the element but replace its nsIWebProgress.
+      // Native removeTab unconditionally removes its filter from the CURRENT
+      // progress owner; restore that exact pair before native teardown.
+      ensureAddonHostProgress(record);
+    }
+
+    function removeAddonHostRecord(appId, { removeTab = true } = {}) {
+      const record = addonHostByAppId.get(appId);
+      if (!record) return null;
+      record.removalFailed = false;
+      const panelParent = record.browser?.parentNode;
+      const wasZenActive = record.browser?.zenModeActive;
+      record.removing = true;
+      try {
+        if (removeTab && record.tab?.isConnected) {
+          restoreAddonHostBrowserToTab(record);
+          record.browser.zenModeActive = false;
+          gBrowser.removeTab(record.tab, {
+            animate: false,
+            skipPermitUnload: true,
+            skipSessionStore: true,
+          });
+          if (record.tab.isConnected)
+            throw new Error(
+              "Native tab removal left the add-on host connected",
+            );
+        }
+      } catch (error) {
+        if (record.tab?.isConnected) {
+          record.removalFailed = true;
+          try {
+            if (
+              panelParent?.isConnected &&
+              panelParent !== record.originalParent
+            )
+              moveAddonHostBrowser(record, panelParent);
+            record.browser.zenModeActive = wasZenActive;
+          } catch (restoreError) {
+            console.warn(
+              "[Zentral] Could not restore panel after failed host close:",
+              restoreError,
+            );
+          }
+          // Keep both lookups and ownership flags. Base closeApp must not remove
+          // a browser still owned by a live native tab. A later explicit unload
+          // can try again; no automatic retry is scheduled.
+          console.warn(
+            "[BgalazkaExtension] Failed to remove add-on host tab:",
+            error,
+          );
+          return record;
+        }
+      } finally {
+        record.removing = false;
+      }
+      if(record.progressRepairTimer)ctx.clearTimeout(record.progressRepairTimer);
+      record.browser?.removeEventListener("XULFrameLoaderCreated",record.onProgressReady);
+      addonHostByAppId.delete(appId);
+      addonHostByTab.delete(record.tab);
+      if (record.browser) {
+        record.browser.zenModeActive = false;
+        record.browser._bgalazkaAddonHostBrowser = false;
+        record.browser._bgalazkaAddonHostTab = null;
+        delete record.browser._zentralMoveTo;
+      }
+      return record;
+    }
+
+    function removeEmptyAddonHostFolder() {
+      const folder = findAddonHostFolder();
+      if (!folder || !folder.isConnected || addonHostByAppId.size) return;
+      const realTabs = Array.from(
+        folder.tabs || folder.querySelectorAll?.("tab") || [],
+      ).filter(
+        (tab) =>
+          tab &&
+          tab.isConnected &&
+          !tab.closing &&
+          !tab.hasAttribute?.("zen-empty-tab"),
+      );
+      if (realTabs.length) return;
+      addonHostFolder = null;
+      const hasEmptyPlaceholder = !!(
+        folder._emptyTab?.isConnected ||
+        folder.emptyTab?.isConnected ||
+        folder.querySelector?.("tab[zen-empty-tab]")
+      );
+      if (!hasEmptyPlaceholder) {
+        // ZenFolder.delete() expects an internal empty placeholder tab and can
+        // throw in ZenWindowSync when it is already absent.
+        try {
+          folder.remove?.();
+        } catch (_) {}
+        return;
+      }
+      try {
+        // Zen's folder owns an internal about:blank placeholder. delete() is the
+        // correct API because it cleans that placeholder and folder state too.
+        Promise.resolve(folder.delete?.()).catch(() => {});
+      } catch (_) {}
+    }
+
+    function unloadPanelBrowsersForAddonBridge() {
+      const apps = window.Zentral?.Apps;
+      if (!apps || addonBridgeResetting) return;
+      addonBridgeResetting = true;
+      try {
+        // Toggling cannot safely retrofit an already-created standalone
+        // <browser> into a real tab. Unload each loaded app so its next open goes
+        // through the real-tab factory from the beginning.
+        const ids = new Set();
+        // A host-only record (the video player) is not a panel: close its tab here and let the player fall back to a bare
+        // browser on its next open; it must never be handed to the panel recreate list below.
+        for (const [appId, record] of [...addonHostByAppId]) if (record.app?.hostOnly) removeAddonHostRecord(appId);
+        for (const browser of ctx.getAllAppBrowsers()) {
+          if (browser?._bgalazkaAppId && !String(browser._bgalazkaAppId).startsWith("zentral-video-")) ids.add(browser._bgalazkaAppId);
+        }
+        for (const [appId, record] of addonHostByAppId) if (!record.app?.hostOnly) ids.add(appId);
+
+        if (ctx.recreateLoadedPanels) {
+          ctx.recreateLoadedPanels([...ids]);
+          return;
+        }
+        try {
+          apps.closePanel?.();
+        } catch (_) {}
+        for (const appId of ids) {
+          try {
+            apps.closeApp?.(appId);
+          } catch (e) {
+            console.warn(
+              "[BgalazkaExtension] Failed to unload panel while changing add-on bridge mode:",
+              appId,
+              e,
+            );
+          }
+        }
+      } finally {
+        addonBridgeResetting = false;
+        if (!isAddonTabIdBridgeEnabled()) removeEmptyAddonHostFolder();
+      }
+    }
+
+    function syncAddonHostBrowserActivity() {
+      syncAppPanelBrowserActivity();
+    }
+
+    function panelBrowserVisible(browser) {
+      const independent=browser.closest?.("#bgalazka-super-panel") && document.documentElement.getAttribute("bgalazka-super-pin")==="true";
+      const root = document.getElementById("zen-app-panel-root");
+      if (
+        (!independent && (!root?.hasAttribute("open") ||
+        root.hasAttribute("closing") ||
+        document.documentElement.hasAttribute("bgalazka-hover-panel-hidden") ||
+        root.getAttribute("data-insta-peek") === "true")) ||
+        browser.style.display === "none" ||
+        browser.hasAttribute("hidden")
+      )
+        return false;
+      // An inline-visible browser may still live inside a hidden Triple/Super
+      // shell. Do not reactivate that remote document just because another panel is open.
+      const style = window.getComputedStyle(browser);
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        style.visibility !== "collapse" &&
+        browser.getClientRects().length > 0
+      );
+    }
+
+    function syncAppPanelBrowserActivity(browsers = ctx.getAllAppBrowsers()) {
+      if (!browsers || typeof browsers[Symbol.iterator] !== "function")
+        browsers = ctx.getAllAppBrowsers();
+      const panel = document.getElementById("zen-app-panel-slider");
+      const secondary = document.getElementById("bgalazka-super-panel");
+      for (const browser of browsers) {
+        if (!browser?.isConnected) continue;
+        // Ownership is the boundary even for explicit/retry caller lists. A
+        // restored native tab must never inherit our inactive/layers-off policy.
+        if (!panel?.contains(browser) && !secondary?.contains(browser))
+          continue;
+        try {
+          const visible = panelBrowserVisible(browser);
+          const essential = ctx.essentialPanels.get(browser._bgalazkaAppId);
+          const notifications = !!(
+            (essential?.app.preload && essential.tab.isConnected) ||
+            window.Zentral?.Apps?.isAppPreloadEnabled?.(browser._bgalazkaAppId)
+          );
+          const gameModeOn = automaticWakeBlocked();
+          const audible = Boolean(
+            essential?.tab?.soundPlaying || browser.audioPlaying,
+          );
+          const host = addonHostByAppId.get(browser._bgalazkaAppId);
+          if (host?.adoptedByZentral && host.browser === browser) {
+            // The native tab switcher must not override Zentral's policy for
+            // a reparented browser. This protection does not require painting.
+            browser.zenModeActive =
+              visible || (gameModeOn ? audible : notifications);
+          }
+          // OW-93 (plan B6): a record whose background mode is `throttled` keeps its document ACTIVE only while it is
+          // visible. Hidden, it goes inactive and stops painting, so Gecko throttles its timers and animations (that is
+          // the 35 % of a core a non-notification page can burn while invisible) while the browser stays loaded — its
+          // sockets, title events and badge callbacks keep working. `live` records are exactly as they were, and
+          // `asleep-allowed` is about unloading, not about activity, so it takes the same path as `live` here.
+          // While Game Mode is active, hidden non-audible panels stay inactive even if `notifications` is true.
+          const throttled = essential?.backgroundMode === "throttled";
+          const active = gameModeOn
+            ? visible || audible
+            : throttled
+              ? visible
+              : visible || notifications;
+          if (browser.docShellIsActive !== active)
+            browser.docShellIsActive = active;
+          // docShellIsActive=true also enables layers. Turn them back off for
+          // notification documents: keep sockets/scripts/badge events alive,
+          // without compositing an invisible browser. Do not unload or freeze.
+          if (browser.isRemoteBrowser && browser.renderLayers !== visible)
+            browser.renderLayers = visible;
+        } catch (error) {
+          console.warn("[Zentral] Panel activity update failed", error);
+        }
+      }
+    }
+
+    function setAddonTabIdBridgeEnabled(enabled) {
+      document.documentElement.setAttribute(
+        "bgalazka-addon-tab-id-bridge",
+        enabled ? "true" : "false",
+      );
+      ctx.reconcileFeaturePreferences?.();
+    }
+
+    function callGetOrCreateWithAddonHostBrowser(
+      origGetOrCreateBrowser,
+      app,
+      userContextId,
+    ) {
+      if (!isAddonTabIdBridgeEnabled()) {
+        return callGetOrCreateWithPanelUserContext(
+          origGetOrCreateBrowser,
+          app,
+          userContextId,
+        );
+      }
+
+      // If this app already has a bridge record, the base private Map should
+      // return that same connected browser without creating anything new.
+      const existing = addonHostByAppId.get(app?.id);
+      if (existing?.browser?.isConnected && existing.adoptedByZentral) {
+        return callGetOrCreateWithPanelUserContext(
+          origGetOrCreateBrowser,
+          app,
+          userContextId,
+        );
+      }
+
+      const record = createAddonHostRecord(app, userContextId);
+      if (!record) {
+        // Fail open: Zentral still works even if Zen's tab/folder internals have
+        // changed. Only add-on tab-ID compatibility is lost for this instance.
+        return callGetOrCreateWithPanelUserContext(
+          origGetOrCreateBrowser,
+          app,
+          userContextId,
+        );
+      }
+
+      const nativeCreateXULElement = document.createXULElement;
+      let intercepted = false;
+      try {
+        document.createXULElement = function (name, options) {
+          if (!intercepted && String(name).toLowerCase() === "browser") {
+            intercepted = true;
+            return record.browser;
+          }
+          return nativeCreateXULElement.call(this, name, options);
+        };
+        if (document.createXULElement === nativeCreateXULElement) {
+          throw new Error(
+            "document.createXULElement could not be temporarily wrapped",
+          );
+        }
+
+        const result = callGetOrCreateWithPanelUserContext(
+          origGetOrCreateBrowser,
+          app,
+          userContextId,
+        );
+
+        if (
+          !intercepted ||
+          !result?.isNew ||
+          result.browser !== record.browser
+        ) {
+          // A pre-existing standalone panel browser beat us to the base Map.
+          // Remove the unused host and keep the working base result rather than
+          // trying to mutate private state after the fact.
+          removeAddonHostRecord(record.appId);
+          removeEmptyAddonHostFolder();
+          return result;
+        }
+
+        record.adoptedByZentral = true;
+        // Keep the host's tab identity without letting Zen deactivate its
+        // reparented browser when the ordinary selected tab changes.
+        result.browser.zenModeActive = true;
+        result.browser.setAttribute("bgalazka-addon-host-browser", "true");
+        return result;
+      } catch (e) {
+        removeAddonHostRecord(record.appId);
+        removeEmptyAddonHostFolder();
+        console.error(
+          "[BgalazkaExtension] Real-tab browser adoption failed; using normal Zentral browser:",
+          e,
+        );
+        return callGetOrCreateWithPanelUserContext(
+          origGetOrCreateBrowser,
+          app,
+          userContextId,
+        );
+      } finally {
+        try {
+          document.createXULElement = nativeCreateXULElement;
+        } catch (_) {}
+      }
+    }
+
+    // The host's linkedBrowser belongs to a real tab, but that tab is never a
+    // valid destination for the selected browser. Keep this test centralized so
+    // unload, close, discard, and TabSelect recovery all enforce the same rule.
+    function isAddonHostTab(tab) {
+      return !!(
+        tab &&
+        (tab.hasAttribute?.("bgalazka-addon-host") ||
+          tab.hasAttribute?.("bgalazka-addon-host-fallback") ||
+          tab.closest?.(
+            "#bgalazka-zentral-addon-hosts, [bgalazka-addon-host-folder='true']",
+          ))
+      );
+    }
+
+    function isUsableNormalTab(tab) {
+      return !!(
+        tab?.isConnected &&
+        !tab.closing &&
+        !tab.hidden &&
+        !isAddonHostTab(tab)
+      );
+    }
+
+    function isOrdinaryTab(tab) {
+      // Zen's pinned tabs, Essentials, and empty-tab placeholder are all real
+      // tabs, but none counts as an ordinary successor when the last one closes.
+      // A discarded ordinary tab still counts: selecting it restores its page.
+      return !!(
+        isUsableNormalTab(tab) &&
+        !tab.pinned &&
+        !tab.hasAttribute("zen-essential") &&
+        !tab.hasAttribute("zen-empty-tab")
+      );
+    }
+
+    function findVisibleOrdinaryTab(except) {
+      return [...(gBrowser.visibleTabs || gBrowser.tabs)].find(
+        (tab) => tab !== except && isOrdinaryTab(tab),
+      );
+    }
+
+    function createNormalTabForAddonHost(exceptTab = null) {
+      try {
+        // Use Zen's own empty-tab selection so URL-bar-only new tabs keep their
+        // native invisible placeholder. Its tab is a safe selected browser even
+        // while the panel's real host tabs remain open in the background.
+        if (typeof window.gZenWorkspaces?.selectEmptyTab === "function") {
+          try {
+            window.gZenWorkspaces.selectEmptyTab("about:blank");
+            const tab = gBrowser.selectedTab;
+            if (tab !== exceptTab && isUsableNormalTab(tab)) {
+              lastNonAddonHostTab = tab;
+              return tab;
+            }
+          } catch (error) {
+            console.warn(
+              "[BgalazkaExtension] Zen empty-tab selection failed:",
+              error,
+            );
+          }
+        }
+        // Older Zen builds may lack selectEmptyTab. Keep a real blank tab in
+        // that case rather than allow the adopted panel browser to be selected.
+        const tab = gBrowser.addTab("about:blank", {
+          inBackground: true,
+          skipAnimation: true,
+          triggeringPrincipal:
+            Services.scriptSecurityManager.getSystemPrincipal(),
+        });
+        if (tab) {
+          lastNonAddonHostTab = tab;
+          gBrowser.selectedTab = tab;
+        }
+        return tab;
+      } catch (error) {
+        console.warn(
+          "[BgalazkaExtension] Could not select an empty tab after the last ordinary tab closed:",
+          error,
+        );
+        return null;
+      }
+    }
+
+    // Central invariant for the real-tab bridge: a Zentral panel host may exist
+    // in gBrowser for WebExtension tabId compatibility, but it must never remain
+    // the selected tab. Prefer an already-safe tab, then the last safe tab, then
+    // another ordinary tab, and finally Zen's own invisible empty tab.
+    function ensureSafeSelectedTabForAddonHosts(exceptTab = null) {
+      if (
+        addonHostByAppId.size === 0 &&
+        !isAddonHostTab(gBrowser.selectedTab)
+      ) {
+        return gBrowser.selectedTab;
+      }
+
+      const selected = gBrowser.selectedTab;
+      if (
+        selected !== exceptTab &&
+        isUsableNormalTab(selected) &&
+        !isAddonHostTab(selected)
+      ) {
+        lastNonAddonHostTab = selected;
+        return selected;
+      }
+
+      let candidate = null;
+      if (
+        lastNonAddonHostTab !== exceptTab &&
+        isUsableNormalTab(lastNonAddonHostTab) &&
+        !isAddonHostTab(lastNonAddonHostTab)
+      ) {
+        candidate = lastNonAddonHostTab;
+      } else {
+        candidate = findVisibleOrdinaryTab(exceptTab);
+      }
+
+      if (candidate) {
+        try {
+          gBrowser.selectedTab = candidate;
+          if (
+            gBrowser.selectedTab === candidate &&
+            candidate !== exceptTab &&
+            !isAddonHostTab(candidate)
+          ) {
+            lastNonAddonHostTab = candidate;
+            return candidate;
+          }
+        } catch (_) {}
+      }
+
+      const emptyTab = createNormalTabForAddonHost(exceptTab);
+      if (
+        emptyTab?.isConnected &&
+        gBrowser.selectedTab === emptyTab &&
+        emptyTab !== exceptTab &&
+        !isAddonHostTab(emptyTab)
+      ) {
+        return emptyTab;
+      }
+      return null;
+    }
+
+    // TabSelect is a notification, not a cancellable selection request. By
+    // then Gecko has changed the selected browser and Zen's native call stack
+    // still holds the host tab, even if a listener switches away again. Stop
+    // hosts at the setters BEFORE tab attributes, panels or switchers change.
+    // Keep hosts in gBrowser.tabs: WebExtensions still need their real IDs.
+    function installAddonHostSelectionGuards() {
+      if (addonHostSelectionGuardsInstalled) return true;
+      const undo = [];
+      let guardsActive = true;
+      const guardSetter = (object, name, tabForValue) => {
+        const own = Object.getOwnPropertyDescriptor(object, name);
+        let owner = object;
+        let descriptor;
+        while (
+          owner &&
+          !(descriptor = Object.getOwnPropertyDescriptor(owner, name))
+        ) {
+          owner = Object.getPrototypeOf(owner);
+        }
+        if (
+          !descriptor?.set ||
+          !descriptor.get ||
+          own?.configurable === false
+        ) {
+          throw new Error(`Cannot guard native ${name} selection`);
+        }
+        const guardedSet = function (value) {
+          if (!guardsActive) return descriptor.set.call(this, value);
+          const tab = tabForValue.call(this, value);
+          if (!isAddonHostTab(tab)) return descriptor.set.call(this, value);
+          // This also applies during bridge teardown, while marked tabs still
+          // exist. Preference changes must not expose an adopted browser.
+          if (redirectingAddonHostSelection) return;
+          redirectingAddonHostSelection = true;
+          try {
+            ensureSafeSelectedTabForAddonHosts(tab);
+            showAddonHostPanel(tab);
+          } finally {
+            redirectingAddonHostSelection = false;
+          }
+        };
+        Object.defineProperty(object, name, {
+          configurable: true,
+          enumerable: descriptor.enumerable,
+          get: descriptor.get,
+          set: guardedSet,
+        });
+        undo.push(() => {
+          // Do not overwrite another customization installed after ours.
+          if (Object.getOwnPropertyDescriptor(object, name)?.set !== guardedSet)
+            return;
+          if (own) Object.defineProperty(object, name, own);
+          else delete object[name];
+        });
+      };
+      const guardMethod = (object, name, wrap) => {
+        if (!object) return;
+        const own = Object.getOwnPropertyDescriptor(object, name);
+        let owner = object;
+        let descriptor;
+        while (
+          owner &&
+          !(descriptor = Object.getOwnPropertyDescriptor(owner, name))
+        ) {
+          owner = Object.getPrototypeOf(owner);
+        }
+        if (
+          typeof descriptor?.value !== "function" ||
+          own?.configurable === false
+        ) {
+          return;
+        }
+        const orig = descriptor.value;
+        const wrapped = wrap(orig);
+        Object.defineProperty(object, name, {
+          configurable: true,
+          enumerable: descriptor.enumerable,
+          writable: true,
+          value: wrapped,
+        });
+        undo.push(() => {
+          if (Object.getOwnPropertyDescriptor(object, name)?.value !== wrapped)
+            return;
+          if (own) Object.defineProperty(object, name, own);
+          else delete object[name];
+        });
+      };
+      try {
+        guardSetter(gBrowser, "selectedTab", (value) => value);
+        guardSetter(gBrowser.tabContainer, "selectedItem", (value) => value);
+        guardSetter(gBrowser.tabContainer, "selectedIndex", function (value) {
+          return this.getItemAtIndex(value);
+        });
+        // Native tabbrowser teardown (discardBrowser / _endRemoveTab) walks
+        // browser.parentNode.parentNode.parentNode via getBrowserContainer /
+        // getPanel and calls .remove() on it. For a browser adopted into
+        // #zen-app-panel-slider, 3 hops up is #zen-app-panel-root itself.
+        // Guard these lookups and lifecycle transitions so native teardown
+        // always resolves the host tab's real tabpanel and never detaches
+        // Zentral's panel root.
+        guardMethod(
+          gBrowser,
+          "getBrowserContainer",
+          (orig) =>
+            function (aBrowser) {
+              if (!guardsActive) return orig.call(this, aBrowser);
+              const browser = aBrowser || this.selectedBrowser;
+              const host = getHostStackForBrowser(browser);
+              if (host && browser?.parentNode !== host.originalParent) {
+                const container = resolveSafeBrowserContainer(browser, host);
+                if (container) return container;
+              }
+              const result = orig.call(this, aBrowser);
+              if (isZentralPanelShellNode(result)) {
+                const container = resolveSafeBrowserContainer(browser, host);
+                if (container) return container;
+              }
+              return result;
+            },
+        );
+        guardMethod(
+          gBrowser,
+          "getPanel",
+          (orig) =>
+            function (aBrowser) {
+              if (!guardsActive) return orig.call(this, aBrowser);
+              const browser = aBrowser || this.selectedBrowser;
+              const host = getHostStackForBrowser(browser);
+              if (host && browser?.parentNode !== host.originalParent) {
+                const panel = resolveSafeTabPanel(browser, host);
+                if (panel) return panel;
+              }
+              const result = orig.call(this, aBrowser);
+              if (isZentralPanelShellNode(result)) {
+                return resolveSafeTabPanel(browser, host);
+              }
+              return result;
+            },
+        );
+        guardMethod(
+          gBrowser,
+          "discardBrowser",
+          (orig) =>
+            function (aTab, aForceDiscard, ...rest) {
+              if (!guardsActive)
+                return orig.call(this, aTab, aForceDiscard, ...rest);
+              const record = aTab && addonHostByTab.get(aTab);
+              if (record && !record.removing) {
+                if (!aForceDiscard) return false;
+                detachExternalHostTab(record);
+              } else if (
+                aTab?.linkedBrowser?.closest?.("#zen-app-panel-root")
+              ) {
+                evacuateBrowserFromZentralPanel(
+                  aTab.linkedBrowser,
+                  getHostStackForBrowser(aTab.linkedBrowser),
+                );
+              }
+              return orig.call(this, aTab, aForceDiscard, ...rest);
+            },
+        );
+        guardMethod(
+          gBrowser,
+          "_endRemoveTab",
+          (orig) =>
+            function (aTab, ...rest) {
+              if (!guardsActive) return orig.call(this, aTab, ...rest);
+              const record = aTab && addonHostByTab.get(aTab);
+              if (record && !record.removing) {
+                detachExternalHostTab(record);
+              } else if (
+                aTab?.linkedBrowser?.closest?.("#zen-app-panel-root")
+              ) {
+                evacuateBrowserFromZentralPanel(
+                  aTab.linkedBrowser,
+                  getHostStackForBrowser(aTab.linkedBrowser),
+                );
+              }
+              return orig.call(this, aTab, ...rest);
+            },
+        );
+      } catch (error) {
+        guardsActive = false;
+        undo.reverse().forEach((restore) => restore());
+        console.warn(
+          "[BgalazkaExtension] Real Tab IDs disabled for this panel: selection guard unavailable",
+          error,
+        );
+        return false;
+      }
+      addonHostSelectionGuardsInstalled = true;
+      removeAddonHostSelectionGuards = () => {
+        guardsActive = false;
+        undo.reverse().forEach((restore) => restore());
+        addonHostSelectionGuardsInstalled = false;
+        removeAddonHostSelectionGuards = null;
+      };
+      return true;
+    }
+
+    function showAddonHostPanel(tab) {
+      const record = addonHostByTab.get(tab);
+      if (!record || record.app?.hostOnly) return;     // a host-only record (the video player) has no panel to open
+      keepAddonHostFolderCollapsed(record.tab?.group);
+      ctx.setTimeout(() => {
+        if (
+          addonHostByAppId.get(record.appId) === record &&
+          record.tab.isConnected
+        ) {
+          window.Zentral?.Apps?.openPanel?.(record.app);
+        }
+      }, 0);
+    }
+
+    // Zen retains a previous tab independently of gBrowser's current selection
+    // and later uses its browser directly for split previews. Drop stale host
+    // references before the native drag listener runs (including folder tabs).
+    const addonHostSplitDragHandler = () => {
+      const splitter = window.gZenViewSplitter;
+      if (splitter && isAddonHostTab(splitter._lastOpenedTab)) {
+        const selected = gBrowser.selectedTab;
+        splitter._lastOpenedTab = isUsableNormalTab(selected) ? selected : null;
+      }
+    };
+    window.addEventListener("dragover", addonHostSplitDragHandler, true);
+    ctx.registerCleanup(() => {
+      window.removeEventListener("dragover", addonHostSplitDragHandler, true);
+    });
+
+    // Selection can settle over more than one turn during close/discard. Repair
+    // immediately, in a microtask, on the next task, and once on the next frame.
+    // Every pass is conditional, so normal user selection is left untouched.
+    function repairAddonHostSelectionAfterTransition(exceptTab = null) {
+      if (!isAddonTabIdBridgeEnabled() || addonHostByAppId.size === 0) return;
+
+      const repair = () => {
+        if (!isAddonTabIdBridgeEnabled() || addonHostByAppId.size === 0) return;
+        const selected = gBrowser.selectedTab;
+        if (
+          selected === exceptTab ||
+          isAddonHostTab(selected) ||
+          !isUsableNormalTab(selected)
+        ) {
+          ensureSafeSelectedTabForAddonHosts(exceptTab);
+        }
+      };
+
+      repair();
+      Promise.resolve().then(repair);
+      window.setTimeout(repair, 0);
+      window.requestAnimationFrame?.(repair);
+    }
+
+    // A click/keyboard selection of a host returns to a normal tab and opens
+    // the corresponding panel. The saved tab can have closed in the meantime.
+    // No MutationObserver is used -- see the tab crash guard above.
+    const addonHostTabSelectHandler = (event) => {
+      const tab = event.target;
+      const record = addonHostByTab.get(tab);
+
+      // Fallback for native/version-specific code bypassing the guarded
+      // setters. Do not publish a stale host TabSelect to Zen's split history.
+      if (isAddonHostTab(tab)) {
+        event.stopImmediatePropagation();
+        ensureSafeSelectedTabForAddonHosts(tab);
+        showAddonHostPanel(tab);
+        return;
+      }
+
+      if (!record) {
+        if (isUsableNormalTab(tab)) lastNonAddonHostTab = tab;
+        return;
+      }
+    };
+
+    const addonHostTabCloseHandler = (event) => {
+      const tab = event.target;
+      const record = addonHostByTab.get(tab);
+      if (!record) {
+        const wasActiveNonHostTab =
+          gBrowser.selectedTab === tab || lastNonAddonHostTab === tab;
+        if (lastNonAddonHostTab === tab) lastNonAddonHostTab = null;
+        if (
+          isAddonTabIdBridgeEnabled() &&
+          addonHostByAppId.size &&
+          wasActiveNonHostTab &&
+          !tab.hasAttribute("bgalazka-addon-host") &&
+          !tab.hasAttribute("bgalazka-addon-host-fallback") &&
+          !tab.closest(
+            "#bgalazka-zentral-addon-hosts, [bgalazka-addon-host-folder='true']",
+          ) &&
+          !tab.hasAttribute("zen-empty-tab") &&
+          !findVisibleOrdinaryTab(tab)
+        ) {
+          // TabClose fires while the closing tab is still in the tab strip.
+          // The closing tab can be ordinary, pinned, or Essential. Supply Zen's
+          // empty-tab successor now, before native close logic can pick a host.
+          createNormalTabForAddonHost();
+        }
+        return;
+      }
+      if (record.removing || addonHostByAppId.get(record.appId) !== record)
+        return;
+
+      // This path means the user/Zen closed the backing tab directly. Restore
+      // the linkedBrowser before native teardown can walk its parent chain,
+      // then ask Zentral to unload the matching private Map entry/browser.
+      detachExternalHostTab(record);
+    };
+
+    function detachExternalHostTab(record) {
+      if (
+        !record ||
+        record.removing ||
+        addonHostByAppId.get(record.appId) !== record
+      )
+        return;
+      record.removing = true;
+      try {
+        restoreAddonHostBrowserToTab(record);
+      } catch (error) {
+        console.warn(
+          "[Zentral] Could not restore closing host browser:",
+          error,
+        );
+        evacuateBrowserFromZentralPanel(record.browser, record);
+      } finally {
+        record.removing = false;
+      }
+      if (record.progressRepairTimer)
+        ctx.clearTimeout(record.progressRepairTimer);
+      record.browser?.removeEventListener(
+        "XULFrameLoaderCreated",
+        record.onProgressReady,
+      );
+      addonHostByTab.delete(record.tab);
+      addonHostByAppId.delete(record.appId);
+      if (record.browser) {
+        record.browser.zenModeActive = false;
+        record.browser._bgalazkaAddonHostBrowser = false;
+        record.browser._bgalazkaAddonHostTab = null;
+        delete record.browser._zentralMoveTo;
+      }
+      ctx.setTimeout(() => {
+        try {
+          if (!record.app?.hostOnly) window.Zentral?.Apps?.closeApp?.(record.appId);
+        } catch (_) {}
+        removeEmptyAddonHostFolder();
+      }, 0);
+    }
+
+    const addonHostTabDiscardedHandler = (event) => {
+      const tab = event.target;
+      if (!isAddonTabIdBridgeEnabled() || !addonHostByAppId.size) return;
+
+      // A discard can trigger more than one native selection adjustment. Treat
+      // every discard as a chance to reassert the bridge invariant; the repair
+      // helper is a no-op while a normal/Essential/empty tab is safely selected.
+      if (lastNonAddonHostTab === tab) lastNonAddonHostTab = null;
+      repairAddonHostSelectionAfterTransition(tab);
+    };
+
+    // Capture TabSelect and TabClose so a real panel-host tab is redirected or
+    // restored before native/bubbling teardown can touch its reparented browser.
+    window.addEventListener("TabSelect", addonHostTabSelectHandler, true);
+    window.addEventListener("TabClose", addonHostTabCloseHandler, true);
+    window.addEventListener(
+      "TabBrowserDiscarded",
+      addonHostTabDiscardedHandler,
+    );
+    ctx.registerCleanup(() => {
+      window.removeEventListener("TabSelect", addonHostTabSelectHandler, true);
+      window.removeEventListener("TabClose", addonHostTabCloseHandler, true);
+      window.removeEventListener(
+        "TabBrowserDiscarded",
+        addonHostTabDiscardedHandler,
+      );
+      const apps = window.Zentral?.Apps;
+      const ids = [...addonHostByAppId.keys()];
+      for (const appId of ids) {
+        try {
+          apps?.closeApp?.(appId);
+        } catch (_) {
+          removeAddonHostRecord(appId);
+        }
+      }
+      removeEmptyAddonHostFolder();
+      removeAddonHostSelectionGuards?.();
+    });
+
+    
+
+const style = document.createElementNS("http://www.w3.org/1999/xhtml", "style");
+style.id = "zentral-video-addon-hosts-style";
+style.textContent = "\n/* ==========================================================================\n   FIREFOX ADD-ON TAB-ID HOST FOLDER (JS note 27 / CSS note 23)\n   --------------------------------------------------------------------------\n   STEALTH MODE: the backing tabs must remain genuine Zen/Firefox tabs for\n   WebExtension tabId compatibility, but their dedicated folder should be as\n   close to visually nonexistent as possible. We intentionally avoid\n   `display:none`, the `[hidden]` attribute, or removing the host tabs from the\n   tab tree. Instead the marked host folder is reduced to a 1px inert trace.\n   The Show Web Panel Tab ID Folder setting restores the native folder view.\n   Everything remains gated by the default-OFF bridge attribute.\n   ========================================================================== */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"] {\n  --bgalazka-addon-host-folder-size: 1px;\n  min-height: 1px !important;\n  height: 1px !important;\n  max-height: 1px !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  border: 0 !important;\n  outline: 0 !important;\n  box-shadow: none !important;\n  opacity: 0.001 !important;\n  overflow: clip !important;\n  pointer-events: none !important;\n  contain: layout paint !important;\n  transition: none !important;\n}\n\n/* Restore the native folder's space in the sidebar for inspection. */\n:root[bgalazka-show-addon-host-folder=\"true\"]\n  :is(\n    #bgalazka-zentral-addon-hosts,\n    zen-folder[bgalazka-addon-host-folder=\"true\"]\n  ) {\n  display: flex !important;\n  visibility: visible !important;\n  opacity: 1 !important;\n  min-height: var(--tab-min-height, 32px) !important;\n  height: auto !important;\n  max-height: none !important;\n  overflow: visible !important;\n  pointer-events: auto !important;\n}\n\n/* Host tabs may be pinned individually if Zen's folder API is unavailable. */\n:root[bgalazka-show-addon-host-folder=\"true\"]\n  :is(tab, .tabbrowser-tab)[bgalazka-addon-host=\"true\"] {\n  visibility: visible !important;\n  opacity: 1 !important;\n  pointer-events: auto !important;\n}\n\n/* Keep the folder invisible on hover while the inspection setting is off. */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]:hover {\n  opacity: 0.001 !important;\n}\n\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]\n  > .tab-group-label-container {\n  min-height: 1px !important;\n  height: 1px !important;\n  max-height: 1px !important;\n  width: 1px !important;\n  min-width: 1px !important;\n  max-width: 1px !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  border: 0 !important;\n  outline: 0 !important;\n  box-shadow: none !important;\n  opacity: 0 !important;\n  overflow: hidden !important;\n  pointer-events: none !important;\n}\n\n/* Collapse every visible folder decoration without removing the DOM nodes. */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]\n  > .tab-group-label-container\n  :is(\n    .tab-group-label,\n    .tab-label,\n    .tab-group-label-text,\n    .tab-group-overflow-count,\n    .tab-group-icon,\n    .tab-group-icon-container,\n    .zen-folder-icon\n  ) {\n  width: 0 !important;\n  min-width: 0 !important;\n  max-width: 0 !important;\n  height: 0 !important;\n  min-height: 0 !important;\n  max-height: 0 !important;\n  font-size: 0 !important;\n  line-height: 0 !important;\n  opacity: 0 !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  border: 0 !important;\n  overflow: hidden !important;\n  pointer-events: none !important;\n}\n\n/* Defensive suppression of pseudo-elements/themes that paint folder chrome. */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]::before,\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]::after,\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]\n  > .tab-group-label-container::before,\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]\n  > .tab-group-label-container::after {\n  content: none !important;\n  width: 0 !important;\n  height: 0 !important;\n  opacity: 0 !important;\n  border: 0 !important;\n  box-shadow: none !important;\n  background: transparent !important;\n}\n\n/* When Zen's folder API is unavailable we fall back to individually pinned\n * host tabs. Keep each native tab present, but reduce it to a 1px inert trace. */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  :is(tab, .tabbrowser-tab)[bgalazka-addon-host=\"true\"] {\n  min-height: 1px !important;\n  height: 1px !important;\n  max-height: 1px !important;\n  min-width: 1px !important;\n  width: 1px !important;\n  max-width: 1px !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  border: 0 !important;\n  outline: 0 !important;\n  box-shadow: none !important;\n  opacity: 0.001 !important;\n  pointer-events: none !important;\n  overflow: clip !important;\n}\n\n/* Host tabs inside the collapsed folder stay native and measurable, but never\n * contribute more than a single pixel to the strip. */\n:root[bgalazka-addon-tab-id-bridge=\"true\"]:not(\n    [bgalazka-show-addon-host-folder=\"true\"]\n  )\n  zen-folder[bgalazka-addon-host-folder=\"true\"]\n  tab[bgalazka-addon-host=\"true\"] {\n  min-height: 1px !important;\n  height: 1px !important;\n  max-height: 1px !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  border: 0 !important;\n  outline: 0 !important;\n  box-shadow: none !important;\n  opacity: 0.001 !important;\n  pointer-events: none !important;\n  overflow: clip !important;\n}\n";
+document.documentElement.append(style);
+const applyPrefs = () => {
+  const on = isAddonTabIdBridgeEnabled();
+  document.documentElement.setAttribute("bgalazka-addon-tab-id-bridge", String(on));
+  document.documentElement.setAttribute("bgalazka-show-addon-host-folder", String(isAddonHostFolderVisible()));
+  if (!on) window.ZentralAddonHosts?.release?.("zentral-video-embed");
+  else keepAddonHostFolderCollapsed(findAddonHostFolder());
+};
+const observer = { observe: () => applyPrefs() };
+applyPrefs();
+for (const name of Object.values(BGALAZKA_EXT_PREFS)) Services.prefs.addObserver?.(name, observer);
+
+return () => {
+  for (const name of Object.values(BGALAZKA_EXT_PREFS)) Services.prefs.removeObserver?.(name, observer);
+  // The bridge's own teardown, in the order it was registered: host tabs are closed before the guards are removed.
+  for (const cleanup of cleanups.splice(0)) {
+    try { cleanup(); } catch (error) { console.warn("[Zentral standalone] add-on host cleanup", error); }
+  }
+  style.remove();
+  document.documentElement.removeAttribute("bgalazka-addon-tab-id-bridge");
+  document.documentElement.removeAttribute("bgalazka-show-addon-host-folder");
+};
+
+},
 function (window, runtime, lifecycle) {
 /* Standalone-only extra for the video package (never loaded by the full pack).
  *
@@ -17767,8 +19447,8 @@ __zentralShim.register = function (def) {
             } catch (_) {}
           }
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
-          ui.list.value = String(selected);
-          ui.up.disabled = selected <= 0; ui.down.disabled = selected < 0 || selected >= watchItems.length-1;
+          if (ui.list.value !== String(selected)) ui.list.value = String(selected);
+          setFlag(ui.up, 'disabled', selected <= 0); setFlag(ui.down, 'disabled', selected < 0 || selected >= watchItems.length-1);
         }
         // VQ-11.12: only clock observations teach durations; never use an ad, live stream,
         // invalid duration or known divergent player as evidence about the requested entry.
@@ -18515,7 +20195,7 @@ __zentralShim.register = function (def) {
           setIfChanged(watchCard, 'data-has-player', String(ready));
           setIfChanged(watchCard, 'data-clean-picture', watchClean && ready ? 'true' : null);
           setIfChanged(watchCard, 'data-audio-only', watchAudioOnly && ready ? 'true' : null);
-          ui.poster.hidden = ready && !watchAudioOnly;
+          setFlag(ui.poster, 'hidden', ready && !watchAudioOnly);
           // With no player (poster, a mode verdict) the strips have nothing to seek: they are
           // present in the DOM, reachable, but not pretending to work.
           try {
@@ -18540,15 +20220,15 @@ __zentralShim.register = function (def) {
             }
           } catch (_) {}
           // The title is shown once per state, never twice at the same time.
-          ui.titleEl.hidden = !ready || watchAudioOnly;
+          setFlag(ui.titleEl, 'hidden', !ready || watchAudioOnly);
           setText(ui.titleEl, entry ? entry.title : '');
           // Re-asserting an identical title every tick is a mutation record for nothing.
           setIfChanged(ui.titleEl, 'title', ui.titleEl.textContent);
           setText(ui.label, status || '');
           setFlag(ui.prev, 'disabled', watchIndex <= 0);
           setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
-          ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
-          ui.close.title = t("Close queue");
+          setFlag(ui.sleep, 'hidden', !sleepOffer || sleepOffer.lease !== watchLease);
+          setIfChanged(ui.close, 'title', t("Close queue"));
           const loop = queueLoopState;
           setFlag(ui.loopButton, 'disabled', !ready || !watchMedia || watchState.live === true || watchState.adShowing === true);
           setIfChanged(ui.loopButton, 'aria-pressed', String(!!loop && loop.b !== null));

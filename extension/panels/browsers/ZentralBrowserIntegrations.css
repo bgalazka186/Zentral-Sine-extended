@@ -31,6 +31,7 @@
  * Navigation: ARCHITECTURE.md and FILE_GUIDE.json map the whole tree. Symbols below are static
  * contracts from this source, not a promise that every collaborator is enabled at runtime.
  */
+/* @shared:addon-hosts-css */
 /* ==========================================================================
    FIREFOX ADD-ON TAB-ID HOST FOLDER (JS note 27 / CSS note 23)
    --------------------------------------------------------------------------
@@ -215,6 +216,7 @@
   pointer-events: none !important;
   overflow: clip !important;
 }
+/* @shared:end */
 
 /* Audio shares the existing URL toolbar styling; no extra pill control. */
 #zen-app-panel-toolbar .bgalazka-audio-button[hidden] {

@@ -59,6 +59,12 @@ const ACTIONS = {
  */
 const REGISTRY = [
   {
+    file: 'tests/video-cost-budgets.test.cjs',
+    which: 'actor',
+    why: 'N13: the queue poll is counted; State and List only',
+    answers: ['State', 'List'],
+  },
+  {
     file: 'tests/transport-lease-payload.test.cjs',
     which: 'actor',
     why: 'the transport is what is under test; the actor is a recording stub',

@@ -83,6 +83,12 @@ function extractFunction(source, name) {
   const text = source.slice(start, i + 1);
   return text.slice(0, text.indexOf("{")) + source.slice(begin, i + 1);
 }
+function sharedBlock(file, name) {
+  const parts = fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n").split(`/* @shared:${name} */`);
+  const end = parts.length === 2 ? parts[1].indexOf("/* @shared:end */") : -1;
+  if (end < 0) throw new Error(`${file}: needs exactly one "/* @shared:${name} */ … /* @shared:end */" block`);
+  return parts[1].slice(0, end);
+}
 // Settings schemas live next to their owners. A standalone package must ship every
 // preference its source reads, so each one is either owned by the module, borrowed
 // from its real owner (copied, never retyped), or declared external (native Zen or
@@ -153,7 +159,11 @@ function build(manifestFile) {
   const source = prepare(m.entry);
   const included = Object.fromEntries((m.include || []).map((f) => [rel(f), prepare(f)]));
   const textFiles = Object.fromEntries((m.texts || []).map((f) => [rel(f), read(f)]));
-  const extras = (m.extras || []).map((f) => ({ file: f, text: prepare(f) }));
+  // An extra may include a `/* @shared:name */ … /* @shared:end */` block of a full-pack file, so the code has one home:
+  // `/*__SHARED:name@file__*/` pastes it as code, `/*__SHARED_TEXT:name@file__*/""` as a string.
+  const extras = (m.extras || []).map((f) => ({ file: f, text: prepare(f)
+    .replace(/\/\*__SHARED_TEXT:([\w-]+)@([^*]+?)__\*\/""/g, (_, name, file) => JSON.stringify(sharedBlock(file, name)))
+    .replace(/\/\*__SHARED:([\w-]+)@([^*]+?)__\*\//g, (_, name, file) => sharedBlock(file, name)) }));
   for (const asset of m.assets || [])
     if (!fs.existsSync(path.join(dir, asset)))
       throw new Error(`${m.id}: asset ${asset} must exist next to the module`);

@@ -8737,8 +8737,8 @@
             } catch (_) {}
           }
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
-          ui.list.value = String(selected);
-          ui.up.disabled = selected <= 0; ui.down.disabled = selected < 0 || selected >= watchItems.length-1;
+          if (ui.list.value !== String(selected)) ui.list.value = String(selected);
+          setFlag(ui.up, 'disabled', selected <= 0); setFlag(ui.down, 'disabled', selected < 0 || selected >= watchItems.length-1);
         }
         // VQ-11.12: only clock observations teach durations; never use an ad, live stream,
         // invalid duration or known divergent player as evidence about the requested entry.
@@ -9485,7 +9485,7 @@
           setIfChanged(watchCard, 'data-has-player', String(ready));
           setIfChanged(watchCard, 'data-clean-picture', watchClean && ready ? 'true' : null);
           setIfChanged(watchCard, 'data-audio-only', watchAudioOnly && ready ? 'true' : null);
-          ui.poster.hidden = ready && !watchAudioOnly;
+          setFlag(ui.poster, 'hidden', ready && !watchAudioOnly);
           // With no player (poster, a mode verdict) the strips have nothing to seek: they are
           // present in the DOM, reachable, but not pretending to work.
           try {
@@ -9510,15 +9510,15 @@
             }
           } catch (_) {}
           // The title is shown once per state, never twice at the same time.
-          ui.titleEl.hidden = !ready || watchAudioOnly;
+          setFlag(ui.titleEl, 'hidden', !ready || watchAudioOnly);
           setText(ui.titleEl, entry ? entry.title : '');
           // Re-asserting an identical title every tick is a mutation record for nothing.
           setIfChanged(ui.titleEl, 'title', ui.titleEl.textContent);
           setText(ui.label, status || '');
           setFlag(ui.prev, 'disabled', watchIndex <= 0);
           setFlag(ui.next, 'disabled', watchIndex + 1 >= watchItems.length);
-          ui.sleep.hidden = !sleepOffer || sleepOffer.lease !== watchLease;
-          ui.close.title = t("Close queue");
+          setFlag(ui.sleep, 'hidden', !sleepOffer || sleepOffer.lease !== watchLease);
+          setIfChanged(ui.close, 'title', t("Close queue"));
           const loop = queueLoopState;
           setFlag(ui.loopButton, 'disabled', !ready || !watchMedia || watchState.live === true || watchState.adShowing === true);
           setIfChanged(ui.loopButton, 'aria-pressed', String(!!loop && loop.b !== null));

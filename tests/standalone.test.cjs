@@ -12,7 +12,8 @@ const assert = require("node:assert/strict"),
   cp = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const buildRoot = fs.mkdtempSync(path.join(os.tmpdir(), "zentral-standalone-build-"));
-for (const name of ["tools", "additional", "loader"])
+// extension/panels/browsers: the video package pastes its host-tab bridge from there (N14).
+for (const name of ["tools", "additional", "loader", "extension/panels/browsers"])
   fs.cpSync(path.join(root, name), path.join(buildRoot, name), { recursive: true });
 // The build discovers preference owners across the whole checkout, not only the
 // three build inputs above. Copy every owner schema at its original relative path

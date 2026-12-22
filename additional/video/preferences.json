@@ -608,6 +608,24 @@
     "defaultValue": true
   },
   {
+    "property": "zen.workspace.bgalazka.addon_tab_id_bridge",
+    "label": "Real Tab IDs for Web Panels",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.bgalazka.show_addon_host_folder",
+    "label": "Show Web Panel Tab ID Folder in Sidebar (requires Real Tab IDs)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab",
+    "label": "Hide Web Panel Host Tabs from Ctrl+Tab Menu (requires Real Tab IDs)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_embed_host",
     "label": "YouTube host for the embedded player (the next video loaded uses it)",
     "type": "dropdown",

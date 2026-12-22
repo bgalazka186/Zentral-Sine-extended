@@ -40,6 +40,11 @@ In Sine, add this folder as a mod using:
 
 Enable `sine.allow-unsafe-js` and restart Zen after the first install. Sine pulls later updates from this folder and exposes the feature's settings in Sine preferences. When the full pack is also installed, Zentral Extended owns the feature and the standalone copy stays inactive.
 
+## Host tab in the standalone package
+The queue's YouTube player lives in a hidden tab, so uBlock Origin and SponsorBlock work in it. The package carries the
+full pack's Add-on Hosts bridge (pasted in by the builder from `extension/panels/browsers`). "Real Tab IDs" off, or the
+queue's host-tab setting off, gives the plain player.
+
 ## Actor loading and failure recovery
 
 The actor resource alias resolves the installed Sine chrome path to its file or JAR location before registration. A separate resolved actor identity avoids reusing an older failed module cache. Registration failures remain visible in video diagnostics.

@@ -185,6 +185,7 @@
   "additional/video/controllers/ZentralVideoSidebar.js | if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);",
   "additional/video/controllers/ZentralVideoSidebar.js | list.replaceChildren(fragment);",
   "additional/video/controllers/ZentralVideoSidebar.js | svg.appendChild(path);",
+  "additional/video/standalone/ZentralVideoAddonHosts.js | document.documentElement.append(style);",
   "loader/Zentral.uc.js | document.documentElement.append(box);",
   "loader/ZentralMediaPlayer.js | host.append(browser);",
   "loader/ZentralRuntime.js | bar.appendChild(button);",

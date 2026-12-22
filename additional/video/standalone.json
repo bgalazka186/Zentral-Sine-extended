@@ -3,7 +3,7 @@
   "themeId": "zentral-video-preview",
   "name": "Zentral Sidebar Video Preview",
   "description": "Video preview card in Zen's sidebar: pick a playing video from any tab, see it live, control playback, captions and a temporary enlarged view. Standalone part of Zentral Extended.",
-  "version": "3.6.26",
+  "version": "3.6.29",
   "entry": "ZentralVideoPreview.uc.js",
   "output": "ZentralVideoPreview.standalone.uc.js",
   "settings": "settings.json",
@@ -33,6 +33,7 @@
     "content/ZentralVideoActor.sys.mjs"
   ],
   "extras": [
+    "standalone/ZentralVideoAddonHosts.js",
     "standalone/ZentralVideoControlsLook.js"
   ],
   "replacements": [
@@ -48,7 +49,9 @@
     "zen"
   ],
   "fullPackOnly": [
-    "snapshot"
+    "snapshot",
+    "Zentral",
+    "nativeReady"
   ],
   "borrowedSettings": [
     {
@@ -62,6 +65,14 @@
       "properties": [
         "zen.workspace.apps.insta_peek.shortcut"
       ]
+    },
+    {
+      "from": "extension/panels/browsers/settings.json",
+      "properties": [
+        "zen.workspace.bgalazka.addon_tab_id_bridge",
+        "zen.workspace.bgalazka.show_addon_host_folder",
+        "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab"
+      ]
     }
   ],
   "externalPrefs": [
@@ -72,7 +83,9 @@
     "zen.workspace.zentral.boost.game_mode",
     "zen.workspace.zentral.video_preview.queue_autoplay_permission_owned",
     "zen.workspace.zentral.video_preview.queue_saved",
-    "zen.workspace.zentral.video_preview.queue_history"
+    "zen.workspace.zentral.video_preview.queue_history",
+    "zen.tabs.ctrl-tab.ignore-essential-tabs",
+    "zen.tabs.ctrl-tab.ignore-pending-tabs"
   ],
   "preferenceOrder": [
     {
@@ -186,6 +199,9 @@
     "zen.workspace.zentral.video_preview.single_window_playback",
     "zen.workspace.zentral.video_preview.queue_referrer",
     "zen.workspace.zentral.video_preview.queue_tab_host",
+    "zen.workspace.bgalazka.addon_tab_id_bridge",
+    "zen.workspace.bgalazka.show_addon_host_folder",
+    "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab",
     "zen.workspace.zentral.video_preview.queue_embed_host",
     {
       "type": "separator",

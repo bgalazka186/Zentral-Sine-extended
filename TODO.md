@@ -24,8 +24,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
-- [ ] **N13** · READY · Cost-budget tests for the hot paths · [details](work/ideas-2026-12-20.md#n13)
-- [ ] **N14** · READY · Host-tab support for the standalone video mod · [details](work/ideas-2026-12-20.md#n14)
 - [ ] **N16** · READY · A general host-tab service for heavy Zentral features · [details](work/ideas-2026-12-20.md#n16)
 - [ ] **N17** · READY · What Boost lacks for the 'keep the player, freeze the rest' idea · [details](work/ideas-2026-12-20.md#n17)
 - [ ] **N18** · READY · Split the very large files into modules · [details](work/ideas-2026-12-20.md#n18)

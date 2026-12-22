@@ -853,6 +853,9 @@
      * base implementation's PRIVATE appBrowsers Map ends up containing the real
      * tab browser naturally. No Zentral loader/private-field edit is required.
      * ========================================================================== */
+    /* @shared:addon-hosts */
+    // Also built into the standalone video package (additional/video/standalone/ZentralVideoAddonHosts.js). Anything this
+    // block needs from outside it must be provided there too.
     const ADDON_HOST_FOLDER_ID = "bgalazka-zentral-addon-hosts";
     const ADDON_HOST_FOLDER_LABEL = "Zentral Add-on Hosts";
     const addonHostByAppId = new Map();
@@ -2470,6 +2473,7 @@
       removeAddonHostSelectionGuards?.();
     });
 
+    /* @shared:end */
     function callGetOrCreateWithPanelUserContext(
       origGetOrCreateBrowser,
       app,
