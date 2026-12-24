@@ -1316,6 +1316,9 @@
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] {
   background: color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
 }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] .zvp-queue-remove-title {
+  color: var(--zen-primary-color, AccentColor); font-weight: 700; opacity: 1;
+}
 /* The insertion line: on the edge the dropped rows will land on. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: 0 -2px 0 0 var(--zen-primary-color, currentColor); }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: 0 2px 0 0 var(--zen-primary-color, currentColor); }

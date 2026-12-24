@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.39
+// @version 3.6.40
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.39, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.40, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.39";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.40";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -16332,8 +16332,10 @@ __zentralShim.register = function (def) {
               setFlag(node, 'data-zvp-drop-before', moving && entry === drag.over && !drag.after ? 'true' : null);
               setFlag(node, 'data-zvp-drop-after', moving && entry === drag.over && drag.after ? 'true' : null);
             }
-            ui.selectToggle?.setAttribute('aria-pressed', String(selectMode));
-            if (ui.pickCount) ui.pickCount.textContent = picked.size ? String(picked.size) : '';
+            // Written only when different: an idle repaint must not touch the DOM.
+            setIfChanged(ui.selectToggle, 'aria-pressed', String(selectMode));
+            const count = picked.size ? String(picked.size) : '';
+            if (ui.pickCount && ui.pickCount.textContent !== count) ui.pickCount.textContent = count;
           };
           const clear = () => { picked.clear(); selectMode = false; drag = null; paint(); };
           ui.selectToggle?.addEventListener('click', () => {
@@ -20279,6 +20281,8 @@ __zentralShim.register = function (def) {
         // DOM only reflects to an attribute on an actual change.
         function setFlag(node, name, on) {
           if (!node) return false;
+          // A data- flag is read by CSS selectors, so it must be an ATTRIBUTE; a JS property of that name styles nothing.
+          if (name.startsWith('data-')) return setIfChanged(node, name, on ? 'true' : null);
           const wanted = !!on;
           if (node[name] === wanted) return false;
           node[name] = wanted;
@@ -22883,7 +22887,9 @@ __zentralShim.register = function (def) {
           function takes(actor, data) {
             if (data?.button !== 1 || !data.altKey || data.ctrlKey || data.shiftKey || data.metaKey) return false;
             if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_alt_middle_click', false)) return false;
-            if (actor.manager?.browsingContext?.top?.embedderElement?.ownerGlobal !== window) return false;
+            // Newer Gecko calls a node's window `documentGlobal`; `ownerGlobal` is the older name.
+            const top = actor.manager?.browsingContext?.top?.embedderElement;
+            if ((top?.documentGlobal ?? top?.ownerGlobal) !== window) return false;
             // A private window's addresses must not end up in the saved queue.
             if (data.isContentWindowPrivate !== false) return false;
             // Only links on YouTube pages: a page can fake a click, so no other site gets to edit the queue.

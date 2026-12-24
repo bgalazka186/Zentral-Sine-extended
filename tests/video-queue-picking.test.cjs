@@ -10,7 +10,7 @@ const code = cut("function queueDropIndex", "function queueJump") + cut("functio
 
 function control() {
   const on = {}, attrs = {};
-  return { textContent: "", addEventListener: (t, f) => { on[t] = f; }, setAttribute: (k, v) => { attrs[k] = v; }, attrs,
+  return { textContent: "", getAttribute: (k) => attrs[k] ?? null, removeAttribute: (k) => { delete attrs[k]; }, addEventListener: (t, f) => { on[t] = f; }, setAttribute: (k, v) => { attrs[k] = v; }, attrs,
     fire: (type, event = {}) => on[type]?.({ button: 0, preventDefault() {}, stopPropagation() {}, ...event }) };
 }
 
@@ -20,13 +20,19 @@ function world() {
   const api = new Function("items", `
     let watchItems = items, watchIndex = 1, watchRepeat = 'off', listRevision = 0, queueOrderTouched = false,
       queueUndo = null, queueView = null, playQueue = null;
-    const watchControls = () => {}, queueDropShuffleUndo = () => {}, setFlag = (n, k, v) => { n[k] = !!v; };
+    const watchControls = () => {}, queueDropShuffleUndo = () => {};
+    // The REAL flag writers: a stand-in here once hid that no data- attribute was ever set.
+    ${cut("function setIfChanged", "function watchControls(")}
     const queueVisibleIndices = () => watchItems.map((_, i) => i);
     ${code}
     return { mount: mountQueuePicking, order: () => watchItems.map((e) => e.id).join(''),
       playing: () => watchItems[watchIndex].id, repeat: () => watchRepeat, advance: () => watchItems.push(watchItems.shift()) };`)(items);
   // One row per position, 10 px high; a row's index is its current position.
-  const lines = items.map((_, i) => ({ dataset: { zvpIndex: String(i) }, closest: (s) => (s === "button" ? null : lines[i]) }));
+  const lines = items.map((_, i) => {
+    const attrs = {};
+    return { attrs, dataset: { zvpIndex: String(i) }, closest: (s) => (s === "button" ? null : lines[i]),
+      getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } };
+  });
   const rowAt = (_, y) => { const i = Math.floor(y / 10); return lines[i] ? { line: lines[i], index: i, rect: { top: i * 10, height: 10 } } : null; };
   const picking = api.mount(ui, { rowAt, rows: () => lines });
   const down = (i, mods = {}) => ui.removeRows.fire("pointerdown", { target: lines[i], clientY: i * 10 + 5, ...mods });
@@ -40,9 +46,9 @@ function world() {
 
 let w = world();
 w.down(0); w.move(38);
-assert.equal(w.lines[3]["data-zvp-drop-after"], true, "the line shows below the row");
+assert.equal(w.lines[3].attrs["data-zvp-drop-after"], "true", "the line shows below the row");
 w.move(31);
-assert.equal(w.lines[3]["data-zvp-drop-before"], true, "or above it");
+assert.equal(w.lines[3].attrs["data-zvp-drop-before"], "true", "or above it");
 w.up();
 assert.equal(w.api.order(), "bcade");
 assert.equal(w.api.playing(), "b", "the playing video keeps playing");
@@ -50,6 +56,7 @@ assert.equal(w.api.playing(), "b", "the playing video keeps playing");
 w = world();
 w.click(1); w.click(3, { shiftKey: true });
 assert.equal(w.selection(), "bcd", "shift selects the range");
+assert.equal(w.lines[2].attrs["data-zvp-selected"], "true", "and the rows carry the attribute the stylesheet reads");
 w.click(2, { ctrlKey: true });
 assert.equal(w.selection(), "bd", "ctrl removes one");
 w.drag(1, 48);

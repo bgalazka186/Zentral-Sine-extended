@@ -26,16 +26,19 @@ const mount = new Function("window", "ChromeUtils", "Services", "state", "notice
 const handle = mount(window, { importESModule: () => ({ ClickHandlerParent: { prototype: proto } }) },
   { prefs: { getBoolPref: () => state.pref } }, state, notices);
 
+let globalName = "documentGlobal";
 const URL1 = "https://www.youtube.com/watch?v=abc";
 const click = (change = {}, host = "www.youtube.com") => proto.contentAreaClick.call(
-  { manager: { documentURI: { host }, browsingContext: { top: { embedderElement: { ownerGlobal: window } } } } },
+  { manager: { documentURI: { host }, browsingContext: { top: { embedderElement: { [globalName]: window } } } } },
   { button: 1, altKey: true, ctrlKey: false, shiftKey: false, metaKey: false, isContentWindowPrivate: false, href: URL1, ...change });
 
 click();
 assert.strictEqual(state.items.length, 1, "added");
 assert.strictEqual(opened.length, 0, "no tab is opened");
+globalName = "ownerGlobal"; // an older Gecko
 click();
 assert.strictEqual(state.items.length, 0, "the second click removes it");
+globalName = "documentGlobal";
 
 for (const [name, change, host] of [
   ["plain middle click", { altKey: false }], ["left click", { button: 0 }], ["ctrl", { ctrlKey: true }],

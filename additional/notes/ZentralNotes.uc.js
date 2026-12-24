@@ -39812,7 +39812,7 @@
               iconStyle(node.ownerDocument);
             },
             onCommand(event) {
-              const w = event?.target?.ownerGlobal;
+              const w = event?.target?.documentGlobal ?? event?.target?.ownerGlobal;
               (w?.__zentralNotesToggle || window.__zentralNotesToggle)?.();
             },
           });
