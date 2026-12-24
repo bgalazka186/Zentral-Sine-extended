@@ -1618,3 +1618,9 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N12 — every player load has a number (queueLoadGuard fence in ZentralVideoPreview.uc.js, queueTag in the actor); replies for another load are dropped; replaces queueDocIsStale (tests/video-stale-document.test.cjs). Simulated documents only, not run in real Zen.
 - N13 — 10 call-count budgets for the queue poll, control repaint, Big-window frame and 200-entry playlist (tests/video-cost-budgets.test.cjs, docs/perf-budgets.md); removed the 4 writes an idle repaint made (7 with the playlist open). Fake DOM only.
 - N14 — the standalone video package has the Add-on Hosts bridge: built from the `@shared:addon-hosts` blocks of the panels bridge (+73 KB, about 6%), wrapper additional/video/standalone/ZentralVideoAddonHosts.js, test video-standalone-addon-hosts. SponsorBlock in a clean real profile not checked.
+- N16 — host-tab service (extension/panels/browsers/ZentralHostService.uc.js) with hang watchdog, 3-restart limit and resource report; pilot: opt-in hosted Clock stopwatch (tests/host-service.test.cjs). Process isolation and hang recovery NOT yet checked in real Zen: tools/console/host-service-probe.js (docs/HOST_SERVICE.md).
+- U05 — real-tab host for the queue's player: owner's live check passed (2026-12-23).
+- U02 — SponsorBlock and ad blocker on the queue embed: fixed by U05, owner's live check passed (2026-12-23).
+- E02 — undefined-name check: tools/lint-names.cjs, listed in AGENTS.md; no run-time bug found on the tree.
+- N17 — Boost gap analysis: docs/boost-gap-analysis.md; missing parts became N20 and N21.
+- N20 — Game Mode leaves the browser the player is showing active (tests/ow-94-game-mode-run.test.cjs). Live check still to be done by the owner.

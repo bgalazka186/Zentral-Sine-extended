@@ -254,6 +254,13 @@
 
     function savePanelContainerAssignments(assignments) {
       try {
+        // A damaged value reads as empty; keep a copy before this write replaces it.
+        const stored = Services.prefs.getStringPref(PANEL_CONTAINERS_PREF, '');
+        if (stored) {
+          let readable = false;
+          try { const value = JSON.parse(stored); readable = !!value && typeof value === 'object' && !Array.isArray(value); } catch (_) {}
+          if (!readable) Services.prefs.setStringPref(PANEL_CONTAINERS_PREF + '.unreadable', stored);
+        }
         Services.prefs.setStringPref(
           PANEL_CONTAINERS_PREF,
           JSON.stringify(assignments || {}),
@@ -2690,6 +2697,13 @@
 
     function saveMobileUaAppIds(set) {
       try {
+        // A damaged value reads as empty; keep a copy before this write replaces it.
+        const stored = Services.prefs.getStringPref(MOBILE_UA_PREF, '');
+        if (stored) {
+          let readable = false;
+          try { const value = JSON.parse(stored); readable = Array.isArray(value); } catch (_) {}
+          if (!readable) Services.prefs.setStringPref(MOBILE_UA_PREF + '.unreadable', stored);
+        }
         Services.prefs.setStringPref(
           MOBILE_UA_PREF,
           JSON.stringify(Array.from(set)),

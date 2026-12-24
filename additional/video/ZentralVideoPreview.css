@@ -1312,9 +1312,17 @@
 #zentral-video-watch-queue .zvp-queue-remove-line { cursor: grab; }
 #zentral-video-watch-queue .zvp-queue-remove-line button { cursor: pointer; }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-source] { opacity: .45; cursor: grabbing; }
-#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-over] {
-  box-shadow: inset 0 2px 0 0 color-mix(in srgb, currentColor 55%, transparent);
+#zentral-video-watch-queue .zvp-queue-remove-line { user-select: none; }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] {
+  background: color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
 }
+/* The insertion line: on the edge the dropped rows will land on. */
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: 0 -2px 0 0 var(--zen-primary-color, currentColor); }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: 0 2px 0 0 var(--zen-primary-color, currentColor); }
+#zentral-video-watch-queue .zvp-queue-picks { display: flex; gap: 4px; align-items: center; font: 500 11px/1.4 system-ui; }
+#zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 1px 8px; cursor: pointer; }
+#zentral-video-watch-queue .zvp-queue-picks button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 22%, transparent); }
 /* VQ-6.3b: a tab or a link hovering over the list draws a full outline, not the insertion line a row drag uses -- a drop
    INSERT lands in the row it is over, so the row itself is the target. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-into] {

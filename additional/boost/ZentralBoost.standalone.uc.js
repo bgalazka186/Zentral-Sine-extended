@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Boost
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.29
+// @version 3.6.39
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.29, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.39, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.29";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.39";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -6123,7 +6123,9 @@ __zentralShim.register = function (def) {
             const browser = tab?.linkedBrowser;
             if (!browser || !tab.isConnected || isBoostParkingTab(tab) || seen.has(browser)) continue;
             seen.add(browser);
-            const why = gameModeExemptReason(tab, videoSource);
+            // N20: the player's host tab is silent while paused or between items, but its browser is what the card
+            // shows, and the player would not switch it on again by itself.
+            const why = browser === window.ZentralMediaPlayer?.current?.browser ? "player" : gameModeExemptReason(tab, videoSource);
             bodies.push({ id: browser, kind: "tab", exempt: Boolean(why), why });
           }
         } catch (_) {}

@@ -571,6 +571,12 @@
     "defaultValue": false
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_alt_middle_click",
+    "label": "Alt + middle-click on a YouTube video link adds it to the queue, or removes it",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_remember",
     "label": "Remember the queue between sessions (URLs, titles and which item you were on; never the video's own position)",
     "type": "checkbox",

@@ -748,7 +748,7 @@ test("VQ-6.6: the title filter is a view, and it cannot reorder or repoint the q
   assert.match(file, /const filterBox = el\('input','zvp-queue-filter'\)/, "there is a filter field");
   assert.match(file, /filterBox\.addEventListener\('input', \(\) => \{ queueSetFilter\(filterBox\.value\); \}\)/,
     "and typing reaches the filter");
-  assert.match(file, /details\.append\(summary, filterBox, removeRows, list, rowEdit\)/, "it lives in the list block");
+  assert.match(file, /details\.append\(summary, filterBox, picks, removeRows, list, rowEdit\)/, "it lives in the list block");
   assert.match(file, /setFlag\(ui\.filterBox, 'hidden', !queueFilterShown\(\)\)/, "and follows the twelve-item rule");
   const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
   assert.match(css, /#zentral-video-watch-queue \.zvp-queue-filter\[hidden\] \{ display: none !important; \}/,
@@ -1195,16 +1195,17 @@ test("VQ-6.3: a drop is one move of one entry, and it never starts playback", ()
   // accumulate a closure per entry ever shown. The drop is computed by `queueDropIndex` + `queueReorder` -- the drag
   // must not carry a second copy of the arithmetic.
   const panel = slice("          // VQ-6.3: drag to reorder.", "          ui.removeRows.addEventListener('click'");
-  assert.match(panel, /pointerdown/, "a press on a row can start a drag");
-  assert.match(panel, /pointermove/, "moving it asks which row is under the pointer");
-  assert.match(panel, /setPointerCapture/, "and the pointer is captured, so leaving the row does not end the drag");
-  assert.match(panel, /closest\(.button.\)\) return;/, "the ✕ and ⤒ stay presses, not drags");
-  assert.match(panel, /Math\.abs\(event\.clientY - drag\.y0\) < 4/, "a few pixels of travel, or a sloppy click reorders");
-  assert.match(panel, /queueDropIndex\(\{ from: moved\.from, over: moved\.over, after: moved\.after \}\)/,
-    "the drop is the pure function, not a second calculation");
-  assert.match(panel, /queueReorder\(moved\.from, slot\)/, "and the move is the same one the arrows use");
-  assert.doesNotMatch(panel, /playWatch|queueJump|watchQueue\.start/, "a drag never starts playback");
-  assert.match(panel, /pointercancel/, "a cancelled drag does not move anything");
+  const picking = slice("        function mountQueuePicking", "        // Scroll the list while dragging");
+  assert.match(picking, /pointerdown/, "a press on a row can start a drag");
+  assert.match(picking, /pointermove/, "moving it asks which row is under the pointer");
+  assert.match(picking, /setPointerCapture/, "and the pointer is captured, so leaving the row does not end the drag");
+  assert.match(picking, /closest\(.button.\)\) return;/, "the ✕ and ⤒ stay presses, not drags");
+  assert.match(picking, /Math\.abs\(event\.clientY - drag\.y0\) < 4/, "a few pixels of travel, or a sloppy click reorders");
+  assert.match(picking, /queueDropIndex\(\{ from: indices\[0\], over, after: done\.after \}\)/,
+    "one row: the drop is the pure function, not a second calculation");
+  assert.match(picking, /queueReorder\(indices\[0\], slot\)/, "and the move is the same one as before");
+  assert.doesNotMatch(picking, /playWatch|queueJump|watchQueue\.start/, "a drag never starts playback");
+  assert.match(picking, /pointercancel/, "a cancelled drag does not move anything");
   // VQ-6.3b: the other half of dragging -- a tab or a link lands AT the row it is dropped on, through the same allow-list
   // the paste uses. `dragover` must preventDefault or no drop fires at all, and an empty payload is never claimed, so a
   // dropped paragraph still goes where the browser would send it.

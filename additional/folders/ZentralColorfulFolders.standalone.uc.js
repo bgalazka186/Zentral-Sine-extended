@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Colorful Folders
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.29
+// @version 3.6.39
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.29, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.39, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.29";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.39";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -1993,6 +1993,16 @@ __zentralShim.register = function (def) {
     const o = cleanOpacity(raw.o);
     return { n: name, b, d, o };
   }
+  // The parsers answer "empty" for data they cannot read (damaged, too long, written by a newer version). The next
+  // save would then replace it, so such a value is copied to "<pref>.unreadable" first.
+  function readableData(text) {
+    if (text.length > MAX_DATA_LENGTH) return false;
+    try { const v = JSON.parse(text); return !!v && [1, 2].includes(v.v) && Array.isArray(v.r); } catch (_) { return false; }
+  }
+  function readableThemes(text) {
+    if (text.length > 65536) return false;
+    try { return Array.isArray(JSON.parse(text)); } catch (_) { return false; }
+  }
   function parseThemes(raw) {
     try {
       const text = String(raw || "");
@@ -2275,6 +2285,11 @@ __zentralShim.register = function (def) {
     try {
       if (!pref.prefHasUserValue(P.MODE)) pref.setStringPref(P.MODE, "simple");
     } catch (_) {}
+    const keepUnreadable = (name, raw, readable) => {
+      if (raw && !readable(raw)) setString(name + ".unreadable", raw);
+    };
+    keepUnreadable(P.DATA, getString(P.DATA, ""), readableData);
+    keepUnreadable(P.THEMES, getString(P.THEMES, ""), readableThemes);
     const state = {
       salt: getString(P.SALT, ""),
       dataRaw: getString(P.DATA, ""),
@@ -3721,12 +3736,14 @@ __zentralShim.register = function (def) {
         const raw = getString(P.DATA, "");
         if (raw !== state.dataRaw) {
           state.dataRaw = raw;
+          keepUnreadable(P.DATA, raw, readableData);
           state.data = parseData(raw);
         }
       } else if (name === P.THEMES) {
         const raw = getString(P.THEMES, "");
         if (raw !== state.themesRaw) {
           state.themesRaw = raw;
+          keepUnreadable(P.THEMES, raw, readableThemes);
           state.themes = parseThemes(raw);
         }
       }

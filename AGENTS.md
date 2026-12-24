@@ -31,6 +31,8 @@ After a bump, run `node tools/build-standalone.cjs` (regenerates the bundles and
 
 **Always end a chunk with `node tools/check-settings-consistency.cjs`.** A `schema` row with no `settings` entry generates a preference that the dialog never renders — exactly the OW-61 bug, where `clock.mode`, `timer.end_sound`, `timer.end_notice` and `weather.places` were shipped but invisible for two releases because this check lived outside the chain. It must print `catalog checks passed`.
 
+**Also run `node tools/lint-names.cjs`** (needs `npm i --no-save eslint@9.15.0`): a missing name inside `try/catch` fails silently. Fix the name; add an exception in the tool only after reading the code.
+
 Never leave a standalone module at an older version than the main mod. Verify with `grep 3.0.2` (or whatever the prior version was) after a bump to confirm zero stale references remain.
 
 **When `BUILD` in `additional/video/ZentralVideoPreview.uc.js` changes, change

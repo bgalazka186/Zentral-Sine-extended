@@ -989,6 +989,12 @@
   }
 }
 
+/* N16: hosted stopwatch page. Zero height until the page is ready, then it replaces the built-in readout. */
+.zw-host-slot { height: 0; overflow: hidden; }
+.zw-host-slot > browser { display: block; width: 100%; height: 100%; }
+.zw-clock[data-zw-hosted="ready"] .zw-host-slot { height: 104px; }
+.zw-clock[data-zw-hosted="ready"] :is(.zw-timer-readout, .zw-timer-actions, .zw-timer-laps) { display: none; }
+
 /* ALTERNATIVE COMPACT VERSION (opt-in, one switch per widget). The aim is the lowest card the content can be drawn in:
    no border, 1px of padding, one line wherever the content allows it, the smallest type that is still legible, in a
    sidebar down to about 150px wide. The switch is `data-zw-compact` on the card; the JS never measures for it. These

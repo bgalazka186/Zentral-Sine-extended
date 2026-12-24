@@ -24,6 +24,12 @@
       "label": "Hide Web Panel Host Tabs from Ctrl+Tab Menu (requires Real Tab IDs)",
       "type": "checkbox",
       "defaultValue": true
+    },
+    {
+      "property": "zen.workspace.zentral.hosts.stopwatch",
+      "label": "Run the Clock stopwatch in its own process (experimental, requires Real Tab IDs)",
+      "type": "checkbox",
+      "defaultValue": false
     }
   ],
   "settings": {
@@ -38,6 +44,11 @@
       "owner": "browser-integrations"
     },
     "zen.workspace.bgalazka.hide_addon_hosts_ctrl_tab": {
+      "category": "compatibility",
+      "section": "Browser hosts & website styles",
+      "owner": "browser-integrations"
+    },
+    "zen.workspace.zentral.hosts.stopwatch": {
       "category": "compatibility",
       "section": "Browser hosts & website styles",
       "owner": "browser-integrations"

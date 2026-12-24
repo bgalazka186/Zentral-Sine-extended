@@ -2180,6 +2180,16 @@
     return Math.max(0, acc + Math.max(0, Number(nowMs) - Number(state.startedAt || nowMs)));
   }
 
+  // N16: a card may hold a live hosted browser. A plain insertBefore/appendChild of a connected node removes and
+  // re-adds it, which rebuilds that browser; moveBefore keeps it. Nodes not yet in the document are just inserted.
+  function moveKeepingState(parent, node, before) {
+    if (node.isConnected && parent.isConnected && typeof parent.moveBefore === "function") {
+      try { parent.moveBefore(node, before); return; } catch (_) {}
+    }
+    if (before) parent.insertBefore(node, before);
+    else parent.appendChild(node);
+  }
+
   function stopwatchStart(state, nowMs) {
     if (state?.running) return { ...state };
     return { running: true, startedAt: Number(nowMs) || 0, accumulatedMs: Number(state?.accumulatedMs) || 0, laps: [...(state?.laps || [])] };
@@ -3293,11 +3303,8 @@
         const alreadyInPlace = trayPlacementOk(tray, target);
         if (!alreadyInPlace) {
           try {
-            if (target.before && target.before.parentNode === target.parent) {
-              target.parent.insertBefore(tray, target.before);
-            } else {
-              target.parent.appendChild(tray);
-            }
+            const before = target.before && target.before.parentNode === target.parent ? target.before : null;
+            moveKeepingState(target.parent, tray, before);
           } catch (_) {}
         }
         attachSidebarObservers(target.parent);
@@ -3826,7 +3833,7 @@
               // Ensure card stays in sorted order inside tray without unnecessary moves.
               const mounted = mountedCards.get(def.id);
               if (mounted.card.parentNode !== tray) {
-                tray.appendChild(mounted.card);
+                moveKeepingState(tray, mounted.card, null);
               }
             }
           }
@@ -3853,10 +3860,7 @@
             const mounted = mountedCards.get(def.id);
             if (!mounted) continue;
             if (tray.children[expectedIdx] !== mounted.card) {
-              tray.insertBefore(
-                mounted.card,
-                tray.children[expectedIdx] || null,
-              );
+              moveKeepingState(tray, mounted.card, tray.children[expectedIdx] || null);
             }
             expectedIdx++;
           }
@@ -4480,6 +4484,14 @@
           };
           const nowMs = () => Date.now();
 
+          // N16: where a hosted stopwatch page is shown (full pack only; the built-in face stays the fallback). Its
+          // clicks must not reach the card, whose click turns it over.
+          const hostSlot = doc.createElement("div");
+          hostSlot.className = "zw-host-slot";
+          for (const type of ["click", "pointerdown", "contextmenu"]) hostSlot.addEventListener?.(type, (e) => e?.stopPropagation?.());
+          timerFace.insertBefore(hostSlot, timerFace.firstChild);
+          let paintedColor = "";
+
           const paintFace = () => {
             const mode = readMode();
             const alert = clockAlertState({ ringing: clockAlert.ringing }, {});
@@ -4542,6 +4554,24 @@
             }
             modeHintEl.hidden = true;
 
+            const hosted = window.ZentralHostedStopwatch;
+            let hostedReady = false;
+            if (hosted) {
+              try {
+                if (timerFaceUp) paintedColor = window.getComputedStyle?.(timerFace)?.color || paintedColor;
+                hostedReady = hosted.render({
+                  slot: hostSlot,
+                  visible: timerFaceUp && !usingTimer,
+                  stopwatch: sw,
+                  labels: { start: tw("timer.start"), stop: tw("timer.stop"), lap: lapBtn.textContent, reset: resetBtn.textContent },
+                  color: paintedColor,
+                  act: hostedAct,
+                  repaint: paintFace,
+                }) === true;
+              } catch (error) { console.warn("[ZentralWidgets] hosted stopwatch", error); }
+            }
+            wrap.setAttribute("data-zw-hosted", hostedReady && !usingTimer ? "ready" : "off");
+
             // One wake-up at a time, and only while something moves.
             clearTick();
             const moving = usingTimer ? t.running : sw.running;
@@ -4573,18 +4603,19 @@
             }
             repaint();
           };
-          startBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); startStop(); });
-          lapBtn.addEventListener("click", (e) => {
-            e?.stopPropagation?.();
+          const lap = () => {
             timerState.stopwatch = stopwatchLap(timerState.stopwatch, nowMs());
             repaint();
-          });
-          resetBtn.addEventListener("click", (e) => {
-            e?.stopPropagation?.();
+          };
+          const resetBoth = () => {
             timerState.stopwatch = stopwatchReset();
             timerState.timer = timerReset();
             repaint();
-          });
+          };
+          const hostedAct = (name) => ({ toggle: startStop, lap, reset: resetBoth, flip: flipFace })[name]?.();
+          startBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); startStop(); });
+          lapBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); lap(); });
+          resetBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); resetBoth(); });
           const startFromField = () => {
             const next = quickTimerFromText(field.value, nowMs());
             if (!next) { field.select?.(); return; }
@@ -4700,6 +4731,8 @@
                 if (e && typeof e.stopPropagation === "function") e.stopPropagation();
                 flipFace();
               });
+              // A clock that rests on its stopwatch face may not repaint for a minute after being mounted.
+              if (window.ZentralHostedStopwatch) window.setTimeout(() => paintFace(), 0);
             },
             fetch({ now }) {
               return formatClockParts(now, readClockOpts());
@@ -4741,6 +4774,7 @@
             state: timerState,
             dispose() {
               clearTick();
+              window.ZentralHostedStopwatch?.unmount(hostSlot);
               if (clockNoteSync === syncClockNote) clockNoteSync = null;
             },
           };

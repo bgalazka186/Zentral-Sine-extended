@@ -278,6 +278,20 @@
           "Independent preview. Its normal enabled preference still controls playback.",
       },
       {
+        id: "host-service",
+        name: "Hosted feature pages",
+        file: "extension/panels/browsers/ZentralHostService.uc.js",
+        description:
+          "Runs a feature page in a hidden tab with a hang watchdog. Idle until a feature shows a page.",
+      },
+      {
+        id: "hosted-stopwatch",
+        name: "Hosted stopwatch",
+        file: "extension/panels/browsers/ZentralHostedStopwatch.uc.js",
+        description:
+          "Draws the Clock stopwatch in a separate content process. Off by default.",
+      },
+      {
         id: "widgets",
         name: "Sidebar widgets",
         file: "additional/widgets/ZentralWidgets.uc.js",

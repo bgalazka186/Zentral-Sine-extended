@@ -551,6 +551,16 @@
     const o = cleanOpacity(raw.o);
     return { n: name, b, d, o };
   }
+  // The parsers answer "empty" for data they cannot read (damaged, too long, written by a newer version). The next
+  // save would then replace it, so such a value is copied to "<pref>.unreadable" first.
+  function readableData(text) {
+    if (text.length > MAX_DATA_LENGTH) return false;
+    try { const v = JSON.parse(text); return !!v && [1, 2].includes(v.v) && Array.isArray(v.r); } catch (_) { return false; }
+  }
+  function readableThemes(text) {
+    if (text.length > 65536) return false;
+    try { return Array.isArray(JSON.parse(text)); } catch (_) { return false; }
+  }
   function parseThemes(raw) {
     try {
       const text = String(raw || "");
@@ -833,6 +843,11 @@
     try {
       if (!pref.prefHasUserValue(P.MODE)) pref.setStringPref(P.MODE, "simple");
     } catch (_) {}
+    const keepUnreadable = (name, raw, readable) => {
+      if (raw && !readable(raw)) setString(name + ".unreadable", raw);
+    };
+    keepUnreadable(P.DATA, getString(P.DATA, ""), readableData);
+    keepUnreadable(P.THEMES, getString(P.THEMES, ""), readableThemes);
     const state = {
       salt: getString(P.SALT, ""),
       dataRaw: getString(P.DATA, ""),
@@ -2279,12 +2294,14 @@
         const raw = getString(P.DATA, "");
         if (raw !== state.dataRaw) {
           state.dataRaw = raw;
+          keepUnreadable(P.DATA, raw, readableData);
           state.data = parseData(raw);
         }
       } else if (name === P.THEMES) {
         const raw = getString(P.THEMES, "");
         if (raw !== state.themesRaw) {
           state.themesRaw = raw;
+          keepUnreadable(P.THEMES, raw, readableThemes);
           state.themes = parseThemes(raw);
         }
       }

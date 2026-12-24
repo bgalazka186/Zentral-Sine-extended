@@ -5,9 +5,9 @@ deleted, renamed or edited**. Every row is a place to open and check.
 
 | | count |
 | :-- | --: |
-| owner schema rows | 619 |
-| preferences read by code | 287 |
-| A: read, owned by no schema, not declared external | 27 |
+| owner schema rows | 652 |
+| preferences read by code | 317 |
+| A: read, owned by no schema, not declared external | 30 |
 | B: schema row with no evidence of a read (open each one) | 0 |
 | B (dynamic): leaf name appears, so the key is built at runtime | 100 |
 | C: declared default differs from the code fallback | 0 |
@@ -36,19 +36,22 @@ or it is a leftover read. **Do not add them until the owner approves each.**
 | `browser.tabs.fadeOutUnloadedTabs` | orphan | other | extension/panels/ZentralPanels.uc.js:707 |
 | `layout.css.prefers-color-scheme.content-override` | orphan | other | additional/theme/ZentralThemeService.js:30<br>additional/theme/ZentralThemeService.js:65 |
 | `zen.library.enabled` | orphan | getBoolPref | zentral/apps/controllers/ZentralLibraryCompatibility.js:329 |
-| `zen.view.sidebar-expanded` | orphan | getPref / other | loader/ZentralRuntime.js:2024<br>zentral/apps/ZentralApps.uc.js:203<br>zentral/apps/ZentralApps.uc.js:1194<br>zentral/apps/ZentralApps.uc.js:1205 |
+| `zen.view.sidebar-expanded` | orphan | getPref / other | loader/ZentralRuntime.js:2146<br>zentral/apps/ZentralApps.uc.js:203<br>zentral/apps/ZentralApps.uc.js:1194<br>zentral/apps/ZentralApps.uc.js:1205 |
 | `zen.view.sidebar-on-right` | orphan | other | zentral/apps/controllers/ZentralPanelPosition.js:78 |
 | `zen.view.sidebar-right` | orphan | other | zentral/apps/controllers/ZentralPanelPosition.js:77 |
 | `zen.view.window.scheme` | orphan | other | additional/theme/ZentralThemeService.js:28<br>additional/theme/ZentralThemeService.js:64 |
 | `zen.workspace.apps.sidebar.apps` | orphan | getPref / other | extension/panels/ZentralPanels.uc.js:1042<br>extension/panels/ZentralPanels.uc.js:3381<br>extension/panels/ZentralPanels.uc.js:3578<br>extension/panels/browsers/ZentralBrowserIntegrations.uc.js:144 |
 | `zen.workspace.bgalazka.addon_foreground_active` | orphan | other | extension/settings/controllers/ZentralBackup.js:347 |
 | `zen.workspace.bgalazka.linked_triple_pairs` | orphan | other | extension/panels/corner-tiles/ZentralCornerPanels.uc.js:384<br>extension/settings/controllers/ZentralBackup.js:344 |
-| `zen.workspace.bgalazka.mobile_ua_apps` | orphan | other | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:2590<br>extension/panels/floating/ZentralPanelEnhancements.js:1324<br>extension/settings/controllers/ZentralBackup.js:343 |
+| `zen.workspace.bgalazka.mobile_ua_apps` | orphan | other | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:2640<br>extension/panels/floating/ZentralPanelEnhancements.js:1346<br>extension/settings/controllers/ZentralBackup.js:343 |
+| `zen.workspace.bgalazka.mobile_ua_apps.unreadable` | orphan | helper | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:2705 via MOBILE_UA_PREF + literal |
 | `zen.workspace.bgalazka.panel_container_assignments` | orphan | other | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:143<br>extension/settings/controllers/ZentralBackup.js:345 |
+| `zen.workspace.bgalazka.panel_container_assignments.unreadable` | orphan | helper | extension/panels/browsers/ZentralBrowserIntegrations.uc.js:262 via PANEL_CONTAINERS_PREF + literal |
 | `zen.workspace.bgalazka.web_toolbar_quickswitch_targets` | orphan | other | extension/settings/controllers/ZentralBackup.js:360 |
 | `zen.workspace.tabgroups.colors` | orphan | other | extension/settings/controllers/ZentralBackup.js:341 |
 | `zen.workspace.tabgroups.state` | orphan | other | extension/settings/controllers/ZentralBackup.js:342 |
 | `zen.workspace.zentral.hybrid.placements` | orphan | other | extension/settings/controllers/ZentralBackup.js:340 |
+| `zen.workspace.zentral.video_preview.queue_history.unreadable` | orphan | helper | additional/video/ZentralVideoPreview.uc.js:4933 via QUEUE_HISTORY_KEY + literal |
 
 ## B. Schema rows whose full key appears in no source file
 

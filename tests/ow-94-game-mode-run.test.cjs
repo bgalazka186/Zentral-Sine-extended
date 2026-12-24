@@ -140,7 +140,7 @@ function boot({ prefs = {} } = {}) {
   registration.init();
   const api = win.ZentralBoost;
   assert.ok(api, "the API is published");
-  return { api, performance, tabs: { selectedTab, audioTab, idleTab }, browsers: { selectedBrowser, audioBrowser, idleBrowser } };
+  return { api, win, performance, tabs: { selectedTab, audioTab, idleTab }, browsers: { selectedBrowser, audioBrowser, idleBrowser } };
 }
 
 test("Game Mode deactivates the idle background tab and leaves the podcast alone", () => {
@@ -152,6 +152,19 @@ test("Game Mode deactivates the idle background tab and leaves the podcast alone
   assert.equal(browsers.idleBrowser.renderLayers, false);
   assert.equal(browsers.audioBrowser.docShellIsActive, true, "the podcast keeps playing: this is the owner gate");
   assert.equal(browsers.selectedBrowser.docShellIsActive, true, "and the tab being looked at");
+  api.destroy();
+});
+
+test("N20: a silent player keeps painting; the other idle tabs still stop", () => {
+  const { api, win, browsers } = boot();
+  win.ZentralMediaPlayer = { current: { browser: browsers.idleBrowser } };
+  api.setGameMode(true);
+  assert.equal(browsers.idleBrowser.docShellIsActive, true, "the paused player the card shows");
+  assert.equal(browsers.idleBrowser.renderLayers, true);
+  api.setGameMode(false);
+  win.ZentralMediaPlayer = { current: null };
+  api.setGameMode(true);
+  assert.equal(browsers.idleBrowser.docShellIsActive, false, "without a player lease it is an ordinary idle tab");
   api.destroy();
 });
 

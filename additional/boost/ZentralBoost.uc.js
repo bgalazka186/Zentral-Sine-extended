@@ -2711,7 +2711,9 @@
             const browser = tab?.linkedBrowser;
             if (!browser || !tab.isConnected || isBoostParkingTab(tab) || seen.has(browser)) continue;
             seen.add(browser);
-            const why = gameModeExemptReason(tab, videoSource);
+            // N20: the player's host tab is silent while paused or between items, but its browser is what the card
+            // shows, and the player would not switch it on again by itself.
+            const why = browser === window.ZentralMediaPlayer?.current?.browser ? "player" : gameModeExemptReason(tab, videoSource);
             bodies.push({ id: browser, kind: "tab", exempt: Boolean(why), why });
           }
         } catch (_) {}

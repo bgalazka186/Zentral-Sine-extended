@@ -6821,9 +6821,18 @@
     const FIND_MAX_SCAN = 400000; // characters scanned per note when counting other notes
     const FOLD_EXTRA = Object.freeze({ "\u0142": "l", "\u0141": "l", "\u00f8": "o", "\u00d8": "o", "\u0111": "d", "\u0110": "d", "\u00df": "s" });
     const COMBINING_TAIL_RE = /^[^\u0300-\u036f][\u0300-\u036f]+$/;
+    // NFD per character is the slow part; a text uses few distinct non-ASCII characters, so each is folded once.
+    const foldedChars = new Map();
     function foldChar(ch) {
       if (ch.length !== 1) return ch;
+      // Most text is ASCII, which has no diacritics to strip: skip the Unicode work for it.
+      if (ch.charCodeAt(0) < 128) return ch.toLowerCase();
       if (FOLD_EXTRA[ch]) return FOLD_EXTRA[ch];
+      let out = foldedChars.get(ch);
+      if (out === undefined) foldedChars.set(ch, out = foldUncached(ch));
+      return out;
+    }
+    function foldUncached(ch) {
       const lower = ch.toLowerCase();
       const base = lower.length === 1 ? lower : ch;
       const d = base.normalize("NFD");
@@ -6865,13 +6874,27 @@
         for (const m of findMatches(runs[i], query, limit - out.length)) out.push({ run: i, start: m.start, end: m.end });
       return out;
     }
+    // Folding every note on every keystroke froze typing with many notes. The folded copy is kept per note object and
+    // redone only when its text changes; it goes away with the note (WeakMap).
+    const foldedNotes = new WeakMap();
+    function foldedNote(n) {
+      const body = String(n.body ?? "");
+      const label = String(n.label || "");
+      let hit = foldedNotes.get(n);
+      if (!hit || hit.body !== body || hit.label !== label) {
+        hit = { body, label, foldedBody: foldText(body.slice(0, FIND_MAX_SCAN)), foldedLabel: foldText(label) };
+        foldedNotes.set(n, hit);
+      }
+      return hit;
+    }
     function searchOtherNotes(notes, query, currentId = "") {
       const q = foldText(normalizeFindQuery(query));
       if (!q) return { query: "", count: 0, ids: [] };
       const hits = [];
       for (const n of notes) {
         if (!n || n.trashed || n.id === currentId) continue;
-        if (foldText(String(n.body ?? "").slice(0, FIND_MAX_SCAN)).includes(q) || foldText(n.label || "").includes(q)) hits.push(n);
+        const folded = foldedNote(n);
+        if (folded.foldedBody.includes(q) || folded.foldedLabel.includes(q)) hits.push(n);
       }
       hits.sort((a, b) => b.updated - a.updated);
       return { query: normalizeFindQuery(query), count: hits.length, ids: hits.map((n) => n.id) };
@@ -9152,6 +9175,15 @@
       function spaceSharesPath() {
         return baseDir ? io.join(baseDir, SPACES_DIR, SPACE_SHARES_FILE) : "";
       }
+      // For JSON files that are read, changed and written back. null: no usable content, safe to write (a damaged or
+      // newer-format file was copied aside first). Throws when the file or the copy fails: then do NOT write.
+      async function readStoredJson(file, valid) {
+        if (io.exists && !(await io.exists(file))) return null;
+        const text = await io.readUTF8(file);
+        try { const value = JSON.parse(text); if (valid(value)) return value; } catch (_) {}
+        await io.writeUTF8(file + ".unreadable-" + now(), text);
+        return null;
+      }
       async function loadSpaceRegistry() {
         spaceRegistry = cleanSpaceRegistry(null);
         const file = spaceRegistryPath();
@@ -9176,8 +9208,12 @@
           if (typeof io.makeDir === "function") await io.makeDir(io.join(baseDir, SPACES_DIR)).catch(() => {});
           let disk = cleanSpaceRegistry(null);
           try {
-            if (!io.exists || (await io.exists(file))) disk = cleanSpaceRegistry(JSON.parse(await io.readUTF8(file)));
-          } catch (_) {}
+            const stored = await readStoredJson(file, (v) => !!v && typeof v.spaces === "object" && !!v.spaces);
+            if (stored) disk = cleanSpaceRegistry(stored);
+          } catch (error) {
+            // Without io.exists a missing file also lands here; only an existing, unreadable one blocks the write.
+            if (io.exists) { warn(error); return false; }
+          }
           const merged = cleanSpaceRegistry({
             version: 1,
             spaces: { ...disk.spaces, ...spaceRegistry.spaces },
@@ -10671,11 +10707,16 @@
         const indexPath = io.join(archiveRoot, "index.json");
         let index = { version: 1, notes: {} };
         try {
-          if (io.exists && await io.exists(indexPath)) {
-            const raw = JSON.parse(await io.readUTF8(indexPath));
-            if (raw && raw.version === 1 && raw.notes && typeof raw.notes === "object" && !Array.isArray(raw.notes)) index = raw;
+          if (io.exists) {
+            const stored = await readStoredJson(indexPath, (raw) =>
+              !!raw && raw.version === 1 && !!raw.notes && typeof raw.notes === "object" && !Array.isArray(raw.notes));
+            if (stored) index = stored;
           }
-        } catch (_) {}
+        } catch (error) {
+          // The index lists every earlier archive: better to archive nothing now than to replace it unseen.
+          warn(error);
+          return { archived: 0, unchanged: 0, failed: candidates.length };
+        }
         const nextNotes = { ...index.notes };
         let assets = [];
         try { assets = await api.assetInventory(); }

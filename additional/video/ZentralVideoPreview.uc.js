@@ -4924,7 +4924,16 @@
             ...list.filter(entry => !(entry.items.length === snapshot.items.length && holds(entry)))]
             .slice(0, QUEUE_HISTORY_MAX);
           while (next.length > 1 && JSON.stringify(next).length > QUEUE_HISTORY_CHARS) next.pop();
-          try { Services.prefs.setStringPref(QUEUE_HISTORY_KEY, JSON.stringify(next)); return true; } catch (_) { return false; }
+          try {
+            // A damaged value reads as empty; keep a copy before this write replaces it.
+            const stored = Services.prefs.getStringPref(QUEUE_HISTORY_KEY, '');
+            if (stored) {
+              let readable = false;
+              try { const value = JSON.parse(stored); readable = Array.isArray(value); } catch (_) {}
+              if (!readable) Services.prefs.setStringPref(QUEUE_HISTORY_KEY + '.unreadable', stored);
+            }
+            Services.prefs.setStringPref(QUEUE_HISTORY_KEY, JSON.stringify(next)); return true;
+          } catch (_) { return false; }
         }
         function queueHistoryBeforeWrite(nextItems) {
           const previous = queueSavedSnapshot();
@@ -5570,6 +5579,148 @@
           const here = watchIndex;
           if (watchCard && watchItems.length) watchHistory = pushHistory(watchHistory, here);
           return playWatch(index);
+        }
+        // Several rows at once: `gap` is the insertion point in the CURRENT queue (0 = before the first entry, length =
+        // after the last). The moved entries keep their order, and the playing one keeps playing.
+        function queueMoveMany(indices, gap) {
+          const count = watchItems.length;
+          const chosen = [...new Set(indices)].filter(i => Number.isInteger(i) && i >= 0 && i < count).sort((a, b) => a - b);
+          if (!chosen.length || !(gap >= 0 && gap <= count)) return false;
+          const moving = chosen.map(i => watchItems[i]);
+          const rest = watchItems.filter(entry => !moving.includes(entry));
+          const at = gap - chosen.filter(i => i < gap).length;
+          const next = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+          if (next.every((entry, i) => entry === watchItems[i])) return false;
+          queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
+          const playing = watchItems[watchIndex];
+          watchItems.splice(0, count, ...next);
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          listRevision++;
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          return true;
+        }
+        // Picking and dragging rows. Plain drag moves (the whole selection, if the row is part of it); Shift selects a
+        // range, Ctrl toggles one, and a drag with either, or in Select mode, sweeps over rows. Entries are remembered,
+        // never indices: the queue can advance or be edited while the pointer is down.
+        function mountQueuePicking(ui, { rowAt, rows }) {
+          const box = ui.removeRows;
+          const picked = new Set();
+          let drag = null, anchor = null, selectMode = false;
+          const entryAt = node => watchItems[Number(node?.dataset?.zvpIndex)];
+          const range = (a, b) => {
+            const from = watchItems.indexOf(a), to = watchItems.indexOf(b);
+            if (from < 0 || to < 0) return [];
+            return queueVisibleIndices().filter(i => i >= Math.min(from, to) && i <= Math.max(from, to)).map(i => watchItems[i]);
+          };
+          const paint = () => {
+            for (const entry of picked) if (!watchItems.includes(entry)) picked.delete(entry);
+            for (const node of rows()) {
+              const entry = entryAt(node), moving = drag?.kind === 'move' && drag.active;
+              setFlag(node, 'data-zvp-selected', picked.has(entry) ? 'true' : null);
+              setFlag(node, 'data-zvp-drag-source', moving && drag.moving.includes(entry) ? 'true' : null);
+              setFlag(node, 'data-zvp-drop-before', moving && entry === drag.over && !drag.after ? 'true' : null);
+              setFlag(node, 'data-zvp-drop-after', moving && entry === drag.over && drag.after ? 'true' : null);
+            }
+            ui.selectToggle?.setAttribute('aria-pressed', String(selectMode));
+            if (ui.pickCount) ui.pickCount.textContent = picked.size ? String(picked.size) : '';
+          };
+          const clear = () => { picked.clear(); selectMode = false; drag = null; paint(); };
+          ui.selectToggle?.addEventListener('click', () => {
+            selectMode = !selectMode;
+            if (!selectMode) picked.clear();
+            paint();
+          });
+          box.addEventListener('pointerdown', (event) => {
+            // Left button, on the row itself: the ✕ and ⤒ are presses, not the start of a drag.
+            if (event.button !== 0 || event.pointerType === 'touch') return;
+            const line = event.target?.closest?.('.zvp-queue-remove-line');
+            if (!line || event.target.closest('button')) return;
+            const entry = entryAt(line);
+            if (!entry) return;
+            const ctrl = !!(event.ctrlKey || event.metaKey), shift = !!event.shiftKey;
+            const sweep = shift || ctrl || (selectMode && !picked.has(entry));
+            if (sweep) {
+              drag = { kind: 'sweep', entry, start: shift && watchItems.includes(anchor) ? anchor : entry, shift,
+                base: new Set(ctrl || selectMode ? picked : []), active: false, y0: event.clientY };
+            } else {
+              const moving = picked.has(entry) ? watchItems.filter(item => picked.has(item)) : [entry];
+              drag = { kind: 'move', entry, moving, over: null, after: false, active: false, y0: event.clientY };
+            }
+            event.preventDefault?.();
+            try { box.setPointerCapture?.(event.pointerId); box.focus?.({ preventScroll: true }); } catch (_) {}
+          });
+          box.addEventListener('pointermove', (event) => {
+            if (!drag) return;
+            // A few pixels of travel before this becomes a drag, or a sloppy click reorders the queue.
+            if (!drag.active && Math.abs(event.clientY - drag.y0) < 4) return;
+            drag.active = true;
+            queueScrollToward(box, event.clientY);
+            const hit = rowAt(event.clientX, event.clientY);
+            const over = hit ? entryAt(hit.line) : null;
+            if (drag.kind === 'sweep') {
+              if (over) {
+                picked.clear();
+                for (const item of [...drag.base, ...range(drag.start, over)]) picked.add(item);
+              }
+            } else {
+              drag.over = over;
+              drag.after = hit ? event.clientY > hit.rect.top + hit.rect.height / 2 : false;
+            }
+            paint();
+          });
+          const end = (event, commit) => {
+            if (!drag) return;
+            const done = drag;
+            drag = null;
+            try { box.releasePointerCapture?.(event.pointerId); } catch (_) {}
+            if (commit && done.kind === 'sweep') {
+              if (!done.active) {
+                if (done.shift) {
+                  picked.clear();
+                  for (const item of [...done.base, ...range(done.start, done.entry)]) picked.add(item);
+                } else if (picked.has(done.entry)) picked.delete(done.entry);
+                else picked.add(done.entry);
+              }
+              if (!done.shift) anchor = done.entry;
+            } else if (commit && !done.active) {
+              // In Select mode a click on a selected row deselects just that one; otherwise it drops the selection.
+              if (selectMode) picked.delete(done.entry);
+              else picked.clear();
+              anchor = done.entry;
+            } else if (commit && done.over) {
+              const indices = done.moving.map(item => watchItems.indexOf(item)).filter(i => i >= 0);
+              const over = watchItems.indexOf(done.over);
+              let moved = false;
+              if (indices.length === 1) {
+                const slot = queueDropIndex({ from: indices[0], over, after: done.after });
+                if (slot !== null) moved = queueReorder(indices[0], slot);
+              } else if (over >= 0) moved = queueMoveMany(indices, over + (done.after ? 1 : 0));
+              // Select mode is one-shot: one group move, then dragging means moving again.
+              if (moved && selectMode) { selectMode = false; picked.clear(); }
+            }
+            paint();
+          };
+          box.addEventListener('pointerup', (event) => end(event, true));
+          box.addEventListener('pointercancel', (event) => end(event, false));
+          box.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            if (drag) { end(event, false); return; }
+            if (picked.size || selectMode) { event.stopPropagation?.(); clear(); }
+          });
+          box.tabIndex = -1;
+          return { paint, clear, selection: () => watchItems.filter(item => picked.has(item)) };
+        }
+        // Scroll the list while dragging near its edge. Driven by pointer movement only: no timer.
+        function queueScrollToward(box, y) {
+          for (let node = box, depth = 0; node && depth < 4; node = node.parentNode, depth++) {
+            if (!(node.scrollHeight > node.clientHeight)) continue;
+            const rect = node.getBoundingClientRect?.();
+            if (!rect) return;
+            if (y < rect.top + 24) node.scrollTop -= 14;
+            else if (y > rect.bottom - 24) node.scrollTop += 14;
+            return;
+          }
         }
         function queueMove(delta) {
           if (!watchItems.length) return false;
@@ -8736,6 +8887,7 @@
               ui.removeRows?.replaceChildren(rows);
             } catch (_) {}
           }
+          ui.paintPicks?.();
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           if (ui.list.value !== String(selected)) ui.list.value = String(selected);
           setFlag(ui.up, 'disabled', selected <= 0); setFlag(ui.down, 'disabled', selected < 0 || selected >= watchItems.length-1);
@@ -9249,8 +9401,14 @@
             node.title = title; node.setAttribute('aria-label', title);
           }
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
+          const picks = el('div','zvp-queue-picks');
+          const selectToggle = el('button','',t("Select")); selectToggle.type = 'button';
+          selectToggle.title = t("Drag over rows to select them, then drag the selection. Shift and Ctrl work without this.");
+          selectToggle.setAttribute('aria-pressed', 'false');
+          const pickCount = el('span','');
+          picks.append(selectToggle, pickCount);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
-          details.append(summary, filterBox, removeRows, list, rowEdit);
+          details.append(summary, filterBox, picks, removeRows, list, rowEdit);
           // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
           // In normal/Big layout its wrappers use display:contents, preserving the existing flex order.
           const dock = el('div','zvp-queue-fullscreen-dock');
@@ -9270,7 +9428,7 @@
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { selectToggle, pickCount, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -9307,10 +9465,8 @@
           // is captured, not the row), and the drop target is found by POINT rather than by event target: the row under
           // the pointer is the question, and after a capture `event.target` is the container.
           (() => {
-            let drag = null;
             // VQ-6.3b: our own row drag and a foreign one (a tab, a link) never overlap -- a row drag is pointer events
-            // with no payload, a foreign drag is a native drag with data. `queueDropPayload` is therefore the test: an
-            // empty payload is not a drop, and a filled one is never a row move.
+            // with no payload, a foreign drag is a native drag with data.
             const rowAt = (x, y) => {
               const lines = [...(ui.removeRows.querySelectorAll?.('.zvp-queue-remove-line') || [])];
               for (const line of lines) {
@@ -9320,47 +9476,8 @@
               }
               return null;
             };
-            ui.removeRows.addEventListener('pointerdown', (event) => {
-              // Left button, on the row's NAME: the ✕ and ⤒ are presses, not the start of a drag. Without that, every
-              // remove began as a drag of the row it was about to delete.
-              if (event.button !== 0 || event.pointerType === 'touch') return;
-              const line = event.target?.closest?.('.zvp-queue-remove-line');
-              if (!line || event.target.closest('button')) return;
-              const from = Number(line.dataset.zvpIndex);
-              if (!Number.isInteger(from)) return;
-              drag = { from, to: null, active: false, y0: event.clientY };
-              try { ui.removeRows.setPointerCapture?.(event.pointerId); } catch (_) {}
-            });
-            ui.removeRows.addEventListener('pointermove', (event) => {
-              if (!drag) return;
-              // A few pixels of travel before this becomes a drag, or a sloppy click reorders the queue.
-              if (!drag.active && Math.abs(event.clientY - drag.y0) < 4) return;
-              drag.active = true;
-              const hit = rowAt(event.clientX, event.clientY);
-              drag.over = hit ? hit.index : null;
-              drag.after = hit ? event.clientY > hit.rect.top + hit.rect.height / 2 : false;
-              // The dragged row and the row under the pointer say so while it happens; nothing else changes.
-              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) {
-                setFlag(node, 'data-zvp-drag-source', Number(node.dataset.zvpIndex) === drag.from ? 'true' : null);
-                setFlag(node, 'data-zvp-drag-over', hit && node === hit.line && hit.index !== drag.from ? 'true' : null);
-              }
-            });
-            const end = (event, commit) => {
-              if (!drag) return;
-              const moved = drag;
-              drag = null;
-              try { ui.removeRows.releasePointerCapture?.(event.pointerId); } catch (_) {}
-              for (const node of ui.removeRows.querySelectorAll('.zvp-queue-remove-line')) {
-                setFlag(node, 'data-zvp-drag-source', null);
-                setFlag(node, 'data-zvp-drag-over', null);
-              }
-              if (!moved.active || !commit) return;
-              const slot = queueDropIndex({ from: moved.from, over: moved.over, after: moved.after });
-              // A drop that lands nowhere is not a move. `queueReorder` re-renders, tracks the playing entry by
-              // identity and never plays, so the drag has no policy of its own to get wrong.
-              if (slot !== null) queueReorder(moved.from, slot);
-            };
-            ui.removeRows.addEventListener('pointerup', (event) => end(event, true));
+            const picking = mountQueuePicking(ui, { rowAt, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
+            ui.paintPicks = picking.paint;
             // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
             // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
             ui.removeRows.addEventListener('dragover', (event) => {
@@ -9390,9 +9507,6 @@
               const at = hit ? hit.index : watchItems.length;
               queueDropInsert(urls, at);
             });
-            ui.removeRows.addEventListener('pointercancel', (event) => end(event, false));
-            // Escape abandons a drag in flight: the key handler above returns early while one is running.
-            ui.removeRows.addEventListener('keydown', (event) => { if (event.key === 'Escape') end(event, false); });
           })();
           ui.removeRows.addEventListener('click', (event) => {
             // One listener for both per-row actions: the container is rebuilt whenever the list changes.
@@ -12045,6 +12159,59 @@
             add.remove(); next.remove(); sep.remove();
           } };
         }
+        // Alt + middle-click on a YouTube video link toggles it in the queue, without opening a tab. Gecko's own link
+        // click handler in the PARENT is wrapped: nothing is added to the page, and nothing runs until a link click.
+        // Anything this does not take goes to Gecko unchanged.
+        function mountQueueAltMiddleClick() {
+          let parent;
+          try {
+            parent = ChromeUtils.importESModule('resource:///actors/ClickHandlerParent.sys.mjs').ClickHandlerParent.prototype;
+          } catch (_) { return null; }
+          const original = parent?.contentAreaClick;
+          if (typeof original !== 'function') return null;
+          let live = true;
+          function takes(actor, data) {
+            if (data?.button !== 1 || !data.altKey || data.ctrlKey || data.shiftKey || data.metaKey) return false;
+            if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_alt_middle_click', false)) return false;
+            if (actor.manager?.browsingContext?.top?.embedderElement?.ownerGlobal !== window) return false;
+            // A private window's addresses must not end up in the saved queue.
+            if (data.isContentWindowPrivate !== false) return false;
+            // Only links on YouTube pages: a page can fake a click, so no other site gets to edit the queue.
+            if (!/(^|\.)youtube\.com$/.test(String(actor.manager.documentURI?.host || ''))) return false;
+            const verdict = explainEntry({ url: data.href });
+            if (!verdict.ok) return false;
+            // A remembered queue that is not back yet must be, or "already there" cannot be answered.
+            if (!watchCard) queueRememberResume();
+            const at = watchItems.findIndex(entry => canonicalMediaKey(entry.url) === verdict.key);
+            // Nothing added (queue full, player unavailable): the click must still do what it normally does.
+            if (at < 0) return watchQueue.add([{ url: data.href }], { where: 'end' })?.added > 0;
+            else if (at === watchIndex && watchBrowser) notifyQueue(t("Not removed: this video is in the player"));
+            else queueRemoveEntry(at);
+            return true;
+          }
+          function wrapped(data) {
+            let taken = false;
+            try { taken = live && takes(this, data); }
+            catch (error) { console.warn('[Zentral video] Alt+middle-click', error); }
+            if (!taken) return wrapped.next.call(this, data);
+          }
+          // Each window adds one layer to a process-wide handler. `next` lets a closing window remove its own layer
+          // from anywhere in the chain, so nothing of a closed window stays in the path of every link click.
+          wrapped.next = original;
+          parent.contentAreaClick = wrapped;
+          const destroy = () => {
+            live = false;
+            window.removeEventListener('unload', destroy);
+            if (parent.contentAreaClick === wrapped) { parent.contentAreaClick = wrapped.next; return; }
+            for (let above = parent.contentAreaClick; above?.next; above = above.next) {
+              if (above.next === wrapped) { above.next = wrapped.next; return; }
+            }
+          };
+          window.addEventListener('unload', destroy, { once: true });
+          return { destroy };
+        }
+        const queueAltClick = mountQueueAltMiddleClick();
+        if (queueAltClick) shortcutCleanups.push(() => queueAltClick.destroy());
         const queueContextMenu = mountQueueContextMenu();
         if (queueContextMenu) shortcutCleanups.push(() => queueContextMenu.destroy());
         // AUD-12: every node inserted here is a fresh, empty menu element; none holds a browser.

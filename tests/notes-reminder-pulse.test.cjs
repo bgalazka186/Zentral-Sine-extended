@@ -46,9 +46,10 @@ assert.match(css, /\.zn-reminder-card\[data-layout="corner"\]::after \{ animatio
 const reduced = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?\})\s*\}/.exec(css.slice(css.indexOf('zn-reminder-calm-accent')))[1];
 for (const s of ['[data-stage="due"]::after', '[data-layout="large"]::after', '[data-layout="centred"]::after', '[data-stage="followup"]::after']) assert.ok(reduced.includes(s), 'reduced motion: ' + s);
 assert.match(reduced, /animation:\s*none/);
-const levelOne = hardcore.slice(hardcore.indexOf('The pulse now lives on a pseudo-element'));
+// The generated sheet carries no source comments: read the rules themselves.
+const levelOne = [...hardcore.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /animation:\s*none\s*!important/.test(body))
+  .map(([, selectors]) => selectors).join(',');
 for (const s of ['[data-stage="due"]::after', '[data-layout="large"]::after', '[data-stage="followup"]::after']) assert.ok(levelOne.includes(s), 'level 1: ' + s);
-assert.match(levelOne, /animation:\s*none\s*!important/);
 // 6. The idle audit now tells a compositor-only infinite animation (opacity/transform) from one that repaints.
 const findings = audit();
 const reminder = findings.filter((f) => f.kind === 'infinite-animation' && /zn-reminder-card/.test(f.what));
