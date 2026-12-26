@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Notes
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.40
+// @version 3.6.44
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.40, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.44, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.40";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.44";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -14568,6 +14568,7 @@ __zentralShim.register = function (def) {
     Promise.resolve().then(() => { if (pendingPark === lease) { pendingPark = null; parkHostedBrowser(lease); } });
   }
   function release(lease) {
+    flush();
     if (!lease || current !== lease) return false;
     current = null;
     observer?.disconnect(); observedChain = [];
@@ -14634,6 +14635,75 @@ __zentralShim.register = function (def) {
     return false;
   }
   /* @pure:end */
+  // N23: the saved copy. Written when a position moved SAVE_STEP seconds (so it is at most that far behind after a
+  // crash), when a video is finished, and when the player is released. Only the keys this window changed are applied
+  // to what is stored, so another window's points are kept.
+  const RESUME_PREF = 'zen.workspace.zentral.video_preview.resume_points';
+  const SAVE_STEP = 15, SAVE_MIN = 10, KEEP = 256;
+  const saved = new Map(), dirty = new Set();
+  let loaded = false;
+  function mayPersist() {
+    try {
+      if (window.PrivateBrowsingUtils?.isWindowPrivate?.(window) !== false) return false;
+      return window.Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_remember', true);
+    } catch (_) { return false; }
+  }
+  function readSaved() {
+    const raw = window.Services.prefs.getStringPref(RESUME_PREF, '');
+    if (!raw) return new Map();
+    try {
+      const rows = JSON.parse(raw);
+      if (Array.isArray(rows)) return new Map(rows.filter(row => typeof row?.[0] === 'string' && row[1] > 0 && Number.isFinite(row[1])));
+    } catch (_) {}
+    window.Services.prefs.setStringPref(RESUME_PREF + '.unreadable', raw);
+    return new Map();
+  }
+  function load() {
+    if (loaded || !mayPersist()) return;
+    try {
+      for (const [key, seconds] of readSaved()) {
+        saved.set(key, seconds);
+        if (!positions.has(key)) positions.set(key, seconds);
+      }
+      loaded = true;
+    } catch (_) {}
+  }
+  function flush() {
+    if (!dirty.size || !mayPersist()) return;
+    try {
+      const stored = readSaved();
+      for (const key of dirty) {
+        const seconds = positions.get(key);
+        stored.delete(key);
+        if (seconds >= SAVE_MIN) { stored.set(key, seconds); saved.set(key, seconds); }
+        else saved.delete(key);
+      }
+      while (stored.size > KEEP) stored.delete(stored.keys().next().value);
+      window.Services.prefs.setStringPref(RESUME_PREF, JSON.stringify([...stored]));
+      dirty.clear();
+    } catch (_) {}   // the keys stay dirty and go with the next write
+  }
+  function note(key) {
+    const seconds = positions.get(key), before = saved.get(key);
+    // A few seconds in is not a place worth keeping, and must not replace a saved one (a seek still landing).
+    if (seconds !== undefined && seconds < SAVE_MIN) return;
+    if (seconds === undefined && before === undefined) { dirty.delete(key); return; }
+    dirty.add(key);
+    if (seconds === undefined || before === undefined || Math.abs(seconds - before) >= SAVE_STEP) flush();
+  }
+  // The functions above stay memory-only; these add the saved copy around them.
+  function keepPosition(lease, seconds, ended, duration) {
+    load();
+    if (!checkpoint(lease, seconds, ended, duration)) return false;
+    note(resumeKey(lease.src));
+    return true;
+  }
+  function keepLive(lease, live = true) {
+    load();
+    const done = markLive(lease, live);
+    if (done && live) note(resumeKey(lease.src));
+    return done;
+  }
   // VQ-1.18: the embed's referrer. It was a constant written into the path, which meant every load announced a made-up
   // origin to the provider and nothing could change it without editing code. It is a pref now (default = the value that
   // works today), read through the player's own `services`, so an embed refusal can be answered by changing one setting
@@ -14775,6 +14845,7 @@ __zentralShim.register = function (def) {
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI(queueReferrer(services)));
         options.referrerInfo = info;
       }
+      load();
       const url = resumeURL(src, startSeconds);
       // VQ-1.9: remember when a start position was ASKED for, so a 0 clock read in the next few seconds is not taken
       // as "the owner rewound to the beginning".
@@ -14794,14 +14865,14 @@ __zentralShim.register = function (def) {
     hostStatus,
     hasLiveDocument,
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
-    checkpoint,
+    checkpoint: keepPosition,
     // VQ-1.27: the host says "this one is live". Nothing else needs to know: the key and the checkpoint both consult it.
-    markLive,
+    markLive: keepLive,
     isLive: (lease) => !!lease && liveLeases.has(lease),
-    resumeSeconds,
+    resumeSeconds: (src) => { load(); return resumeSeconds(src); },
     resumeKey,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
-  window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
+  window.addEventListener?.('unload', () => { listeners.clear(); release(current); flush(); }, { once: true });
 })();
 
 /*

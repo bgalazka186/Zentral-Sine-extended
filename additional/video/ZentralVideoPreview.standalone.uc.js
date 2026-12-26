@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.40
+// @version 3.6.44
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.40, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.44, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.40";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.44";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -228,7 +228,7 @@ const __zentralShim = (function () {
       _observer: observer,
     };
   }
-  const numericItems = [{"key":"zen.workspace.zentral.video_preview.capture_width_px","text":"zen.workspace.zentral.video_preview.capture_width_px_text","min":80,"max":2560,"def":480},{"key":"zen.workspace.zentral.video_preview.capture_rate_tenths","text":"zen.workspace.zentral.video_preview.capture_rate_tenths_text","min":1,"max":600,"def":100},{"key":"zen.workspace.zentral.video_preview.scan_interval_ms","text":"zen.workspace.zentral.video_preview.scan_interval_ms_text","min":0,"max":480000,"def":5000},{"key":"zen.workspace.zentral.video_preview.canvas_stream_width_px","text":"zen.workspace.zentral.video_preview.canvas_stream_width_px_text","min":80,"max":2560,"def":640},{"key":"zen.workspace.zentral.video_preview.canvas_stream_fps","text":"zen.workspace.zentral.video_preview.canvas_stream_fps_text","min":1,"max":90,"def":30},{"key":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px","text":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text","min":6,"max":960,"def":64},{"key":"zen.workspace.zentral.video_preview.enlarged_width","text":"zen.workspace.zentral.video_preview.enlarged_width_text","min":320,"max":3840,"def":1280},{"key":"zen.workspace.zentral.video_preview.enlarged_height","text":"zen.workspace.zentral.video_preview.enlarged_height_text","min":320,"max":3840,"def":720},{"key":"zen.workspace.zentral.video_preview.caption_font_size","text":"zen.workspace.zentral.video_preview.caption_font_size_text","min":5,"max":300,"def":12},{"key":"zen.workspace.zentral.video_preview.caption_max_lines","text":"zen.workspace.zentral.video_preview.caption_max_lines_text","min":1,"max":24,"def":4},{"key":"zen.workspace.zentral.video_preview.caption_poll_ms","text":"zen.workspace.zentral.video_preview.caption_poll_ms_text","min":0,"max":60000,"def":750},{"key":"zen.workspace.zentral.video_preview.embed_sidebar_zoom","text":"zen.workspace.zentral.video_preview.embed_sidebar_zoom_text","min":30,"max":150,"def":62},{"key":"zen.workspace.zentral.video_preview.embed_big_zoom","text":"zen.workspace.zentral.video_preview.embed_big_zoom_text","min":30,"max":150,"def":75},{"key":"zen.workspace.zentral.video_preview.chat_full_zoom","text":"zen.workspace.zentral.video_preview.chat_full_zoom_text","min":30,"max":150,"def":70},{"key":"zen.workspace.zentral.video_preview.chat_big_full_zoom","text":"zen.workspace.zentral.video_preview.chat_big_full_zoom_text","min":30,"max":150,"def":80},{"key":"zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom","text":"zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom_text","min":30,"max":150,"def":90},{"key":"zen.workspace.zentral.video_preview.chat_text_zoom","text":"zen.workspace.zentral.video_preview.chat_text_zoom_text","min":100,"max":250,"def":145},{"key":"zen.workspace.zentral.video_preview.live_max_minutes","text":"zen.workspace.zentral.video_preview.live_max_minutes_text","min":0,"max":60,"def":0},{"key":"zen.workspace.zentral.video_preview.queue_advance_delay","text":"zen.workspace.zentral.video_preview.queue_advance_delay_text","min":0,"max":10,"def":3},{"key":"zen.workspace.zentral.video_preview.skip_failed_after","text":"zen.workspace.zentral.video_preview.skip_failed_after_text","min":0,"max":300,"def":0},{"key":"zen.workspace.zentral.video_preview.width_percent","text":"zen.workspace.zentral.video_preview.width_percent_text","min":10,"max":100,"def":100},{"key":"zen.workspace.zentral.video_preview.height_px","text":"zen.workspace.zentral.video_preview.height_px_text","min":0,"max":4000,"def":0},{"key":"zen.workspace.zentral.video_preview.radius_px","text":"zen.workspace.zentral.video_preview.radius_px_text","min":0,"max":424,"def":0},{"key":"zen.workspace.zentral.video_preview.button_size_px","text":"zen.workspace.zentral.video_preview.button_size_px_text","min":9,"max":432,"def":26},{"key":"zen.workspace.zentral.video_preview.button_radius_px","text":"zen.workspace.zentral.video_preview.button_radius_px_text","min":0,"max":412,"def":4},{"key":"zen.workspace.bgalazka.look.video_opacity","text":"zen.workspace.bgalazka.look.video_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_control_opacity","text":"zen.workspace.bgalazka.look.video_control_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_border","text":"zen.workspace.bgalazka.look.video_border_text","min":0,"max":12,"def":0},{"key":"zen.workspace.bgalazka.look.video_controls_gap","text":"zen.workspace.bgalazka.look.video_controls_gap_text","min":0,"max":400,"def":1},{"key":"zen.workspace.bgalazka.look.video_overlay_opacity","text":"zen.workspace.bgalazka.look.video_overlay_opacity_text","min":0,"max":100,"def":40},{"key":"zen.workspace.bgalazka.look.video_padding","text":"zen.workspace.bgalazka.look.video_padding_text","min":0,"max":60,"def":0},{"key":"zen.workspace.bgalazka.look.video_row_height","text":"zen.workspace.bgalazka.look.video_row_height_text","min":14,"max":80,"def":22}];
+  const numericItems = [{"key":"zen.workspace.zentral.video_preview.capture_width_px","text":"zen.workspace.zentral.video_preview.capture_width_px_text","min":80,"max":2560,"def":480},{"key":"zen.workspace.zentral.video_preview.capture_rate_tenths","text":"zen.workspace.zentral.video_preview.capture_rate_tenths_text","min":1,"max":600,"def":100},{"key":"zen.workspace.zentral.video_preview.scan_interval_ms","text":"zen.workspace.zentral.video_preview.scan_interval_ms_text","min":0,"max":480000,"def":5000},{"key":"zen.workspace.zentral.video_preview.canvas_stream_width_px","text":"zen.workspace.zentral.video_preview.canvas_stream_width_px_text","min":80,"max":2560,"def":640},{"key":"zen.workspace.zentral.video_preview.canvas_stream_fps","text":"zen.workspace.zentral.video_preview.canvas_stream_fps_text","min":1,"max":90,"def":30},{"key":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px","text":"zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text","min":6,"max":960,"def":64},{"key":"zen.workspace.zentral.video_preview.enlarged_width","text":"zen.workspace.zentral.video_preview.enlarged_width_text","min":320,"max":3840,"def":1280},{"key":"zen.workspace.zentral.video_preview.enlarged_height","text":"zen.workspace.zentral.video_preview.enlarged_height_text","min":320,"max":3840,"def":720},{"key":"zen.workspace.zentral.video_preview.caption_font_size","text":"zen.workspace.zentral.video_preview.caption_font_size_text","min":5,"max":300,"def":12},{"key":"zen.workspace.zentral.video_preview.caption_max_lines","text":"zen.workspace.zentral.video_preview.caption_max_lines_text","min":1,"max":24,"def":4},{"key":"zen.workspace.zentral.video_preview.caption_poll_ms","text":"zen.workspace.zentral.video_preview.caption_poll_ms_text","min":0,"max":60000,"def":750},{"key":"zen.workspace.zentral.video_preview.embed_sidebar_zoom","text":"zen.workspace.zentral.video_preview.embed_sidebar_zoom_text","min":30,"max":150,"def":62},{"key":"zen.workspace.zentral.video_preview.embed_big_zoom","text":"zen.workspace.zentral.video_preview.embed_big_zoom_text","min":30,"max":150,"def":75},{"key":"zen.workspace.zentral.video_preview.chat_full_zoom","text":"zen.workspace.zentral.video_preview.chat_full_zoom_text","min":30,"max":150,"def":70},{"key":"zen.workspace.zentral.video_preview.chat_big_full_zoom","text":"zen.workspace.zentral.video_preview.chat_big_full_zoom_text","min":30,"max":150,"def":80},{"key":"zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom","text":"zen.workspace.zentral.video_preview.chat_fullscreen_full_zoom_text","min":30,"max":150,"def":90},{"key":"zen.workspace.zentral.video_preview.chat_text_zoom","text":"zen.workspace.zentral.video_preview.chat_text_zoom_text","min":100,"max":250,"def":145},{"key":"zen.workspace.zentral.video_preview.live_max_minutes","text":"zen.workspace.zentral.video_preview.live_max_minutes_text","min":0,"max":60,"def":0},{"key":"zen.workspace.zentral.video_preview.queue_advance_delay","text":"zen.workspace.zentral.video_preview.queue_advance_delay_text","min":0,"max":10,"def":3},{"key":"zen.workspace.zentral.video_preview.watched_percent","text":"zen.workspace.zentral.video_preview.watched_percent_text","min":10,"max":100,"def":80},{"key":"zen.workspace.zentral.video_preview.skip_failed_after","text":"zen.workspace.zentral.video_preview.skip_failed_after_text","min":0,"max":300,"def":0},{"key":"zen.workspace.zentral.video_preview.width_percent","text":"zen.workspace.zentral.video_preview.width_percent_text","min":10,"max":100,"def":100},{"key":"zen.workspace.zentral.video_preview.height_px","text":"zen.workspace.zentral.video_preview.height_px_text","min":0,"max":4000,"def":0},{"key":"zen.workspace.zentral.video_preview.radius_px","text":"zen.workspace.zentral.video_preview.radius_px_text","min":0,"max":424,"def":0},{"key":"zen.workspace.zentral.video_preview.button_size_px","text":"zen.workspace.zentral.video_preview.button_size_px_text","min":9,"max":432,"def":26},{"key":"zen.workspace.zentral.video_preview.button_radius_px","text":"zen.workspace.zentral.video_preview.button_radius_px_text","min":0,"max":412,"def":4},{"key":"zen.workspace.bgalazka.look.video_opacity","text":"zen.workspace.bgalazka.look.video_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_control_opacity","text":"zen.workspace.bgalazka.look.video_control_opacity_text","min":0,"max":100,"def":100},{"key":"zen.workspace.bgalazka.look.video_border","text":"zen.workspace.bgalazka.look.video_border_text","min":0,"max":12,"def":0},{"key":"zen.workspace.bgalazka.look.video_controls_gap","text":"zen.workspace.bgalazka.look.video_controls_gap_text","min":0,"max":400,"def":1},{"key":"zen.workspace.bgalazka.look.video_overlay_opacity","text":"zen.workspace.bgalazka.look.video_overlay_opacity_text","min":0,"max":100,"def":40},{"key":"zen.workspace.bgalazka.look.video_padding","text":"zen.workspace.bgalazka.look.video_padding_text","min":0,"max":60,"def":0},{"key":"zen.workspace.bgalazka.look.video_row_height","text":"zen.workspace.bgalazka.look.video_row_height_text","min":14,"max":80,"def":22}];
   function nativeSidebarElement() {
       const tabs = window.gBrowser?.tabContainer;
       const candidates = [
@@ -10188,6 +10188,7 @@ __zentralShim.register = function (def) {
     Promise.resolve().then(() => { if (pendingPark === lease) { pendingPark = null; parkHostedBrowser(lease); } });
   }
   function release(lease) {
+    flush();
     if (!lease || current !== lease) return false;
     current = null;
     observer?.disconnect(); observedChain = [];
@@ -10254,6 +10255,75 @@ __zentralShim.register = function (def) {
     return false;
   }
   /* @pure:end */
+  // N23: the saved copy. Written when a position moved SAVE_STEP seconds (so it is at most that far behind after a
+  // crash), when a video is finished, and when the player is released. Only the keys this window changed are applied
+  // to what is stored, so another window's points are kept.
+  const RESUME_PREF = 'zen.workspace.zentral.video_preview.resume_points';
+  const SAVE_STEP = 15, SAVE_MIN = 10, KEEP = 256;
+  const saved = new Map(), dirty = new Set();
+  let loaded = false;
+  function mayPersist() {
+    try {
+      if (window.PrivateBrowsingUtils?.isWindowPrivate?.(window) !== false) return false;
+      return window.Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_remember', true);
+    } catch (_) { return false; }
+  }
+  function readSaved() {
+    const raw = window.Services.prefs.getStringPref(RESUME_PREF, '');
+    if (!raw) return new Map();
+    try {
+      const rows = JSON.parse(raw);
+      if (Array.isArray(rows)) return new Map(rows.filter(row => typeof row?.[0] === 'string' && row[1] > 0 && Number.isFinite(row[1])));
+    } catch (_) {}
+    window.Services.prefs.setStringPref(RESUME_PREF + '.unreadable', raw);
+    return new Map();
+  }
+  function load() {
+    if (loaded || !mayPersist()) return;
+    try {
+      for (const [key, seconds] of readSaved()) {
+        saved.set(key, seconds);
+        if (!positions.has(key)) positions.set(key, seconds);
+      }
+      loaded = true;
+    } catch (_) {}
+  }
+  function flush() {
+    if (!dirty.size || !mayPersist()) return;
+    try {
+      const stored = readSaved();
+      for (const key of dirty) {
+        const seconds = positions.get(key);
+        stored.delete(key);
+        if (seconds >= SAVE_MIN) { stored.set(key, seconds); saved.set(key, seconds); }
+        else saved.delete(key);
+      }
+      while (stored.size > KEEP) stored.delete(stored.keys().next().value);
+      window.Services.prefs.setStringPref(RESUME_PREF, JSON.stringify([...stored]));
+      dirty.clear();
+    } catch (_) {}   // the keys stay dirty and go with the next write
+  }
+  function note(key) {
+    const seconds = positions.get(key), before = saved.get(key);
+    // A few seconds in is not a place worth keeping, and must not replace a saved one (a seek still landing).
+    if (seconds !== undefined && seconds < SAVE_MIN) return;
+    if (seconds === undefined && before === undefined) { dirty.delete(key); return; }
+    dirty.add(key);
+    if (seconds === undefined || before === undefined || Math.abs(seconds - before) >= SAVE_STEP) flush();
+  }
+  // The functions above stay memory-only; these add the saved copy around them.
+  function keepPosition(lease, seconds, ended, duration) {
+    load();
+    if (!checkpoint(lease, seconds, ended, duration)) return false;
+    note(resumeKey(lease.src));
+    return true;
+  }
+  function keepLive(lease, live = true) {
+    load();
+    const done = markLive(lease, live);
+    if (done && live) note(resumeKey(lease.src));
+    return done;
+  }
   // VQ-1.18: the embed's referrer. It was a constant written into the path, which meant every load announced a made-up
   // origin to the provider and nothing could change it without editing code. It is a pref now (default = the value that
   // works today), read through the player's own `services`, so an embed refusal can be answered by changing one setting
@@ -10395,6 +10465,7 @@ __zentralShim.register = function (def) {
         info.init(Ci.nsIReferrerInfo.ORIGIN,true,services.io.newURI(queueReferrer(services)));
         options.referrerInfo = info;
       }
+      load();
       const url = resumeURL(src, startSeconds);
       // VQ-1.9: remember when a start position was ASKED for, so a 0 clock read in the next few seconds is not taken
       // as "the owner rewound to the beginning".
@@ -10414,14 +10485,14 @@ __zentralShim.register = function (def) {
     hostStatus,
     hasLiveDocument,
     // The host that owns the embed's clock reports it here; resumeURL uses it on reopen.
-    checkpoint,
+    checkpoint: keepPosition,
     // VQ-1.27: the host says "this one is live". Nothing else needs to know: the key and the checkpoint both consult it.
-    markLive,
+    markLive: keepLive,
     isLive: (lease) => !!lease && liveLeases.has(lease),
-    resumeSeconds,
+    resumeSeconds: (src) => { load(); return resumeSeconds(src); },
     resumeKey,
     subscribe(fn) { listeners.add(fn); fn(current); return () => listeners.delete(fn); } });
-  window.addEventListener?.('unload', () => { listeners.clear(); release(current); }, { once: true });
+  window.addEventListener?.('unload', () => { listeners.clear(); release(current); flush(); }, { once: true });
 })();
 
 // ---- shared: loader/ZentralSpaceBudget.js
@@ -15363,6 +15434,35 @@ __zentralShim.register = function (def) {
         // The active entry is the only interesting case. Removing it STOPS its player and lets the next entry appear as a
         // poster -- it never starts playing, because a delete is not a play.
         let queueRemoveOffer = null;   // { entry, index, timer }
+        // N22: watched once the playback position passes the chosen share. A mark the owner took off by hand stays off.
+        function queueMarkByProgress(entry, media, diverged) {
+          if (!entry || entry.watched || entry.watchedByHand || !media || diverged) return false;
+          if (media.adShowing === true || media.live === true) return false;
+          if (!Number.isFinite(media.duration) || media.duration <= 0 || !Number.isFinite(media.currentTime)) return false;
+          let percent = 80;
+          try { percent = Services.prefs.getIntPref('zen.workspace.zentral.video_preview.watched_percent', 80); } catch (_) {}
+          if (media.currentTime < media.duration * Math.max(10, Math.min(100, percent)) / 100) return false;
+          entry.watched = true;
+          listRevision++;
+          return true;
+        }
+        // N22: remove every watched entry except the one in the player. One Undo brings them all back.
+        function queueRemoveWatched() {
+          const batch = watchItems.map((entry, index) => ({ entry, index })).filter(x => x.entry.watched && x.index !== watchIndex);
+          if (!batch.length) return 0;
+          queueDropRemoveOffer();
+          queueUndo = null; queueDropShuffleUndo();
+          const playing = watchItems[watchIndex];
+          for (let i = batch.length - 1; i >= 0; i--) watchItems.splice(batch[i].index, 1);
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          queueRemoveOffer = { batch,
+            timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
+          listRevision++;
+          try { notifyQueue(`${t("Removed")}: ${batch.length}`); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          return batch.length;
+        }
         function queueRemovePending() {
           return !!queueRemoveOffer;
         }
@@ -15395,6 +15495,16 @@ __zentralShim.register = function (def) {
           const offer = queueRemoveOffer;
           if (!offer) return false;
           queueDropRemoveOffer();
+          if (offer.batch) {
+            // Ascending order puts every entry back at its old place.
+            const playing = watchItems[watchIndex];
+            for (const { entry, index } of offer.batch) watchItems.splice(Math.min(index, watchItems.length), 0, entry);
+            watchIndex = Math.max(0, watchItems.indexOf(playing));
+            listRevision++;
+            try { notifyQueue(`${t("Restored")}: ${offer.batch.length}`); } catch (_) {}
+            try { watchControls(); } catch (_) {}
+            return true;
+          }
           const at = Math.max(0, Math.min(offer.index, watchItems.length));
           watchItems.splice(at, 0, offer.entry);
           // Putting an entry back BEFORE the active one moves the active one with it; the same entry stays active.
@@ -15434,7 +15544,7 @@ __zentralShim.register = function (def) {
         function clearWatchedEntries() {
           let cleared = 0;
           for (const entry of watchItems) {
-            if (entry && entry.watched) { entry.watched = false; cleared++; }
+            if (entry && entry.watched) { entry.watched = false; entry.watchedByHand = true; cleared++; }
           }
           if (cleared) {
             listRevision++;
@@ -16313,7 +16423,7 @@ __zentralShim.register = function (def) {
         // Picking and dragging rows. Plain drag moves (the whole selection, if the row is part of it); Shift selects a
         // range, Ctrl toggles one, and a drag with either, or in Select mode, sweeps over rows. Entries are remembered,
         // never indices: the queue can advance or be edited while the pointer is down.
-        function mountQueuePicking(ui, { rowAt, rows }) {
+        function mountQueuePicking(ui, { rowAt, rows, play }) {
           const box = ui.removeRows;
           const picked = new Set();
           let drag = null, anchor = null, selectMode = false;
@@ -16415,6 +16525,14 @@ __zentralShim.register = function (def) {
           };
           box.addEventListener('pointerup', (event) => end(event, true));
           box.addEventListener('pointercancel', (event) => end(event, false));
+          // The pointer is captured by the list, so the event target is not the row: ask which row is under the pointer.
+          box.addEventListener('dblclick', (event) => {
+            if (selectMode || event.shiftKey || event.ctrlKey || event.metaKey || event.target?.closest?.('button')) return;
+            const entry = entryAt(rowAt(event.clientX, event.clientY)?.line);
+            if (!entry) return;
+            event.stopPropagation?.();
+            play?.(watchItems.indexOf(entry));
+          });
           box.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape') return;
             if (drag) { end(event, false); return; }
@@ -16486,7 +16604,7 @@ __zentralShim.register = function (def) {
           mark: () => {
             const item = watchItems[watchIndex];
             if (!item) return false;
-            item.watched = !item.watched; listRevision++; watchControls(); playQueue?.refresh();
+            item.watched = !item.watched; item.watchedByHand = true; listRevision++; watchControls(); playQueue?.refresh();
             return true;
           },
           shuffle: () => { if (watchItems.length - watchIndex > 2) shuffleUpcoming(); },
@@ -19403,6 +19521,7 @@ __zentralShim.register = function (def) {
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
             queueLearnDuration(watchItems[watchIndex], media, watchDiverged());
+            if (queueMarkByProgress(watchItems[watchIndex], media, watchDiverged())) watchControls();
             if (queueLoopTick(media)) return;
             // Provider-side end: advance exactly like the old frame script did, once.
             // `ended` is the actor's rule (flag OR paused at the very end), not the raw
@@ -19571,6 +19690,7 @@ __zentralShim.register = function (def) {
                 // VQ-6.3: the row carries its own queue index, so a drop knows which entry was dragged without
                 // consulting the list's selection (which the drag has not changed yet).
                 line.dataset.zvpIndex = String(i);
+                if (watchItems[i]?.watched) line.dataset.zvpWatched = 'true';
                 const name = document.createElement('span');
                 name.className = 'zvp-queue-remove-title';
                 name.textContent = `${i + 1}. ${entry.title}`;
@@ -19651,6 +19771,11 @@ __zentralShim.register = function (def) {
           const duration = Number(info.lengthSeconds);
           return Number.isSafeInteger(duration) && duration > 0 && duration <= 31536000 ? duration : null;
         }
+        // The video's own name from the same page data, for live videos too (they have no length).
+        function queueTitleFromWatchPage(html, id) {
+          const info = queueReadPlayerResponse(html)?.videoDetails;
+          return info?.videoId === id && typeof info.title === 'string' ? info.title : '';
+        }
         // One opt-in request at a time; no media player, cookies, page scripts, or
         // third-party service. Results are attached only to the unchanged queue run.
         function queueDurationCancel() {
@@ -19660,7 +19785,7 @@ __zentralShim.register = function (def) {
           try { run.controller?.abort(); } catch (_) {}
           if (run.ui?.durationButton) {
             run.ui.durationButton.textContent = '↻';
-            run.ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+            run.ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
             run.ui.durationButton.setAttribute('aria-label', run.ui.durationButton.title);
           }
           if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
@@ -19668,10 +19793,11 @@ __zentralShim.register = function (def) {
         }
         async function queueCheckDurations(ui) {
           if (queueDurationRun) { queueDurationCancel(); return; }
-          const entries = watchItems.slice(), session = watchSession, revision = listRevision, card = watchCard;
+          const entries = watchItems.slice(), session = watchSession, card = watchCard;
+          let revision = listRevision;
           const tasks = [];
           for (const entry of entries) {
-            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0) continue;
+            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0 && !queueIsPlaceholderTitle(entry.title)) continue;
             const key = canonicalMediaKey(entry.url);
             if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
           }
@@ -19709,7 +19835,12 @@ __zentralShim.register = function (def) {
                 }
                 if (!complete || !current() || controller.signal.aborted) continue;
                 parts.push(decoder.decode());
-                const duration = queueDurationFromWatchPage(parts.join(''), task.id);
+                const page = parts.join('');
+                // Only a placeholder name is replaced. Our own rename must not read as "queue changed".
+                if (task.entry.url === task.url && queueLearnTitle(watchItems.indexOf(task.entry), queueTitleFromWatchPage(page, task.id))) {
+                  revision = listRevision;
+                }
+                const duration = queueDurationFromWatchPage(page, task.id);
                 if (duration !== null && task.entry.url === task.url &&
                     !(Number.isFinite(task.entry.queueDuration) && task.entry.queueDuration > 0)) {
                   task.entry.queueDuration = duration; found++; watchControls();
@@ -19728,7 +19859,7 @@ __zentralShim.register = function (def) {
               const stopped = !current();
               queueDurationRun = null;
               ui.durationButton.textContent = '↻';
-              ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+              ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
               ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
               ui.durationStatus.textContent = t("New durations found") + ': ' + found + ' · ' + t("Checked") + ': ' + checked +
                 (stopped ? ' · ' + t("Queue changed; check stopped") : '');
@@ -20061,7 +20192,7 @@ __zentralShim.register = function (def) {
           const summaryText = el('span','',t("Playlist"));
           const durationButton = el('button','zvp-queue-duration-check','↻');
           durationButton.type = 'button';
-          durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+          durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
           durationButton.setAttribute('aria-label', durationButton.title);
           durationButton.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
@@ -20118,7 +20249,10 @@ __zentralShim.register = function (def) {
           selectToggle.title = t("Drag over rows to select them, then drag the selection. Shift and Ctrl work without this.");
           selectToggle.setAttribute('aria-pressed', 'false');
           const pickCount = el('span','');
-          picks.append(selectToggle, pickCount);
+          const removeWatched = el('button','',t("Remove watched")); removeWatched.type = 'button';
+          removeWatched.hidden = true;
+          removeWatched.addEventListener('click', () => queueRemoveWatched());
+          picks.append(selectToggle, removeWatched, pickCount);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
           details.append(summary, filterBox, picks, removeRows, list, rowEdit);
           // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
@@ -20140,7 +20274,7 @@ __zentralShim.register = function (def) {
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { selectToggle, pickCount, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { selectToggle, pickCount, removeWatched, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -20188,7 +20322,7 @@ __zentralShim.register = function (def) {
               }
               return null;
             };
-            const picking = mountQueuePicking(ui, { rowAt, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
+            const picking = mountQueuePicking(ui, { rowAt, play: queueJump, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
             ui.paintPicks = picking.paint;
             // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
             // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
@@ -20527,6 +20661,7 @@ __zentralShim.register = function (def) {
               if (ui.hideWatched.getAttribute('title') !== label) { ui.hideWatched.title = label; setIfChanged(ui.hideWatched, 'aria-label', label); }
             }
             if (ui.clearWatched) setFlag(ui.clearWatched, 'hidden', !watchItems.some(entry => entry?.watched === true));
+            if (ui.removeWatched) setFlag(ui.removeWatched, 'hidden', !watchItems.some((entry, i) => entry?.watched === true && i !== watchIndex));
           } catch (_) {}
           // VQ-6.10: ☾ IS the sleep state, exactly as ⟲ is the repeat state.
           try {
@@ -20615,7 +20750,7 @@ __zentralShim.register = function (def) {
           if (watchYouTubeControls && !watchCard?.hasAttribute('data-enlarged')) {
             try { setQueueBig(true); } catch (_) {}
           }
-          playWatch(watchIndex, watchState.time || null);
+          playWatch(watchIndex, watchState.time || undefined);
           return true;
         }
         function setAudioOnly(on) {
@@ -22900,7 +23035,7 @@ __zentralShim.register = function (def) {
             if (!watchCard) queueRememberResume();
             const at = watchItems.findIndex(entry => canonicalMediaKey(entry.url) === verdict.key);
             // Nothing added (queue full, player unavailable): the click must still do what it normally does.
-            if (at < 0) return watchQueue.add([{ url: data.href }], { where: 'end' })?.added > 0;
+            if (at < 0) return watchQueue.add([{ url: data.href, title: data.title || undefined }], { where: 'end' })?.added > 0;
             else if (at === watchIndex && watchBrowser) notifyQueue(t("Not removed: this video is in the player"));
             else queueRemoveEntry(at);
             return true;

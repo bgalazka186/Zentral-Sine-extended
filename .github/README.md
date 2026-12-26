@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Extended-3.6.40-6366f1?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Extended-3.6.44-6366f1?style=flat-square" />
   <img alt="Base" src="https://img.shields.io/badge/Zentral%20base-1.1.0-8b5cf6?style=flat-square" />
   <a href="https://github.com/sineorg/sine"><img alt="Requires Sine" src="https://img.shields.io/badge/requires-Sine-0ea5e9?style=flat-square" /></a>
   <a href="../LICENSE"><img alt="License: CC BY-NC-SA 4.0" src="https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-lightgrey?style=flat-square" /></a>
@@ -31,7 +31,7 @@ Zentral Extended builds on [Zentral by Michele501st](https://github.com/Michele5
 
 ## 🧩 Install only what you need
 
-You do **not** have to install everything. Eight features and the sidebar video preview can be installed on their own, straight from this repository, without the base Zentral Apps/Groups code. Pick the ones you want and skip the rest.
+You do **not** have to install everything. Eleven features and the sidebar video preview can be installed on their own, straight from this repository, without the base Zentral Apps/Groups code. Pick the ones you want and skip the rest.
 
 ### How to install a single module
 
@@ -50,6 +50,8 @@ Sine pulls later updates from this repository; every change raises the module's 
 | **[Notes](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/notes)**                              | Quick notes that open over the panel you are using: several notes, highlights, checklists, search, trash and Save to file. Stored as plain Markdown files, not in preferences.            | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/notes`              |
 | **[RSS Display](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/rss)**                          | Cleaner display for Zen live-folder RSS items, plus a hover reader card with Open, Dismiss and Dismiss all.                                                                               | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/rss`                |
 | **[Colorful Folders](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/folders)** | Right-click any Zen folder to change its colors: a primary and a secondary (outline) color, or every layer with its own transparency. Style collections (classic yellow, dark glass, sticky notes, neon outline), saved quick themes and separate defaults for each nesting level. Stays in sync with the Notes folders. |
+| **[Memory Boost](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/boost)** | A sidebar card that shows browser RAM use and frees memory: Light, Deep, Game Mode and Restore. | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/boost` |
+| **[Sidebar Widgets](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/widgets)** | Clock with timer and stopwatch, date, and optional weather in the free sidebar space. | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/widgets` |
 | **[Library Resize](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/library)**                   | Makes Zen's native Library behave like a side panel: overlay the page or resize it, with an optional custom (or Arc 2.0-matched) Library background.                                      | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/library`            |
 | **[Tab Unload](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/tabs/unloading)**                | Middle-click a loaded tab to unload it instead of closing it. Already unloaded tabs close normally.                                                                                       | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/tabs/unloading`     |
 | **[Background Tab Drag](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/tabs/dragging)**        | Reorder background tabs, folders and split-view groups without switching to them first.                                                                                                   | `https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/tabs/dragging`      |
@@ -247,6 +249,24 @@ Keyboard shortcuts and image-click playback can be disabled separately. Text fie
 
 Big Preview is an in-browser player. Capture support, captions and playback commands can vary by site and Zen version. It is still being refined.
 
+#### Playlist
+
+The sidebar video keeps a **queue** of videos, which can be saved and restored after a restart.
+
+- **Add without opening a tab:** turn on **Show queue actions in page and link context menus**, or **Alt + middle-click on a YouTube video link adds it to the queue, or removes it** (both off by default). The shortcut works on youtube.com pages, not in private windows.
+- **Play:** double-click a row in the playlist.
+- **Reorder:** drag a row; a line shows where it will land. Shift+click selects a range, Ctrl+click toggles one, Shift+drag sweeps, and **Select** does the same with a plain drag. Drag the selection to move it together.
+- **Repeat:** the ⟲ button under **⋯** cycles off, the whole queue, one video.
+- **Names and lengths:** **↻** fetches the public YouTube pages (without cookies) for videos with an unknown length or name.
+
+### 🧩 Memory Boost and Game Mode
+
+[Memory Boost](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/boost) frees memory on request. **Game** unloads tabs and panels you are not using, pauses repeating features and offers **Restore** afterwards; audible video keeps playing, and so does the player shown in the sidebar when it is paused.
+
+### 🧩 Sidebar widgets
+
+[Sidebar Widgets](https://github.com/bgalazka186/Zentral-Sine-extended/tree/main/additional/widgets) show a clock (with timer and stopwatch), the date and, if you turn it on, the weather. In the full pack, **Run the Clock stopwatch in its own process** (experimental, off by default, needs Real Tab IDs) draws the stopwatch in a separate content process.
+
 ### 🎨 Colorful folders
 
 Every Zen folder, including the NOTES folder and its subfolders, can have its own look. Right-click a folder, choose **Folder colors**, and pick a look from a collection or open the editor.
@@ -302,6 +322,8 @@ A setting and its copy in **Start here** or **New settings** edit the same prefe
 
 **Recommended setup.** A portable starting point, applied only when you choose it; updating never resets your preferences. It excludes personal app lists, account details, custom URLs and machine-specific paths. Back up your configuration first if you want to keep your current setup.
 
+**Damaged data.** Notes indexes, folder colors, queue history and panel container or mobile-mode lists that can no longer be read are copied aside (a `.unreadable` file or preference) before anything is written over them.
+
 ## 🤝 Compatibility
 
 I use Extended every day alongside the Sine mods below, and for me they work fine together. That is my own setup, not a guarantee: results can differ with other versions, settings or mods (**your mileage may vary**).
@@ -320,7 +342,7 @@ If something looks wrong with another mod, try turning off the overlapping featu
 
 ## 🏗️ Architecture and updates
 
-Extended 3.6.40 uses Zentral 1.1.0 as its core reference. Original-derived code, Extended integrations and independent features live in separate areas:
+Extended 3.6.44 uses Zentral 1.1.0 as its core reference. Original-derived code, Extended integrations and independent features live in separate areas:
 
 | Location                       | Purpose                                                         |
 | ------------------------------ | --------------------------------------------------------------- |

@@ -280,7 +280,7 @@ console.log('PASS reentrant replacement never orphans a remote browser');
   assert.ok(!/loadFrameScript/.test(srcText), 'no position is collected through a frame script');
   // VQ-1.10 gave `checkpoint` the duration argument, so a stop near the end is stored as "finished".
   assert.match(srcText, /function checkpoint\(lease, seconds, ended, duration\)/, 'the owner reports the clock');
-  assert.match(srcText, /checkpoint,\n/, 'and the host can reach it');
+  assert.match(srcText, /checkpoint: keepPosition,\n/, 'and the host can reach it');
   console.log('PASS resume positions come from the owning host, not a frame script');
 }
 

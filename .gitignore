@@ -53,6 +53,11 @@ docs/*
 !docs/message-manager-measurement.md
 !docs/owner-questions-answered.md
 !docs/perf-feature-cost-2026-12-05.md
+!docs/DIAGNOSTICS.md
+!docs/perf-budgets.md
+!docs/HOST_SERVICE.md
+!docs/boost-gap-analysis.md
+!docs/video-player-options.md
 !docs/archive/
 !docs/archive/**
 patches/

@@ -2677,6 +2677,17 @@
       }
     },
     {
+      "property": "zen.workspace.zentral.video_preview.watched_percent",
+      "label": "Mark a queued video as watched after this much of it (%)",
+      "type": "input",
+      "defaultValue": 80,
+      "numeric": {
+        "min": 10,
+        "max": 100,
+        "unit": "%"
+      }
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.skip_failed_after",
       "label": "Skip a video that cannot play after (seconds; 0 = never)",
       "type": "input",
@@ -3313,6 +3324,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_advance_delay": {
+      "category": "video-playback",
+      "section": "Embedded player",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.watched_percent": {
       "category": "video-playback",
       "section": "Embedded player",
       "owner": "video"

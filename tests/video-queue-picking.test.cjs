@@ -34,14 +34,16 @@ function world() {
       getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } };
   });
   const rowAt = (_, y) => { const i = Math.floor(y / 10); return lines[i] ? { line: lines[i], index: i, rect: { top: i * 10, height: 10 } } : null; };
-  const picking = api.mount(ui, { rowAt, rows: () => lines });
+  const played = [];
+  const picking = api.mount(ui, { rowAt, rows: () => lines, play: (i) => played.push(i) });
   const down = (i, mods = {}) => ui.removeRows.fire("pointerdown", { target: lines[i], clientY: i * 10 + 5, ...mods });
   const move = (y) => ui.removeRows.fire("pointermove", { clientY: y });
   const up = () => ui.removeRows.fire("pointerup");
   const drag = (from, y, mods) => { down(from, mods); move(y); up(); };
   const click = (i, mods) => { down(i, mods); up(); };
   const selection = () => picking.selection().map((e) => e.id).join("");
-  return { api, ui, lines, down, move, up, drag, click, selection };
+  const dblclick = (i, mods) => ui.removeRows.fire("dblclick", { target: {}, clientY: i * 10 + 5, ...mods });
+  return { api, ui, lines, down, move, up, drag, click, selection, dblclick, played };
 }
 
 let w = world();
@@ -88,4 +90,10 @@ w.api.advance();
 w.ui.removeRows.fire("keydown", { key: "Escape" });
 assert.equal(w.api.order(), "bcdea", "Escape abandons the drag");
 
+w = world();
+w.click(3); w.click(3); w.dblclick(3);
+assert.deepEqual(w.played, [3], "double-click plays that row, although the capturing list is the target");
+w.dblclick(2, { shiftKey: true });
+w.ui.selectToggle.fire("click"); w.dblclick(2);
+assert.deepEqual(w.played, [3], "not while selecting");
 console.log("queue picking: ok");

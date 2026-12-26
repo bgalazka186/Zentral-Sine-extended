@@ -186,6 +186,9 @@ Turning it off puts back exactly what it changed, reactivates the **selected tab
 lazily — resurrecting every browser on the way out of a game would cost the memory the mode just saved. Destroying the
 window while it is on runs the same off-path, so nothing is left deactivated.
 
+**The player shown in the sidebar stays active.** A player that is paused, buffering or between items is not audible;
+Game Mode still leaves the browser it is showing switched on. Other silent background tabs are treated as before.
+
 ## Game Mode planner (G2)
 
 `planGameMode(input)` is pure: it takes tabs, panel records, the selected tab, the video source, the host allow-list

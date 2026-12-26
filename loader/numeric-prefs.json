@@ -805,6 +805,13 @@
     "def": 3
   },
   {
+    "key": "zen.workspace.zentral.video_preview.watched_percent",
+    "text": "zen.workspace.zentral.video_preview.watched_percent_text",
+    "min": 10,
+    "max": 100,
+    "def": 80
+  },
+  {
     "key": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px",
     "text": "zen.workspace.zentral.video_preview.enlarged_bottom_gap_px_text",
     "min": 6,

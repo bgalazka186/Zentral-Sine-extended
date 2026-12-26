@@ -4653,6 +4653,35 @@
         // The active entry is the only interesting case. Removing it STOPS its player and lets the next entry appear as a
         // poster -- it never starts playing, because a delete is not a play.
         let queueRemoveOffer = null;   // { entry, index, timer }
+        // N22: watched once the playback position passes the chosen share. A mark the owner took off by hand stays off.
+        function queueMarkByProgress(entry, media, diverged) {
+          if (!entry || entry.watched || entry.watchedByHand || !media || diverged) return false;
+          if (media.adShowing === true || media.live === true) return false;
+          if (!Number.isFinite(media.duration) || media.duration <= 0 || !Number.isFinite(media.currentTime)) return false;
+          let percent = 80;
+          try { percent = Services.prefs.getIntPref('zen.workspace.zentral.video_preview.watched_percent', 80); } catch (_) {}
+          if (media.currentTime < media.duration * Math.max(10, Math.min(100, percent)) / 100) return false;
+          entry.watched = true;
+          listRevision++;
+          return true;
+        }
+        // N22: remove every watched entry except the one in the player. One Undo brings them all back.
+        function queueRemoveWatched() {
+          const batch = watchItems.map((entry, index) => ({ entry, index })).filter(x => x.entry.watched && x.index !== watchIndex);
+          if (!batch.length) return 0;
+          queueDropRemoveOffer();
+          queueUndo = null; queueDropShuffleUndo();
+          const playing = watchItems[watchIndex];
+          for (let i = batch.length - 1; i >= 0; i--) watchItems.splice(batch[i].index, 1);
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          queueRemoveOffer = { batch,
+            timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
+          listRevision++;
+          try { notifyQueue(`${t("Removed")}: ${batch.length}`); } catch (_) {}
+          try { watchControls(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (_) {}
+          return batch.length;
+        }
         function queueRemovePending() {
           return !!queueRemoveOffer;
         }
@@ -4685,6 +4714,16 @@
           const offer = queueRemoveOffer;
           if (!offer) return false;
           queueDropRemoveOffer();
+          if (offer.batch) {
+            // Ascending order puts every entry back at its old place.
+            const playing = watchItems[watchIndex];
+            for (const { entry, index } of offer.batch) watchItems.splice(Math.min(index, watchItems.length), 0, entry);
+            watchIndex = Math.max(0, watchItems.indexOf(playing));
+            listRevision++;
+            try { notifyQueue(`${t("Restored")}: ${offer.batch.length}`); } catch (_) {}
+            try { watchControls(); } catch (_) {}
+            return true;
+          }
           const at = Math.max(0, Math.min(offer.index, watchItems.length));
           watchItems.splice(at, 0, offer.entry);
           // Putting an entry back BEFORE the active one moves the active one with it; the same entry stays active.
@@ -4724,7 +4763,7 @@
         function clearWatchedEntries() {
           let cleared = 0;
           for (const entry of watchItems) {
-            if (entry && entry.watched) { entry.watched = false; cleared++; }
+            if (entry && entry.watched) { entry.watched = false; entry.watchedByHand = true; cleared++; }
           }
           if (cleared) {
             listRevision++;
@@ -5603,7 +5642,7 @@
         // Picking and dragging rows. Plain drag moves (the whole selection, if the row is part of it); Shift selects a
         // range, Ctrl toggles one, and a drag with either, or in Select mode, sweeps over rows. Entries are remembered,
         // never indices: the queue can advance or be edited while the pointer is down.
-        function mountQueuePicking(ui, { rowAt, rows }) {
+        function mountQueuePicking(ui, { rowAt, rows, play }) {
           const box = ui.removeRows;
           const picked = new Set();
           let drag = null, anchor = null, selectMode = false;
@@ -5705,6 +5744,14 @@
           };
           box.addEventListener('pointerup', (event) => end(event, true));
           box.addEventListener('pointercancel', (event) => end(event, false));
+          // The pointer is captured by the list, so the event target is not the row: ask which row is under the pointer.
+          box.addEventListener('dblclick', (event) => {
+            if (selectMode || event.shiftKey || event.ctrlKey || event.metaKey || event.target?.closest?.('button')) return;
+            const entry = entryAt(rowAt(event.clientX, event.clientY)?.line);
+            if (!entry) return;
+            event.stopPropagation?.();
+            play?.(watchItems.indexOf(entry));
+          });
           box.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape') return;
             if (drag) { end(event, false); return; }
@@ -5776,7 +5823,7 @@
           mark: () => {
             const item = watchItems[watchIndex];
             if (!item) return false;
-            item.watched = !item.watched; listRevision++; watchControls(); playQueue?.refresh();
+            item.watched = !item.watched; item.watchedByHand = true; listRevision++; watchControls(); playQueue?.refresh();
             return true;
           },
           shuffle: () => { if (watchItems.length - watchIndex > 2) shuffleUpcoming(); },
@@ -8693,6 +8740,7 @@
             // actor never reports a videoId, and YouTube's in-page Next does not change the
             // embed URL — so that case can still be missed rather than guessed at.
             queueLearnDuration(watchItems[watchIndex], media, watchDiverged());
+            if (queueMarkByProgress(watchItems[watchIndex], media, watchDiverged())) watchControls();
             if (queueLoopTick(media)) return;
             // Provider-side end: advance exactly like the old frame script did, once.
             // `ended` is the actor's rule (flag OR paused at the very end), not the raw
@@ -8861,6 +8909,7 @@
                 // VQ-6.3: the row carries its own queue index, so a drop knows which entry was dragged without
                 // consulting the list's selection (which the drag has not changed yet).
                 line.dataset.zvpIndex = String(i);
+                if (watchItems[i]?.watched) line.dataset.zvpWatched = 'true';
                 const name = document.createElement('span');
                 name.className = 'zvp-queue-remove-title';
                 name.textContent = `${i + 1}. ${entry.title}`;
@@ -8941,6 +8990,11 @@
           const duration = Number(info.lengthSeconds);
           return Number.isSafeInteger(duration) && duration > 0 && duration <= 31536000 ? duration : null;
         }
+        // The video's own name from the same page data, for live videos too (they have no length).
+        function queueTitleFromWatchPage(html, id) {
+          const info = queueReadPlayerResponse(html)?.videoDetails;
+          return info?.videoId === id && typeof info.title === 'string' ? info.title : '';
+        }
         // One opt-in request at a time; no media player, cookies, page scripts, or
         // third-party service. Results are attached only to the unchanged queue run.
         function queueDurationCancel() {
@@ -8950,7 +9004,7 @@
           try { run.controller?.abort(); } catch (_) {}
           if (run.ui?.durationButton) {
             run.ui.durationButton.textContent = '↻';
-            run.ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+            run.ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
             run.ui.durationButton.setAttribute('aria-label', run.ui.durationButton.title);
           }
           if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
@@ -8958,10 +9012,11 @@
         }
         async function queueCheckDurations(ui) {
           if (queueDurationRun) { queueDurationCancel(); return; }
-          const entries = watchItems.slice(), session = watchSession, revision = listRevision, card = watchCard;
+          const entries = watchItems.slice(), session = watchSession, card = watchCard;
+          let revision = listRevision;
           const tasks = [];
           for (const entry of entries) {
-            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0) continue;
+            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0 && !queueIsPlaceholderTitle(entry.title)) continue;
             const key = canonicalMediaKey(entry.url);
             if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
           }
@@ -8999,7 +9054,12 @@
                 }
                 if (!complete || !current() || controller.signal.aborted) continue;
                 parts.push(decoder.decode());
-                const duration = queueDurationFromWatchPage(parts.join(''), task.id);
+                const page = parts.join('');
+                // Only a placeholder name is replaced. Our own rename must not read as "queue changed".
+                if (task.entry.url === task.url && queueLearnTitle(watchItems.indexOf(task.entry), queueTitleFromWatchPage(page, task.id))) {
+                  revision = listRevision;
+                }
+                const duration = queueDurationFromWatchPage(page, task.id);
                 if (duration !== null && task.entry.url === task.url &&
                     !(Number.isFinite(task.entry.queueDuration) && task.entry.queueDuration > 0)) {
                   task.entry.queueDuration = duration; found++; watchControls();
@@ -9018,7 +9078,7 @@
               const stopped = !current();
               queueDurationRun = null;
               ui.durationButton.textContent = '↻';
-              ui.durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+              ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
               ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
               ui.durationStatus.textContent = t("New durations found") + ': ' + found + ' · ' + t("Checked") + ': ' + checked +
                 (stopped ? ' · ' + t("Queue changed; check stopped") : '');
@@ -9351,7 +9411,7 @@
           const summaryText = el('span','',t("Playlist"));
           const durationButton = el('button','zvp-queue-duration-check','↻');
           durationButton.type = 'button';
-          durationButton.title = t("Fetch public YouTube pages for unknown videos. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos remain unknown.");
+          durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
           durationButton.setAttribute('aria-label', durationButton.title);
           durationButton.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
@@ -9408,7 +9468,10 @@
           selectToggle.title = t("Drag over rows to select them, then drag the selection. Shift and Ctrl work without this.");
           selectToggle.setAttribute('aria-pressed', 'false');
           const pickCount = el('span','');
-          picks.append(selectToggle, pickCount);
+          const removeWatched = el('button','',t("Remove watched")); removeWatched.type = 'button';
+          removeWatched.hidden = true;
+          removeWatched.addEventListener('click', () => queueRemoveWatched());
+          picks.append(selectToggle, removeWatched, pickCount);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
           details.append(summary, filterBox, picks, removeRows, list, rowEdit);
           // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
@@ -9430,7 +9493,7 @@
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { selectToggle, pickCount, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { selectToggle, pickCount, removeWatched, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -9478,7 +9541,7 @@
               }
               return null;
             };
-            const picking = mountQueuePicking(ui, { rowAt, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
+            const picking = mountQueuePicking(ui, { rowAt, play: queueJump, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
             ui.paintPicks = picking.paint;
             // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
             // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
@@ -9817,6 +9880,7 @@
               if (ui.hideWatched.getAttribute('title') !== label) { ui.hideWatched.title = label; setIfChanged(ui.hideWatched, 'aria-label', label); }
             }
             if (ui.clearWatched) setFlag(ui.clearWatched, 'hidden', !watchItems.some(entry => entry?.watched === true));
+            if (ui.removeWatched) setFlag(ui.removeWatched, 'hidden', !watchItems.some((entry, i) => entry?.watched === true && i !== watchIndex));
           } catch (_) {}
           // VQ-6.10: ☾ IS the sleep state, exactly as ⟲ is the repeat state.
           try {
@@ -9905,7 +9969,7 @@
           if (watchYouTubeControls && !watchCard?.hasAttribute('data-enlarged')) {
             try { setQueueBig(true); } catch (_) {}
           }
-          playWatch(watchIndex, watchState.time || null);
+          playWatch(watchIndex, watchState.time || undefined);
           return true;
         }
         function setAudioOnly(on) {
@@ -12190,7 +12254,7 @@
             if (!watchCard) queueRememberResume();
             const at = watchItems.findIndex(entry => canonicalMediaKey(entry.url) === verdict.key);
             // Nothing added (queue full, player unavailable): the click must still do what it normally does.
-            if (at < 0) return watchQueue.add([{ url: data.href }], { where: 'end' })?.added > 0;
+            if (at < 0) return watchQueue.add([{ url: data.href, title: data.title || undefined }], { where: 'end' })?.added > 0;
             else if (at === watchIndex && watchBrowser) notifyQueue(t("Not removed: this video is in the player"));
             else queueRemoveEntry(at);
             return true;

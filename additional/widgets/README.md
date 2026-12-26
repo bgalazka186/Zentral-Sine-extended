@@ -85,3 +85,9 @@ compacts it when there is not. How it decides:
   the spacer and the tabs host, one `zen-workspace-switched` listener, and one coalescing timer. A run reads one rect per
   widget and writes only what changed. A circuit breaker pauses a change that does not settle. It works on its own in a
   standalone Boost or Video install, since each ships the shared file.
+
+## Hosted stopwatch (full pack only)
+
+With `zen.workspace.zentral.hosts.stopwatch` on (off by default, needs Real Tab IDs), the Clock's stopwatch face is drawn
+by a page in its own content process. The stopwatch state stays in the Clock, and the built-in face returns whenever the
+page is not ready. See `docs/HOST_SERVICE.md`. The standalone package does not include it.

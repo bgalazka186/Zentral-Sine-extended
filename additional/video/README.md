@@ -389,11 +389,29 @@ URL text and tabs.
 
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
+**Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
+are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
+
+**Resume after restart.** Positions of YouTube videos and Twitch VODs are saved in `video_preview.resume_points`, by
+video, so they also apply after a history restore or when a video is added again. The saved point is at most 15 seconds
+behind. Nothing is saved in private windows or with queue remembering off. Finished and live videos start over.
+
+**Selecting and dragging.** Rows of the playlist can also be dragged directly; a line shows where they will land.
+Shift+click selects a range, Ctrl/Cmd+click toggles one, Shift+drag sweeps over rows, **Select** does the same with a plain
+drag (it switches itself off after one group move), and Escape abandons. A double-click on a row plays it.
+
+**Alt + middle-click.** The default-off `video_preview.queue_alt_middle_click` setting toggles a YouTube video link in the
+queue without opening a tab. It wraps Gecko's `ClickHandlerParent` in the browser process, works only on youtube.com pages
+in non-private windows, keeps the entry that is in the player, and hands every other click to Gecko. It depends on a
+private Firefox API: check it after a browser update.
+
 **Playback positions.** The queue reports its player's clock to the managed player (the only thing that can move a
 position now: the frame-script listener the old code used does not exist on current Gecko, which is why resume never
 worked). Switching between Notes embeds and queue items releases the old browser; seekable YouTube videos and Twitch VODs resume at their last reported whole second (the provider may seek to a nearby keyframe). Finishing clears that item's checkpoint. Live channels reopen at the live edge. A Notes embed reports its own position (5 s, 10 s, 20 s, then every 30 s until it gets an answer, then every 5 s), so it resumes where you stopped even after a slow start, a pre-roll or a minimised window. The last 256 positions belong to this window only: no disk writes, account sync, or history shared with regular tabs. Playing a normal tab does not take the managed player slot or seek either video; both may play until you pause one.
 
-The Playlist duration summary learns durations only when entries play; it makes no background metadata requests. While
+The Playlist duration summary learns durations when entries play. It makes no background requests: only a press of **↻**
+fetches the public YouTube watch page (no cookies, no referrer) for entries with an unknown length or a placeholder name,
+and fills in both. A name you already have is not replaced. While
 some entries are unknown it labels totals as **known** subtotals and shows the unknown count, so it is not a full-playlist
 estimate. With no known durations it says so rather than estimating zero; the summary fills in as entries are played.
 

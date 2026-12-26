@@ -243,3 +243,8 @@ If a copied Markdown table has lost its row breaks and its rows run together at 
 ### Wide tables
 
 Rendered Markdown and supported HTML tables scroll horizontally in their own region when wider than the note pane. Focus a table region and use the arrow keys to scroll it; the native scrollbar may follow your operating system’s overlay behavior.
+
+## Damaged index files
+
+The daily archive index and the space registry are read before they are rewritten. A damaged or newer-format file is
+first copied to `<name>.unreadable-<time>`; a file that cannot be read at all is not overwritten.

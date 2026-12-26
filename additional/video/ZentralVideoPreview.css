@@ -1292,7 +1292,7 @@
    an `<input>` in a flex column shows up regardless (an input is not `display: inline` by default in this context). */
 #zentral-video-watch-queue .zvp-queue-filter {
   width: 100%; min-width: 0; box-sizing: border-box; margin: 2px 0; padding: 3px 5px;
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: var(--zl-radius, 4px);
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: var(--zl-radius, 4px);
   background: color-mix(in srgb, currentColor 6%, transparent); color: inherit;
   font: 500 11px/1.3 system-ui;
 }
@@ -1313,23 +1313,31 @@
 #zentral-video-watch-queue .zvp-queue-remove-line button { cursor: pointer; }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drag-source] { opacity: .45; cursor: grabbing; }
 #zentral-video-watch-queue .zvp-queue-remove-line { user-select: none; }
+/* N22: watched rows: a green tint of the text colour and a tick, so colour is not the only sign. */
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-watched] .zvp-queue-remove-title {
+  color: color-mix(in srgb, #2ea043 45%, currentColor);
+}
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-watched] .zvp-queue-remove-title::before { content: "✓ "; }
+/* Contrast: marks are drawn in the card's own text colour (white on a dark theme, near black on a light one). The
+   accent colour alone can be grey, so it is mixed with that text colour. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] {
-  background: color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 4px;
 }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] .zvp-queue-remove-title {
-  color: var(--zen-primary-color, AccentColor); font-weight: 700; opacity: 1;
+  color: color-mix(in srgb, var(--zen-primary-color, AccentColor) 35%, currentColor); font-weight: 700; opacity: 1;
 }
-/* The insertion line: on the edge the dropped rows will land on. */
-#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: 0 -2px 0 0 var(--zen-primary-color, currentColor); }
-#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: 0 2px 0 0 var(--zen-primary-color, currentColor); }
+/* The insertion line: on the edge the dropped rows will land on. Inset, so a neighbouring row cannot paint over it. */
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: inset 0 3px 0 0 currentColor; }
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: inset 0 -3px 0 0 currentColor; }
 #zentral-video-watch-queue .zvp-queue-picks { display: flex; gap: 4px; align-items: center; font: 500 11px/1.4 system-ui; }
-#zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+#zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
   border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 1px 8px; cursor: pointer; }
-#zentral-video-watch-queue .zvp-queue-picks button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 22%, transparent); }
+#zentral-video-watch-queue .zvp-queue-picks button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 22%, transparent);
+  border-color: currentColor; font-weight: 700; }
 /* VQ-6.3b: a tab or a link hovering over the list draws a full outline, not the insertion line a row drag uses -- a drop
    INSERT lands in the row it is over, so the row itself is the target. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-into] {
-  outline: 2px solid color-mix(in srgb, currentColor 55%, transparent);
+  outline: 2px solid currentColor;
   outline-offset: -2px;
   border-radius: 4px;
 }

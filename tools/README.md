@@ -1,6 +1,6 @@
 # tools
 
-Owner and local file guide for Extended 3.6.40. Original Zentral reference: 1.1.0.
+Owner and local file guide for Extended 3.6.44. Original Zentral reference: 1.1.0.
 
 | File                    | Responsibility                        |
 | ----------------------- | ------------------------------------- |
@@ -12,6 +12,11 @@ Entrypoints and dependencies are declared in `loader/ZentralCatalog.js`. Load re
 ## build-standalone.cjs
 
 Builds the Sine-installable standalone packages (`additional/**/standalone.json`). `--check` fails if generated files are stale; `--bump` raises the patch version when content changed. Run `node tests/standalone.test.cjs` after. See `docs/SINE-MODULAR-INSTALL.md`.
+
+## lint-names.cjs
+
+Fails on names that do not exist (a `try/catch` can hide the error). Needs `npm i --no-save eslint@9.15.0`, then
+`node tools/lint-names.cjs`. The console tools in `tools/console/` are listed in `docs/DIAGNOSTICS.md`.
 
 ## sync-version.cjs
 

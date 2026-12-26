@@ -1624,3 +1624,5 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - E02 — undefined-name check: tools/lint-names.cjs, listed in AGENTS.md; no run-time bug found on the tree.
 - N17 — Boost gap analysis: docs/boost-gap-analysis.md; missing parts became N20 and N21.
 - N20 — Game Mode leaves the browser the player is showing active (tests/ow-94-game-mode-run.test.cjs). Live check still to be done by the owner.
+- N22 — watched at a chosen share (default 80 %), tinted and ticked, Remove watched with Undo (tests/video-watched-threshold.test.cjs). Live check pending.
+- N23 — resume points survive restarts, at most 15 s behind (loader/ZentralMediaPlayer.js, tests/video-resume-persist.test.cjs). Live check pending.

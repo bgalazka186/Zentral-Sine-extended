@@ -3,7 +3,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {functionBlock}=require('./helpers/source-blocks.cjs');
 const source=fs.readFileSync(process.env.VIDEO_DURATION_SOURCE || 'additional/video/ZentralVideoPreview.uc.js','utf8');
-const names=['queueReadPlayerResponse','queueDurationFromWatchPage','queueDurationCancel','queueCheckDurations'];
+const names=['queueReadPlayerResponse','queueDurationFromWatchPage','queueTitleFromWatchPage','queueIsPlaceholderTitle','queueLearnTitle','queueDurationCancel','queueCheckDurations'];
+const placeholderRule=/const QUEUE_PLACEHOLDER_TITLE = [^\n]+;/.exec(source)[0];
 assert.match(functionBlock(source,'buildWatchCard').text,/durationButton\.addEventListener\('click'[\s\S]*?event\.isTrusted[\s\S]*?queueCheckDurations\(ui\)/,'only a trusted button press starts the job');
 assert.match(functionBlock(source,'closeWatch').text,/queueDurationCancel\(\)/,'closing the queue cancels requests');
 const ids=['abcdefghijk','ABCDEFGHIJK'];
@@ -14,7 +15,7 @@ function setup(fetch){
  const context={queueDurationRun:null,watchItems:entries,watchSession:1,listRevision:1,watchCard:card,disposed:false,
    t:s=>s,canonicalMediaKey:url=>'yt:'+new URL(url).searchParams.get('v'), Services:{prompt:{confirm:()=>true}},window:{},
    fetch,AbortController,TextDecoder,URL,Number,Math,JSON,Set,Promise,setTimeout,clearTimeout,watchControls(){}};
- const api=vm.runInNewContext(names.map(n=>(n==='queueCheckDurations'?'async ':'')+functionBlock(source,n).text).join('\n')+'\n({queueCheckDurations,queueDurationCancel})',context);
+ const api=vm.runInNewContext(placeholderRule+'\n'+names.map(n=>(n==='queueCheckDurations'?'async ':'')+functionBlock(source,n).text).join('\n')+'\n({queueCheckDurations,queueDurationCancel})',context);
  return {context,entries,api,ui};
 }
 const response=id=>({ok:true,body:{getReader(){let sent=false;return {async read(){if(sent)return {done:true};sent=true;return {done:false,value:new TextEncoder().encode(payload(id))}},cancel(){}}}}});
@@ -38,5 +39,12 @@ const response=id=>({ok:true,body:{getReader(){let sent=false;return {async read
  assert.match(source,/durationButton\.title = t\("Fetch public YouTube pages/, 'hover explains the network request');
  w=setup(async()=>{throw Error('network error with private data')});await w.api.queueCheckDurations(w.ui);assert.equal(w.entries[0].queueDuration,undefined,'failed request stays unknown');assert.equal(w.ui.durationStatus.textContent,'New durations found: 0 · Checked: 2');
  w=setup(async()=>({ok:true,body:{getReader(){return {async read(){return {done:false,value:new Uint8Array(3000001)}},cancel(){}}}}}));await w.api.queueCheckDurations(w.ui);assert.equal(w.entries[0].queueDuration,undefined,'oversized response is not accepted');
+ // Placeholder names are filled in by the same pass, also for entries whose length is already known.
+ const named=id=>payload(id).replace('"videoId"',`"title":"Real name ${id}","videoId"`);
+ w=setup(async(url)=>{const id=new URL(url).searchParams.get('v');let sent=false;return {ok:true,body:{getReader(){return {async read(){if(sent)return {done:true};sent=true;return {done:false,value:new TextEncoder().encode(named(id))}},cancel(){}}}}}});
+ w.entries[0].title='YouTube video 1';w.entries[0].queueDuration=55;w.entries[1].title='Typed by the owner';
+ await w.api.queueCheckDurations(w.ui);
+ assert.deepEqual(w.entries.map(x=>x.title),['Real name '+ids[0],'Typed by the owner']);
+ assert.equal(w.entries[1].queueDuration,123,'renaming the first entry did not stop the run');
  console.log('fake duration job bounded ownership and cancellation passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

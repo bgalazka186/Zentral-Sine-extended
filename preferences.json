@@ -4225,6 +4225,13 @@
     "placeholder": "3"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.watched_percent_text",
+    "label": "Mark a queued video as watched after this much of it (%) [10 to 100 %]",
+    "type": "string",
+    "defaultValue": "80",
+    "placeholder": "80"
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_autoplay_next",
     "label": "Automatically play the next queue item",
     "type": "checkbox",

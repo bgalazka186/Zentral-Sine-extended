@@ -45,3 +45,8 @@ The module only writes inline folder color custom properties and its private `bg
 Notes remains the source of truth for Notes folder metadata: subfolder colors are written through its versioned bridge into Notes `meta.json`, and the NOTES root stays in its existing preferences. Colorful Folders exposes the same right-click palette/editor for Notes-owned folders but never paints over Notes; it asks the Notes bridge to refresh after edits. Notes' Zen sidebar folders and All notes tree rows use the same seven layer and opacity values as the Zen sidebar projection. Both editors share the same built-in presets and Simple/Detailed mode. This avoids two independent writers racing over a folder.
 
 Built-in palette choices apply only to the selected folder unless chosen from the Defaults showcase. Fresh right-click menu entries are explicitly re-enabled after insertion so stale XUL disabled state cannot grey out available actions; only “Copy this folder's colors” remains disabled when there is genuinely no effective color to copy. Saving a theme is an explicit action; merely applying a color does not add it to saved themes.
+
+## Unreadable data
+
+If the saved colors or themes cannot be read (damaged, too long, or written by a newer version), the raw value is copied
+to the same preference with `.unreadable` added before it can be saved over.

@@ -490,6 +490,13 @@
     "placeholder": "3"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.watched_percent_text",
+    "label": "Mark a queued video as watched after this much of it (%) [10 to 100 %]",
+    "type": "string",
+    "defaultValue": "80",
+    "placeholder": "80"
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.skip_failed_after_text",
     "label": "Skip a video that cannot play after (seconds; 0 = never) [0 to 300 s]",
     "type": "string",

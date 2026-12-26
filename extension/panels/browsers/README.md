@@ -11,6 +11,8 @@ Send this folder for a change confined to its behavior. Include the specific out
 | `ZentralBrowserIntegrations.css`   | Container/mobile-UA/add-on host controls and browser integration presentation.                                                        |
 | `ZentralBrowserIntegrations.uc.js` | Owns containers/mobile user agent, add-on real-tab host records/folder, browser adoption/removal and docshell/render activity policy. |
 | `settings.json`                    | Settings schema and category/section metadata owned by browser-integrations.                                                          |
+| `ZentralHostService.uc.js`         | Hosted feature pages in a hidden tab, with a hang and crash watchdog (`docs/HOST_SERVICE.md`).                                        |
+| `ZentralHostedStopwatch.uc.js`     | Opt-in Clock stopwatch drawn by a hosted page; the built-in stopwatch is the fallback.                                                |
 
 ## Outside collaborators
 
