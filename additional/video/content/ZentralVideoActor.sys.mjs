@@ -1002,6 +1002,20 @@ function queueYouTubeIdentity(doc, media, expected) {
   } catch (_) { return "unknown"; }
 }
 
+// N24: ask the YouTube embed for one resolution ("auto" gives the choice back). This is the page's own, undocumented
+// player method, so every step is checked and a miss only returns false. Only fixed strings are passed to it.
+function queueSetQuality(doc, level) {
+  if (!["tiny", "small", "medium", "large", "auto"].includes(level)) return false;
+  try {
+    if (!["www.youtube-nocookie.com", "www.youtube.com"].includes(doc?.location?.hostname)) return false;
+    const player = doc.getElementById("movie_player");
+    const api = player?.wrappedJSObject || player;
+    if (typeof api?.setPlaybackQualityRange !== "function") return false;
+    api.setPlaybackQualityRange(level, level);
+    return true;
+  } catch (_) { return false; }
+}
+
 // Strict check for privileged or guarded queue starts. The general clock's
 // best-effort ad flag intentionally has different failure semantics.
 function queueAdStatus(doc) {
@@ -1768,6 +1782,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         paused: media.paused, muted: media.muted, currentTime: media.currentTime,
         duration: Number.isFinite(media.duration) ? media.duration : 0,
         volume: media.volume, playbackRate: media.playbackRate, selfActionAt: this.selfActions.get(media) || 0 };
+    let qualityApplied = false;
     switch (action) {
       case "playIfPausedAtStart":
         // Recheck at execution time: the provider or owner may have started the video since State.
@@ -1822,6 +1837,9 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
           // `volumeRelative` follows. A `0` is silent either way and does not get to unmute anything.
           if (value > 0) media.muted = false;
         }
+        break;
+      case "setQuality":
+        qualityApplied = queueSetQuality(media.ownerDocument, value);
         break;
       case "setRate":
         if (Number.isFinite(value))
@@ -1896,6 +1914,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       looped: looped,
       queueAutoIdentity: queueAutoIdentity,
       queueAutoActivation: queueAutoActivation,
+      qualityApplied: qualityApplied,
     };
   }
 }

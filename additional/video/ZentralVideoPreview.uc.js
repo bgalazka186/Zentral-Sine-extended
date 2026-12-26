@@ -8065,7 +8065,7 @@
                   // Position can change while card and slot sizes stay fixed,
                   // e.g. the playlist expanding in a capped sidebar. Observe
                   // only the controls that can move the slot, not a subtree.
-                  for (const node of [card, slot, card._controls?.details, card._controls?.row, card._controls?.seekRow, card._controls?.nextLine, card._controls?.notice])
+                  for (const node of [card, slot, card._controls?.details, card._controls?.row, card._controls?.seekRow, card._controls?.chapterRow, card._controls?.nextLine, card._controls?.notice])
                     if (node) chat.observer?.observe(node);
                 } catch (_) {}
                 chat.observed = card;
@@ -8504,6 +8504,37 @@
           return hit;
         }
         // The one top document of the queue browser; never a scan and never a URL disclosure.
+        // N24: low resolution while Game Mode is on, and "auto" again afterwards. Sent once per loaded video; a player
+        // that is not ready gets a few more tries from the clock read, then is left alone.
+        let watchQuality = null, watchQualityOwed = false;
+        function queueApplyGameQuality() {
+          if (!watchBrowser || watchState.adShowing) return false;
+          let want = null;
+          try {
+            const level = Services.prefs.getStringPref('zen.workspace.zentral.video_preview.game_quality', 'tiny');
+            if (level !== 'off' && Services.prefs.getBoolPref('zen.workspace.zentral.boost.game_mode', false)) want = level;
+          } catch (_) {}
+          // "auto" is owed until it lands, also to a later video: the player may remember the low choice.
+          const level = want || (watchQualityOwed ? 'auto' : null);
+          const hit = level && queueMedia();
+          if (!hit) return false;
+          const key = `${hit.pageMediaKey}|${hit.currentSrc}`;
+          if (watchQuality?.browser !== watchBrowser || watchQuality.key !== key || watchQuality.level !== level)
+            watchQuality = { browser: watchBrowser, key, level, tries: 0, done: false };
+          const attempt = watchQuality;
+          if (attempt.done || attempt.tries >= 5) return false;
+          attempt.tries++;
+          if (want) watchQualityOwed = true;
+          actorQuery('Control', { id: hit.id, action: 'setQuality', value: level,
+            pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc }).then(data => {
+            if (!data?.qualityApplied) return;
+            attempt.done = true;
+            if (level === 'auto' && watchQuality === attempt) watchQualityOwed = false;
+          }).catch(() => {});
+          return true;
+        }
+        // Game Mode pauses repeating work, so the quality change must not wait for the next clock read.
+        function onGameQuality() { try { queueApplyGameQuality(); } catch (error) { watchFailed('game quality', error); } }
         function queueGlobal() {
           try {
             const context = watchBrowser?.browsingContext;
@@ -8701,6 +8732,7 @@
             watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
               naturalEnd: media.naturalEnd === true };
             if (typeof queueBindSessionDocument === 'function') queueBindSessionDocument(browser, lease, global, media);
+            queueApplyGameQuality();
             watchObservedAudio = {
               muted: typeof media.muted === 'boolean' ? media.muted : null,
               volume: Number.isFinite(media.volume) ? media.volume : null,
@@ -8995,6 +9027,76 @@
           const info = queueReadPlayerResponse(html)?.videoDetails;
           return info?.videoId === id && typeof info.title === 'string' ? info.title : '';
         }
+        // N25: chapters are the timestamps of a video's description, by YouTube's own rules: the first is 0:00, at least
+        // three, in order, ten seconds apart.
+        function queueParseChapters(description) {
+          const found = [];
+          for (const line of String(description || '').slice(0, 20000).split('\n')) {
+            const hit = /^\s*[([]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?\s*[-–—|:]?\s*(.+)$/.exec(line);
+            if (!hit) continue;
+            const seconds = hit[1].split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+            const title = hit[2].trim().slice(0, 60);
+            if (!title || (!found.length && seconds !== 0) || (found.length && seconds < found[found.length - 1][0] + 10)) continue;
+            found.push([seconds, title]);
+            if (found.length >= 50) break;
+          }
+          return found.length >= 3 ? found : [];
+        }
+        // Kept by video id, so they survive restarts and history restores. Only videos WITH chapters are saved.
+        const QUEUE_CHAPTERS_KEY = 'zen.workspace.zentral.video_preview.chapters';
+        let queueChapterMap = null;
+        function queueChapters() {
+          if (queueChapterMap) return queueChapterMap;
+          queueChapterMap = new Map();
+          try {
+            for (const [id, list] of JSON.parse(Services.prefs.getStringPref(QUEUE_CHAPTERS_KEY, '') || '[]')) {
+              if (typeof id === 'string' && Array.isArray(list)) queueChapterMap.set(id, list);
+            }
+          } catch (_) {}   // a cache: ↻ fetches it again
+          return queueChapterMap;
+        }
+        function queueChaptersSet(id, list) {
+          const map = queueChapters();
+          map.delete(id);
+          map.set(id, list);
+          if (!queueRememberOn()) return;
+          try {
+            Services.prefs.setStringPref(QUEUE_CHAPTERS_KEY, JSON.stringify([...map].filter(row => row[1].length).slice(-100)));
+          } catch (_) {}
+        }
+        function queueReadChapters(html, id) {
+          const info = queueReadPlayerResponse(html)?.videoDetails;
+          if (info?.videoId === id) queueChaptersSet(id, queueParseChapters(info.shortDescription));
+        }
+        // Marks under the seek bar and a jump list. Writes only on change: an idle repaint touches nothing.
+        function queuePaintChapters(ui) {
+          if (!ui.chapterRow) return;
+          const key = canonicalMediaKey(watchItems[watchIndex]?.url);
+          const duration = watchState.duration;
+          const usable = key?.startsWith('yt:') && duration > 0 && !watchState.live && !watchState.adShowing && !watchDiverged();
+          const list = usable ? (queueChapters().get(key.slice(3)) || []).filter(row => row[0] < duration) : [];
+          setFlag(ui.chapterRow, 'hidden', !list.length);
+          if (!list.length) return;
+          const signature = `${key}|${Math.round(duration)}|${list.length}`;
+          if (ui.chapterSignature !== signature) {
+            ui.chapterSignature = signature;
+            ui.chapterList.textContent = '';
+            list.forEach(([seconds, title]) => {
+              const option = document.createElement('option');
+              option.textContent = `${clock(seconds)}  ${title}`;
+              option.value = String(seconds);
+              ui.chapterList.append(option);
+            });
+            const marks = list.slice(1).map(([seconds]) => {
+              const at = (seconds / duration * 100).toFixed(2);
+              return `transparent calc(${at}% - 1px), currentColor calc(${at}% - 1px), currentColor calc(${at}% + 1px), transparent calc(${at}% + 1px)`;
+            });
+            ui.chapterMarks.style.backgroundImage = `linear-gradient(to right, ${marks.join(', ')})`;
+          }
+          let current = list[0][0];
+          for (const [seconds] of list) if (seconds <= watchState.time) current = seconds;
+          if (ui.chapterList.value !== String(current)) ui.chapterList.value = String(current);
+        }
         // One opt-in request at a time; no media player, cookies, page scripts, or
         // third-party service. Results are attached only to the unchanged queue run.
         function queueDurationCancel() {
@@ -9004,7 +9106,7 @@
           try { run.controller?.abort(); } catch (_) {}
           if (run.ui?.durationButton) {
             run.ui.durationButton.textContent = '↻';
-            run.ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
+            run.ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length, name or chapters. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
             run.ui.durationButton.setAttribute('aria-label', run.ui.durationButton.title);
           }
           if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
@@ -9016,8 +9118,9 @@
           let revision = listRevision;
           const tasks = [];
           for (const entry of entries) {
-            if (Number.isFinite(entry.queueDuration) && entry.queueDuration > 0 && !queueIsPlaceholderTitle(entry.title)) continue;
             const key = canonicalMediaKey(entry.url);
+            const chaptersDue = key?.startsWith('yt:') && typeof queueChapters === 'function' && !queueChapters().has(key.slice(3));
+            if (!chaptersDue && Number.isFinite(entry.queueDuration) && entry.queueDuration > 0 && !queueIsPlaceholderTitle(entry.title)) continue;
             if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
           }
           if (!tasks.length) { ui.durationStatus.textContent = t("No unknown YouTube durations to check"); return; }
@@ -9059,6 +9162,7 @@
                 if (task.entry.url === task.url && queueLearnTitle(watchItems.indexOf(task.entry), queueTitleFromWatchPage(page, task.id))) {
                   revision = listRevision;
                 }
+                if (typeof queueReadChapters === 'function') { queueReadChapters(page, task.id); watchControls(); }
                 const duration = queueDurationFromWatchPage(page, task.id);
                 if (duration !== null && task.entry.url === task.url &&
                     !(Number.isFinite(task.entry.queueDuration) && task.entry.queueDuration > 0)) {
@@ -9078,7 +9182,7 @@
               const stopped = !current();
               queueDurationRun = null;
               ui.durationButton.textContent = '↻';
-              ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
+              ui.durationButton.title = t("Fetch public YouTube pages for videos with an unknown length, name or chapters. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
               ui.durationButton.setAttribute('aria-label', ui.durationButton.title);
               ui.durationStatus.textContent = t("New durations found") + ': ' + found + ' · ' + t("Checked") + ': ' + checked +
                 (stopped ? ' · ' + t("Queue changed; check stopped") : '');
@@ -9331,6 +9435,16 @@
           const elapsed = el('span','zvp-queue-time','0:00');
           const total = el('span','zvp-queue-time');
           seekRow.append(elapsed, seek, total);
+          const chapterRow = el('div','zvp-queue-chapters');
+          chapterRow.hidden = true;
+          const chapterMarks = el('div','zvp-queue-chapter-marks');
+          const chapterList = el('select','zvp-queue-chapter-list');
+          chapterList.title = t("Chapters");
+          chapterList.setAttribute('aria-label', chapterList.title);
+          chapterList.addEventListener('change', () => {
+            if (watchState.duration > 0) seekFromBar(Number(chapterList.value) / watchState.duration);
+          });
+          chapterRow.append(chapterMarks, chapterList);
           // Notices are one line in normal flow: they never cover the player.
           const notice = el('div','zvp-queue-notice');
           notice.hidden = true;
@@ -9411,7 +9525,7 @@
           const summaryText = el('span','',t("Playlist"));
           const durationButton = el('button','zvp-queue-duration-check','↻');
           durationButton.type = 'button';
-          durationButton.title = t("Fetch public YouTube pages for videos with an unknown length or name. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
+          durationButton.title = t("Fetch public YouTube pages for videos with an unknown length, name or chapters. YouTube receives their video IDs and your network address. No video will be played. Inaccessible or live videos stay without a length.");
           durationButton.setAttribute('aria-label', durationButton.title);
           durationButton.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
@@ -9483,7 +9597,7 @@
           dockHandle.type = 'button';
           dockHandle.title = t("Show video controls");
           dockHandle.setAttribute('aria-label', dockHandle.title);
-          dockContent.append(seekRow, row, notice, label, nextLine, details);
+          dockContent.append(seekRow, chapterRow, row, notice, label, nextLine, details);
           dockPanel.append(dockContent);
           dock.append(dockPanel, dockHandle);
           const chatSlot = el('div','zvp-chat-slot'); chatSlot.hidden = true; chatSlot.setAttribute('aria-hidden','true');
@@ -9493,7 +9607,7 @@
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { selectToggle, pickCount, removeWatched, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { selectToggle, pickCount, removeWatched, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -9794,6 +9908,7 @@
           if (ui.total.textContent !== totalText) ui.total.textContent = totalText;
           const seekTitle = watchState.quality ? `${t("Seek video")} · ${watchState.quality}` : t("Seek video");
           if (ui.seek.getAttribute('title') !== seekTitle) ui.seek.title = seekTitle;
+          if (typeof queuePaintChapters === 'function') queuePaintChapters(ui);
           // A notice is one line in normal flow, with the one action that fixes it.
           const text = ui.noticeText || ui.notice.querySelector('.zvp-queue-notice-text');
           const resync = ui.resync;
@@ -11739,6 +11854,7 @@
         Services.prefs.addObserver(RENDER_PREF, onRenderPref);
         Services.prefs.addObserver(DISCOVERY_PREF, onDiscoveryPref);
         Services.prefs.addObserver(PREF, onPref);
+        Services.prefs.addObserver('zen.workspace.zentral.boost.game_mode', onGameQuality);
         Services.prefs.addObserver(COMPACT_STYLE_PREF, onCompactStylePref);
         Services.prefs.addObserver(COMPACT_AUTO_PREF, onCompactStylePref);
         for (const type of [
@@ -12012,6 +12128,7 @@
           if (queueRememberTimer !== null) { try { clearTimeout(queueRememberTimer); } catch (_) {} queueRememberTimer = null; }
           stop();
           Services.prefs.removeObserver(PREF, onPref);
+          Services.prefs.removeObserver('zen.workspace.zentral.boost.game_mode', onGameQuality);
           Services.prefs.removeObserver(COMPACT_STYLE_PREF, onCompactStylePref);
           Services.prefs.removeObserver(COMPACT_AUTO_PREF, onCompactStylePref);
           try { spaceOff?.(); } catch (_) {}

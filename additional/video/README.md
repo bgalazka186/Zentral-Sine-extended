@@ -389,6 +389,13 @@ URL text and tabs.
 
 **Playlist order.** Open **Playlist → Reorder playlist**, select any item, then choose **Move earlier** or **Move later**. Selecting in this mode does not play the item. Moving the active entry keeps the same player and playback position. Next and automatic advance follow its new position; if it is last, playback ends there. **Done reordering** restores click-to-play selection. This edits only the current queue, not the source tabs or note, and the order is discarded when the queue closes.
 
+**Game Mode quality.** While Game Mode is on, the queue's YouTube video is asked for `video_preview.game_quality` (144p
+by default, or off) and for automatic quality afterwards. It uses the player's undocumented
+`setPlaybackQualityRange`: if YouTube changes it, nothing happens.
+
+**Chapters.** **↻** also reads chapter timestamps from each video's description and keeps them by video id. The player
+shows marks and a jump list under the seek bar. Videos added later need another **↻**.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

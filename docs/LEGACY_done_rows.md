@@ -1626,3 +1626,5 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N20 — Game Mode leaves the browser the player is showing active (tests/ow-94-game-mode-run.test.cjs). Live check still to be done by the owner.
 - N22 — watched at a chosen share (default 80 %), tinted and ticked, Remove watched with Undo (tests/video-watched-threshold.test.cjs). Live check pending.
 - N23 — resume points survive restarts, at most 15 s behind (loader/ZentralMediaPlayer.js, tests/video-resume-persist.test.cjs). Live check pending.
+- N24 — Game Mode lowers the queue video quality (setting, 144p default) and restores auto (tests/video-game-quality.test.cjs). Uses an undocumented YouTube method: live check pending.
+- N25 — chapters from the description, fetched by ↻, marks and jump list under the seek bar (tests/video-chapters.test.cjs). Live check pending.

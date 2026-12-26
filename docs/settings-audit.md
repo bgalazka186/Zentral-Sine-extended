@@ -5,8 +5,8 @@ deleted, renamed or edited**. Every row is a place to open and check.
 
 | | count |
 | :-- | --: |
-| owner schema rows | 653 |
-| preferences read by code | 320 |
+| owner schema rows | 654 |
+| preferences read by code | 322 |
 | A: read, owned by no schema, not declared external | 31 |
 | B: schema row with no evidence of a read (open each one) | 0 |
 | B (dynamic): leaf name appears, so the key is built at runtime | 100 |
@@ -52,7 +52,7 @@ or it is a leftover read. **Do not add them until the owner approves each.**
 | `zen.workspace.tabgroups.state` | orphan | other | extension/settings/controllers/ZentralBackup.js:342 |
 | `zen.workspace.zentral.hybrid.placements` | orphan | other | extension/settings/controllers/ZentralBackup.js:340 |
 | `zen.workspace.zentral.video_preview.queue_history.unreadable` | orphan | helper | additional/video/ZentralVideoPreview.uc.js:4972 via QUEUE_HISTORY_KEY + literal |
-| `zen.workspace.zentral.video_preview.resume_points.unreadable` | orphan | helper | loader/ZentralMediaPlayer.js:30 via RESUME_PREF + literal |
+| `zen.workspace.zentral.video_preview.resume_points.unreadable` | orphan | helper | loader/ZentralMediaPlayer.js:301 via RESUME_PREF + literal |
 
 ## B. Schema rows whose full key appears in no source file
 

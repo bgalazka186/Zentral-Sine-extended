@@ -70,7 +70,7 @@ idButton('play').click(); assert.equal(starts, 1, 'poster click opens the only p
 // Controls are icons: they are found by their hover title, exactly as a user finds them.
 const card = () => root.all().find((el) => el.id === 'zentral-video-watch-queue');
 const titled = (text) => card().all().find((el) => el.tag === 'button' && el.title === text);
-const details = card().querySelector('details'), list = card().querySelector('select');
+const details = card().querySelector('details'), list = card().querySelector('details').querySelector('select');
 assert.equal(list.children.length, 0, 'collapsed playlist creates no option nodes');
 document.createDocumentFragment = () => document.createElement('fragment');
 details.open = true; details.dispatchEvent(new Ev('toggle'));

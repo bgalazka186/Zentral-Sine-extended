@@ -24,8 +24,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
-- [ ] **N24** · READY · Low video quality while Game Mode is on
-- [ ] **N25** · READY · Chapters on the player's progress bar
 - [ ] **N26** · READY · Several named queues with a dropdown
 - [ ] **N27** · HOLD · Full watch page player for videos the embed refuses
 - [ ] **N28** · READY · DeArrow titles (after the rows above)
@@ -147,16 +145,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Change: record Zen's CPU and RAM with a podcast playing, before and after Game Mode, and how long panels take to restore.
 - Gate: numbers in docs/perf-results.md; any further Boost row is justified by them.
 - Where: tools/console/measure-idle.js; docs/perf-results.md
-
-### N24 · Low video quality while Game Mode is on
-- Change: a setting (off, 144p, 240p, 360p, 480p) applied to the queue player while Game Mode is on; the old quality returns after.
-- Gate: live check that the picture really drops and comes back; if the player ignores it, say so in the setting and stop.
-- Where: docs/video-player-options.md (quality)
-
-### N25 · Chapters on the player's progress bar
-- Change: chapter marks and names from the watch page data that ↻ already reads; click to jump.
-- Gate: parser test with a video without chapters; no extra requests during playback.
-- Where: additional/video/ZentralVideoPreview.uc.js (queueReadPlayerResponse, progress bar)
 
 ### N26 · Several named queues with a dropdown
 - Change: a dropdown with add and remove; queue history records which queue a list came from; the existing saved queue becomes the first one.

@@ -1329,6 +1329,11 @@
 /* The insertion line: on the edge the dropped rows will land on. Inset, so a neighbouring row cannot paint over it. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: inset 0 3px 0 0 currentColor; }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: inset 0 -3px 0 0 currentColor; }
+/* N25: chapter marks and the jump list under the seek bar. */
+#zentral-video-watch-queue .zvp-queue-chapters { display: flex; flex-direction: column; gap: 2px; }
+#zentral-video-watch-queue .zvp-queue-chapters[hidden] { display: none; }
+#zentral-video-watch-queue .zvp-queue-chapter-marks { height: 5px; }
+#zentral-video-watch-queue .zvp-queue-chapter-list { width: 100%; min-width: 0; font: 500 11px/1.4 system-ui; }
 #zentral-video-watch-queue .zvp-queue-picks { display: flex; gap: 4px; align-items: center; font: 500 11px/1.4 system-ui; }
 #zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
   border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 1px 8px; cursor: pointer; }

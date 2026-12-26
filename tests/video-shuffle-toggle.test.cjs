@@ -60,7 +60,7 @@ const card = () => root2.all().find((el) => el.id === 'zentral-video-watch-queue
 const byAction = (name) => card().all().find((el) => el.dataset && el.dataset.zvpAction === name);
 const titled = (text) => card().all().find((el) => el.tag === 'button' && el.title === text);
 const toggle = () => byAction('shuffle-toggle');
-const options = () => card().querySelector('select').all().filter(el => el.tag === 'option').map(el => el.textContent);
+const options = () => card().querySelector('details').querySelector('select').all().filter(el => el.tag === 'option').map(el => el.textContent);
 const openList = () => { const d = card().querySelector('details'); document.createDocumentFragment = () => document.createElement('fragment'); d.open = true; d.dispatchEvent(new Ev('toggle')); };
 const DEFAULT = ['1. 0','2. 1','3. 2','4. 3','5. 4','6. 5'];
 const pressed = () => toggle().getAttribute('aria-pressed');
