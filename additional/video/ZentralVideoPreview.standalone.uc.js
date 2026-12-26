@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.52
+// @version 3.6.54
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.52, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.54, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.52";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.54";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -6173,6 +6173,14 @@ const __zentralEmbeddedLoader = (function () {
               else deps.queueIdle.notify?.(message);
             });
           });
+          // Beside ⋯ while a page video is showing and a playlist is waiting (the empty card has its own big button).
+          const playlistButton = document.createElement("button"); playlistButton.type = "button";
+          playlistButton.textContent = "≡▶"; playlistButton.title = t("Bring the playlist back");
+          playlistButton.setAttribute("aria-label", playlistButton.title); playlistButton.hidden = true;
+          playlistButton.addEventListener("click", () => {
+            const message = deps.queueIdle?.resume?.();
+            if (message) showIdleNotice(message);
+          });
           const moreButton = document.createElement("button"); moreButton.type = "button";
           moreButton.className = "zvp-more"; moreButton.textContent = "⋯";
           moreButton.title = t("More controls"); moreButton.setAttribute("aria-label", moreButton.title);
@@ -6188,7 +6196,8 @@ const __zentralEmbeddedLoader = (function () {
           deps.box._moreButton = moreButton;
           deps.box._idleHistory = historyButton;
           deps.box._idleClipboard = clipboardButton;
-          bar.append(discover, historyButton, clipboardButton, enlarge, moreButton, moreBreak);
+          deps.box._playlist = playlistButton;
+          bar.append(discover, historyButton, clipboardButton, enlarge, playlistButton, moreButton, moreBreak);
           const resume = document.createElement("button"); resume.type = "button"; resume.className = "zvp-resume"; resume.hidden = true;
           resume.addEventListener("click", () => {
             const message = deps.queueIdle?.resume?.();
@@ -6810,8 +6819,9 @@ const __zentralEmbeddedLoader = (function () {
           // changed, because this function runs on every scan.
           const idleApi = deps.queueIdle;
           const idle = !deps.current && typeof idleApi?.hasQueue === "function" && !idleApi.hasQueue();
-          const info = idle ? idleApi.info() : null;
-          const resumeText = info?.saved
+          const closed = typeof idleApi?.hasQueue === "function" && !idleApi.hasQueue();
+          const info = closed ? idleApi.info() : null;
+          const resumeText = idle && info?.saved
             ? `▶ ${t("Resume last queue")} · ${info.saved.count}` : "";
           const resumeButton = deps.box._resume;
           if (resumeButton) {
@@ -6821,7 +6831,9 @@ const __zentralEmbeddedLoader = (function () {
           }
           const putHidden = (node, hide) => { if (node && node.hidden !== hide) node.hidden = hide; };
           putHidden(deps.box._idleClipboard, !idle);
-          putHidden(deps.box._idleHistory, !(idle && info.history > 0));
+          // Over a page video, history is offered only while the playlist is turned off.
+          putHidden(deps.box._idleHistory, !(closed && info.history > 0 && (idle || info.paused)));
+          putHidden(deps.box._playlist, !(closed && !idle && info.saved));
           // ⋯ is there while the second line has something to show, and the enlarged view needs none of it.
           const more = deps.box._moreButton;
           if (more) {
@@ -14910,6 +14922,8 @@ __zentralShim.register = function (def) {
             const item = marks.get(canonicalMediaKey(entry?.url));
             if (item?.watched === true) entry.watched = true;
             if (item?.skipped === true) entry.skipped = true;
+            const length = item?.queueDuration ?? item?.duration;
+            if (length > 0) entry.queueDuration = length;
           }
         }
         // VQ-2.9: where an insert goes, and what it does to the queue's own index.
@@ -15518,8 +15532,10 @@ __zentralShim.register = function (def) {
         // The filter is a VIEW: it never renumbers, never moves, never drops an entry, and never hides the entry that is
         // playing. Everything downstream (ordinals, move up/down, the copy formatters) keeps using real indices.
         let queueHideWatched = false;
+        try { queueHideWatched = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_hide_watched', false) === true; } catch (_) {}
         function queueSetHideWatched(on) {
           queueHideWatched = !!on;
+          try { Services.prefs.setBoolPref('zen.workspace.zentral.video_preview.queue_hide_watched', queueHideWatched); } catch (_) {}
           listRevision++;
           try { watchControls(); } catch (_) {}
           return queueHideWatched;
@@ -15650,6 +15666,7 @@ __zentralShim.register = function (def) {
             const row = { url, title: String(entry.title || '') };
             if (entry.watched === true) row.watched = true;
             if (entry.skipped === true) row.skipped = true;
+            if (entry.queueDuration > 0) row.duration = Math.round(entry.queueDuration);
             items.push(row);
             if (items.length >= QUEUE_REMEMBER_MAX) break;
           }
@@ -15690,6 +15707,7 @@ __zentralShim.register = function (def) {
             const entry = { url, title: String(row.title || '') };
             if (row.watched === true) entry.watched = true;
             if (row.skipped === true) entry.skipped = true;
+            if (row.duration > 0) entry.queueDuration = row.duration;
             clean.push(entry);
             if (clean.length >= QUEUE_REMEMBER_MAX) break;
           }
@@ -15831,6 +15849,7 @@ __zentralShim.register = function (def) {
           return entries.filter(entry => /^https?:\/\//i.test(String(entry?.url || ''))).map(entry => ({
             url: entry.url, title: String(entry.title || ''),
             ...(entry.watched === true ? { watched: true } : {}), ...(entry.skipped === true ? { skipped: true } : {}),
+            ...(entry.queueDuration > 0 ? { duration: Math.round(entry.queueDuration) } : {}),
           }));
         }
         // The active list as it is now, on screen or only saved.
@@ -15931,6 +15950,30 @@ __zentralShim.register = function (def) {
           }
           setFlag(ui.listRemove, 'hidden', shown.length < 2);
         }
+        // Playlist OFF: the player closes, the sidebar mirrors pages again, and the list waits. Remembered, or the next
+        // restart (or the sidebar placing its card) would bring the playlist straight back.
+        const QUEUE_PAUSED_KEY = 'zen.workspace.zentral.video_preview.queue_paused';
+        let queueParked = null;   // the copy in memory, for when queues are not remembered
+        function queuePaused() {
+          try { return Services.prefs.getBoolPref(QUEUE_PAUSED_KEY, false) === true; } catch (_) { return false; }
+        }
+        function queuePausedSet(on) {
+          queueIdleCache = null;
+          if (!on) queueParked = null;
+          try { if (queuePaused() !== on) Services.prefs.setBoolPref(QUEUE_PAUSED_KEY, on); } catch (_) {}
+        }
+        function queueParkPlaylist() {
+          if (!watchCard || !watchItems.length) return false;
+          if (queueRememberOn()) queueRememberSave();
+          const parked = { items: queueListRows(watchItems), index: watchIndex };
+          queuePausedSet(true);
+          closeWatch({ preserveRemembered: true });
+          queueParked = parked;
+          queueIdleCache = null;
+          queueRememberPending = false;
+          try { refreshCard(); } catch (_) {}
+          return true;
+        }
         let queueRememberPending = false, queueRememberBusy = false;
         // Another window already shows a queue: this one must not open a second copy of the same list.
         function queueRememberElsewhere() {
@@ -15942,6 +15985,7 @@ __zentralShim.register = function (def) {
         }
         function queueRememberResume() {
           if (!queueRememberPending || queueRememberBusy || disposed) return false;
+          if (typeof queuePaused === 'function' && queuePaused()) return false;
           if (watchCard || queueRememberElsewhere()) { queueRememberPending = false; return false; }
           queueRememberBusy = true;   // `start` mounts the card, which asks again: one run at a time
           let ok = false;
@@ -15964,8 +16008,10 @@ __zentralShim.register = function (def) {
           if (queueIdleCache) return queueIdleCache;
           const on = queueRememberOn();
           const saved = on ? queueSavedSnapshot() : null;
+          const waiting = saved || (typeof queueParked !== 'undefined' ? queueParked : null);
           queueIdleCache = {
-            saved: saved ? { count: saved.items.length } : null,
+            saved: waiting ? { count: waiting.items.length } : null,
+            paused: typeof queuePaused === 'function' && queuePaused(),
             history: on ? queueHistoryRead().length : 0,
           };
           return queueIdleCache;
@@ -15973,6 +16019,9 @@ __zentralShim.register = function (def) {
         // The same restore the startup makes, for a press: an explicit ask never waits for the pending flag.
         function queueIdleResume() {
           if (watchCard) return '';
+          const parked = typeof queueParked !== 'undefined' ? queueParked : null;
+          if (typeof queuePausedSet === 'function') queuePausedSet(false);
+          if (parked && !queueRememberOn()) return queueHistoryRestore(parked) ? '' : t("Player unavailable");
           queueRememberPending = true;
           if (queueRememberResume()) return '';
           queueRememberPending = false;
@@ -15992,7 +16041,8 @@ __zentralShim.register = function (def) {
           let text = String(watchIndex) + '\u0004';
           for (const entry of watchItems) {
             text += (entry?.url || '') + '\u0000' + String(entry?.title || '') +
-              (entry?.watched ? '\u0001' : '') + (entry?.skipped ? '\u0002' : '') + '\u0003';
+              (entry?.watched ? '\u0001' : '') + (entry?.skipped ? '\u0002' : '') +
+              (entry?.queueDuration > 0 ? Math.round(entry.queueDuration) : '') + '\u0003';
           }
           return text;
         }
@@ -16422,6 +16472,10 @@ __zentralShim.register = function (def) {
         // mode is how "repeat one" ends up meaning "repeat all" after a queue edit. The end-of-video path asks this
         // function what to open next, so the mode cannot disagree with what actually played.
         let watchRepeat = 'off';
+        try {
+          const kept = Services.prefs.getStringPref('zen.workspace.zentral.video_preview.queue_repeat', 'off');
+          if (kept === 'all' || kept === 'one') watchRepeat = kept;
+        } catch (_) {}
         const QUEUE_REPEAT_ORDER = ['off', 'all', 'one'];
         function queueRepeatNext() {
           if (watchItems[watchIndex + 1]) return watchIndex + 1;
@@ -16433,6 +16487,7 @@ __zentralShim.register = function (def) {
         function queueRepeatCycle() {
           const at = QUEUE_REPEAT_ORDER.indexOf(watchRepeat);
           watchRepeat = QUEUE_REPEAT_ORDER[(at < 0 ? 0 : at + 1) % QUEUE_REPEAT_ORDER.length];
+          try { Services.prefs.setStringPref('zen.workspace.zentral.video_preview.queue_repeat', watchRepeat); } catch (_) {}
           // `one` must replay without pretending to be a different entry: the counter only moves when it is not 'one'.
           try { watchControls(); } catch (_) {}
           listRevision++;
@@ -20235,7 +20290,7 @@ __zentralShim.register = function (def) {
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
-            (name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
+            (name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
               name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
@@ -20259,6 +20314,9 @@ __zentralShim.register = function (def) {
           },'play');
           const next = button('','⏭',event => queueNavigateFromGesture(event, () => playWatch(watchIndex+1)),'next');
           const close = button('','✕',() => closeWatch(),'close');
+          const off = button('','⏏',() => queueParkPlaylist(),'playlist-off');
+          off.title = t("Turn the playlist off and keep it");
+          off.setAttribute('aria-label', off.title);
           // VQ-6.10: the sleep timer was a ☾ button wired to an empty function. One press, one state, one timeout.
           const sleep = button('','☾',() => queueSleepCycle(),'sleep');
           // VQ-6.2: clear every ✓, and a filter that hides the marked rows (never the playing one). The glyph is the
@@ -21706,6 +21764,7 @@ __zentralShim.register = function (def) {
             // from a site group is not a playlist link, so only the first entry's own address is asked.
             if (ok && playlistLinkNote(items[0]?.url) && !items.some(item => item?.url && !playlistLinkNote(item.url)))
               notifyQueue(t("Playlist link: playing this video only"));
+            if (ok && typeof queuePausedSet === 'function') queuePausedSet(false);
             if (!ok && !watchCard) closeWatch(); // never strand an invisible queue that blocks the next request
             return ok;
           },
@@ -21713,6 +21772,8 @@ __zentralShim.register = function (def) {
           // starts a new queue when none is running. A running queue is never restarted, and its marks and order stay.
           add(items, opts = {}) {
             if (disposed || !Array.isArray(items)) return { added: 0, skipped: 0 };
+            // Adding while the playlist is off turns it on again, so the video joins the list instead of replacing it.
+            if (!watchCard && typeof queuePaused === 'function' && queuePaused()) queueIdleResume();
             const restored = !watchCard && typeof queueRememberResume === 'function' && queueRememberResume();
             queueUndo = null;
             const { entries: accepted, reasons, offered } = acceptQueueItems(items);

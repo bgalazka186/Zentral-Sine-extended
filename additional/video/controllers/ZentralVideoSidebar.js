@@ -619,6 +619,14 @@
               else deps.queueIdle.notify?.(message);
             });
           });
+          // Beside ⋯ while a page video is showing and a playlist is waiting (the empty card has its own big button).
+          const playlistButton = document.createElement("button"); playlistButton.type = "button";
+          playlistButton.textContent = "≡▶"; playlistButton.title = t("Bring the playlist back");
+          playlistButton.setAttribute("aria-label", playlistButton.title); playlistButton.hidden = true;
+          playlistButton.addEventListener("click", () => {
+            const message = deps.queueIdle?.resume?.();
+            if (message) showIdleNotice(message);
+          });
           const moreButton = document.createElement("button"); moreButton.type = "button";
           moreButton.className = "zvp-more"; moreButton.textContent = "⋯";
           moreButton.title = t("More controls"); moreButton.setAttribute("aria-label", moreButton.title);
@@ -634,7 +642,8 @@
           deps.box._moreButton = moreButton;
           deps.box._idleHistory = historyButton;
           deps.box._idleClipboard = clipboardButton;
-          bar.append(discover, historyButton, clipboardButton, enlarge, moreButton, moreBreak);
+          deps.box._playlist = playlistButton;
+          bar.append(discover, historyButton, clipboardButton, enlarge, playlistButton, moreButton, moreBreak);
           const resume = document.createElement("button"); resume.type = "button"; resume.className = "zvp-resume"; resume.hidden = true;
           resume.addEventListener("click", () => {
             const message = deps.queueIdle?.resume?.();
@@ -1256,8 +1265,9 @@
           // changed, because this function runs on every scan.
           const idleApi = deps.queueIdle;
           const idle = !deps.current && typeof idleApi?.hasQueue === "function" && !idleApi.hasQueue();
-          const info = idle ? idleApi.info() : null;
-          const resumeText = info?.saved
+          const closed = typeof idleApi?.hasQueue === "function" && !idleApi.hasQueue();
+          const info = closed ? idleApi.info() : null;
+          const resumeText = idle && info?.saved
             ? `▶ ${t("Resume last queue")} · ${info.saved.count}` : "";
           const resumeButton = deps.box._resume;
           if (resumeButton) {
@@ -1267,7 +1277,9 @@
           }
           const putHidden = (node, hide) => { if (node && node.hidden !== hide) node.hidden = hide; };
           putHidden(deps.box._idleClipboard, !idle);
-          putHidden(deps.box._idleHistory, !(idle && info.history > 0));
+          // Over a page video, history is offered only while the playlist is turned off.
+          putHidden(deps.box._idleHistory, !(closed && info.history > 0 && (idle || info.paused)));
+          putHidden(deps.box._playlist, !(closed && !idle && info.saved));
           // ⋯ is there while the second line has something to show, and the enlarged view needs none of it.
           const more = deps.box._moreButton;
           if (more) {

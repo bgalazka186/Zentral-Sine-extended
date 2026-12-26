@@ -173,7 +173,7 @@
   "additional/video/controllers/ZentralVideoSettings.js | target.appendChild(row);",
   "additional/video/controllers/ZentralVideoSidebar.js | bar.append(",
   "additional/video/controllers/ZentralVideoSidebar.js | bar.append(",
-  "additional/video/controllers/ZentralVideoSidebar.js | bar.append(discover, historyButton, clipboardButton, enlarge, moreButton, moreBreak);",
+  "additional/video/controllers/ZentralVideoSidebar.js | bar.append(discover, historyButton, clipboardButton, enlarge, playlistButton, moreButton, moreBreak);",
   "additional/video/controllers/ZentralVideoSidebar.js | bar.append(handoff, addEnd);",
   "additional/video/controllers/ZentralVideoSidebar.js | bar.append(sourceMenuButton);",
   "additional/video/controllers/ZentralVideoSidebar.js | button.replaceChildren(svg);",

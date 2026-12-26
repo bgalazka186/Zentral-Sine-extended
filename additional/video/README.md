@@ -400,6 +400,10 @@ shows marks and a jump list under the seek bar. Videos added later need another 
 selected videos (or the current one) into a new list; **−** removes the list, which stays available in history. Added videos
 go to the list you are on. With more than one list, closing the player keeps it. One window at a time can switch lists.
 
+**Playlist off.** **⏏** closes the player but keeps the queue, so the sidebar mirrors page videos again, also after a
+restart. **≡▶** beside **⋯** (or **Resume last queue** on the empty card) brings it back; adding a video does too. Saved
+with the queue: video lengths, the repeat mode and "hide watched".
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

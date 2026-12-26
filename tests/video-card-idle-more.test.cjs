@@ -116,7 +116,7 @@ test('⋯ shows while something is behind it, never in the enlarged view, and lo
 test('the card is built with the rare group, the ⋯ toggle, and the resume line outside the bar', () => {
   const build = sidebarFile.slice(sidebarFile.indexOf('function mount()'), sidebarFile.indexOf('function showIdleNotice'));
   assert.match(build, /for \(const node of rare\) node\.classList\.add\("zvp-rare"\)/);
-  assert.match(build, /bar\.append\(discover, historyButton, clipboardButton, enlarge, moreButton, moreBreak\)/);
+  assert.match(build, /bar\.append\(discover, historyButton, clipboardButton, enlarge, playlistButton, moreButton, moreBreak\)/);
   assert.match(build, /resume,\s*bar, scanResult/, 'the resume line sits above the bar');
   assert.match(build, /queueRememberResume\?\.\(\)/, 'placing the card gives a pending restore its second chance');
 });
