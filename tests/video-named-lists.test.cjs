@@ -17,12 +17,14 @@ function world(prefs = new Map()) {
     const t = (s) => s, notifyQueue = () => {}, watchControls = () => {}, setFlag = () => {};
     const queueRememberOn = () => true, queueRememberElsewhere = () => state.elsewhere, queueRememberSignature = () => '';
     const queueSavedSnapshot = () => { try { return JSON.parse(prefs.get(QUEUE_REMEMBER_KEY)); } catch (_) { return null; } };
+    let listRevision = 0, queueIdleCache = null;
+    const closeWatch = () => { watchCard = null; watchItems = []; }, queueRemoveEntry = (i) => watchItems.splice(i, 1), queueDropRemoveOffer = () => {};
     const queueRememberSave = () => prefs.set(QUEUE_REMEMBER_KEY, JSON.stringify({ index: watchIndex, items: watchItems }));
     const queueHistoryAdd = (s) => state.history.push(s);
     const watchQueue = { start(items, o) { if (state.fail) return false; watchItems = items; watchIndex = o.startIndex; watchCard = {}; return true; } };
     ${code}
-    return { open: (ids) => watchQueue.start(ids.map((id) => ({ url: 'https://x/' + id, title: id })), { startIndex: 0 }),
-      make: queueListNew, to: queueListSwitch, remove: queueListRemove, lists: queueListsState,
+    return { move: (e, id) => queueListMove(e, id), lists: queueListsState, open: (ids) => watchQueue.start(ids.map((id) => ({ url: 'https://x/' + id, title: id })), { startIndex: 0 }),
+      make: queueListNew, to: queueListSwitch, remove: queueListRemove, saved: () => prefs.get(QUEUE_REMEMBER_KEY),
       items: () => watchItems, ids: () => watchItems.map((e) => e.title).join('') };`)(state, prefs);
   return { api, state, prefs };
 }
@@ -33,26 +35,34 @@ assert.equal(w.prefs.has(LISTS), false, "and nothing is rewritten");
 
 w = world();
 w.api.open(["a", "b", "c", "d"]);
-assert.equal(w.api.make("GTA", [w.api.items()[1], w.api.items()[3]]), true);
-assert.equal(w.api.ids(), "bd");
+const gta = w.api.make("GTA");
+assert.equal(w.api.ids(), "abcd", "a new list is empty and touches nothing");
+assert.equal(w.api.move([w.api.items()[1], w.api.items()[3]], gta), true);
+assert.equal(w.api.ids(), "ac");
+assert.equal(w.api.move([w.api.items()[0]], gta), true, "the playing one can be moved too");
+assert.equal(w.api.ids(), "c");
+assert.equal(w.api.to(gta), true);
+assert.equal(w.api.ids(), "bda");
+w = world(w.prefs); w.api.open(["b", "d", "a"]);
+assert.equal(w.api.to("main"), true, "survives a restart");
+assert.equal(w.api.ids(), "c");
+assert.equal(w.state.history.length, 0, "moving and switching fill no history");
+const empty = w.api.make("Later");
+assert.equal(w.api.to(empty), true, "an empty list can be chosen");
+assert.equal(w.api.ids(), "");
+assert.equal(w.api.saved(), "", "and the next video starts it");
+assert.equal(w.api.lists().previous, "main");
 assert.equal(w.api.to("main"), true);
-assert.equal(w.api.ids(), "ac");
-w = world(w.prefs); w.api.open(["a", "c"]);
-assert.equal(w.api.to("list1"), true, "survives a restart");
-assert.equal(w.api.ids(), "bd");
-assert.equal(w.state.history.length, 0, "switching fills no history");
 w.state.fail = true;
-const before = [w.prefs.get(SAVED), w.prefs.get(LISTS)];
-assert.equal(w.api.to("main"), false);
-assert.deepEqual([JSON.parse(w.prefs.get(SAVED)).items.length, JSON.parse(w.prefs.get(LISTS)).active], [2, "list1"], "a failed switch keeps the list");
+assert.equal(w.api.to(gta), false);
+assert.equal(w.api.lists().active, "main", "a failed switch changes nothing");
 w.state.fail = false; w.state.elsewhere = true;
-assert.equal(w.api.to("main"), false, "another window: no switching");
+assert.equal(w.api.to(gta), false, "another window: no switching");
 w.state.elsewhere = false;
+w.api.to(gta);
 assert.equal(w.api.remove(), true);
-assert.equal(w.api.ids(), "ac");
-assert.equal(w.state.history[0].items.length, 2, "the removed list is in history");
-assert.equal(w.api.lists().lists.length, 1);
-assert.equal(w.api.make("all", w.api.items().slice()), false, "a list is never left empty");
+assert.equal(w.state.history[0].items.length, 3, "the removed list is in history");
+assert.equal(w.api.lists().lists.length, 2);
 w = world(new Map([[LISTS, "{broken"]]));
 w.api.lists();
 assert.equal(w.prefs.get(LISTS + ".unreadable"), "{broken");

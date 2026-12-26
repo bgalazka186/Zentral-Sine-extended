@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.54
+// @version 3.6.55
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.54, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.55, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.54";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.55";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -15461,8 +15461,10 @@ __zentralShim.register = function (def) {
           return true;
         }
         // N22: remove every watched entry except the one in the player. One Undo brings them all back.
-        function queueRemoveWatched() {
-          const batch = watchItems.map((entry, index) => ({ entry, index })).filter(x => x.entry.watched && x.index !== watchIndex);
+        function queueRemoveWatched() { return queueRemoveChosen(watchItems.filter(entry => entry.watched)); }
+        // Removes several entries except the one in the player. One Undo brings them all back.
+        function queueRemoveChosen(chosen) {
+          const batch = watchItems.map((entry, index) => ({ entry, index })).filter(x => chosen.includes(x.entry) && x.index !== watchIndex);
           if (!batch.length) return 0;
           queueDropRemoveOffer();
           queueUndo = null; queueDropShuffleUndo();
@@ -15872,8 +15874,18 @@ __zentralShim.register = function (def) {
           const before = queueListsState();
           const state = JSON.parse(JSON.stringify(before));
           const target = state.lists.find(list => list.id === id);
-          if (!target?.items.length || id === state.active) return false;
+          if (!target || id === state.active) return false;
           if (opts.keepCurrent !== false) Object.assign(state.lists.find(list => list.id === state.active), queueListCurrent());
+          if (!target.items.length) {
+            // An empty list has no player: the next added video starts it, and ≡▶ goes back.
+            state.previous = state.active; state.active = id;
+            queueListsWrite(state);
+            if (watchCard) closeWatch({ preserveRemembered: true });
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, '');
+            queueRememberPending = false; queueIdleCache = null;
+            notifyQueue(t("Empty list: add videos to it"));
+            return true;
+          }
           const oldRaw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '');
           // Written first and directly: a switch drops nothing, so it must not go to history.
           Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: target.index, items: target.items }));
@@ -15894,61 +15906,145 @@ __zentralShim.register = function (def) {
           watchControls();
           return true;
         }
-        // Moves the picked entries (or the one in the player) into a new list and switches to it.
-        function queueListNew(name, picked) {
+        // A new EMPTY list. Nothing is switched and the player is not touched.
+        function queueListNew(name) {
+          const label = String(name || '').trim().slice(0, 40);
+          if (!label || !queueListsAllowed()) return null;
+          const state = JSON.parse(JSON.stringify(queueListsState()));
+          if (state.lists.length >= QUEUE_LISTS_MAX) { notifyQueue(t("List limit reached")); return null; }
+          let n = 1; while (state.lists.some(list => list.id === 'list' + n)) n++;
+          state.lists.push({ id: 'list' + n, name: label, items: [], index: 0 });
+          queueListsWrite(state);
+          watchControls();
+          return 'list' + n;
+        }
+        function queueListRename(name) {
           const label = String(name || '').trim().slice(0, 40);
           if (!label || !queueListsAllowed()) return false;
-          const chosen = picked?.length ? watchItems.filter(entry => picked.includes(entry)) : watchItems.slice(watchIndex, watchIndex + 1);
-          if (!chosen.length || chosen.length >= watchItems.length) { notifyQueue(t("Leave at least one video in this list")); return false; }
           const state = JSON.parse(JSON.stringify(queueListsState()));
-          if (state.lists.length >= QUEUE_LISTS_MAX) { notifyQueue(t("List limit reached")); return false; }
-          const playing = watchItems[watchIndex];
-          const rest = watchItems.filter(entry => !chosen.includes(entry));
-          Object.assign(state.lists.find(list => list.id === state.active),
-            { items: queueListRows(rest), index: Math.max(0, rest.indexOf(playing)) });
-          let n = 1; while (state.lists.some(list => list.id === 'list' + n)) n++;
-          state.lists.push({ id: 'list' + n, name: label, items: queueListRows(chosen), index: 0 });
+          state.lists.find(list => list.id === state.active).name = label;
           queueListsWrite(state);
-          return queueListSwitch('list' + n, { keepCurrent: false });
+          watchControls();
+          return true;
+        }
+        // Moves entries to the end of another list. The player keeps going unless its own entry is moved.
+        function queueListMove(entries, id) {
+          if (!queueListsAllowed()) return false;
+          const state = JSON.parse(JSON.stringify(queueListsState()));
+          const target = state.lists.find(list => list.id === id);
+          const chosen = watchItems.filter(entry => entries.includes(entry));
+          if (!target || id === state.active || !chosen.length) return false;
+          const have = new Set(target.items.map(row => row.url));
+          const added = queueListRows(chosen).filter(row => !have.has(row.url));
+          if (target.items.length + added.length > 300) { notifyQueue(t("List limit reached")); return false; }
+          const rest = watchItems.filter(entry => !chosen.includes(entry));
+          const current = state.lists.find(list => list.id === state.active);
+          target.items.push(...added);
+          Object.assign(current, { items: queueListRows(rest), index: Math.max(0, rest.indexOf(watchItems[watchIndex])) });
+          queueListsWrite(state);
+          if (!rest.length) return queueListSwitch(id, { keepCurrent: false });
+          // Saved first and directly: moved entries are not "dropped", so they do not go to history.
+          Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: current.index, items: current.items }));
+          const playing = watchItems[watchIndex];
+          for (let i = watchItems.length - 1; i >= 0; i--) if (chosen.includes(watchItems[i]) && watchItems[i] !== playing) watchItems.splice(i, 1);
+          watchIndex = Math.max(0, watchItems.indexOf(playing));
+          queueUndo = null;
+          if (chosen.includes(playing)) { queueRemoveEntry(watchIndex); queueDropRemoveOffer(); }
+          listRevision++;
+          notifyQueue(`→ ${target.name} (${chosen.length})`);
+          watchControls();
+          try { playQueue?.refresh(); } catch (_) {}
+          return true;
         }
         function queueListRemove() {
           if (!queueListsAllowed()) return false;
           const state = queueListsState(), gone = state.active;
-          const next = state.lists.find(list => list.id !== gone && list.items.length);
+          const next = state.lists.find(list => list.id !== gone && list.items.length) || state.lists.find(list => list.id !== gone);
           if (!next) return false;
           const old = queueListCurrent();
-          // History is the way back.
-          queueHistoryAdd({ items: old.items, index: old.index });
+          queueHistoryAdd({ items: old.items, index: old.index });   // history is the way back
           if (!queueListSwitch(next.id, { keepCurrent: false })) return false;
           const now = queueListsState();
           queueListsWrite({ active: now.active, lists: now.lists.filter(list => list.id !== gone) });
           watchControls();
           return true;
         }
+        function queueAskName(title, value = '') {
+          const box = { value };
+          return Services.prompt.prompt(window, title, t("Name"), box, null, { value: false }) ? box.value : null;
+        }
+        // The two menus, as data: { label, run, checked, items } or null for a separator.
+        function queueListMenu(ui) {
+          const menu = [];
+          if (queueRememberOn()) {
+            const state = queueListsState();
+            for (const list of state.lists) menu.push({ label: `${list.name} (${list.id === state.active ? watchItems.length : list.items.length})`,
+              checked: list.id === state.active, run: () => queueListSwitch(list.id) });
+            menu.push(null,
+              { label: t("New empty list…"), run: () => queueListNew(queueAskName(t("New list"))) },
+              { label: t("Rename list…"), run: () => queueListRename(queueAskName(t("Rename list…"), state.lists.find(l => l.id === state.active).name)) });
+            if (state.lists.length > 1) menu.push({ label: t("Remove this list"), run: () => {
+              if (Services.prompt.confirm(window, t("Remove this list"), state.lists.find(l => l.id === state.active).name)) queueListRemove();
+            } });
+            menu.push(null);
+          }
+          menu.push({ label: t("Select by dragging"), checked: ui.selectMode?.() === true, run: () => { ui.selectMode?.(!ui.selectMode()); watchControls(); } });
+          const watched = watchItems.filter((entry, i) => entry?.watched && i !== watchIndex).length;
+          if (watched) menu.push({ label: `${t("Remove watched")} (${watched})`, run: () => queueRemoveWatched() });
+          return menu;
+        }
+        function queueRowMenu(ui, entry) {
+          const picked = ui.selection?.() || [];
+          const chosen = picked.includes(entry) ? picked : [entry];
+          const indices = () => chosen.map(item => watchItems.indexOf(item)).filter(i => i >= 0);
+          const count = chosen.length > 1 ? ` (${chosen.length})` : '';
+          const menu = [];
+          if (chosen.length === 1) menu.push({ label: t("Play"), run: () => queueJump(watchItems.indexOf(entry)) });
+          if (queueRememberOn()) {
+            const state = queueListsState();
+            const move = state.lists.filter(list => list.id !== state.active)
+              .map(list => ({ label: list.name, run: () => queueListMove(chosen, list.id) }));
+            if (move.length) move.push(null);
+            move.push({ label: t("New list…"), run: () => { const id = queueListNew(queueAskName(t("New list"))); if (id) queueListMove(chosen, id); } });
+            menu.push({ label: t("Move to") + count, items: move });
+          }
+          menu.push({ label: t("Move to top") + count, run: () => queueMoveMany(indices(), 0) },
+            { label: t("Move to end") + count, run: () => queueMoveMany(indices(), watchItems.length) }, null,
+            { label: t("Remove") + count, run: () => chosen.length === 1 ? queueRemoveEntry(watchItems.indexOf(entry)) : queueRemoveChosen(chosen) });
+          return menu;
+        }
+        // A native menu: it takes no room in the card.
+        function queueOpenMenu(model, anchor, event) {
+          const host = document.getElementById('mainPopupSet') || document.documentElement;
+          const popup = document.createXULElement('menupopup');
+          const fill = (parent, rows) => {
+            for (const row of rows) {
+              if (!row) { parent.appendChild(document.createXULElement('menuseparator')); continue; }
+              const node = document.createXULElement(row.items ? 'menu' : 'menuitem');
+              node.setAttribute('label', row.label);
+              if (row.checked !== undefined) { node.setAttribute('type', 'checkbox'); if (row.checked) node.setAttribute('checked', 'true'); }
+              if (row.items) { const sub = document.createXULElement('menupopup'); node.appendChild(sub); fill(sub, row.items); }
+              else node.addEventListener('command', () => { try { row.run(); } catch (error) { watchFailed('playlist menu', error); } });
+              parent.appendChild(node);
+            }
+          };
+          fill(popup, model);
+          popup.addEventListener('popuphidden', e => { if (e.target === popup) popup.remove(); });
+          host.appendChild(popup);
+          if (event?.type === 'contextmenu') popup.openPopupAtScreen(event.screenX, event.screenY, true);
+          else popup.openPopup(anchor, 'after_start');
+        }
         // Writes only on change: an idle repaint touches nothing.
         function queuePaintLists(ui) {
-          if (!ui.listsRow) return;
-          const on = queueRememberOn();
-          setFlag(ui.listsRow, 'hidden', !on);
-          if (!on) return;
-          const state = queueListsState();
-          const shown = state.lists.filter(list => list.id === state.active || list.items.length);
-          const rows = shown.map(list => [list.id, `${list.name} (${list.id === state.active ? watchItems.length : list.items.length})`]);
-          // With one list there is nothing to choose: only "+" is shown, and no option is built.
-          setFlag(ui.listPick, 'hidden', shown.length < 2);
-          if (shown.length < 2) rows.length = 0;
-          const signature = JSON.stringify([state.active, rows]);
-          if (ui.listsSignature !== signature) {
-            ui.listsSignature = signature;
-            ui.listPick.textContent = '';
-            for (const [id, text] of rows) {
-              const option = document.createElement('option');
-              option.value = id; option.textContent = text;
-              ui.listPick.append(option);
-            }
-            ui.listPick.value = state.active;
+          if (!ui.listButton) return;
+          let label = t("Playlist");
+          if (queueRememberOn()) {
+            const state = queueListsState();
+            label = `${state.lists.find(list => list.id === state.active).name} (${watchItems.length})`;
           }
-          setFlag(ui.listRemove, 'hidden', shown.length < 2);
+          const picked = ui.selection?.().length || 0;
+          label += `${picked ? ` · ☑${picked}` : ui.selectMode?.() ? ' · ☑' : ''} ▾`;
+          if (ui.listButton.textContent !== label) ui.listButton.textContent = label;
         }
         // Playlist OFF: the player closes, the sidebar mirrors pages again, and the list waits. Remembered, or the next
         // restart (or the sidebar placing its card) would bring the playlist straight back.
@@ -16008,7 +16104,12 @@ __zentralShim.register = function (def) {
           if (queueIdleCache) return queueIdleCache;
           const on = queueRememberOn();
           const saved = on ? queueSavedSnapshot() : null;
-          const waiting = saved || (typeof queueParked !== 'undefined' ? queueParked : null);
+          let back = null;
+          if (!saved && typeof queueListsNamed === 'function' && queueListsNamed()) {
+            const state = queueListsState();
+            back = state.lists.find(list => list.id === state.previous && list.items.length) || null;
+          }
+          const waiting = saved || back || (typeof queueParked !== 'undefined' ? queueParked : null);
           queueIdleCache = {
             saved: waiting ? { count: waiting.items.length } : null,
             paused: typeof queuePaused === 'function' && queuePaused(),
@@ -16019,6 +16120,11 @@ __zentralShim.register = function (def) {
         // The same restore the startup makes, for a press: an explicit ask never waits for the pending flag.
         function queueIdleResume() {
           if (watchCard) return '';
+          if (typeof queueListsNamed === 'function' && queueListsNamed() && !queueSavedSnapshot()) {
+            const state = queueListsState();
+            const back = state.lists.find(list => list.id === state.previous && list.items.length);
+            if (back) return queueListSwitch(back.id) ? '' : t("Player unavailable");
+          }
           const parked = typeof queueParked !== 'undefined' ? queueParked : null;
           if (typeof queuePausedSet === 'function') queuePausedSet(false);
           if (parked && !queueRememberOn()) return queueHistoryRestore(parked) ? '' : t("Player unavailable");
@@ -16640,6 +16746,7 @@ __zentralShim.register = function (def) {
             setIfChanged(ui.selectToggle, 'aria-pressed', String(selectMode));
             const count = picked.size ? String(picked.size) : '';
             if (ui.pickCount && ui.pickCount.textContent !== count) ui.pickCount.textContent = count;
+            ui.onPick?.();
           };
           const clear = () => { picked.clear(); selectMode = false; drag = null; paint(); };
           ui.selectToggle?.addEventListener('click', () => {
@@ -16733,7 +16840,14 @@ __zentralShim.register = function (def) {
             if (picked.size || selectMode) { event.stopPropagation?.(); clear(); }
           });
           box.tabIndex = -1;
-          return { paint, clear, selection: () => watchItems.filter(item => picked.has(item)) };
+          const mode = on => {
+            if (on === undefined) return selectMode;
+            selectMode = !!on;
+            if (!selectMode) picked.clear();
+            paint();
+            return selectMode;
+          };
+          return { paint, clear, mode, selection: () => watchItems.filter(item => picked.has(item)) };
         }
         // Scroll the list while dragging near its edge. Driven by pointer movement only: no timer.
         function queueScrollToward(box, y) {
@@ -20557,34 +20671,12 @@ __zentralShim.register = function (def) {
           }
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
           const listsRow = el('div','zvp-queue-lists');
-          listsRow.hidden = true;
-          const listPick = el('select','zvp-queue-list-pick'); listPick.setAttribute('aria-label', t("Playlist"));
-          listPick.addEventListener('change', () => { queueListSwitch(listPick.value); ui.listsSignature = null; watchControls(); });
-          const listAdd = el('button','',"+"); listAdd.type = 'button';
-          listAdd.title = t("New list from the selected videos (or the current one)");
-          listAdd.addEventListener('click', () => {
-            const name = { value: '' };
-            if (Services.prompt.prompt(window, t("New list"), t("Name"), name, null, { value: false }))
-              queueListNew(name.value, ui.selection?.() || []);
-          });
-          const listRemove = el('button','',"−"); listRemove.type = 'button';
-          listRemove.title = t("Remove this list");
-          listRemove.addEventListener('click', () => {
-            if (Services.prompt.confirm(window, t("Remove this list"), `${listPick.selectedOptions?.[0]?.textContent || ''}`))
-              queueListRemove();
-          });
-          listsRow.append(listPick, listAdd, listRemove);
-          const picks = el('div','zvp-queue-picks');
-          const selectToggle = el('button','',t("Select")); selectToggle.type = 'button';
-          selectToggle.title = t("Drag over rows to select them, then drag the selection. Shift and Ctrl work without this.");
-          selectToggle.setAttribute('aria-pressed', 'false');
-          const pickCount = el('span','');
-          const removeWatched = el('button','',t("Remove watched")); removeWatched.type = 'button';
-          removeWatched.hidden = true;
-          removeWatched.addEventListener('click', () => queueRemoveWatched());
-          picks.append(selectToggle, removeWatched, pickCount);
+          const listButton = el('button','zvp-queue-list-button'); listButton.type = 'button';
+          listButton.title = t("Lists and playlist actions; right-click a video to move it");
+          listButton.addEventListener('click', () => queueOpenMenu(queueListMenu(ui), listButton));
+          listsRow.append(listButton);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
-          details.append(summary, listsRow, filterBox, picks, removeRows, list, rowEdit);
+          details.append(summary, listsRow, filterBox, removeRows, list, rowEdit);
           // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
           // In normal/Big layout its wrappers use display:contents, preserving the existing flex order.
           const dock = el('div','zvp-queue-fullscreen-dock');
@@ -20604,7 +20696,7 @@ __zentralShim.register = function (def) {
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { listsRow, listPick, listRemove, selectToggle, pickCount, removeWatched, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { listsRow, listButton, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -20655,6 +20747,15 @@ __zentralShim.register = function (def) {
             const picking = mountQueuePicking(ui, { rowAt, play: queueJump, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
             ui.paintPicks = picking.paint;
             ui.selection = picking.selection;
+            ui.selectMode = picking.mode;
+            ui.onPick = () => queuePaintLists(ui);
+            ui.removeRows.addEventListener('contextmenu', (event) => {
+              const line = event.target?.closest?.('.zvp-queue-remove-line');
+              const entry = line && watchItems[Number(line.dataset.zvpIndex)];
+              if (!entry) return;
+              event.preventDefault(); event.stopPropagation();
+              queueOpenMenu(queueRowMenu(ui, entry), line, event);
+            });
             // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
             // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
             ui.removeRows.addEventListener('dragover', (event) => {
@@ -20993,7 +21094,6 @@ __zentralShim.register = function (def) {
               if (ui.hideWatched.getAttribute('title') !== label) { ui.hideWatched.title = label; setIfChanged(ui.hideWatched, 'aria-label', label); }
             }
             if (ui.clearWatched) setFlag(ui.clearWatched, 'hidden', !watchItems.some(entry => entry?.watched === true));
-            if (ui.removeWatched) setFlag(ui.removeWatched, 'hidden', !watchItems.some((entry, i) => entry?.watched === true && i !== watchIndex));
           } catch (_) {}
           // VQ-6.10: ☾ IS the sleep state, exactly as ⟲ is the repeat state.
           try {

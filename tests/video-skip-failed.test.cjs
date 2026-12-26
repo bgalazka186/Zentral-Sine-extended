@@ -748,7 +748,7 @@ test("VQ-6.6: the title filter is a view, and it cannot reorder or repoint the q
   assert.match(file, /const filterBox = el\('input','zvp-queue-filter'\)/, "there is a filter field");
   assert.match(file, /filterBox\.addEventListener\('input', \(\) => \{ queueSetFilter\(filterBox\.value\); \}\)/,
     "and typing reaches the filter");
-  assert.match(file, /details\.append\(summary, listsRow, filterBox, picks, removeRows, list, rowEdit\)/, "it lives in the list block");
+  assert.match(file, /details\.append\(summary, listsRow, filterBox, removeRows, list, rowEdit\)/, "it lives in the list block");
   assert.match(file, /setFlag\(ui\.filterBox, 'hidden', !queueFilterShown\(\)\)/, "and follows the twelve-item rule");
   const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
   assert.match(css, /#zentral-video-watch-queue \.zvp-queue-filter\[hidden\] \{ display: none !important; \}/,

@@ -1334,17 +1334,10 @@
 #zentral-video-watch-queue .zvp-queue-chapters[hidden] { display: none; }
 #zentral-video-watch-queue .zvp-queue-chapter-marks { height: 5px; }
 #zentral-video-watch-queue .zvp-queue-chapter-list { width: 100%; min-width: 0; font: 500 11px/1.4 system-ui; }
-/* N26: the list dropdown with add and remove. */
-#zentral-video-watch-queue .zvp-queue-lists { display: flex; gap: 4px; }
-#zentral-video-watch-queue .zvp-queue-lists[hidden], #zentral-video-watch-queue .zvp-queue-lists > [hidden] { display: none; }
-#zentral-video-watch-queue .zvp-queue-lists select { flex: 1; min-width: 0; font: 500 11px/1.4 system-ui; }
-#zentral-video-watch-queue .zvp-queue-lists button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-  border-radius: 4px; background: transparent; color: inherit; min-width: 22px; cursor: pointer; }
-#zentral-video-watch-queue .zvp-queue-picks { display: flex; gap: 4px; align-items: center; font: 500 11px/1.4 system-ui; }
-#zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-  border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 1px 8px; cursor: pointer; }
-#zentral-video-watch-queue .zvp-queue-picks button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 22%, transparent);
-  border-color: currentColor; font-weight: 700; }
+/* N26: one button for the lists; everything else is in native menus. */
+#zentral-video-watch-queue .zvp-queue-list-button { width: 100%; text-align: start; padding: 2px 8px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: 4px; background: transparent;
+  color: inherit; font: 500 11px/1.4 system-ui; }
 /* VQ-6.3b: a tab or a link hovering over the list draws a full outline, not the insertion line a row drag uses -- a drop
    INSERT lands in the row it is over, so the row itself is the target. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-into] {
