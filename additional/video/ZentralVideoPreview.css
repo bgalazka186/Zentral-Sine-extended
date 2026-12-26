@@ -1334,6 +1334,12 @@
 #zentral-video-watch-queue .zvp-queue-chapters[hidden] { display: none; }
 #zentral-video-watch-queue .zvp-queue-chapter-marks { height: 5px; }
 #zentral-video-watch-queue .zvp-queue-chapter-list { width: 100%; min-width: 0; font: 500 11px/1.4 system-ui; }
+/* N26: the list dropdown with add and remove. */
+#zentral-video-watch-queue .zvp-queue-lists { display: flex; gap: 4px; }
+#zentral-video-watch-queue .zvp-queue-lists[hidden], #zentral-video-watch-queue .zvp-queue-lists > [hidden] { display: none; }
+#zentral-video-watch-queue .zvp-queue-lists select { flex: 1; min-width: 0; font: 500 11px/1.4 system-ui; }
+#zentral-video-watch-queue .zvp-queue-lists button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 4px; background: transparent; color: inherit; min-width: 22px; cursor: pointer; }
 #zentral-video-watch-queue .zvp-queue-picks { display: flex; gap: 4px; align-items: center; font: 500 11px/1.4 system-ui; }
 #zentral-video-watch-queue .zvp-queue-picks button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
   border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 1px 8px; cursor: pointer; }

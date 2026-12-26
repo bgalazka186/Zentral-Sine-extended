@@ -1628,3 +1628,4 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N23 — resume points survive restarts, at most 15 s behind (loader/ZentralMediaPlayer.js, tests/video-resume-persist.test.cjs). Live check pending.
 - N24 — Game Mode lowers the queue video quality (setting, 144p default) and restores auto (tests/video-game-quality.test.cjs). Uses an undocumented YouTube method: live check pending.
 - N25 — chapters from the description, fetched by ↻, marks and jump list under the seek bar (tests/video-chapters.test.cjs). Live check pending.
+- N26 — several named queues with a dropdown, history shows the list name (tests/video-named-lists.test.cjs). Live check pending.

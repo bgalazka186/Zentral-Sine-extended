@@ -4388,7 +4388,7 @@
         }
         function closeWatch() {
           if (typeof queueRevokeSession === 'function') queueRevokeSession();
-          const preserveRemembered = arguments[0]?.preserveRemembered === true;
+          const preserveRemembered = arguments[0]?.preserveRemembered === true || (typeof queueKeeps === 'function' && queueKeeps());
           if (preserveRemembered) queueRememberSeen = queueRememberSignature();
           else if (typeof queueRememberOwned !== 'function' || queueRememberOwned()) { try { queueRememberClear(); } catch (_) {} }
           // Teardown does not clear the saved queue, and suppresses the final
@@ -4937,7 +4937,7 @@
           const items = value.items.filter(row => /^https?:\/\//i.test(String(row?.url || ''))).slice(0, QUEUE_REMEMBER_MAX);
           if (!items.length) return null;
           const index = Math.max(0, Math.min(Math.floor(Number(value.index)) || 0, items.length - 1));
-          return { at: Number(value.at) || 0, index, items };
+          return { at: Number(value.at) || 0, index, items, ...(typeof value.list === 'string' ? { list: value.list } : {}) };
         }
         function queueSavedSnapshot() {
           try { return queueSnapshotValid(JSON.parse(Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, ''))); }
@@ -4959,7 +4959,12 @@
           const list = queueHistoryRead();
           // Deleting rows one after another must not fill the history with shrinking copies of one list.
           if (list.length && holds(list[0])) return false;
-          const next = [{ at: Date.now(), index: snapshot.index, items: snapshot.items },
+          let listName = null;
+          if (typeof queueListsNamed === 'function' && queueListsNamed()) {
+            const state = queueListsState();
+            listName = state.lists.find(list => list.id === state.active)?.name;
+          }
+          const next = [{ at: Date.now(), index: snapshot.index, items: snapshot.items, ...(listName ? { list: listName } : {}) },
             ...list.filter(entry => !(entry.items.length === snapshot.items.length && holds(entry)))]
             .slice(0, QUEUE_HISTORY_MAX);
           while (next.length > 1 && JSON.stringify(next).length > QUEUE_HISTORY_CHARS) next.pop();
@@ -4996,7 +5001,7 @@
           const when = at ? `${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`
             : t("Last saved queue");
           const title = String(snapshot.items[0].title || snapshot.items[0].url);
-          return `${when} · ${snapshot.items.length} · ${title.length > 48 ? title.slice(0, 47) + '…' : title}`;
+          return `${snapshot.list ? snapshot.list + ' · ' : ''}${when} · ${snapshot.items.length} · ${title.length > 48 ? title.slice(0, 47) + '…' : title}`;
         }
         // Posters only, like a restore after restart. `start` archives the queue it replaces, so this is reversible too.
         function queueHistoryRestore(snapshot) {
@@ -5011,6 +5016,140 @@
         // ONE restore attempt after the window has settled (the video part itself only starts once Zen reports the
         // session and workspaces restored). If it cannot place the card, the second chance is an EVENT, never a clock:
         // the card appearing in the sidebar, the compact sidebar coming back, or the person's own add / resume.
+        // N26: named lists. The ACTIVE list stays in `queue_saved`, exactly as before; only the others are kept here, so an
+        // upgrade changes nothing. Lists need queue remembering, and only one window may switch them.
+        const QUEUE_LISTS_KEY = 'zen.workspace.zentral.video_preview.queue_lists';
+        const QUEUE_LISTS_MAX = 8;
+        let queueListsCache = null;
+        function queueListsState() {
+          if (queueListsCache) return queueListsCache;
+          let raw = '';
+          try { raw = Services.prefs.getStringPref(QUEUE_LISTS_KEY, ''); } catch (_) {}
+          if (raw) {
+            try {
+              const value = JSON.parse(raw);
+              const lists = value.lists.filter(list => typeof list?.id === 'string' && typeof list.name === 'string' && Array.isArray(list.items));
+              if (lists.some(list => list.id === value.active)) return (queueListsCache = { active: value.active, lists });
+            } catch (_) {}
+            try { Services.prefs.setStringPref(QUEUE_LISTS_KEY + '.unreadable', raw); } catch (_) {}
+          }
+          return (queueListsCache = { active: 'main', lists: [{ id: 'main', name: t("Main"), items: [], index: 0 }] });
+        }
+        function queueListsWrite(state) {
+          Services.prefs.setStringPref(QUEUE_LISTS_KEY, JSON.stringify(state));
+          queueListsCache = state;
+        }
+        function queueListsNamed() { return queueRememberOn() && queueListsState().lists.length > 1; }
+        // With named lists, closing the player must not throw the chosen list away: the next add brings it back.
+        function queueKeeps() {
+          if (!watchItems.length || !queueListsNamed()) return false;
+          queueRememberPending = true;
+          return true;
+        }
+        function queueListRows(entries) {
+          return entries.filter(entry => /^https?:\/\//i.test(String(entry?.url || ''))).map(entry => ({
+            url: entry.url, title: String(entry.title || ''),
+            ...(entry.watched === true ? { watched: true } : {}), ...(entry.skipped === true ? { skipped: true } : {}),
+          }));
+        }
+        // The active list as it is now, on screen or only saved.
+        function queueListCurrent() {
+          if (watchCard && watchItems.length) {
+            queueRememberSave();
+            queueRememberSeen = queueRememberSignature();
+          }
+          const saved = queueSavedSnapshot();
+          return saved ? { items: saved.items, index: saved.index } : { items: [], index: 0 };
+        }
+        function queueListsAllowed() {
+          if (!queueRememberOn()) return false;
+          if (!queueRememberElsewhere()) return true;
+          notifyQueue(t("Another window has a queue open"));
+          return false;
+        }
+        function queueListSwitch(id, opts = {}) {
+          if (!queueListsAllowed()) return false;
+          const before = queueListsState();
+          const state = JSON.parse(JSON.stringify(before));
+          const target = state.lists.find(list => list.id === id);
+          if (!target?.items.length || id === state.active) return false;
+          if (opts.keepCurrent !== false) Object.assign(state.lists.find(list => list.id === state.active), queueListCurrent());
+          const oldRaw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '');
+          // Written first and directly: a switch drops nothing, so it must not go to history.
+          Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: target.index, items: target.items }));
+          state.active = id;
+          queueListsWrite(state);
+          const ok = !!watchQueue.start(target.items.map(row => ({ ...row })), {
+            autoplay: false, restored: true, startIndex: target.index, source: { noteTitle: target.name },
+          });
+          if (!ok) {
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, oldRaw);
+            queueListsWrite(before);
+            notifyQueue(t("Player unavailable"));
+            return false;
+          }
+          queueUndo = null;   // the other list is in the dropdown, not an Undo
+          queueRememberPending = false;
+          notifyQueue(target.name);
+          watchControls();
+          return true;
+        }
+        // Moves the picked entries (or the one in the player) into a new list and switches to it.
+        function queueListNew(name, picked) {
+          const label = String(name || '').trim().slice(0, 40);
+          if (!label || !queueListsAllowed()) return false;
+          const chosen = picked?.length ? watchItems.filter(entry => picked.includes(entry)) : watchItems.slice(watchIndex, watchIndex + 1);
+          if (!chosen.length || chosen.length >= watchItems.length) { notifyQueue(t("Leave at least one video in this list")); return false; }
+          const state = JSON.parse(JSON.stringify(queueListsState()));
+          if (state.lists.length >= QUEUE_LISTS_MAX) { notifyQueue(t("List limit reached")); return false; }
+          const playing = watchItems[watchIndex];
+          const rest = watchItems.filter(entry => !chosen.includes(entry));
+          Object.assign(state.lists.find(list => list.id === state.active),
+            { items: queueListRows(rest), index: Math.max(0, rest.indexOf(playing)) });
+          let n = 1; while (state.lists.some(list => list.id === 'list' + n)) n++;
+          state.lists.push({ id: 'list' + n, name: label, items: queueListRows(chosen), index: 0 });
+          queueListsWrite(state);
+          return queueListSwitch('list' + n, { keepCurrent: false });
+        }
+        function queueListRemove() {
+          if (!queueListsAllowed()) return false;
+          const state = queueListsState(), gone = state.active;
+          const next = state.lists.find(list => list.id !== gone && list.items.length);
+          if (!next) return false;
+          const old = queueListCurrent();
+          // History is the way back.
+          queueHistoryAdd({ items: old.items, index: old.index });
+          if (!queueListSwitch(next.id, { keepCurrent: false })) return false;
+          const now = queueListsState();
+          queueListsWrite({ active: now.active, lists: now.lists.filter(list => list.id !== gone) });
+          watchControls();
+          return true;
+        }
+        // Writes only on change: an idle repaint touches nothing.
+        function queuePaintLists(ui) {
+          if (!ui.listsRow) return;
+          const on = queueRememberOn();
+          setFlag(ui.listsRow, 'hidden', !on);
+          if (!on) return;
+          const state = queueListsState();
+          const shown = state.lists.filter(list => list.id === state.active || list.items.length);
+          const rows = shown.map(list => [list.id, `${list.name} (${list.id === state.active ? watchItems.length : list.items.length})`]);
+          // With one list there is nothing to choose: only "+" is shown, and no option is built.
+          setFlag(ui.listPick, 'hidden', shown.length < 2);
+          if (shown.length < 2) rows.length = 0;
+          const signature = JSON.stringify([state.active, rows]);
+          if (ui.listsSignature !== signature) {
+            ui.listsSignature = signature;
+            ui.listPick.textContent = '';
+            for (const [id, text] of rows) {
+              const option = document.createElement('option');
+              option.value = id; option.textContent = text;
+              ui.listPick.append(option);
+            }
+            ui.listPick.value = state.active;
+          }
+          setFlag(ui.listRemove, 'hidden', shown.length < 2);
+        }
         let queueRememberPending = false, queueRememberBusy = false;
         // Another window already shows a queue: this one must not open a second copy of the same list.
         function queueRememberElsewhere() {
@@ -8971,6 +9110,7 @@
             } catch (_) {}
           }
           ui.paintPicks?.();
+          if (typeof queuePaintLists === 'function') queuePaintLists(ui);
           const selected = ui.editing ? watchItems.indexOf(ui.picked) : watchIndex;
           if (ui.list.value !== String(selected)) ui.list.value = String(selected);
           setFlag(ui.up, 'disabled', selected <= 0); setFlag(ui.down, 'disabled', selected < 0 || selected >= watchItems.length-1);
@@ -9577,6 +9717,24 @@
             node.title = title; node.setAttribute('aria-label', title);
           }
           rowEdit.append(edit, up, down, mark, shuffle, unskip);
+          const listsRow = el('div','zvp-queue-lists');
+          listsRow.hidden = true;
+          const listPick = el('select','zvp-queue-list-pick'); listPick.setAttribute('aria-label', t("Playlist"));
+          listPick.addEventListener('change', () => { queueListSwitch(listPick.value); ui.listsSignature = null; watchControls(); });
+          const listAdd = el('button','',"+"); listAdd.type = 'button';
+          listAdd.title = t("New list from the selected videos (or the current one)");
+          listAdd.addEventListener('click', () => {
+            const name = { value: '' };
+            if (Services.prompt.prompt(window, t("New list"), t("Name"), name, null, { value: false }))
+              queueListNew(name.value, ui.selection?.() || []);
+          });
+          const listRemove = el('button','',"−"); listRemove.type = 'button';
+          listRemove.title = t("Remove this list");
+          listRemove.addEventListener('click', () => {
+            if (Services.prompt.confirm(window, t("Remove this list"), `${listPick.selectedOptions?.[0]?.textContent || ''}`))
+              queueListRemove();
+          });
+          listsRow.append(listPick, listAdd, listRemove);
           const picks = el('div','zvp-queue-picks');
           const selectToggle = el('button','',t("Select")); selectToggle.type = 'button';
           selectToggle.title = t("Drag over rows to select them, then drag the selection. Shift and Ctrl work without this.");
@@ -9587,7 +9745,7 @@
           removeWatched.addEventListener('click', () => queueRemoveWatched());
           picks.append(selectToggle, removeWatched, pickCount);
           unskip.addEventListener('click', () => { clearSkippedEntries(); });
-          details.append(summary, filterBox, picks, removeRows, list, rowEdit);
+          details.append(summary, listsRow, filterBox, picks, removeRows, list, rowEdit);
           // The fullscreen dock is a separate strip beside the remote browser, never an overlay on it.
           // In normal/Big layout its wrappers use display:contents, preserving the existing flex order.
           const dock = el('div','zvp-queue-fullscreen-dock');
@@ -9607,7 +9765,7 @@
           // The big view's geometry controls: thin edges, a grip bar, and a small scale trio.
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
-          const ui = { selectToggle, pickCount, removeWatched, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
+          const ui = { listsRow, listPick, listRemove, selectToggle, pickCount, removeWatched, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
             chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
@@ -9657,6 +9815,7 @@
             };
             const picking = mountQueuePicking(ui, { rowAt, play: queueJump, rows: () => [...ui.removeRows.querySelectorAll('.zvp-queue-remove-line')] });
             ui.paintPicks = picking.paint;
+            ui.selection = picking.selection;
             // The native drag pair. `dragover` must preventDefault or the drop never fires at all -- that is the whole of
             // "the list refuses drops": the browser's default for an unhandled dragover is to refuse.
             ui.removeRows.addEventListener('dragover', (event) => {

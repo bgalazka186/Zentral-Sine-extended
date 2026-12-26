@@ -396,6 +396,10 @@ by default, or off) and for automatic quality afterwards. It uses the player's u
 **Chapters.** **↻** also reads chapter timestamps from each video's description and keeps them by video id. The player
 shows marks and a jump list under the seek bar. Videos added later need another **↻**.
 
+**Named lists.** With queue remembering on, the dropdown in the playlist switches between up to eight lists. **+** moves the
+selected videos (or the current one) into a new list; **−** removes the list, which stays available in history. Added videos
+go to the list you are on. With more than one list, closing the player keeps it. One window at a time can switch lists.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

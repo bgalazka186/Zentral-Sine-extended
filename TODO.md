@@ -24,7 +24,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
-- [ ] **N26** · READY · Several named queues with a dropdown
 - [ ] **N27** · HOLD · Full watch page player for videos the embed refuses
 - [ ] **N28** · READY · DeArrow titles (after the rows above)
 - [ ] **N21** · READY · Measure Game Mode in a real game
@@ -145,11 +144,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Change: record Zen's CPU and RAM with a podcast playing, before and after Game Mode, and how long panels take to restore.
 - Gate: numbers in docs/perf-results.md; any further Boost row is justified by them.
 - Where: tools/console/measure-idle.js; docs/perf-results.md
-
-### N26 · Several named queues with a dropdown
-- Change: a dropdown with add and remove; queue history records which queue a list came from; the existing saved queue becomes the first one.
-- Gate: upgrade test (nothing lost), removing a queue needs undo, history restore goes into the chosen queue.
-- Where: additional/video/ZentralVideoPreview.uc.js (queue saved and history)
 
 ### N27 · Full watch page player for videos the embed refuses
 - Change: owner decides first, see docs/video-player-options.md. Proposed: the normal watch page in the existing host tab, styled to show only the player.

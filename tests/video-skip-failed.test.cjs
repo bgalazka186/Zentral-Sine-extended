@@ -452,7 +452,7 @@ test("VQ-6.1: removing an entry keeps the queue's invariants, and the undo puts 
 
 test("VQ-6.13: a remembered queue stores only URL, title and the two marks -- never a position", () => {
   const stored = {};
-  const scope = {
+  const scope = { t: (text) => text,
     Services: { prefs: {
       getBoolPref: (key, fallback) => String(key).endsWith("queue_remember") ? scope.rememberOn === true : fallback,
       getStringPref: (key, fallback) => (key in stored ? stored[key] : fallback),
@@ -748,7 +748,7 @@ test("VQ-6.6: the title filter is a view, and it cannot reorder or repoint the q
   assert.match(file, /const filterBox = el\('input','zvp-queue-filter'\)/, "there is a filter field");
   assert.match(file, /filterBox\.addEventListener\('input', \(\) => \{ queueSetFilter\(filterBox\.value\); \}\)/,
     "and typing reaches the filter");
-  assert.match(file, /details\.append\(summary, filterBox, picks, removeRows, list, rowEdit\)/, "it lives in the list block");
+  assert.match(file, /details\.append\(summary, listsRow, filterBox, picks, removeRows, list, rowEdit\)/, "it lives in the list block");
   assert.match(file, /setFlag\(ui\.filterBox, 'hidden', !queueFilterShown\(\)\)/, "and follows the twelve-item rule");
   const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");
   assert.match(css, /#zentral-video-watch-queue \.zvp-queue-filter\[hidden\] \{ display: none !important; \}/,
