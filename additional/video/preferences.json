@@ -497,6 +497,24 @@
     "placeholder": "80"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_auto_details",
+    "label": "Look up the name and length of videos when they are added (requests their public YouTube pages)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.queue_youtube_controls",
+    "label": "Show YouTube's own controls in the queue player (off: the embed gets controls=0)",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "zen.workspace.zentral.video_preview.dearrow",
+    "label": "DeArrow titles in the playlist (sends 4 characters of a hashed video ID to sponsor.ajay.app; ↻ fetches new ones)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.game_quality",
     "label": "Queue video quality while Game Mode is on (YouTube; may stop working)",
     "type": "dropdown",

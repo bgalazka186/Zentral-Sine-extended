@@ -1321,11 +1321,29 @@
 /* Contrast: marks are drawn in the card's own text colour (white on a dark theme, near black on a light one). The
    accent colour alone can be grey, so it is mixed with that text colour. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] {
-  background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 4px;
+  background-color: color-mix(in srgb, currentColor 14%, transparent); border-radius: 4px;
 }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-selected] .zvp-queue-remove-title {
   color: color-mix(in srgb, var(--zen-primary-color, AccentColor) 35%, currentColor); font-weight: 700; opacity: 1;
 }
+/* N32: the playing row has an accent bar on its left; any row left part-way shows how far under its name. The accent
+   is mixed with the text colour, so a grey accent keeps its contrast. */
+#zentral-video-watch-queue .zvp-queue-remove-line {
+  --zvp-mark: color-mix(in srgb, var(--zen-primary-color, AccentColor) 60%, currentColor);
+  background-image: linear-gradient(var(--zvp-mark), var(--zvp-mark));
+  background-repeat: no-repeat; background-position: left bottom; background-size: var(--zvp-progress, 0%) 2px;
+}
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-current] {
+  box-shadow: inset 3px 0 0 0 var(--zvp-mark); background-color: color-mix(in srgb, currentColor 9%, transparent);
+  padding-inline-start: 6px;
+}
+#zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-current] .zvp-queue-remove-title { font-weight: 700; opacity: 1; }
+/* N34 */
+#zentral-video-watch-queue .zvp-queue-empty { display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 8px; text-align: center; font: 500 11px/1.4 system-ui; }
+#zentral-video-watch-queue .zvp-queue-empty p { margin: 0; }
+#zentral-video-watch-queue .zvp-queue-empty button { border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 4px; background: transparent; color: inherit; font: inherit; padding: 2px 10px; cursor: pointer; }
 /* The insertion line: on the edge the dropped rows will land on. Inset, so a neighbouring row cannot paint over it. */
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-before] { box-shadow: inset 0 3px 0 0 currentColor; }
 #zentral-video-watch-queue .zvp-queue-remove-line[data-zvp-drop-after] { box-shadow: inset 0 -3px 0 0 currentColor; }
@@ -1446,11 +1464,13 @@
   max-height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden;
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-panel,
-#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-panel {
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-panel,
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:is(:has(select:focus), [data-zvp-hold]) .zvp-queue-fullscreen-panel {
   width: min(40vw, 360px);
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-content,
-#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-content {
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-content,
+#zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-dock:is(:has(select:focus), [data-zvp-hold]) .zvp-queue-fullscreen-content {
   padding: 10px 6px;
 }
 #zentral-video-watch-queue[data-enlarged-fullscreen] .zvp-queue-fullscreen-handle {
@@ -1870,7 +1890,8 @@
   overflow: hidden; background: transparent; color: #fff;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:hover,
-#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) {
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible),
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:is(:has(select:focus), [data-zvp-hold]) {
   background: rgba(0,0,0,.72);
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-panel {
@@ -1881,11 +1902,13 @@
   box-sizing: border-box; overflow-y: auto; overflow-x: hidden; gap: 4px;
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-panel,
-#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-panel {
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-panel,
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:is(:has(select:focus), [data-zvp-hold]) .zvp-queue-fullscreen-panel {
   width: min(40vw, 360px, max(0px, calc(var(--zvp-big-w, 320px) - 100px)));
 }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:hover .zvp-queue-fullscreen-content,
-#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-content { padding: 10px 6px; }
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:has(:focus-visible) .zvp-queue-fullscreen-content,
+#zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-dock:is(:has(select:focus), [data-zvp-hold]) .zvp-queue-fullscreen-content { padding: 10px 6px; }
 #zentral-video-watch-queue[data-enlarged][data-big-moved][data-big-controls-auto]:not([data-enlarged-fullscreen]):not([data-audio-only]):not([data-foreign-player]) .zvp-queue-fullscreen-handle {
   display: block; order: -1; flex: 0 0 8px; width: 8px; height: 100%; padding: 0;
   color: rgba(255,255,255,.35); background: transparent; cursor: pointer;

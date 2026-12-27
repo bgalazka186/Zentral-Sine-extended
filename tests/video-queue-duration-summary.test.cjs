@@ -39,5 +39,6 @@ assert.equal(learn(c, {duration:0}, false), false, 'zero is not a known duration
 assert.equal(totals([a], 0, NaN).remaining, 120, 'invalid clock cannot subtract time');
 const poll = lift('refreshQueueClock');
 assert.match(poll, /queueLearnDuration\(watchItems\[watchIndex\], media, watchDiverged\(\)\)/, 'duration learns from the queue clock');
-assert.match(lift('watchControls'), /queueDurationLabel\(queueDurationTotals\(watchItems, watchIndex, watchState\.time\)\)/, 'header shows the summary');
+// N35 (owner request): the header is "list · videos · time left"; the full summary is its tooltip.
+assert.match(lift('watchControls'), /const totals = queueDurationTotals\(watchItems, watchIndex, watchState\.time\);[\s\S]*queueHeaderText\(totals\)[\s\S]*'title', queueDurationLabel\(totals\)/, 'header and tooltip show the summary');
 console.log('VQ-11.12 fake-only duration summary passed');

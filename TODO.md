@@ -24,8 +24,9 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Sine updates standalone mods when the version rises: docs/perf-results.md (3.4.2 note)
 
 ## List — easiest first
-- [ ] **N27** · HOLD · Full watch page player for videos the embed refuses
-- [ ] **N28** · READY · DeArrow titles (after the rows above)
+- [ ] **N29** · READY · One Undo for removing, moving and deleting a list
+- [ ] **N30** · READY · Export and import named lists through a note
+- [ ] **N33** · READY · Fewer buttons on the card, the rest in a labelled menu
 - [ ] **N21** · READY · Measure Game Mode in a real game
 - [ ] **N18** · READY · Split the very large files into modules · [details](work/ideas-2026-12-20.md#n18)
 - [ ] **N19** · READY · A real-Zen smoke test · [details](work/ideas-2026-12-20.md#n19)
@@ -145,12 +146,17 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Gate: numbers in docs/perf-results.md; any further Boost row is justified by them.
 - Where: tools/console/measure-idle.js; docs/perf-results.md
 
-### N27 · Full watch page player for videos the embed refuses
-- Change: owner decides first, see docs/video-player-options.md. Proposed: the normal watch page in the existing host tab, styled to show only the player.
-- Gate: uses the owner's own signed-in session; no age check or restriction is bypassed.
-- Where: loader/ZentralMediaPlayer.js; docs/video-player-options.md
+### N29 · One Undo for removing, moving and deleting a list
+- Change: one Undo at the bottom of the card for a few seconds, covering single and batch removal, moves and list deletion.
+- Gate: each action undone restores order, the playing entry and the lists; a test per action.
+- Where: additional/video/ZentralVideoPreview.uc.js (queueRemoveOffer, queueListMove, queueListRemove)
 
-### N28 · DeArrow titles
-- Change: off by default; replaces queue titles from the DeArrow service.
-- Gate: the setting says that video IDs are sent to that service.
-- Where: additional/video/ZentralVideoPreview.uc.js (queueLearnTitle)
+### N30 · Export and import named lists through a note
+- Change: write every list with its name to a Zentral note; import a note back as lists without replacing existing ones.
+- Gate: round trip test; a damaged or edited note never removes a list.
+- Where: additional/video/ZentralVideoPreview.uc.js (saveQueueToNote)
+
+### N33 · Fewer buttons on the card
+- Change: previous, play, next and ⋯ stay visible; the other actions move to a menu with text labels.
+- Gate: every current action stays reachable, including in the Big view and compact layout; live check of the look.
+- Where: additional/video/ZentralVideoPreview.uc.js (buildWatchCard)

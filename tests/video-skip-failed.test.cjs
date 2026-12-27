@@ -233,10 +233,10 @@ test("VQ-6.15: the rare controls live behind one ⋯, collapsed until asked", ()
   assert.match(file, /rowExtra\.hidden = true;/, "collapsed before the first press");
   assert.match(file, /row\.append\(rowMain, rowMore, rowExtra\)/, "and it belongs to the same controls block");
   // The group is filled by `button()` as each control is created, so the RULE is that routing expression.
-  const extra = /(name === 'youtube-ui' \|\| name === 'repeat' \|\| name === 'copy-markdown' \|\| name === 'copy-urls'[\s\S]{0,120}?rowExtra : rowMore)\)\.append\(node\)/
+  const extra = /(name === 'repeat' \|\| name === 'copy-markdown' \|\| name === 'copy-urls'[\s\S]{0,120}?rowExtra : rowMore)\)\.append\(node\)/
     .exec(file)?.[1] || "";
   assert.ok(extra, "the four rare actions are routed to the extra group, and only those");
-  for (const name of ["youtube-ui", "repeat", "copy-markdown", "copy-urls"]) {
+  for (const name of ["repeat", "copy-markdown", "copy-urls"]) {
     assert.ok(extra.includes("'" + name + "'"), name + " moves behind ⋯ (it was drowning the transport row)");
   }
   // The transport must stay where it is: these are pressed while watching, and hiding them would trade an ugly row for
@@ -246,7 +246,7 @@ test("VQ-6.15: the rare controls live behind one ⋯, collapsed until asked", ()
   assert.match(file, /const moreBtn = button\('','⋯'/, "one ⋯ opens it");
   assert.match(file, /setIfChanged\(ui\.moreBtn, 'aria-expanded'/, "and says whether it is open");
   // A removed function would be a lost feature, not a tidier row: each of the four is still wired to its own action.
-  for (const action of ["'youtube-ui'", "'repeat'", "'copy-markdown'", "'copy-urls'"]) {
+  for (const action of ["'repeat'", "'copy-markdown'", "'copy-urls'"]) {
     assert.ok(file.includes(action), action + " still exists somewhere");
   }
   const css = fs.readFileSync(path.join(ROOT, "additional/video/ZentralVideoPreview.css"), "utf8");

@@ -404,6 +404,17 @@ go to the list you are on. With more than one list, closing the player keeps it.
 restart. **≡▶** beside **⋯** (or **Resume last queue** on the empty card) brings it back; adding a video does too. Saved
 with the queue: video lengths, the repeat mode and "hide watched".
 
+**DeArrow titles.** Off by default (`video_preview.dearrow`). Community titles replace YouTube's in the playlist display
+only. Lookups send 4 characters of a hash of the video ID to sponsor.ajay.app, without cookies; **↻** looks up new videos.
+DeArrow data is licensed CC BY-NC-SA 4.0 (https://dearrow.ajay.app/).
+
+**YouTube controls.** `video_preview.queue_youtube_controls` chooses the embed with YouTube's own
+controls or with `controls=0`. The choice is remembered.
+
+**List look.** The line above the rows reads "list · videos · time left". The playing row has an accent bar, and a row left
+part-way shows a thin progress bar. An empty named list says how to add videos and offers the way back.
+`video_preview.queue_auto_details` (off by default) looks up names and lengths when videos are added.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

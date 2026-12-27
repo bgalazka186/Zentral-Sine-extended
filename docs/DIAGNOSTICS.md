@@ -20,6 +20,7 @@ Paste into the Browser Console (Ctrl+Shift+J). Read the comment at the top of a 
 | `fullscreen-cost.js` | Cost of fullscreen; prints its own instructions. |
 | `fullscreen-cost.min.js` | Short form of fullscreen-cost.js. |
 | `host-service-probe.js` | Hosted page check: process, hang and restart. |
+| `pip-switch-probe.js` | Whether Picture-in-Picture survives a video change in the same player page. |
 | `live-check.js` | One-paste live check with a copied report. |
 | `measure-compact-reveal.js` | Compact sidebar reveal timing. |
 | `measure-compact-reveal.min.js` | Short form of measure-compact-reveal.js. |

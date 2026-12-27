@@ -17,15 +17,16 @@ function world(prefs = new Map()) {
     const t = (s) => s, notifyQueue = () => {}, watchControls = () => {}, setFlag = () => {};
     const queueRememberOn = () => true, queueRememberElsewhere = () => state.elsewhere, queueRememberSignature = () => '';
     const queueSavedSnapshot = () => { try { return JSON.parse(prefs.get(QUEUE_REMEMBER_KEY)); } catch (_) { return null; } };
-    let listRevision = 0, queueIdleCache = null;
-    const closeWatch = () => { watchCard = null; watchItems = []; }, queueRemoveEntry = (i) => watchItems.splice(i, 1), queueDropRemoveOffer = () => {};
+    let listRevision = 0, queueIdleCache = null, queueFilterText = 'x';
+    const closeWatch = () => { watchCard = null; watchItems = []; }, unloadWatch = () => {}, queueRemoveEntry = (i) => watchItems.splice(i, 1), queueDropRemoveOffer = () => {};
     const queueRememberSave = () => prefs.set(QUEUE_REMEMBER_KEY, JSON.stringify({ index: watchIndex, items: watchItems }));
     const queueHistoryAdd = (s) => state.history.push(s);
+    let watchBrowser = null; const playWatch = () => { state.played = (state.played || 0) + 1; watchBrowser = {}; };
     const watchQueue = { start(items, o) { if (state.fail) return false; watchItems = items; watchIndex = o.startIndex; watchCard = {}; return true; } };
     ${code}
     return { move: (e, id) => queueListMove(e, id), lists: queueListsState, open: (ids) => watchQueue.start(ids.map((id) => ({ url: 'https://x/' + id, title: id })), { startIndex: 0 }),
-      make: queueListNew, to: queueListSwitch, remove: queueListRemove, saved: () => prefs.get(QUEUE_REMEMBER_KEY),
-      items: () => watchItems, ids: () => watchItems.map((e) => e.title).join('') };`)(state, prefs);
+      make: queueListNew, to: queueListSwitch, remove: queueListRemove, saved: () => prefs.get(QUEUE_REMEMBER_KEY), drop: () => { watchItems.splice(0); return queueEmptied(); }, back: () => queueListBack()?.id,
+      items: () => watchItems, load: () => { watchBrowser = {}; }, ids: () => watchItems.map((e) => e.title).join('') };`)(state, prefs);
   return { api, state, prefs };
 }
 
@@ -66,4 +67,27 @@ assert.equal(w.api.lists().lists.length, 2);
 w = world(new Map([[LISTS, "{broken"]]));
 w.api.lists();
 assert.equal(w.prefs.get(LISTS + ".unreadable"), "{broken");
+// The reported dead end: delete the last video of list 2, then go to list 1.
+w = world();
+w.api.open(["a", "b"]);
+const two = w.api.make("two");
+w.api.move([w.api.items()[1]], two);
+w.api.to(two);
+w.api.drop();
+assert.equal(w.api.saved(), "", "the removed video does not come back after a restart");
+assert.equal(w.api.back(), "main", "and there is a way back even from the empty card");
+assert.equal(w.api.to("main"), true);
+assert.equal(w.api.ids(), "a");
+assert.equal(w.api.lists().lists.find((l) => l.id === two).items.length, 0, "list 2 stays empty");
+assert.match(source, /setFlag\(ui\.details, 'hidden', !watchItems\.length && !\(typeof queueListsNamed/, "the list button stays on screen");
+assert.match(source, /if \(!watchItems\.length && typeof queueEmptied === 'function'\) queueEmptied\(\);/);
+// Deleting a list while its video is loaded must load the next list's video too, not leave a bare poster.
+w = world();
+w.api.open(["a", "b"]);
+const other = w.api.make("x");
+w.api.move([w.api.items()[1]], other);
+w.api.to(other);
+w.state.played = 0; w.api.load();
+assert.equal(w.api.remove(), true);
+assert.equal(w.state.played, 1);
 console.log("named lists: ok");

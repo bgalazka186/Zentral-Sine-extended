@@ -3686,6 +3686,10 @@
         // in the controls=0 embed, no lookup for it, while a normal tab asks at once). The ⚙ / ▣ button stays as an opt-out to the
         // bare picture for the owner who wants it; that mode cannot run SponsorBlock.
         let watchClean = false, watchAudioOnly = false, watchYouTubeControls = true;
+        try {
+          watchYouTubeControls = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_youtube_controls', true) !== false;
+          watchClean = !watchYouTubeControls;
+        } catch (_) {}
         // The actor transport: the embed's media id and a one-second clock read.
         let watchMedia = null, watchPoll = null, watchPollBusy = false, watchPollCount = 0, watchPosterWarned = false, watchEnded = false;
         // N12: EVERY PLAYER LOAD HAS A NUMBER. The queue's browser is reused, so right after a new load it can still show,
@@ -4706,6 +4710,7 @@
             watchIndex = Math.min(watchIndex, Math.max(0, watchItems.length - 1));
             try { unloadWatch(); } catch (_) {}
           }
+          if (!watchItems.length && typeof queueEmptied === 'function') queueEmptied();
           // The offer is armed only AFTER the splice, so its closure carries the index the entry must return to.
           queueRemoveOffer = { entry: { ...entry }, index,
             timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
@@ -5043,6 +5048,7 @@
           }
           return (queueListsCache = { active: 'main', lists: [{ id: 'main', name: t("Main"), items: [], index: 0 }] });
         }
+        function onListsPref() { queueListsCache = null; queueIdleCache = null; }
         function queueListsWrite(state) {
           Services.prefs.setStringPref(QUEUE_LISTS_KEY, JSON.stringify(state));
           queueListsCache = state;
@@ -5054,6 +5060,20 @@
           queueRememberPending = true;
           return true;
         }
+        // The last video was removed by hand. The periodic save skips an empty queue, so without this the removed video
+        // would be back after a restart or a list switch.
+        function queueEmptied() {
+          if (!queueRememberOn() || queueRememberElsewhere()) return false;
+          try { Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, ''); } catch (_) { return false; }
+          queueRememberPending = false; queueIdleCache = null;
+          return true;
+        }
+        // A list to go back to when the active one is empty: the previous one, else any with videos.
+        function queueListBack() {
+          const state = queueListsState();
+          const filled = state.lists.filter(list => list.id !== state.active && list.items.length);
+          return filled.find(list => list.id === state.previous) || filled[0] || null;
+        }
         function queueListRows(entries) {
           return entries.filter(entry => /^https?:\/\//i.test(String(entry?.url || ''))).map(entry => ({
             url: entry.url, title: String(entry.title || ''),
@@ -5063,7 +5083,8 @@
         }
         // The active list as it is now, on screen or only saved.
         function queueListCurrent() {
-          if (watchCard && watchItems.length) {
+          if (watchCard && !watchItems.length) return { items: [], index: 0 };
+          if (watchCard) {
             queueRememberSave();
             queueRememberSeen = queueRememberSignature();
           }
@@ -5083,14 +5104,19 @@
           const target = state.lists.find(list => list.id === id);
           if (!target || id === state.active) return false;
           if (opts.keepCurrent !== false) Object.assign(state.lists.find(list => list.id === state.active), queueListCurrent());
+          // What belongs to the list being left must not act on the next one: an Undo, a filter, a shuffle order.
+          if (typeof queueDropRemoveOffer === 'function') queueDropRemoveOffer();
+          if (typeof queueDropShuffleUndo === 'function') queueDropShuffleUndo();
+          queueFilterText = '';
           if (!target.items.length) {
-            // An empty list has no player: the next added video starts it, and ≡▶ goes back.
+            // The card stays, with the list button on it: an empty list is never a dead end.
             state.previous = state.active; state.active = id;
             queueListsWrite(state);
-            if (watchCard) closeWatch({ preserveRemembered: true });
+            if (watchCard) { unloadWatch(); watchItems.length = 0; watchIndex = 0; listRevision++; }
             Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, '');
             queueRememberPending = false; queueIdleCache = null;
             notifyQueue(t("Empty list: add videos to it"));
+            watchControls();
             return true;
           }
           const oldRaw = Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '');
@@ -5098,6 +5124,10 @@
           Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: target.index, items: target.items }));
           state.active = id;
           queueListsWrite(state);
+          // A new list builds a new card: put it back in the Big view if that is where the old one was.
+          const wasBig = !!watchCard?.hasAttribute?.('data-enlarged');
+          // start() below only builds the card. If a player was loaded (or the Big view is open), load the new one too.
+          const hadPlayer = !!(typeof watchBrowser !== 'undefined' && watchBrowser);
           const ok = !!watchQueue.start(target.items.map(row => ({ ...row })), {
             autoplay: false, restored: true, startIndex: target.index, source: { noteTitle: target.name },
           });
@@ -5107,6 +5137,8 @@
             notifyQueue(t("Player unavailable"));
             return false;
           }
+          if ((hadPlayer || wasBig) && typeof playWatch === 'function') { try { playWatch(watchIndex); } catch (error) { watchFailed('list switch: player', error); } }
+          if (wasBig && typeof setQueueBig === 'function') { try { setQueueBig(true); } catch (error) { watchFailed('list switch: big view', error); } }
           queueUndo = null;   // the other list is in the dropdown, not an Undo
           queueRememberPending = false;
           notifyQueue(target.name);
@@ -5237,6 +5269,10 @@
           };
           fill(popup, model);
           popup.addEventListener('popuphidden', e => { if (e.target === popup) popup.remove(); });
+          // The Big view's side panel shows on hover, and a menu takes the pointer away from it: hold it open.
+          const dock = anchor?.closest?.('.zvp-queue-fullscreen-dock');
+          dock?.setAttribute('data-zvp-hold', 'true');
+          popup.addEventListener('popuphidden', e => { if (e.target === popup) dock?.removeAttribute('data-zvp-hold'); });
           host.appendChild(popup);
           if (event?.type === 'contextmenu') popup.openPopupAtScreen(event.screenX, event.screenY, true);
           else popup.openPopup(anchor, 'after_start');
@@ -5312,10 +5348,7 @@
           const on = queueRememberOn();
           const saved = on ? queueSavedSnapshot() : null;
           let back = null;
-          if (!saved && typeof queueListsNamed === 'function' && queueListsNamed()) {
-            const state = queueListsState();
-            back = state.lists.find(list => list.id === state.previous && list.items.length) || null;
-          }
+          if (!saved && typeof queueListsNamed === 'function' && queueListsNamed()) back = queueListBack();
           const waiting = saved || back || (typeof queueParked !== 'undefined' ? queueParked : null);
           queueIdleCache = {
             saved: waiting ? { count: waiting.items.length } : null,
@@ -5328,8 +5361,7 @@
         function queueIdleResume() {
           if (watchCard) return '';
           if (typeof queueListsNamed === 'function' && queueListsNamed() && !queueSavedSnapshot()) {
-            const state = queueListsState();
-            const back = state.lists.find(list => list.id === state.previous && list.items.length);
+            const back = queueListBack();
             if (back) return queueListSwitch(back.id) ? '' : t("Player unavailable");
           }
           const parked = typeof queueParked !== 'undefined' ? queueParked : null;
@@ -5621,7 +5653,77 @@
           const url = entry && (entry.url || entry.src);
           return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
         }
+        // N28: DeArrow's community titles, off by default. Only the DISPLAY changes: the stored title stays, so switching it
+        // off brings YouTube's titles back. The request carries 4 characters of a hash, so the server cannot tell which
+        // video is meant.
+        const DEARROW_KEY = 'zen.workspace.zentral.video_preview.dearrow';
+        const DEARROW_CACHE_KEY = 'zen.workspace.zentral.video_preview.dearrow_titles';
+        let deArrowOn = null, deArrowMap = null, deArrowBusy = false;
+        function queueDeArrowOn() {
+          if (deArrowOn === null) {
+            try { deArrowOn = Services.prefs.getBoolPref(DEARROW_KEY, false) === true; } catch (_) { deArrowOn = false; }
+          }
+          return deArrowOn;
+        }
+        function queueDeArrowMap() {
+          if (deArrowMap) return deArrowMap;
+          deArrowMap = new Map();
+          try {
+            for (const [id, title] of JSON.parse(Services.prefs.getStringPref(DEARROW_CACHE_KEY, '') || '[]')) {
+              if (typeof id === 'string' && typeof title === 'string') deArrowMap.set(id, title);
+            }
+          } catch (_) {}   // a cache: fetched again
+          return deArrowMap;
+        }
+        function queueDeArrowTitle(entry) {
+          if (!queueDeArrowOn()) return '';
+          const key = canonicalMediaKey(entry?.url);
+          return key?.startsWith('yt:') ? queueDeArrowMap().get(key.slice(3)) || '' : '';
+        }
+        // The extension's own rule: locked beats votes, downvoted ones are out, and a winning "original" changes nothing.
+        function queueDeArrowPick(titles) {
+          const best = (Array.isArray(titles) ? titles : []).filter(x => x && (x.locked || x.votes >= 0) && typeof x.title === 'string')
+            .sort((a, b) => (b.locked === true) - (a.locked === true) || b.votes - a.votes)[0];
+          // ">" only marks a word whose capitals are to be kept.
+          return !best || best.original ? '' : best.title.replace(/(^|\s)>(?=\S)/g, '$1').trim().slice(0, 200);
+        }
+        async function queueFetchDeArrow() {
+          if (!queueDeArrowOn() || deArrowBusy) return 0;
+          deArrowBusy = true;
+          let found = 0;
+          try {
+            const map = queueDeArrowMap();
+            const ids = [...new Set(watchItems.map(entry => canonicalMediaKey(entry?.url)).filter(key => key?.startsWith('yt:')).map(key => key.slice(3)))]
+              .filter(id => !map.has(id)).slice(0, 100);
+            for (const id of ids) {
+              if (disposed || !queueDeArrowOn()) break;
+              const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
+              const prefix = [...new Uint8Array(digest)].slice(0, 2).map(b => b.toString(16).padStart(2, '0')).join('');
+              const response = await window.fetch(`https://sponsor.ajay.app/api/branding/${prefix}?fetchAll=true`,
+                { credentials: 'omit', referrerPolicy: 'no-referrer', signal: window.AbortSignal.timeout(8000) });
+              if (!response.ok && response.status !== 404) break;   // the service is unwell: stop asking
+              const title = response.ok ? queueDeArrowPick((await response.json())?.[id]?.titles) : '';
+              map.set(id, title);
+              if (title) found++;
+            }
+            try {
+              Services.prefs.setStringPref(DEARROW_CACHE_KEY, JSON.stringify([...map].filter(row => row[1]).slice(-300)));
+            } catch (_) {}
+          } catch (error) { watchFailed('DeArrow', error); }
+          finally { deArrowBusy = false; }
+          if (found) { listRevision++; watchControls(); }
+          return found;
+        }
+        function onDeArrowPref() {
+          deArrowOn = null; listRevision++;
+          watchControls();
+          if (queueDeArrowOn()) queueFetchDeArrow();
+        }
         function queueEntryTitle(entry) {
+          if (typeof queueDeArrowTitle === 'function') {
+            const better = queueDeArrowTitle(entry);
+            if (better) return better;
+          }
           const title = String(entry && entry.title || '').replace(/\s+/g, ' ').trim();
           return title || t("Untitled");
         }
@@ -9238,6 +9340,10 @@
                 // consulting the list's selection (which the drag has not changed yet).
                 line.dataset.zvpIndex = String(i);
                 if (watchItems[i]?.watched) line.dataset.zvpWatched = 'true';
+                if (i === watchIndex) { line.dataset.zvpCurrent = 'true'; ui.currentLine = line; }
+                // Where this one was left, as a thin bar under its name.
+                const left = window.ZentralMediaPlayer?.resumeSeconds?.(entry.src) || 0;
+                if (left > 0 && entry.queueDuration > 0) line.style?.setProperty?.('--zvp-progress', Math.min(100, Math.round(left / entry.queueDuration * 100)) + '%');
                 const name = document.createElement('span');
                 name.className = 'zvp-queue-remove-title';
                 name.textContent = `${i + 1}. ${entry.title}`;
@@ -9262,6 +9368,23 @@
                 }
                 line.append(name, remove);
                 rows.append(line);
+              }
+              // N34: an empty list says what to do and offers the way back.
+              if (!watchItems.length && typeof queueListBack === 'function' && queueListsNamed()) {
+                const hint = document.createElement('div');
+                hint.className = 'zvp-queue-empty';
+                const text = document.createElement('p');
+                text.textContent = t("This list is empty. Add a video with Alt + middle-click or ＋.");
+                hint.append(text);
+                const back = queueListBack();
+                if (back) {
+                  const button = document.createElement('button');
+                  button.type = 'button';
+                  button.textContent = `← ${back.name}`;
+                  button.addEventListener('click', () => queueListSwitch(back.id));
+                  hint.append(button);
+                }
+                rows.append(hint);
               }
               ui.removeRows?.replaceChildren(rows);
             } catch (_) {}
@@ -9409,7 +9532,7 @@
           if (run.ui?.durationStatus) run.ui.durationStatus.textContent = t("Duration check cancelled");
           return true;
         }
-        async function queueCheckDurations(ui) {
+        async function queueCheckDurations(ui, automatic = false) {
           if (queueDurationRun) { queueDurationCancel(); return; }
           const entries = watchItems.slice(), session = watchSession, card = watchCard;
           let revision = listRevision;
@@ -9418,6 +9541,7 @@
             const key = canonicalMediaKey(entry.url);
             const chaptersDue = key?.startsWith('yt:') && typeof queueChapters === 'function' && !queueChapters().has(key.slice(3));
             if (!chaptersDue && Number.isFinite(entry.queueDuration) && entry.queueDuration > 0 && !queueIsPlaceholderTitle(entry.title)) continue;
+            if (automatic && queueAutoTried.has(entry)) continue;
             if (key?.startsWith('yt:')) tasks.push({entry, url:entry.url, id:key.slice(3)});
           }
           if (!tasks.length) { ui.durationStatus.textContent = t("No unknown YouTube durations to check"); return; }
@@ -9432,6 +9556,7 @@
           try {
             for (const task of tasks) {
               if (!current()) break;
+              if (typeof queueAutoTried !== 'undefined') queueAutoTried.add(task.entry);
               ui.durationStatus.textContent = t("Checking durations") + ' ' + checked + '/' + tasks.length;
               const controller = run.controller = new AbortController();
               const timer = setTimeout(() => controller.abort(), 12000);
@@ -9485,6 +9610,7 @@
                 (stopped ? ' · ' + t("Queue changed; check stopped") : '');
             }
           }
+          if (typeof queueAutoPending !== 'undefined' && queueAutoPending) { queueAutoPending = false; queueAutoDetails(); }
         }
         function queueDurationTotals(items, index, time) {
           let total = 0, remaining = 0, unknown = 0;
@@ -9496,6 +9622,46 @@
               ? Math.max(0, duration - (Number.isFinite(time) ? Math.max(0, time) : 0)) : duration;
           }
           return { total, remaining, unknown };
+        }
+        // N35: the line under the list button: "Main · 12 videos · 1 h 40 min left". The long form is its tooltip.
+        function queueHeaderText(result) {
+          const parts = [];
+          if (typeof queueListsNamed === 'function' && queueListsNamed()) {
+            const state = queueListsState();
+            parts.push(state.lists.find(list => list.id === state.active)?.name || '');
+          }
+          parts.push(`${watchItems.length} ${t("videos")}`);
+          if (result.remaining > 0) {
+            const minutes = Math.ceil(result.remaining / 60), hours = Math.floor(minutes / 60);
+            // "≈" while some lengths are unknown: they are not zero.
+            parts.push(`${result.unknown ? '≈ ' : ''}${hours ? hours + ' h ' + (minutes % 60) + ' min' : minutes + ' min'} ${t("left")}`);
+          }
+          return parts.join(' · ');
+        }
+        // N32: the playing row's progress bar. Written only when the whole percent or the row changes.
+        function queuePaintProgress(ui) {
+          const line = ui.currentLine;
+          if (!line?.style?.setProperty || !(watchState.duration > 0) || !watchBrowser) return;
+          const percent = Math.max(0, Math.min(100, Math.round((watchState.time || 0) / watchState.duration * 100)));
+          if (ui.progressLine === line && ui.progressShown === percent) return;
+          ui.progressLine = line; ui.progressShown = percent;
+          line.style.setProperty('--zvp-progress', percent + '%');
+        }
+        // N31: opt-in lookup of names and lengths after adding. One debounced pass; each video is asked for once.
+        let queueAutoTimer = null, queueAutoPending = false;
+        const queueAutoTried = new WeakSet();
+        function queueAutoDetails() {
+          try { if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_auto_details', false)) return; } catch (_) { return; }
+          if (queueAutoTimer !== null) clearTimeout(queueAutoTimer);
+          queueAutoTimer = setTimeout(() => {
+            queueAutoTimer = null;
+            const ui = watchCard?._controls;
+            if (!ui || disposed) return;
+            queueFetchDeArrow();
+            // A running pass is never cancelled by this; it starts the next one when it ends.
+            if (queueDurationRun) { queueAutoPending = true; return; }
+            queueCheckDurations(ui, true);
+          }, 1500);
         }
         function queueDurationLabel(result) {
           const format = seconds => {
@@ -9614,7 +9780,7 @@
             (name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
-              name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'youtube-ui' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
+              name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
               name === 'rate-down' || name === 'rate-up'
                 ? rowExtra : rowMore).append(node);
             return node;
@@ -9691,7 +9857,6 @@
           shuffleToggle.title = t("Shuffle the playlist"); shuffleToggle.setAttribute('aria-label', shuffleToggle.title);
           shuffleToggle.setAttribute('aria-pressed', 'false');
           // YouTube's own UI is opt-in: its chrome covers the play area at sidebar width.
-          const source = button('','⚙',() => setYouTubeControls(!watchYouTubeControls),'youtube-ui');
           const audio = button('','♪',() => {
             // Two different needs, one control when the title changes: a muted embed is
             // unmuted (an explicit press, which the autoplay policy allows); otherwise the
@@ -9708,10 +9873,10 @@
           },'more');
           const iconTitles = { prev:t("Previous"), toggle:t("Play"), next:t("Next"), close:t("Close queue"),
             more:t("More controls"),
-            sleep:t("Sleep original tab"), source:t("YouTube controls"),
+            sleep:t("Sleep original tab"),
             audio:t("Audio only"), big:t("Big queue view") };
           for (const [node, title] of Object.entries(iconTitles)) {
-            const target = { prev, toggle, next, close, sleep, source, audio, big, more: moreBtn }[node];
+            const target = { prev, toggle, next, close, sleep, audio, big, more: moreBtn }[node];
             target.title = title; target.setAttribute('aria-label', title);
           }
           // Scrubber reads the embed's own clock. No second player, no guess.
@@ -9743,6 +9908,7 @@
           chapterList.setAttribute('aria-label', chapterList.title);
           chapterList.addEventListener('change', () => {
             if (watchState.duration > 0) seekFromBar(Number(chapterList.value) / watchState.duration);
+            chapterList.blur?.();
           });
           chapterRow.append(chapterMarks, chapterList);
           // Notices are one line in normal flow: they never cover the player.
@@ -9829,7 +9995,7 @@
           durationButton.setAttribute('aria-label', durationButton.title);
           durationButton.addEventListener('click', event => {
             event.preventDefault(); event.stopPropagation();
-            if (event.isTrusted) queueCheckDurations(ui);
+            if (event.isTrusted) { queueCheckDurations(ui); queueFetchDeArrow(); }
           });
           const durationStatus = el('span','zvp-queue-duration-status','');
           durationStatus.setAttribute('role','status');
@@ -9904,7 +10070,7 @@
           try { mountQueueBigGrips(); } catch (error) { watchFailed('big-view handles unavailable', error); }
           try { bindQueueDoubleClick(); } catch (error) { watchFailed('double-click unavailable', error); }
           const ui = { listsRow, listButton, chapterRow, chapterMarks, chapterList, card, stage, poster, posterTitle, posterMeta, position, titleEl, label, prev, toggle, next,
-            chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, source, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
+            chat, chatFullscreen, chatSlot, row, seekRow, close, sleep, audio, big, seek, elapsed, total, notice, resync, undo, cancelAdvance, list, details,
             summary: summaryText, durationButton, durationStatus, edit, up, down, mark, shuffle, unskip, repeat, rowExtra, moreBtn, addClipboard, filterBox, removeRows, clearWatched, hideWatched, copyMd, copyUrls, shuffleToggle, noticeText, retry, openSite, nextLine, importPlaylist,
             rateDown, rateUp, rateLabel, loopButton, volumeButton, volumeLabel,
             edges: [edgeBack, edgeForward],
@@ -10081,7 +10247,10 @@
           if (ui.chatFullscreen) setIfChanged(ui.chatFullscreen, 'aria-expanded', String(chatOpen));
           if (typeof queueChatSync === 'function' && chatOpen) queueChatSync();
           const diverged = watchDiverged();
-          setText(ui.summary, queueDurationLabel(queueDurationTotals(watchItems, watchIndex, watchState.time)));
+          const totals = queueDurationTotals(watchItems, watchIndex, watchState.time);
+          setText(ui.summary, typeof queueHeaderText === 'function' ? queueHeaderText(totals) : queueDurationLabel(totals));
+          if (typeof queueHeaderText === 'function') setIfChanged(ui.summary, 'title', queueDurationLabel(totals));
+          if (typeof queuePaintProgress === 'function') queuePaintProgress(ui);
           // Exactly one renderer is visible: poster, the remote browser, or our own picture.
           setIfChanged(watchCard, 'data-has-player', String(ready));
           setIfChanged(watchCard, 'data-clean-picture', watchClean && ready ? 'true' : null);
@@ -10180,17 +10349,6 @@
             }
           } catch (_) {}
           // The ⚙ exists only where it can change something (see hasSurfaceSwitch).
-          setFlag(ui.source, 'hidden', !ready || !hasSurfaceSwitch(entry));
-          setIfChanged(ui.source, 'aria-pressed', String(watchYouTubeControls));
-          // The title says what the press will do, and the picture explains why the mode
-          // exists: YouTube's own chrome hides the play button at sidebar width.
-          const sourceTitle = watchYouTubeControls ? t("Clean picture") : t("YouTube controls");
-          if (ui.source.getAttribute('title') !== sourceTitle) {
-            ui.source.title = sourceTitle;
-            setIfChanged(ui.source, 'aria-label', sourceTitle);
-          }
-          const sourceGlyph = watchYouTubeControls ? '▣' : '⚙';
-          if (ui.source.textContent !== sourceGlyph) ui.source.textContent = sourceGlyph;
           // VQ-1.27: never re-enabled for a live item -- `ready` says the player is up, not that it has a length.
           setFlag(ui.seek, 'disabled', !ready || watchState.live === true);
           const duration = watchState.duration;
@@ -10266,7 +10424,7 @@
           else if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));
           else if (watchClockGaveUp(watchClockFailures)) setIfChanged(resync, 'title', t("Reopen at the last time"));
-          setFlag(ui.details, 'hidden', !watchItems.length);
+          setFlag(ui.details, 'hidden', !watchItems.length && !(typeof queueListsNamed === 'function' && queueListsNamed()));
           const editGlyph = ui.editing ? '✓' : '↕';
           if (ui.edit.textContent !== editGlyph) ui.edit.textContent = editGlyph;
           const editTitle = ui.editing ? t("Done reordering") : t("Reorder playlist");
@@ -10380,6 +10538,7 @@
         function setYouTubeControls(on) {
           watchYouTubeControls = !!on;
           watchClean = !watchYouTubeControls;
+          try { Services.prefs.setBoolPref('zen.workspace.zentral.video_preview.queue_youtube_controls', watchYouTubeControls); } catch (_) {}
           if (!watchBrowser) { watchControls(); return false; }
           // No reload for a provider that cannot honour it: `open()` with an unchanged src is
           // an atomic move, so the press would restart playback and change nothing.
@@ -10391,6 +10550,16 @@
           }
           playWatch(watchIndex, watchState.time || undefined);
           return true;
+        }
+        // Changed in Settings: apply to the playing video, without opening the Big view as the card's button does.
+        function onControlsPref() {
+          let on = true;
+          try { on = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_youtube_controls', true) !== false; } catch (_) {}
+          if (on === watchYouTubeControls) return;
+          watchYouTubeControls = on;
+          watchClean = !on;
+          if (watchBrowser && hasSurfaceSwitch(watchItems[watchIndex])) playWatch(watchIndex, watchState.time || undefined);
+          else watchControls();
         }
         function setAudioOnly(on) {
           watchAudioOnly = !!on;
@@ -11090,6 +11259,7 @@
             if (!watchCard || !watchItems.length) {
               if (opts.playNow === false) return { added: 0, skipped: plan.skipped };
               const ok = watchQueue.start(plan.kept, opts);
+              if (typeof queueAutoDetails === 'function') queueAutoDetails();
               return { added: ok ? plan.kept.length : 0, skipped: plan.skipped };
             }
             // A running queue: the list changes, the lease does not. The index follows the playing entry.
@@ -11100,7 +11270,8 @@
             if (said) notifyQueue(said);
             // The add that brought the queue back still plays what was asked for.
             if (restored && opts.playNow !== false && startWantsPlayback(opts)) queueJump(watchItems.indexOf(plan.kept[0]));
-            return { added: plan.kept.length, skipped: plan.skipped };
+            if (typeof queueAutoDetails === 'function') queueAutoDetails();
+              return { added: plan.kept.length, skipped: plan.skipped };
           },
           next: () => queueNext(), previous: () => queuePrevious(),
           unload() { queueRevokeSession(); unloadWatch(); watchControls(); }, close: closeWatch,
@@ -12163,6 +12334,9 @@
         Services.prefs.addObserver(DISCOVERY_PREF, onDiscoveryPref);
         Services.prefs.addObserver(PREF, onPref);
         Services.prefs.addObserver('zen.workspace.zentral.boost.game_mode', onGameQuality);
+        Services.prefs.addObserver('zen.workspace.zentral.video_preview.queue_youtube_controls', onControlsPref);
+        Services.prefs.addObserver('zen.workspace.zentral.video_preview.dearrow', onDeArrowPref);
+        Services.prefs.addObserver('zen.workspace.zentral.video_preview.queue_lists', onListsPref);
         Services.prefs.addObserver(COMPACT_STYLE_PREF, onCompactStylePref);
         Services.prefs.addObserver(COMPACT_AUTO_PREF, onCompactStylePref);
         for (const type of [
@@ -12437,6 +12611,10 @@
           stop();
           Services.prefs.removeObserver(PREF, onPref);
           Services.prefs.removeObserver('zen.workspace.zentral.boost.game_mode', onGameQuality);
+          Services.prefs.removeObserver('zen.workspace.zentral.video_preview.queue_youtube_controls', onControlsPref);
+          Services.prefs.removeObserver('zen.workspace.zentral.video_preview.dearrow', onDeArrowPref);
+          Services.prefs.removeObserver('zen.workspace.zentral.video_preview.queue_lists', onListsPref);
+          if (queueAutoTimer !== null) { clearTimeout(queueAutoTimer); queueAutoTimer = null; }
           Services.prefs.removeObserver(COMPACT_STYLE_PREF, onCompactStylePref);
           Services.prefs.removeObserver(COMPACT_AUTO_PREF, onCompactStylePref);
           try { spaceOff?.(); } catch (_) {}
@@ -12758,7 +12936,12 @@
             cleanups.push(() => submenu.remove());
           }
           return {
-            open: anchor => cardPopup?.openPopup?.(anchor, 'after_start'),
+            open: anchor => {
+              const dock = anchor?.closest?.('.zvp-queue-fullscreen-dock');
+              dock?.setAttribute('data-zvp-hold', 'true');
+              cardPopup?.addEventListener?.('popuphidden', () => dock?.removeAttribute('data-zvp-hold'), { once: true });
+              cardPopup?.openPopup?.(anchor, 'after_start');
+            },
             destroy() { for (const off of cleanups.splice(0)) { try { off(); } catch (_) {} } },
           };
         }

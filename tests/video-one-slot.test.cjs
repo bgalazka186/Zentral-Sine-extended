@@ -190,7 +190,7 @@ const extra = card().querySelector('.zvp-queue-row-extra');
 const more = byAction('more');
 assert.ok(extra && more, 'More and the extra group exist');
 assert.equal(extra.hidden, true, 'additional tools start collapsed');
-for (const action of ['sleep', 'clear-watched', 'hide-watched', 'youtube-ui', 'repeat', 'copy-urls', 'copy-markdown', 'add-clipboard'])
+for (const action of ['sleep', 'clear-watched', 'hide-watched', 'repeat', 'copy-urls', 'copy-markdown', 'add-clipboard'])
   assert.equal(byAction(action).parent, extra, action + ' is behind More');
 for (const action of ['previous', 'play', 'next', 'big', 'close', 'audio-only', 'volume', 'more'])
   assert.notEqual(byAction(action).parent, extra, action + ' remains on the primary row');
@@ -340,7 +340,7 @@ assert.equal(q.watchQueue.state().providerUI, true, 'the card says the provider 
 // The opt-out. The round-10 report was literal: pressing this button reloaded the same URL and the surface never changed.
 // `controls` is the ONE parameter that decides whether YouTube draws its own buttons, so the toggle must change it -- not a
 // boolean next to it.
-byAction('youtube-ui').click();
+q.watchQueue.cleanPicture(true);
 assert.equal(starts, 2, 'switching surfaces re-opens the same slot, not a second player');
 assert.match(active.src, /[?&]controls=0(&|$)/, 'the clean picture is opt-out and says so in the URL');
 assert.match(active.src, /disablekb=1/);
@@ -351,7 +351,7 @@ assert.equal(q.watchQueue.state().index, 0, 'the switch never moves the queue');
 // compares exactly these two, so a flag that diverges from the lease is caught by a run.
 assert.equal(q.watchQueue.state().providerUI, false, 'the card says the clean surface is on');
 // Back to the provider UI in the same lease, in a size where its menu is usable.
-byAction('youtube-ui').click();
+q.watchQueue.cleanPicture(false);
 assert.match(active.src, /[?&]controls=1(&|$)/);
 assert.equal(q.watchQueue.state().providerUI, true, 'and says the provider UI is on');
 assert.ok(card().hasAttribute('data-enlarged'), 'the provider UI opens in a size where its menu is usable');
@@ -632,21 +632,19 @@ assert.ok(!/messageManager/.test(previewSrc), 'no transport call needs a message
   q.watchQueue.start([{ title: 'Title 0', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
   await drain();
   assert.equal(starts > 0 && !!active, true, 'a YouTube entry has a player');
-  assert.equal(byAction('youtube-ui').hidden, false, 'a YouTube entry offers the surface switch');
+  assert.ok(!byAction('youtube-ui'), 'the switch is a setting now, not a button');
   // A Twitch channel in the same slot: the button goes away, and pressing it anyway (a stale
   // click, a keyboard user, the console) changes nothing and restarts nothing.
   const startsBefore = starts;
   q.watchQueue.start([{ title: 'Channel', url: 'https://www.twitch.tv/somestreamer' }], { autoplay: true });
   await drain();
   assert.match(active.src, /player\.twitch\.tv/, 'the Twitch entry opened its own player');
-  assert.equal(byAction('youtube-ui').hidden, true, 'and the ⚙ is not offered: there is nothing to switch');
-  byAction('youtube-ui').click();
+    q.watchQueue.cleanPicture(true);
   assert.equal(starts, startsBefore + 1, 'a press never re-opens (or restarts) the stream');
   assert.match(active.src, /player\.twitch\.tv/, 'and the URL is exactly what it was');
   // Back to a YouTube entry: the switch is offered again.
   q.watchQueue.start([{ title: 'Title 0', url: 'https://youtu.be/aaaaaaaaaaa' }], { autoplay: true });
   await drain();
-  assert.equal(byAction('youtube-ui').hidden, false, 'a YouTube entry gets its switch back');
 }
 // ---- 7. one surface at a time ----------------------------------------------------------
 // The queue taking the lease stops a preview receiver that was drawing into this card, so a

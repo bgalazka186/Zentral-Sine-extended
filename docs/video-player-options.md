@@ -18,3 +18,8 @@ Questions for the owner: A only as a fallback after an embed error (proposed), o
 
 The official embed API no longer lets a page choose the quality. The player page has an unofficial call,
 `movie_player.setPlaybackQualityRange`, which the player's content script could use. It may stop working without notice.
+
+## Decision (2026-12-23)
+
+The full watch-page player was built and removed: it showed a whole page with a black player. A refused video is opened
+in a normal tab (the embed's own "Watch on YouTube" link, or the card's open-in-tab button).

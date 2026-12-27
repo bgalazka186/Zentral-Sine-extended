@@ -1630,3 +1630,6 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N25 — chapters from the description, fetched by ↻, marks and jump list under the seek bar (tests/video-chapters.test.cjs). Live check pending.
 - N26 — several named queues with a dropdown, history shows the list name (tests/video-named-lists.test.cjs). Live check pending.
 - Owner request 2026-12-23 — playlist off/on button, history reachable over a page video, lengths, repeat and hide-watched kept over restart (tests/video-playlist-off.test.cjs). Live check pending.
+- N28 — DeArrow titles, off by default, hashed lookup, display only (tests/video-dearrow-and-dock.test.cjs). Also: Big panel held while a menu is open; "YouTube controls" (controls=0) is a remembered setting. Live check pending.
+- N27 — full watch-page player: built, failed the owner's live check (black player) and removed (docs/video-player-options.md).
+- N31, N32, N34, N35 — opt-in lookup on add; accent bar and progress on rows; empty-list hint with a way back; list header "name · videos · time left" (tests/video-list-look.test.cjs). Live check of the look pending.

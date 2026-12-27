@@ -3,7 +3,7 @@
   "themeId": "zentral-video-preview",
   "name": "Zentral Sidebar Video Preview",
   "description": "Video preview card in Zen's sidebar: pick a playing video from any tab, see it live, control playback, captions and a temporary enlarged view. Standalone part of Zentral Extended.",
-  "version": "3.6.55",
+  "version": "3.6.63",
   "entry": "ZentralVideoPreview.uc.js",
   "output": "ZentralVideoPreview.standalone.uc.js",
   "settings": "settings.json",
@@ -76,6 +76,7 @@
     }
   ],
   "externalPrefs": [
+    "zen.workspace.zentral.video_preview.dearrow_titles",
     "zen.workspace.zentral.video_preview.queue_paused",
     "zen.workspace.zentral.video_preview.queue_repeat",
     "zen.workspace.zentral.video_preview.queue_hide_watched",
@@ -189,6 +190,9 @@
     "zen.workspace.zentral.video_preview.live_max_minutes",
     "zen.workspace.zentral.video_preview.queue_advance_delay",
     "zen.workspace.zentral.video_preview.watched_percent",
+    "zen.workspace.zentral.video_preview.queue_auto_details",
+    "zen.workspace.zentral.video_preview.queue_youtube_controls",
+    "zen.workspace.zentral.video_preview.dearrow",
     "zen.workspace.zentral.video_preview.game_quality",
     "zen.workspace.zentral.video_preview.skip_failed_after",
     "zen.workspace.zentral.video_preview.queue_autoplay_next",
