@@ -415,6 +415,11 @@ controls or with `controls=0`. The choice is remembered.
 part-way shows a thin progress bar. An empty named list says how to add videos and offers the way back.
 `video_preview.queue_auto_details` (off by default) looks up names and lengths when videos are added.
 
+**Picture-in-Picture.** **⧉** opens Firefox's Picture-in-Picture for the playing video (under **⋯** when the row is full).
+With `video_preview.queue_pip_keep` (on by default), the next YouTube video is loaded into the same player page while that
+window is open, so it stays. Without Picture-in-Picture nothing changes. Checked by the owner with a probe; add-ons such as
+SponsorBlock on the changed video are not checked yet.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

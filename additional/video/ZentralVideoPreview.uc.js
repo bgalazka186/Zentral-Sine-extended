@@ -4382,6 +4382,7 @@
             startSeconds: Number(item?.startSeconds) || startSecondsFrom(u.href) };
         }
         function unloadWatch() {
+          if (typeof watchInPlace !== 'undefined') watchInPlace = null;
           queueAdvanceCancel();
           // N12: the document this lease leaves behind must not answer for the next load.
           try { if (watchBrowser && typeof queueRetireDoc === 'function') queueRetireDoc(queueGlobal()); } catch (error) { watchFailed('unloadWatch: retire document', error); }
@@ -8194,6 +8195,75 @@
           const chan = /[?&]channel=(\w{1,25})/.exec(String(src || ''));
           return chan ? 'twitch:' + chan[1] : '';
         }
+        // Keep Picture-in-Picture across videos: while its window is open, the next YouTube video is loaded into the same
+        // page instead of a new one. Anything unexpected falls back to the normal reload.
+        let watchInPlace = null;
+        function queueSwitchInPlace(index, startSeconds) {
+          try { if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_pip_keep', true)) return false; } catch (_) { return false; }
+          const player = window.ZentralMediaPlayer, entry = watchItems[index];
+          if (startSeconds === false || !watchMedia?.pictureInPicture || !watchBrowser || !watchLease ||
+              player?.current !== watchLease || typeof player.retarget !== 'function') return false;
+          const id = queueVideoId(entry?.src), document = queueVideoId(watchBrowser.currentURI?.spec || '');
+          const hit = queueMedia();
+          if (!hit || !/^[A-Za-z0-9_-]{11}$/.test(id || '') || !document) return false;
+          const start = Number(startSeconds) || player.resumeSeconds?.(entry.src) || Number(entry.startSeconds) || 0;
+          if (!player.retarget(watchLease, entry.src)) return false;
+          const browser = watchBrowser;
+          queueDropUnmuteGesture();
+          watchIndex = index;
+          queueMarkStarted(queueAdvancePending ? entry : null);
+          queueAdvancePending = false;
+          watchEnded = false; watchFailedSkipFor = null; watchFailedSkipAt = 0;
+          watchState = { time:0, duration:0, paused:false, muted:watchState.muted, quality:'', videoId:id, title:entry.title, adShowing:false, live:false };
+          watchMedia = null;
+          watchInPlace = { browser, documentId: watchInPlace?.browser === browser ? watchInPlace.documentId : document, misses: 0, settled: false };
+          listRevision++;
+          actorQuery('Control', { id: hit.id, action: 'loadVideo', value: { id, start },
+            pageMediaKey: hit.pageMediaKey, currentSrc: hit.currentSrc }).then(data => {
+            if (!data?.videoLoaded && watchInPlace?.browser === browser && watchState.videoId === id) queueReloadEntry();
+          }).catch(() => {});
+          watchControls();
+          return true;
+        }
+        function queueReloadEntry() {
+          watchInPlace = null; watchMedia = null;
+          playWatch(watchIndex);
+        }
+        // True while a sample still describes the video that was left (its end must not skip the new one).
+        function queueSampleIsStale(media, browser) {
+          if (!watchInPlace || watchInPlace.browser !== browser || media.adShowing) return false;
+          const stale = media.playingId !== watchState.videoId || (!watchInPlace.settled && (media.ended || media.naturalEnd));
+          if (!stale) { watchInPlace.settled = true; watchInPlace.misses = 0; return false; }
+          if (++watchInPlace.misses >= 10) queueReloadEntry();
+          return true;
+        }
+        // Firefox's own Picture-in-Picture, on the player's video: the same command as its keyboard shortcut.
+        // The main row is already full on a narrow sidebar: ⧉ goes there only while it fits, else under ⋯.
+        function queueFitPip(rowMain, rowMore) {
+          if (typeof window.ResizeObserver !== 'function') return null;
+          let width = -1;
+          const observer = new window.ResizeObserver(() => {
+            const pip = rowMain.querySelector('[data-zvp-action="pip"]') || rowMore.querySelector('[data-zvp-action="pip"]');
+            const now = rowMain.clientWidth;
+            if (!pip || !now || now === width) return;   // hidden, or only the height changed
+            width = now;
+            const before = rowMain.querySelector('[data-zvp-action="playlist-off"]');
+            if (before) rowMain.insertBefore(pip, before); else rowMain.append(pip);
+            const shown = [...rowMain.children].filter(node => !node.hidden && node.offsetParent !== null);
+            const wrapped = shown.length > 1 && shown[shown.length - 1].offsetTop > shown[0].offsetTop + 4;
+            if (wrapped || rowMain.scrollWidth > now + 1) rowMore.append(pip);
+          });
+          observer.observe(rowMain);
+          return observer;
+        }
+        function queueTogglePiP() {
+          try {
+            const actor = watchBrowser?.browsingContext?.currentWindowGlobal?.getActor?.('PictureInPictureLauncher');
+            if (actor) { actor.sendAsyncMessage('PictureInPicture:KeyToggle'); return true; }
+          } catch (error) { watchFailed('picture in picture', error); }
+          notifyQueue(t("Picture-in-Picture is not available"));
+          return false;
+        }
         function watchDiverged() {
           // Compare the entry we asked for against where the browser is NOW. The lease's own
           // `src` is frozen at open, so comparing to it could never report anything.
@@ -8201,6 +8271,8 @@
           let now = '';
           try { now = watchBrowser.currentURI?.spec || ''; } catch (_) { now = ''; }
           const idNow = queueVideoId(now);
+          // After an in-place change the address still names the first video; the samples carry the real one.
+          if (typeof watchInPlace !== 'undefined' && watchInPlace?.browser === watchBrowser && idNow === watchInPlace.documentId) return false;
           return !!idNow && idNow !== watchState.videoId;
         }
         // This is explicitly chat for the QUEUED item, not a claim that the
@@ -9127,8 +9199,9 @@
             // VQ-1.21: an answer is an answer, whatever it says about the video. Clearing the count here is also what
             // takes the notice away -- recovery needs no timer of its own.
             watchClockFailures = 0;
+            if (typeof queueSampleIsStale === 'function' && queueSampleIsStale(media, browser)) return;
             watchMedia = { browser, global, id: media.id, pageMediaKey: media.pageMediaKey, currentSrc: media.currentSrc,
-              naturalEnd: media.naturalEnd === true };
+              naturalEnd: media.naturalEnd === true, pictureInPicture: media.pictureInPicture === true };
             if (typeof queueBindSessionDocument === 'function') queueBindSessionDocument(browser, lease, global, media);
             queueApplyGameQuality();
             watchObservedAudio = {
@@ -9772,12 +9845,13 @@
           const rowExtra = el('div','zvp-queue-row-extra');
           rowExtra.hidden = true;
           row.append(rowMain, rowMore, rowExtra);
+          if (typeof queueFitPip === 'function') queueFitPip(rowMain, rowMore);
           const button = (cls, text, action, name) => {
             const node = el('button', cls, text);
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
-            (name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
+            (name === 'pip' || name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
               name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
@@ -9801,6 +9875,8 @@
           },'play');
           const next = button('','⏭',event => queueNavigateFromGesture(event, () => playWatch(watchIndex+1)),'next');
           const close = button('','✕',() => closeWatch(),'close');
+          const pip = button('','⧉',() => queueTogglePiP(),'pip');
+          pip.title = t("Picture-in-Picture"); pip.setAttribute('aria-label', pip.title);
           const off = button('','⏏',() => queueParkPlaylist(),'playlist-off');
           off.title = t("Turn the playlist off and keep it");
           off.setAttribute('aria-label', off.title);
@@ -10916,6 +10992,7 @@
           const carrySession = queueAdvancePending && typeof watchMedia !== 'undefined' && watchMedia?.naturalEnd === true &&
             typeof queueSessionMatchesDocument === 'function' && queueSessionMatchesDocument();
           if (typeof queueRevokeSession === 'function') queueRevokeSession();
+          if (typeof queueSwitchInPlace === 'function' && queueSwitchInPlace(index, startSeconds)) return true;
           unloadWatch();
           queueDropUnmuteGesture();
           watchIndex = index;

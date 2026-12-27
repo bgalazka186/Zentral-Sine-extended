@@ -1016,6 +1016,29 @@ function queueSetQuality(doc, level) {
   } catch (_) { return false; }
 }
 
+// Which video the YouTube embed is on now: after an in-place change the address still names the first one.
+function queuePlayingId(doc) {
+  try {
+    if (!["www.youtube-nocookie.com", "www.youtube.com"].includes(doc?.location?.hostname)) return "";
+    const player = doc.getElementById("movie_player");
+    return String((player?.wrappedJSObject || player)?.getVideoData?.()?.video_id || "");
+  } catch (_) { return ""; }
+}
+
+// Change the video inside the same page, so the video element (and its Picture-in-Picture window) stays.
+function queueLoadVideo(doc, value) {
+  try {
+    if (!["www.youtube-nocookie.com", "www.youtube.com"].includes(doc?.location?.hostname)) return false;
+    const id = String(value?.id || ""), start = Number(value?.start) || 0;
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id) || !(start >= 0)) return false;
+    const player = doc.getElementById("movie_player");
+    const api = player?.wrappedJSObject || player;
+    if (typeof api?.loadVideoById !== "function") return false;
+    api.loadVideoById(id, start);
+    return true;
+  } catch (_) { return false; }
+}
+
 // Strict check for privileged or guarded queue starts. The general clock's
 // best-effort ad flag intentionally has different failure semantics.
 function queueAdStatus(doc) {
@@ -1500,6 +1523,8 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       naturalEnd,
       // VQ-1.26: best effort, and the card is told so: when this is true the clock belongs to an ad, not to the entry.
       adShowing: adShowingIn(doc),
+      playingId: queuePlayingId(doc),
+      pictureInPicture: !!media.isCloningElementVisually,
       // VQ-1.20: why the embed refused, as one word, or `null` when it does not refuse. Cached for the same reason the
       // element is: a `State` read happens once a second and the error box does not change between two of them.
       providerError: (this._providerError ??= { id: 0, value: null }).id === id
@@ -1783,6 +1808,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
         duration: Number.isFinite(media.duration) ? media.duration : 0,
         volume: media.volume, playbackRate: media.playbackRate, selfActionAt: this.selfActions.get(media) || 0 };
     let qualityApplied = false;
+    let videoLoaded = false;
     switch (action) {
       case "playIfPausedAtStart":
         // Recheck at execution time: the provider or owner may have started the video since State.
@@ -1837,6 +1863,9 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
           // `volumeRelative` follows. A `0` is silent either way and does not get to unmute anything.
           if (value > 0) media.muted = false;
         }
+        break;
+      case "loadVideo":
+        videoLoaded = queueLoadVideo(media.ownerDocument, value);
         break;
       case "setQuality":
         qualityApplied = queueSetQuality(media.ownerDocument, value);
@@ -1915,6 +1944,7 @@ export class ZentralVideoBridgeChild extends JSWindowActorChild {
       queueAutoIdentity: queueAutoIdentity,
       queueAutoActivation: queueAutoActivation,
       qualityApplied: qualityApplied,
+      videoLoaded: videoLoaded,
     };
   }
 }

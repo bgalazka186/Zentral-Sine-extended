@@ -2708,6 +2708,12 @@
       "defaultValue": false
     },
     {
+      "property": "zen.workspace.zentral.video_preview.queue_pip_keep",
+      "label": "Keep Picture-in-Picture open when the playlist moves to the next YouTube video",
+      "type": "checkbox",
+      "defaultValue": true
+    },
+    {
       "property": "zen.workspace.zentral.video_preview.watched_percent",
       "label": "Mark a queued video as watched after this much of it (%)",
       "type": "input",
@@ -3375,6 +3381,11 @@
       "owner": "video"
     },
     "zen.workspace.zentral.video_preview.queue_auto_details": {
+      "category": "video-playback",
+      "section": "Embedded player",
+      "owner": "video"
+    },
+    "zen.workspace.zentral.video_preview.queue_pip_keep": {
       "category": "video-playback",
       "section": "Embedded player",
       "owner": "video"
