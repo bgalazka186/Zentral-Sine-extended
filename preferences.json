@@ -4232,6 +4232,12 @@
     "placeholder": "80"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_pip_keep",
+    "label": "Keep Picture-in-Picture open when the playlist moves to the next YouTube video",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_auto_details",
     "label": "Look up the name and length of videos when they are added (requests their public YouTube pages)",
     "type": "checkbox",

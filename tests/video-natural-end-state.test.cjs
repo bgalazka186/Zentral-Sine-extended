@@ -7,7 +7,7 @@ const start=source.indexOf('  state() {'),brace=source.indexOf('{',start),method
 const script=`${functionBlock(source,'queueTrackNaturalEnd').text}
 class Actor { ${method} get selfActions(){return (this._selfActions ??= new WeakMap());} }
 ({Actor})`;
-const ctx={queueAdStatus:d=>d.ad?'ad':'clear',ZentralVideoBridgeChild:{finished:()=>false},pageMediaKey:()=>'',mediaIsLive:()=>false,adShowingIn:d=>d.ad,providerErrorClass:()=>null,queueDocumentReady:()=>true,Number,Map,WeakMap};
+const ctx={queueAdStatus:d=>d.ad?'ad':'clear',ZentralVideoBridgeChild:{finished:()=>false},pageMediaKey:()=>'',mediaIsLive:()=>false,adShowingIn:d=>d.ad,queuePlayingId:()=>'',providerErrorClass:()=>null,queueDocumentReady:()=>true,Number,Map,WeakMap};
 const {Actor}=vm.runInNewContext(script,ctx),events={};
 const doc={ad:false,title:'',querySelectorAll:()=>[media]},media={localName:'video',ownerDocument:doc,isConnected:true,currentSrc:'video',currentTime:0,duration:20,paused:true,ended:false,videoWidth:1,videoHeight:1,volume:1,playbackRate:1,readyState:2,
  addEventListener:(n,f)=>events[n]=f,removeEventListener:n=>delete events[n],hasAttribute:()=>false,getAttribute:()=>null,closest:()=>null};

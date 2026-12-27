@@ -1453,6 +1453,7 @@
     "zen.workspace.zentral.video_preview.embed_big_zoom",
     "zen.workspace.zentral.video_preview.queue_advance_delay",
     "zen.workspace.zentral.video_preview.watched_percent",
+    "zen.workspace.zentral.video_preview.queue_pip_keep",
     "zen.workspace.zentral.video_preview.queue_auto_details",
     "zen.workspace.zentral.video_preview.queue_youtube_controls",
     "zen.workspace.zentral.video_preview.dearrow",

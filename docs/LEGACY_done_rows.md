@@ -1633,3 +1633,4 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N28 — DeArrow titles, off by default, hashed lookup, display only (tests/video-dearrow-and-dock.test.cjs). Also: Big panel held while a menu is open; "YouTube controls" (controls=0) is a remembered setting. Live check pending.
 - N27 — full watch-page player: built, failed the owner's live check (black player) and removed (docs/video-player-options.md).
 - N31, N32, N34, N35 — opt-in lookup on add; accent bar and progress on rows; empty-list hint with a way back; list header "name · videos · time left" (tests/video-list-look.test.cjs). Live check of the look pending.
+- Owner request — Picture-in-Picture kept across playlist videos and a ⧉ button (tests/video-pip-keep.test.cjs). Live check of the built version pending.

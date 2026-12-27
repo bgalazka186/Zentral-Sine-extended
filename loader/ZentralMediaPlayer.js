@@ -50,12 +50,12 @@
     if (live) liveLeases.add(lease); else liveLeases.delete(lease);
     // The clock of a live item is not a resume point for the recording either: if an earlier read stored one before the
     // card had learned the item was live, the mark retires it now rather than leaving it to be resumed from.
-    if (live) { try { positions.delete(resumeKey(lease.src)); } catch (_) {} }
+    if (live) { try { positions.delete(resumeKey((typeof retargeted !== 'undefined' && retargeted.get(lease)) || lease.src)); } catch (_) {} }
     return true;
   }
   function checkpoint(lease, seconds, ended, duration) {
     if (!lease || current !== lease) return false;
-    const key = resumeKey(lease.src, liveLeases.has(lease));
+    const key = resumeKey((typeof retargeted !== 'undefined' && retargeted.get(lease)) || lease.src, liveLeases.has(lease));
     if (!key) return false;
     if (!Number.isFinite(seconds) || seconds < 0) return false;
     // A 0 right after a resumed open is the clock lagging the seek, not the owner rewinding. Ignore it.
@@ -334,17 +334,24 @@
     dirty.add(key);
     if (seconds === undefined || before === undefined || Math.abs(seconds - before) >= SAVE_STEP) flush();
   }
+  // A player that changed video inside its page: positions belong to the new address from here on.
+  const retargeted = new WeakMap();
+  function retarget(lease, src) {
+    if (!lease || current !== lease || !src) return false;
+    retargeted.set(lease, src);
+    return true;
+  }
   // The functions above stay memory-only; these add the saved copy around them.
   function keepPosition(lease, seconds, ended, duration) {
     load();
     if (!checkpoint(lease, seconds, ended, duration)) return false;
-    note(resumeKey(lease.src));
+    note(resumeKey((typeof retargeted !== 'undefined' && retargeted.get(lease)) || lease.src));
     return true;
   }
   function keepLive(lease, live = true) {
     load();
     const done = markLive(lease, live);
-    if (done && live) note(resumeKey(lease.src));
+    if (done && live) note(resumeKey((typeof retargeted !== 'undefined' && retargeted.get(lease)) || lease.src));
     return done;
   }
   // VQ-1.18: the embed's referrer. It was a constant written into the path, which meant every load announced a made-up
@@ -511,6 +518,7 @@
     checkpoint: keepPosition,
     // VQ-1.27: the host says "this one is live". Nothing else needs to know: the key and the checkpoint both consult it.
     markLive: keepLive,
+    retarget,
     isLive: (lease) => !!lease && liveLeases.has(lease),
     resumeSeconds: (src) => { load(); return resumeSeconds(src); },
     resumeKey,
