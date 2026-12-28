@@ -420,6 +420,11 @@ With `video_preview.queue_pip_keep` (on by default), the next YouTube video is l
 window is open, so it stays. Without Picture-in-Picture nothing changes. Checked by the owner with a probe; add-ons such as
 SponsorBlock on the changed video are not checked yet.
 
+**Undo, export, buttons.** For eight seconds after removing videos, moving them or removing a list, **Undo** restores the
+queue and the lists. The list menu saves each list to a note, copies all lists as text, or imports lists from the clipboard
+(a `## name` line starts a list; an import only adds). Previous, play, next, Picture-in-Picture, Big, **⋯** and close stay
+on the card; the other actions are in the **⋯** menu with their names.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

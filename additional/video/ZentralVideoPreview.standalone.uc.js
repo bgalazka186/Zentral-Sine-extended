@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Sidebar Video Preview
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.64
+// @version 3.6.67
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.64, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.67, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.64";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.67";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -15479,6 +15479,7 @@ __zentralShim.register = function (def) {
         function queueRemoveChosen(chosen) {
           const batch = watchItems.map((entry, index) => ({ entry, index })).filter(x => chosen.includes(x.entry) && x.index !== watchIndex);
           if (!batch.length) return 0;
+          if (typeof queueUndoArm === 'function') queueUndoArm(t("Undo the removal"));
           queueDropRemoveOffer();
           queueUndo = null; queueDropShuffleUndo();
           const playing = watchItems[watchIndex];
@@ -15503,6 +15504,7 @@ __zentralShim.register = function (def) {
           if (!(index >= 0) || index >= watchItems.length) return false;
           const entry = watchItems[index];
           queueDropRemoveOffer();
+          if (typeof queueUndoArm === 'function') queueUndoArm(t("Undo the removal"));
           watchItems.splice(index, 1);
           const wasActive = index === watchIndex;
           if (index < watchIndex) watchIndex--;
@@ -15906,6 +15908,7 @@ __zentralShim.register = function (def) {
           const target = state.lists.find(list => list.id === id);
           if (!target || id === state.active) return false;
           if (opts.keepCurrent !== false) Object.assign(state.lists.find(list => list.id === state.active), queueListCurrent());
+          if (typeof queueUndoForget === 'function' && !queueActionHold) queueUndoForget();
           // What belongs to the list being left must not act on the next one: an Undo, a filter, a shuffle order.
           if (typeof queueDropRemoveOffer === 'function') queueDropRemoveOffer();
           if (typeof queueDropShuffleUndo === 'function') queueDropShuffleUndo();
@@ -15978,12 +15981,14 @@ __zentralShim.register = function (def) {
           const have = new Set(target.items.map(row => row.url));
           const added = queueListRows(chosen).filter(row => !have.has(row.url));
           if (target.items.length + added.length > 300) { notifyQueue(t("List limit reached")); return false; }
+          queueUndoArm(t("Undo the move"));
+          queueActionHold = true;
           const rest = watchItems.filter(entry => !chosen.includes(entry));
           const current = state.lists.find(list => list.id === state.active);
           target.items.push(...added);
           Object.assign(current, { items: queueListRows(rest), index: Math.max(0, rest.indexOf(watchItems[watchIndex])) });
           queueListsWrite(state);
-          if (!rest.length) return queueListSwitch(id, { keepCurrent: false });
+          if (!rest.length) { const switched = queueListSwitch(id, { keepCurrent: false }); queueActionHold = false; return switched; }
           // Saved first and directly: moved entries are not "dropped", so they do not go to history.
           Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: current.index, items: current.items }));
           const playing = watchItems[watchIndex];
@@ -15992,6 +15997,7 @@ __zentralShim.register = function (def) {
           queueUndo = null;
           if (chosen.includes(playing)) { queueRemoveEntry(watchIndex); queueDropRemoveOffer(); }
           listRevision++;
+          queueActionHold = false;
           notifyQueue(`→ ${target.name} (${chosen.length})`);
           watchControls();
           try { playQueue?.refresh(); } catch (_) {}
@@ -16003,12 +16009,107 @@ __zentralShim.register = function (def) {
           const next = state.lists.find(list => list.id !== gone && list.items.length) || state.lists.find(list => list.id !== gone);
           if (!next) return false;
           const old = queueListCurrent();
-          queueHistoryAdd({ items: old.items, index: old.index });   // history is the way back
-          if (!queueListSwitch(next.id, { keepCurrent: false })) return false;
+          queueHistoryAdd({ items: old.items, index: old.index });   // and history keeps it after the Undo expires
+          queueUndoArm(t("Undo removing the list"));
+          queueActionHold = true;
+          const switched = queueListSwitch(next.id, { keepCurrent: false });
+          queueActionHold = false;
+          if (!switched) { queueUndoForget(); return false; }
           const now = queueListsState();
           queueListsWrite({ active: now.active, lists: now.lists.filter(list => list.id !== gone) });
           watchControls();
           return true;
+        }
+        // N29: one Undo for removing, moving and deleting a list: the queue and the lists as they were before the action.
+        let queueActionUndo = null, queueActionTimer = null, queueActionHold = false;
+        function queueUndoForget() {
+          if (queueActionTimer !== null) clearTimeout(queueActionTimer);
+          queueActionTimer = null; queueActionUndo = null;
+        }
+        function queueUndoArm(label) {
+          if (queueActionHold) return;   // a move or a list removal is one action, whatever it does inside
+          queueUndoForget();
+          queueActionUndo = { label, items: watchItems.slice(), index: watchIndex,
+            lists: queueRememberOn() ? JSON.stringify(queueListsState()) : null };
+          queueActionTimer = setTimeout(() => { queueActionTimer = null; queueActionUndo = null; watchControls(); }, 8000);
+        }
+        function queueActionUndoRun() {
+          const undo = queueActionUndo;
+          if (!undo) return false;
+          if (undo.lists && !queueListsAllowed()) return false;
+          queueUndoForget();
+          const before = undo.lists ? JSON.parse(undo.lists) : null;
+          if (before && queueListsState().active !== before.active) {
+            // The action left the list: put the saved copies back and open that list again.
+            const items = queueListRows(undo.items);
+            Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, JSON.stringify({ index: undo.index, items }));
+            queueListsWrite(before);
+            if (items.length) watchQueue.start(items.map(row => ({ ...row })), { autoplay: false, restored: true, startIndex: undo.index });
+            watchControls();
+            return true;
+          }
+          if (before) queueListsWrite(before);
+          const playing = watchItems[watchIndex];
+          watchItems.splice(0, watchItems.length, ...undo.items);
+          watchIndex = undo.items.includes(playing) ? undo.items.indexOf(playing) : Math.max(0, Math.min(undo.index, undo.items.length - 1));
+          listRevision++;
+          if (queueRememberOn() && watchCard) { queueRememberSave(); queueRememberSeen = queueRememberSignature(); }
+          watchControls();
+          try { playQueue?.refresh(); } catch (_) {}
+          return true;
+        }
+        // N30: lists as text ("## name", then links), to a note or the clipboard, and back from the clipboard.
+        function queueAllLists() {
+          const state = queueListsState();
+          return state.lists.map(list => ({ name: list.name, items: list.id === state.active ? queueListRows(watchItems) : list.items }))
+            .filter(list => list.items.length);
+        }
+        function queueListsText() {
+          return queueAllLists().map(list => `## ${list.name}\n` +
+            list.items.map(row => `- [${String(row.title || row.url).replace(/[\[\]]/g, ' ')}](${row.url})`).join('\n')).join('\n\n');
+        }
+        function queueParseLists(text) {
+          const lists = [];
+          let current = null;
+          for (const line of String(text || '').slice(0, 500000).split('\n')) {
+            const heading = /^#{1,3}\s+(.+?)\s*$/.exec(line);
+            if (heading) { current = { name: heading[1].slice(0, 40), items: [] }; lists.push(current); continue; }
+            const link = /\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/.exec(line) || /()(https?:\/\/[^\s<>)\]]+)/.exec(line);
+            if (!link) continue;
+            if (!current) { current = { name: '', items: [] }; lists.push(current); }
+            if (current.items.length < 300 && !current.items.some(row => row.url === link[2])) current.items.push({ url: link[2], title: link[1] || '' });
+          }
+          return lists.filter(list => list.items.length);
+        }
+        // Only ever ADDS lists: nothing that exists is replaced or removed.
+        function queueImportLists(text, askName) {
+          if (!queueListsAllowed()) return 0;
+          const found = queueParseLists(text);
+          const state = JSON.parse(JSON.stringify(queueListsState()));
+          let added = 0, left = 0;
+          for (const list of found) {
+            if (state.lists.length >= QUEUE_LISTS_MAX) { left++; continue; }
+            let name = list.name || askName?.() || '';
+            if (!name) continue;
+            while (state.lists.some(other => other.name === name)) name += ' (2)';
+            let n = 1; while (state.lists.some(other => other.id === 'list' + n)) n++;
+            state.lists.push({ id: 'list' + n, name, items: list.items, index: 0 });
+            added++;
+          }
+          if (added) queueListsWrite(state);
+          notifyQueue(found.length ? `${t("Lists imported")}: ${added}${left ? ' · ' + t("List limit reached") : ''}` : t("No video links in the clipboard"));
+          watchControls();
+          return added;
+        }
+        function queueExportToNotes() {
+          let saved = 0, lists = queueAllLists();
+          for (const list of lists) {
+            const detail = { items: list.items.map(row => ({ url: row.url, title: row.title })), title: list.name, at: Date.now() };
+            try { window.dispatchEvent(new CustomEvent('zentral-notes-save-playlist', { detail })); } catch (_) {}
+            if (detail.ok) saved++;
+          }
+          notifyQueue(saved === lists.length && saved ? t("Playlist saved to a note") : t("Open Notes, then save the playlist"));
+          return saved;
         }
         function queueAskName(title, value = '') {
           const box = { value };
@@ -16029,6 +16130,15 @@ __zentralShim.register = function (def) {
             } });
             menu.push(null);
           }
+          if (queueRememberOn()) menu.push({ label: t("Export and import"), items: [
+            { label: t("Save each list to a note"), run: () => queueExportToNotes() },
+            { label: t("Copy all lists"), run: () => {
+              Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper)
+                .copyString(queueListsText());
+              notifyQueue(t("Copied"));
+            } },
+            { label: t("Import lists from the clipboard"), run: () => queueImportLists(queueReadClipboard(), () => queueAskName(t("New list"))) },
+          ] });
           menu.push({ label: t("Select by dragging"), checked: ui.selectMode?.() === true, run: () => { ui.selectMode?.(!ui.selectMode()); watchControls(); } });
           const watched = watchItems.filter((entry, i) => entry?.watched && i !== watchIndex).length;
           if (watched) menu.push({ label: `${t("Remove watched")} (${watched})`, run: () => queueRemoveWatched() });
@@ -19002,6 +19112,9 @@ __zentralShim.register = function (def) {
         function queueSwitchInPlace(index, startSeconds) {
           try { if (!Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_pip_keep', true)) return false; } catch (_) { return false; }
           const player = window.ZentralMediaPlayer, entry = watchItems[index];
+          // Opening the SAME entry again is a reload on purpose (a changed player setting, a retry). Only the queue's own
+          // advance may repeat it in place.
+          if (index === watchIndex && !queueAdvancePending) return false;
           if (startSeconds === false || !watchMedia?.pictureInPicture || !watchBrowser || !watchLease ||
               player?.current !== watchLease || typeof player.retarget !== 'function') return false;
           const id = queueVideoId(entry?.src), document = queueVideoId(watchBrowser.currentURI?.spec || '');
@@ -20646,13 +20759,14 @@ __zentralShim.register = function (def) {
           const rowExtra = el('div','zvp-queue-row-extra');
           rowExtra.hidden = true;
           row.append(rowMain, rowMore, rowExtra);
+          if (typeof document.createXULElement === 'function') row.setAttribute('data-zvp-menu-more', 'true');
           if (typeof queueFitPip === 'function') queueFitPip(rowMain, rowMore);
           const button = (cls, text, action, name) => {
             const node = el('button', cls, text);
             node.type = 'button';
             if (name) node.dataset.zvpAction = name;
             node.addEventListener('click', action);
-            (name === 'pip' || name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
+            (name === 'more' || name === 'pip' || name === 'playlist-off' || name === 'previous' || name === 'play' || name === 'next' || name === 'queue-chat' ||
               name === 'big' || name === 'close' ? rowMain :
               name === 'sleep' || name === 'clear-watched' || name === 'hide-watched' || name === 'add-clipboard' || name === 'queue-history' ||
               name === 'ab-loop' || name === 'open-in-tab' || name === 'shuffle-toggle' || name === 'repeat' || name === 'copy-markdown' || name === 'copy-urls' || name === 'copy-current-time' ||
@@ -20745,6 +20859,14 @@ __zentralShim.register = function (def) {
           // VQ-6.15: ⋯ opens the rare group. It lives on the bar (last), because the button that reveals a control has to
           // be reachable while collapsed. State is the group's own `hidden`; `aria-expanded` only mirrors it.
           const moreBtn = button('','⋯',() => {
+            // N33: the other actions as a menu with words. The buttons stay the one implementation, only out of sight.
+            if (typeof document.createXULElement === 'function') {
+              const hidden = [...rowMain.querySelectorAll('[data-zvp-action="playlist-off"]'), ...rowExtra.children, ...rowMore.children]
+                .filter(node => node !== moreBtn && String(node.tagName).toUpperCase().endsWith('BUTTON') && !node.hidden && !node.disabled);
+              queueOpenMenu(hidden.map(node => ({ label: node.title || node.textContent, run: () => node.click(),
+                checked: node.getAttribute('aria-pressed') === 'true' ? true : undefined })), moreBtn);
+              return;
+            }
             rowExtra.hidden = !rowExtra.hidden;
             watchControls();
           },'more');
@@ -20841,7 +20963,8 @@ __zentralShim.register = function (def) {
           undo.addEventListener('click', () => {
             // VQ-1.22: the order undo can be pending at the same time as the other two, so it goes first — it is the most
             // local change. The replaced-queue snapshot is the widest, and is never reached while a narrower one waits.
-            if (queueShuffleUndo) queueUndoShuffle();
+            if (typeof queueActionUndo !== 'undefined' && queueActionUndo) queueActionUndoRun();
+            else if (queueShuffleUndo) queueUndoShuffle();
             else if (queueRemovePending()) queueUndoRemove();
             else undoQueueStart();
           });
@@ -21283,7 +21406,8 @@ __zentralShim.register = function (def) {
           // entry (VQ-6.1). The title says which, because the press does different things.
           const removePending = queueRemovePending();
           const orderPending = !!queueShuffleUndo;
-          setFlag(ui.undo, 'hidden', !queueUndo && !removePending && !orderPending);
+          const actionPending = typeof queueActionUndo !== 'undefined' ? queueActionUndo : null;
+          setFlag(ui.undo, 'hidden', !queueUndo && !removePending && !orderPending && !actionPending);
           if (removePending && !diverged && !message) {
             if (text.textContent !== t("Removed · Undo")) text.textContent = t("Removed · Undo");
             setFlag(ui.notice, 'hidden', false);
@@ -21296,7 +21420,8 @@ __zentralShim.register = function (def) {
             if (text.textContent !== t("Queue shuffled · Undo order")) text.textContent = t("Queue shuffled · Undo order");
             setFlag(ui.notice, 'hidden', false);
           }
-          if (orderPending && !diverged) setIfChanged(ui.undo, 'title', t("Restore the order before the shuffle"));
+          if (actionPending) setIfChanged(ui.undo, 'title', actionPending.label);
+          else if (orderPending && !diverged) setIfChanged(ui.undo, 'title', t("Restore the order before the shuffle"));
           else if (removePending && !diverged) setIfChanged(ui.undo, 'title', t("Undo the removal"));
           else if (queueUndo && !diverged) setIfChanged(ui.undo, 'title', t("Undo"));
           if (diverged) setIfChanged(resync, 'title', t("Back to queue item"));

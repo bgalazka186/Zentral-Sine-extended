@@ -18,7 +18,7 @@ const api = new Function("state", `
   const queueDropUnmuteGesture = () => {}, queueMarkStarted = () => {}, playWatch = () => state.reloads++, notifyQueue = () => {}, t = (s) => s;
   const actorQuery = (_, d) => { state.sent.push(d); return Promise.resolve({ videoLoaded: state.loaded }); };
   ${cut("let watchInPlace = null", "// The main row is already full")}
-  return { go: (i) => { watchMedia = { pictureInPicture: state.pip }; return queueSwitchInPlace(i); }, stale: (m) => queueSampleIsStale(m, watchBrowser) };`)(state);
+  return { advance: () => { queueAdvancePending = true; }, go: (i) => { watchMedia = { pictureInPicture: state.pip }; return queueSwitchInPlace(i); }, stale: (m) => queueSampleIsStale(m, watchBrowser) };`)(state);
 
 (async () => {
   state.pip = false; assert.equal(api.go(1), false, "no PiP: the normal reload");
@@ -26,6 +26,8 @@ const api = new Function("state", `
   state.on = true; assert.equal(api.go(1), true);
   assert.equal(state.retargeted, B, "positions now belong to the new video");
   assert.deepEqual(state.sent[0].value, { id: B, start: 30 });
+  assert.equal(api.go(1), false, "reopening the same entry is a real reload, so changed player settings apply");
+  api.advance(); assert.equal(api.go(1), true, "repeat-one still keeps the window");
   assert.equal(api.stale({ playingId: A, ended: true }), true, "the old video's end is ignored");
   assert.equal(api.stale({ playingId: B, naturalEnd: true }), true, "so is a left-over end flag");
   assert.equal(api.stale({ playingId: B }), false);

@@ -1634,3 +1634,4 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N27 — full watch-page player: built, failed the owner's live check (black player) and removed (docs/video-player-options.md).
 - N31, N32, N34, N35 — opt-in lookup on add; accent bar and progress on rows; empty-list hint with a way back; list header "name · videos · time left" (tests/video-list-look.test.cjs). Live check of the look pending.
 - Owner request — Picture-in-Picture kept across playlist videos and a ⧉ button (tests/video-pip-keep.test.cjs). Live check of the built version pending.
+- N29, N30, N33 — one Undo for removing, moving and deleting a list; lists to notes or clipboard and import from clipboard; secondary buttons in a labelled ⋯ menu (tests/video-undo-and-lists-text.test.cjs). Live check pending.

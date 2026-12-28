@@ -1352,6 +1352,10 @@
 #zentral-video-watch-queue .zvp-queue-chapters[hidden] { display: none; }
 #zentral-video-watch-queue .zvp-queue-chapter-marks { height: 5px; }
 #zentral-video-watch-queue .zvp-queue-chapter-list { width: 100%; min-width: 0; font: 500 11px/1.4 system-ui; }
+/* N33: previous, play, next, picture-in-picture, Big, ⋯ and close stay; the rest is in the ⋯ menu. */
+#zentral-video-watch-queue [data-zvp-menu-more] .zvp-queue-row-more > button:not([data-zvp-action="more"]),
+#zentral-video-watch-queue [data-zvp-menu-more] .zvp-queue-row-extra > button,
+#zentral-video-watch-queue [data-zvp-menu-more] .zvp-queue-row-main > button[data-zvp-action="playlist-off"] { display: none !important; }
 /* N26: one button for the lists; everything else is in native menus. */
 #zentral-video-watch-queue .zvp-queue-list-button { width: 100%; text-align: start; padding: 2px 8px; cursor: pointer;
   border: 1px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: 4px; background: transparent;
