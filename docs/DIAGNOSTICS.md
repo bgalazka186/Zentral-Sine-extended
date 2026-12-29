@@ -5,6 +5,12 @@
 Settings can copy a report ("Copy diagnostics"). Its format is "Zentral diagnostic report v1": a header, a build line,
 then `== Title ==` sections of `key: value` lines. Paths, addresses with queries and data URLs are redacted.
 
+## Ignored errors
+
+With diagnostics on, a `[Swallowed]` line names an error the code carried on from: a tag, the error type and message, and
+file:line. At most once a minute per tag; addresses and quoted text are removed. Covered: the queue's repaint, save,
+restore and lists, and resume points. Other `catch` blocks are still silent.
+
 ## Console tools
 
 Paste into the Browser Console (Ctrl+Shift+J). Read the comment at the top of a file first.

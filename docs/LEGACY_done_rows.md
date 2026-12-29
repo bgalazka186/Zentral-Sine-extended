@@ -1635,3 +1635,6 @@ open, and these rows are kept here with their numbers so that a reference to "ro
 - N31, N32, N34, N35 — opt-in lookup on add; accent bar and progress on rows; empty-list hint with a way back; list header "name · videos · time left" (tests/video-list-look.test.cjs). Live check of the look pending.
 - Owner request — Picture-in-Picture kept across playlist videos and a ⧉ button (tests/video-pip-keep.test.cjs). Live check of the built version pending.
 - N29, N30, N33 — one Undo for removing, moving and deleting a list; lists to notes or clipboard and import from clipboard; secondary buttons in a labelled ⋯ menu (tests/video-undo-and-lists-text.test.cjs). Live check pending.
+- M01 — window.ZentralSwallow in the logger, ten kinds of silent catch in the queue and resume code report through it (tests/diagnostics-swallow.test.cjs).
+- E06 — tests/lifted-fakes-honesty.test.cjs: no test may stand in for a queue/watch/actor/Zentral function the product does not declare (tests/helpers/invented-standins.cjs). Names only, not behaviour.
+- E03 — setting to keep the video in the queue after "open in tab" (default: remove, unchanged); the player is released so it does not play twice (tests/video-keep-after-open.test.cjs).

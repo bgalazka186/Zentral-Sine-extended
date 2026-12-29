@@ -28,13 +28,10 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - [ ] **N18** · READY · Split the very large files into modules · [details](work/ideas-2026-12-20.md#n18)
 - [ ] **N19** · READY · A real-Zen smoke test · [details](work/ideas-2026-12-20.md#n19)
 - [ ] **E01** · READY · Hide unfinished languages from the Notes language picker
-- [ ] **E03** · READY · Open-in-tab: setting to keep the item in the queue
 - [ ] **E04** · READY · Key to show or hide the Big controls
 - [ ] **E05** · READY · Big window: Shrink to picture
-- [ ] **E06** · READY · Fake-honesty check for lifted-function tests
 - [ ] **E07** · READY · Chat layout override: Auto / Side / Below
 - [ ] **E08** · HOLD · Clock widget: decide the narrow face or delete it
-- [ ] **M01** · READY · Report swallowed errors when diagnostics are on
 - [ ] **M02** · READY · Real-browser layout audit for the video Big window and chat
 - [ ] **M03** · READY · Playlist import: longer playlists and other providers
 - [ ] **M04** · READY · Video: send the current moment to a note
@@ -53,11 +50,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Gate: Polish and English stay selectable; the registry and language tests keep passing.
 - Where: additional/notes/i18n/registry.js; additional/notes/i18n/de.js; tools/build-languages.cjs
 
-### E03 · Open-in-tab: setting to keep the item in the queue
-- Change: The open-current-moment-in-a-tab button removes the item once the tab opened. Add a pref (default: remove, as asked) so the item can stay.
-- Gate: Default unchanged; one pref registered in settings.json, layout.json, the generated preferences, the standalone preferenceOrder and the Polish table.
-- Where: additional/video/ZentralVideoPreview.uc.js (queueOpenCurrentInTab); additional/video/settings.json
-
 ### E04 · Key to show or hide the Big controls
 - Change: Controls are hidden by default in Big. A double-click on the picture already enters and leaves Big (bindQueueDoubleClick), so it cannot be reused; add a single key (for example C) and list it in the Big help text.
 - Gate: Ignored while typing in chat or any input; no conflict with the existing Big keys.
@@ -68,11 +60,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Gate: Never moves the window off screen; the existing Reset still undoes it; no effect while the chat is open.
 - Where: additional/video/ZentralVideoPreview.uc.js (queueBigVideoBox, applyQueueBigRect)
 
-### E06 · Fake-honesty check for lifted-function tests
-- Change: tests/video-keyboard-ownership passed with a fake `queuePointerAt` that did not exist in the real code. Add one shared helper: every free name a lift-style test injects must be declared in the file it was lifted from, or be on a short list of Zen globals.
-- Gate: Runs over all lift-style tests; today's tree reports only genuine Zen globals.
-- Where: tests/helpers/; tests/video-*.test.cjs
-
 ### E07 · Chat layout override: Auto / Side / Below
 - Change: Auto (largest picture with a readable chat) is the default for Big and fullscreen. Add an override for people who always want the chat on one side.
 - Gate: Auto stays the default; the override survives restart; readable minimums (320 px side, 220 px below) still apply.
@@ -82,11 +69,6 @@ Replaces the old queue on 2026-12-12: every row of the previous list was checked
 - Change: clockPanelControls supports `wide: false`, but the sidebar column is about 179 px and the old width check was `>= 200`, so a working check would pin the cut-down face permanently. The owner confirmed the full face is better (2026-12-12), so the clock is now explicitly wide. Either design a narrow face worth having and a sensible threshold, or remove the dead branch.
 - Gate: Owner decision; no behaviour change until then.
 - Where: additional/widgets/ZentralWidgets.uc.js (clockPanelControls, clock create)
-
-### M01 · Report swallowed errors when diagnostics are on
-- Change: There are about 940 empty `catch (_) {}` blocks and the audit found bugs hiding in them. Add a tiny `swallow(tag, error)` helper that does nothing normally and, with the logger on, records tag, message and first stack line once per minute per tag.
-- Gate: No cost with diagnostics off; the hottest ten call sites converted first; logger output never contains URLs or note text.
-- Where: additional/diagnostics/ZentralLogger.uc.js; additional/video/ZentralVideoPreview.uc.js
 
 ### M02 · Real-browser layout audit for the video Big window and chat
 - Change: Geometry bugs (1823x47 stage, 591x673 stage) only showed in the owner's live Zen because the video layout tests use fakes. tools/audit-notes-calendar-fit.cjs already loads the real Notes sheet in headless Chromium for many sizes; do the same for the Big window at ten window sizes, chat closed, side and below, and assert 16:9 and the readable chat minimums.

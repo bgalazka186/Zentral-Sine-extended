@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name Zentral Notes
 // @include chrome://browser/content/browser.xhtml
-// @version 3.6.67
+// @version 3.6.69
 // ==/UserScript==
 (function () {
   "use strict";
@@ -25,10 +25,10 @@
  *   1. If window.ZentralRuntime exists, this bundle does nothing.
  *   2. Otherwise each feature is published in window.__zentralStandalone[id];
  *      the full runtime disposes it before activating the same feature id.
- * Placeholders replaced by the build: 3.6.67, the numeric-preference list and
+ * Placeholders replaced by the build: 3.6.69, the numeric-preference list and
  * service (copied from loader/ZentralRuntime.js like the sidebar and scope functions).
  */
-const __ZENTRAL_STANDALONE_VERSION__ = "3.6.67";
+const __ZENTRAL_STANDALONE_VERSION__ = "3.6.69";
 const __zentralShim = (function () {
   const Services =
     globalThis.Services ||
@@ -14666,7 +14666,7 @@ __zentralShim.register = function (def) {
         if (!positions.has(key)) positions.set(key, seconds);
       }
       loaded = true;
-    } catch (_) {}
+    } catch (error) { window.ZentralSwallow?.('video.resume-load', error); }
   }
   function flush() {
     if (!dirty.size || !mayPersist()) return;
@@ -14681,7 +14681,7 @@ __zentralShim.register = function (def) {
       while (stored.size > KEEP) stored.delete(stored.keys().next().value);
       window.Services.prefs.setStringPref(RESUME_PREF, JSON.stringify([...stored]));
       dirty.clear();
-    } catch (_) {}   // the keys stay dirty and go with the next write
+    } catch (error) { window.ZentralSwallow?.('video.resume-save', error); }   // the keys stay dirty and go with the next write
   }
   function note(key) {
     const seconds = positions.get(key), before = saved.get(key);

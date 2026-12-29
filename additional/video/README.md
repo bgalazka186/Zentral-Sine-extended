@@ -425,6 +425,9 @@ queue and the lists. The list menu saves each list to a note, copies all lists a
 (a `## name` line starts a list; an import only adds). Previous, play, next, Picture-in-Picture, Big, **⋯** and close stay
 on the card; the other actions are in the **⋯** menu with their names.
 
+**Open in tab.** **⇗** removes the video from the queue once the tab is open. With `video_preview.queue_keep_after_open` it
+stays, and the player is closed so the sound does not play twice.
+
 **Watched.** An entry is marked watched once playback passes `video_preview.watched_percent` (80 by default). Watched rows
 are tinted and ticked; **Remove watched** removes them, keeping the one in the player, with one Undo.
 

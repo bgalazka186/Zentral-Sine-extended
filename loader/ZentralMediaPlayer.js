@@ -309,7 +309,7 @@
         if (!positions.has(key)) positions.set(key, seconds);
       }
       loaded = true;
-    } catch (_) {}
+    } catch (error) { window.ZentralSwallow?.('video.resume-load', error); }
   }
   function flush() {
     if (!dirty.size || !mayPersist()) return;
@@ -324,7 +324,7 @@
       while (stored.size > KEEP) stored.delete(stored.keys().next().value);
       window.Services.prefs.setStringPref(RESUME_PREF, JSON.stringify([...stored]));
       dirty.clear();
-    } catch (_) {}   // the keys stay dirty and go with the next write
+    } catch (error) { window.ZentralSwallow?.('video.resume-save', error); }   // the keys stay dirty and go with the next write
   }
   function note(key) {
     const seconds = positions.get(key), before = saved.get(key);

@@ -1,6 +1,6 @@
 # zentral/apps/styles
 
-Owner and local file guide for Extended 3.6.67. Original Zentral reference: 1.1.0.
+Owner and local file guide for Extended 3.6.69. Original Zentral reference: 1.1.0.
 
 | File                                 | Responsibility                                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------ |

@@ -4397,7 +4397,7 @@
           if (typeof queueRevokeSession === 'function') queueRevokeSession();
           const preserveRemembered = arguments[0]?.preserveRemembered === true || (typeof queueKeeps === 'function' && queueKeeps());
           if (preserveRemembered) queueRememberSeen = queueRememberSignature();
-          else if (typeof queueRememberOwned !== 'function' || queueRememberOwned()) { try { queueRememberClear(); } catch (_) {} }
+          else if (typeof queueRememberOwned !== 'function' || queueRememberOwned()) { try { queueRememberClear(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.queue-clear', error); } }
           // Teardown does not clear the saved queue, and suppresses the final
           // unloadWatch paint's save so stale windows cannot overwrite it.
           queuePlaylistCancel(); queuePlaylistOffer = null;
@@ -4600,8 +4600,8 @@
           // The order is the owner's now, so a pending undo no longer describes this queue.
           queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           listRevision++;
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           try {
             const said = plan.skipped ? `${t("Added")}: ${plan.kept.length} · ${t("skipped")}: ${plan.skipped}`
               : `${t("Added")}: ${plan.kept.length}`;
@@ -4649,8 +4649,8 @@
           // A hand edit makes the order the owner's, and a pending undo no longer describes this queue.
           queueOrderTouched = true; queueUndo = null; queueDropShuffleUndo();
           listRevision++;
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           try { notifyQueue(`${t("Play next")}: ${queueEntryTitle(entry)}`); } catch (_) {}
           return true;
         }
@@ -4688,8 +4688,8 @@
             timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
           listRevision++;
           try { notifyQueue(`${t("Removed")}: ${batch.length}`); } catch (_) {}
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return batch.length;
         }
         function queueRemovePending() {
@@ -4719,7 +4719,7 @@
             timer: typeof setTimeout === 'function' ? setTimeout(() => { queueRemoveOffer = null; watchControls(); }, 5000) : null };
           listRevision++;
           try { notifyQueue(`${t("Removed")}: ${queueEntryTitle(entry)}`); } catch (_) {}
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         function queueUndoRemove() {
@@ -4733,7 +4733,7 @@
             watchIndex = Math.max(0, watchItems.indexOf(playing));
             listRevision++;
             try { notifyQueue(`${t("Restored")}: ${offer.batch.length}`); } catch (_) {}
-            try { watchControls(); } catch (_) {}
+            try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
             return true;
           }
           const at = Math.max(0, Math.min(offer.index, watchItems.length));
@@ -4742,7 +4742,7 @@
           if (at <= watchIndex) watchIndex++;
           listRevision++;
           try { notifyQueue(`${t("Restored")}: ${queueEntryTitle(offer.entry)}`); } catch (_) {}
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         // VQ-6.2: BULK MARKS. Two things the owner does after a long queue: clear every ✓, and hide the rows that have one.
@@ -4754,7 +4754,7 @@
           queueHideWatched = !!on;
           try { Services.prefs.setBoolPref('zen.workspace.zentral.video_preview.queue_hide_watched', queueHideWatched); } catch (_) {}
           listRevision++;
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return queueHideWatched;
         }
         function queueWatchedGlyph() {
@@ -4782,7 +4782,7 @@
           if (cleared) {
             listRevision++;
             try { notifyQueue(`${t("Cleared watched marks")}: ${cleared}`); } catch (_) {}
-            try { watchControls(); } catch (_) {}
+            try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           } else {
             try { notifyQueue(t("Nothing to clear")); } catch (_) {}
           }
@@ -4946,7 +4946,7 @@
         let queueRememberWritten = null;
         function queueRememberOwned() {
           if (queueRememberWritten === null) return false;
-          try { return Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '') === queueRememberWritten; } catch (_) { return false; }
+          try { return Services.prefs.getStringPref(QUEUE_REMEMBER_KEY, '') === queueRememberWritten; } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.queue-owned', error); return false; }
         }
         function queueSnapshotValid(value) {
           if (!Array.isArray(value?.items)) return null;
@@ -5047,7 +5047,7 @@
               const lists = value.lists.filter(list => typeof list?.id === 'string' && typeof list.name === 'string' && Array.isArray(list.items));
               if (lists.some(list => list.id === value.active)) return (queueListsCache = { active: value.active, lists });
             } catch (_) {}
-            try { Services.prefs.setStringPref(QUEUE_LISTS_KEY + '.unreadable', raw); } catch (_) {}
+            try { Services.prefs.setStringPref(QUEUE_LISTS_KEY + '.unreadable', raw); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.lists-backup', error); }
           }
           return (queueListsCache = { active: 'main', lists: [{ id: 'main', name: t("Main"), items: [], index: 0 }] });
         }
@@ -5067,7 +5067,7 @@
         // would be back after a restart or a list switch.
         function queueEmptied() {
           if (!queueRememberOn() || queueRememberElsewhere()) return false;
-          try { Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, ''); } catch (_) { return false; }
+          try { Services.prefs.setStringPref(QUEUE_REMEMBER_KEY, ''); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.queue-empty', error); return false; }
           queueRememberPending = false; queueIdleCache = null;
           return true;
         }
@@ -5199,7 +5199,7 @@
           queueActionHold = false;
           notifyQueue(`→ ${target.name} (${chosen.length})`);
           watchControls();
-          try { playQueue?.refresh(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return true;
         }
         function queueListRemove() {
@@ -5254,7 +5254,7 @@
           listRevision++;
           if (queueRememberOn() && watchCard) { queueRememberSave(); queueRememberSeen = queueRememberSignature(); }
           watchControls();
-          try { playQueue?.refresh(); } catch (_) {}
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return true;
         }
         // N30: lists as text ("## name", then links), to a note or the clipboard, and back from the clipboard.
@@ -5439,7 +5439,7 @@
           if (watchCard || queueRememberElsewhere()) { queueRememberPending = false; return false; }
           queueRememberBusy = true;   // `start` mounts the card, which asks again: one run at a time
           let ok = false;
-          try { ok = queueRememberRestore(); } catch (_) {}
+          try { ok = queueRememberRestore(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.queue-restore', error); }
           queueRememberBusy = false;
           if (ok) queueRememberPending = false;
           return ok;
@@ -5507,7 +5507,7 @@
           if (signature === queueRememberSeen) return false;
           queueRememberSeen = signature;
           if (!watchItems.length) return false;
-          try { return queueRememberSave() !== false; } catch (_) { return false; }
+          try { return queueRememberSave() !== false; } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.queue-save', error); return false; }
         }
         // Restoring produces POSTERS: the same entries, in the same order, with the marks they had, and nothing playing.
         // `{ autoplay: false }` is the whole of that promise -- and `start` still runs everything through the allow-list,
@@ -5714,7 +5714,7 @@
           entry.title = clean;
           entry.placeholder = false;
           listRevision++;
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         // VQ-6.6: THE TITLE FILTER. A queue longer than a dozen entries is a list you scroll, not one you read, so above
@@ -5754,7 +5754,7 @@
           if (next === queueFilterText) return queueFilterText;
           queueFilterText = next;
           listRevision++;
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return queueFilterText;
         }
         // VQ-6.11: COPY THE QUEUE. Two formats, one pure pair of formatters and one write: Markdown for a chat or a
@@ -5922,6 +5922,13 @@
             try { notifyQueue(t("Could not open the video in a new tab")); } catch (_) {}
             return false;
           }
+          // E03: the owner may keep the entry. The player is then let go (its position is saved), or both would play.
+          let keep = false;
+          try { keep = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_keep_after_open', false) === true; } catch (_) {}
+          if (keep) {
+            if (watchBrowser && watchItems[watchIndex] === entry) unloadWatch();
+            return true;
+          }
           // The queue can change while the tab opens: take out the SAME entry wherever it is now.
           const at = watchItems[index] === entry ? index : watchItems.indexOf(entry);
           if (at >= 0) queueRemoveEntry(at);
@@ -5944,7 +5951,7 @@
           const was = queueSleepMode;
           queueSleepMode = 'off';
           if (!silent && was !== 'off') { try { notifyQueue(t("Sleep timer cancelled")); } catch (_) {} }
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return was;
         }
         function queueSleepFire() {
@@ -5952,7 +5959,7 @@
           queueSleepMode = 'off';
           try { unloadWatch(); } catch (_) {}
           try { notifyQueue(t("Sleep timer: player stopped")); } catch (_) {}
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         function queueSleepArm(minutes) {
@@ -5972,7 +5979,7 @@
           if (queueSleepMode === 'off') queueSleepCancel();
           else if (queueSleepMode === 'item') { if (queueSleepTimer != null) { try { clearTimeout(queueSleepTimer); } catch (_) {} } queueSleepTimer = null; }
           else queueSleepArm(queueSleepMode);
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           listRevision++;
           return queueSleepMode;
         }
@@ -5991,7 +5998,7 @@
           queueSleepMode = 'off';
           try { unloadWatch(); } catch (_) {}
           try { notifyQueue(t("Sleep timer: player stopped")); } catch (_) {}
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return false;
         }
         // VQ-6.9: REPEAT. One state, one icon, three values -- off -> all -> one -> off -- because a separate checkbox per
@@ -6015,7 +6022,7 @@
           watchRepeat = QUEUE_REPEAT_ORDER[(at < 0 ? 0 : at + 1) % QUEUE_REPEAT_ORDER.length];
           try { Services.prefs.setStringPref('zen.workspace.zentral.video_preview.queue_repeat', watchRepeat); } catch (_) {}
           // `one` must replay without pretending to be a different entry: the counter only moves when it is not 'one'.
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           listRevision++;
           return watchRepeat;
         }
@@ -6101,8 +6108,8 @@
           // pointing at rather than staying on a slot that now holds a different video.
           if (queueView?.editing) queueView.pick = entry;
           listRevision++;
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return true;
         }
         function queueJump(index) {
@@ -6136,8 +6143,8 @@
           watchItems.splice(0, count, ...next);
           watchIndex = Math.max(0, watchItems.indexOf(playing));
           listRevision++;
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return true;
         }
         // Picking and dragging rows. Plain drag moves (the whole selection, if the row is part of it); Shift selects a
@@ -7770,7 +7777,7 @@
             } catch (_) {}
           }
           try { applyQueueBigRect(); } catch (error) { watchFailed('fullscreen exit: restore big geometry', error); }
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         function queueExitFullscreen() {
@@ -8203,7 +8210,7 @@
           // guard is here so the offer still appears in an environment that has no `setTimeout` at all (a test slice, a
           // stripped chrome window) instead of throwing inside the click that asked for the shuffle.
           try {
-            queueShuffleUndoTimer = setTimeout(() => { queueShuffleUndoTimer = null; queueShuffleUndo = null; try { watchControls(); } catch (_) {} }, QUEUE_SHUFFLE_UNDO_MS);
+            queueShuffleUndoTimer = setTimeout(() => { queueShuffleUndoTimer = null; queueShuffleUndo = null; try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); } }, QUEUE_SHUFFLE_UNDO_MS);
             queueShuffleUndoTimer?.unref?.();
           } catch (_) { queueShuffleUndoTimer = null; }
         }
@@ -8285,8 +8292,8 @@
           }
           queueRemapHistory(before);
           listRevision++;
-          try { watchControls(); } catch (_) {}
-          try { playQueue?.refresh(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
+          try { playQueue?.refresh(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.playlist-refresh', error); }
           return true;
         }
         function queueShuffleToggle() { return queueShuffleSet(!queueShuffleOn()); }
@@ -8574,7 +8581,7 @@
           try { chat.host.remove(); } catch (_) {}
           try { watchCard?.removeAttribute('data-chat-layout'); } catch (_) {}
           try { applyQueueBigRect(); } catch (error) { watchFailed('chat close: big geometry', error); }
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return true;
         }
         // The chat is an independent top-layer popover, so it cannot inherit the sidebar's compact-mode hiding the way the
@@ -9441,7 +9448,7 @@
             if (browser === watchBrowser) {
               if (lease !== watchLease || global !== queueGlobal()) return;
               watchClockFailures += 1;
-              try { watchControls(); } catch (_) {}
+              try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
             }
           });
         }
@@ -10021,7 +10028,11 @@
           const history = button('','🕘',event => queueHistoryPopup?.open(event.currentTarget),'queue-history');
           history.title = t("Restore a saved queue"); history.setAttribute('aria-label', history.title);
           const openTab = button('','⇗',event => queueOpenCurrentInTab(event),'open-in-tab');
-          openTab.title = t("Open the current moment in a new tab and remove it from the queue"); openTab.setAttribute('aria-label', openTab.title);
+          let keepsEntry = false;
+          try { keepsEntry = Services.prefs.getBoolPref('zen.workspace.zentral.video_preview.queue_keep_after_open', false) === true; } catch (_) {}
+          openTab.title = keepsEntry ? t("Open the current moment in a new tab and keep it in the queue")
+            : t("Open the current moment in a new tab and remove it from the queue");
+          openTab.setAttribute('aria-label', openTab.title);
           const chat = button('','☏',event => queueOpenChat(event),'queue-chat');
           chat.title = t("Open chat for selected queue item; the provider receives the item and your network address. The player may differ"); chat.setAttribute('aria-label', t("Show or hide stream chat"));
           const loopButton = button('','A–B',() => queueLoopMark(),'ab-loop');
@@ -10832,14 +10843,14 @@
           }
           // Nothing follows: the row keeps its ⚠ and the owner is told why, once. The queue is not closed behind them.
           notifyQueue(message);
-          try { watchControls(); } catch (_) {}
+          try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           return false;
         }
         // VQ-5.2's bulk action: retrying a skipped entry is one property, so it lives with the same rule.
         function clearSkippedEntries() {
           let removed = 0;
           for (const entry of watchItems) if (entry?.skipped === true) { entry.skipped = false; entry.watched = false; removed++; }
-          if (removed) { listRevision++; try { watchControls(); } catch (_) {} }
+          if (removed) { listRevision++; try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); } }
           return removed;
         }
         // VQ-5.4: ↻ retries THIS row in place (a new open of the same entry re-arms its own failure clock), and the
@@ -11382,7 +11393,7 @@
           } finally {
             clearTimeout(timeout);
             if (queuePlaylistRun === run) queuePlaylistRun = null;
-            try { watchControls(); } catch (_) {}
+            try { watchControls(); } catch (error) { typeof window !== 'undefined' && window.ZentralSwallow?.('video.paint', error); }
           }
         }
         const watchQueue = {

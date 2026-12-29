@@ -497,6 +497,12 @@
     "placeholder": "80"
   },
   {
+    "property": "zen.workspace.zentral.video_preview.queue_keep_after_open",
+    "label": "Keep the video in the queue after opening it in a new tab",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "property": "zen.workspace.zentral.video_preview.queue_pip_keep",
     "label": "Keep Picture-in-Picture open when the playlist moves to the next YouTube video",
     "type": "checkbox",

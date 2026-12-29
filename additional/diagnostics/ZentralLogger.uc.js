@@ -409,6 +409,24 @@
             entries: () => ZentralLogger.entries,
           });
         }
+        // M01: an error that code deliberately ignores, noted while diagnostics are on. Once a minute per tag; addresses and
+        // quoted text are cut out, so neither a URL nor note text can reach the log. Call sites use
+        // `window.ZentralSwallow?.(tag, error)`, which costs nothing when the logger is not loaded.
+        const swallowedAt = new Map();
+        function swallow(tag, error) {
+          if (!isLoggerEnabled()) return;
+          const now = Date.now();
+          if (now - (swallowedAt.get(tag) ?? -Infinity) < 60000) return;
+          swallowedAt.set(tag, now);
+          const message = String(error?.message ?? "")
+            .replace(/\b(?:https?|file|data|chrome|resource|moz-extension|about):[^\s)]*/gi, "<url>")
+            .replace(/(["'`]).*?\1/g, "<text>").slice(0, 160);
+          const line = String(error?.stack ?? "").split("\n").find((part) => /:\d+:\d+/.test(part)) || "";
+          const at = /([^/\\@( ]+):(\d+):\d+\)?\s*$/.exec(line);
+          record("warn", "Swallowed", `${tag}: ${error?.name || "Error"}: ${message}${at ? ` @ ${at[1]}:${at[2]}` : ""}`,
+            tag.startsWith("video.") ? "video" : "core");
+        }
+        window.ZentralSwallow = swallow;
         window.ZentralLogger = ZentralLogger;
         window.ZenzeiLogger = ZentralLogger; // Backward compatibility alias
         window.ZenTabPeekLogger = ZentralLogger; // Backward compatibility alias
@@ -1679,6 +1697,7 @@
           if (window.ZentralLogger !== ZentralLogger) return;
           window._zentralLoggerCleanup?.();
           delete window.ZentralLogger;
+          delete window.ZentralSwallow;
           delete window.ZenzeiLogger;
           delete window.ZenTabPeekLogger;
         };

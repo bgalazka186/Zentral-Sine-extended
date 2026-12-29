@@ -217,6 +217,8 @@
   "Clear skipped marks": "Wyczyść oznaczenia pominiętych",
   "Repeat off": "Powtarzanie wyłączone",
   "Repeat the queue": "Powtarzaj kolejkę",
+  "Keep the video in the queue after opening it in a new tab": "Zostaw film w kolejce po otwarciu go w nowej karcie",
+  "Open the current moment in a new tab and keep it in the queue": "Otwórz bieżący moment w nowej karcie i zostaw film w kolejce",
   "Undo the move": "Cofnij przeniesienie",
   "Undo removing the list": "Cofnij usunięcie listy",
   "Export and import": "Eksport i import",
